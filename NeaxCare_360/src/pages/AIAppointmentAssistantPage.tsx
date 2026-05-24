@@ -248,35 +248,34 @@ export function AIAppointmentAssistantPage() {
     <div className="space-y-6 text-left relative pb-16">
 
       {/* Top Header Section */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm dark:glass-card dark:border-transparent dark:bento-shadow">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-              <Sparkles className="text-cyan-600 dark:text-cyan-400 animate-pulse h-7 w-7" />
+            <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+              <Sparkles className="text-indigo-600 h-7 w-7" />
               AI Appointment Assistant
             </h1>
             <span className="relative flex h-3 w-3">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
             </span>
           </div>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">Enterprise patient engagement and automated AI reminder console</p>
+          <p className="text-slate-500 text-sm mt-1">Enterprise patient engagement and automated AI reminder console</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <div className="px-3.5 py-1.5 rounded-xl border border-indigo-500/20 bg-indigo-500/5 flex items-center gap-2">
-            <Volume2 className="h-4 w-4 text-indigo-500 dark:text-indigo-400 animate-bounce" />
-            <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">Voice Bot Active</span>
+          <div className="px-3.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 flex items-center gap-2">
+            <Volume2 className="h-4 w-4 text-indigo-600" />
+            <span className="text-[11px] font-bold text-indigo-700">Voice Bot Active</span>
           </div>
 
-          <div className="px-3.5 py-1.5 rounded-xl border border-cyan-500/20 bg-cyan-500/5 flex items-center gap-2">
-            <RefreshCw className="h-4 w-4 text-cyan-500 dark:text-cyan-400 animate-spin" />
-            <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">Syncing WebSockets</span>
+          <div className="px-3.5 py-1.5 rounded-xl border border-cyan-200 bg-cyan-50 flex items-center gap-2">
+            <RefreshCw className="h-4 w-4 text-cyan-600" />
+            <span className="text-[11px] font-bold text-cyan-700">Syncing Data</span>
           </div>
 
-          <div className="px-3.5 py-1.5 rounded-xl border border-emerald-500/20 bg-emerald-500/5 flex items-center gap-2">
-            <CheckCircle className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
-            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">Status: Optimal</span>
+          <div className="px-3.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 flex items-center gap-2">
+            <CheckCircle className="h-4 w-4 text-emerald-600" />
+            <span className="text-[11px] font-bold text-emerald-700">Status: Optimal</span>
           </div>
         </div>
       </div>
@@ -296,30 +295,25 @@ export function AIAppointmentAssistantPage() {
           { title: 'Satisfaction Score', value: '4.85/5', trend: 'Sentiment analysis', color: 'emerald', icon: Heart }
         ].map((c, i) => {
           const Icon = c.icon;
-          const borderGlow =
-            c.color === 'emerald' ? 'card-glow-emerald' :
-              c.color === 'cyan' ? 'card-glow-cyan border-cyan-500/10' :
-                c.color === 'rose' ? 'card-glow-rose' :
-                  c.color === 'amber' ? 'card-glow-amber' : 'card-glow-indigo';
           return (
-            <GlassCard key={i} className={`p-4 ${borderGlow} relative overflow-hidden transition-all duration-300 hover:-translate-y-0.5`}>
+            <div key={i} className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm relative overflow-hidden transition-shadow duration-300 hover:shadow-md">
               <div className="flex justify-between items-start">
-                <p className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider truncate w-[75%]">{c.title}</p>
-                <div className={`p-1.5 rounded-lg bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/5`}>
+                <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider truncate w-[75%]">{c.title}</p>
+                <div className="p-1.5 rounded-lg bg-slate-50 border border-slate-100">
                   <Icon size={14} className={
-                    c.color === 'emerald' ? 'text-emerald-500 dark:text-emerald-400' :
-                      c.color === 'cyan' ? 'text-cyan-500 dark:text-cyan-400' :
-                        c.color === 'rose' ? 'text-rose-500 dark:text-rose-400' :
-                          c.color === 'amber' ? 'text-amber-500 dark:text-amber-400' : 'text-indigo-500 dark:text-indigo-400'
+                    c.color === 'emerald' ? 'text-emerald-600' :
+                      c.color === 'cyan' ? 'text-cyan-600' :
+                        c.color === 'rose' ? 'text-rose-600' :
+                          c.color === 'amber' ? 'text-amber-600' : 'text-indigo-600'
                   } />
                 </div>
               </div>
-              <p className="text-2xl font-black text-slate-900 dark:text-white mt-2 tracking-tight">{c.value}</p>
+              <p className="text-2xl font-black text-slate-900 mt-2 tracking-tight">{c.value}</p>
               <div className="flex items-center gap-1 mt-1 text-[9px] text-slate-500 font-semibold font-mono">
-                <TrendingUp size={10} className="text-emerald-500" />
+                <TrendingUp size={10} className="text-emerald-600" />
                 {c.trend}
               </div>
-            </GlassCard>
+            </div>
           );
         })}
       </div>
@@ -331,30 +325,30 @@ export function AIAppointmentAssistantPage() {
         <div className="lg:col-span-7 space-y-6">
 
           {/* SECTION 2 — AI APPOINTMENT ASSISTANT (Symptom Analyzer) */}
-          <GlassCard className="card-glow-indigo border-white/5">
-            <div className="flex items-center justify-between pb-3 border-b border-white/5 mb-4">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-white flex items-center gap-2">
-                <Sparkles size={16} className="text-indigo-400" />
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                <Sparkles size={16} className="text-indigo-600" />
                 AI Booking Assistant
               </h2>
-              <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">NLP Engine v4.2</span>
+              <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-50 border border-indigo-150 text-indigo-600">NLP Engine v4.2</span>
             </div>
 
             <div className="space-y-4">
               <div>
-                <label className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-1">Patient Name</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-1">Patient Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Clint Barton"
                   value={customPatientName}
                   onChange={(e) => setCustomPatientName(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-white/5 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-medium"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-medium"
                 />
               </div>
 
               <div>
                 <div className="flex justify-between items-center mb-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block">Clinical Symptoms / Patient Complaint</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block">Clinical Symptoms / Patient Complaint</label>
                   <button
                     type="button"
                     onClick={() => {
@@ -363,9 +357,9 @@ export function AIAppointmentAssistantPage() {
                         handleQuickSymptom("I have sudden acute chest pain radiating down my left arm with cold sweats and shortness of breath.");
                       }, 800);
                     }}
-                    className="flex items-center gap-1 text-[9px] text-cyan-600 dark:text-cyan-400 hover:text-cyan-500 dark:hover:text-cyan-300 font-bold hover:underline cursor-pointer"
+                    className="flex items-center gap-1 text-[9px] text-cyan-600 hover:text-cyan-700 font-bold hover:underline cursor-pointer"
                   >
-                    <Mic size={10} className="animate-pulse" />
+                    <Mic size={10} />
                     Simulate Dictation Voice
                   </button>
                 </div>
@@ -374,7 +368,7 @@ export function AIAppointmentAssistantPage() {
                   value={symptomsInput}
                   onChange={(e) => setSymptomsInput(e.target.value)}
                   placeholder="Describe patient condition or paste symptoms text here..."
-                  className="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-white/5 rounded-xl p-3 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-sans"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-sans"
                 />
               </div>
 
@@ -390,7 +384,7 @@ export function AIAppointmentAssistantPage() {
                     key={idx}
                     type="button"
                     onClick={() => handleQuickSymptom(preset.text)}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/5 hover:border-indigo-500/30 hover:bg-indigo-500/5 text-[9px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 text-[9px] font-semibold text-slate-600 bg-white transition-colors cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -401,7 +395,7 @@ export function AIAppointmentAssistantPage() {
                 <Button
                   onClick={handleSymptomAnalyze}
                   disabled={isAnalyzing || !symptomsInput.trim()}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 transition-all font-bold text-xs text-white flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-500/10"
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                 >
                   {isAnalyzing ? (
                     <>
@@ -424,49 +418,49 @@ export function AIAppointmentAssistantPage() {
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 10 }}
-                    className="p-4 rounded-xl border border-indigo-500/20 bg-indigo-500/5 dark:bg-indigo-500/5 space-y-4"
+                    className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/20 space-y-4"
                   >
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-left">
-                      <div className="p-2 rounded-lg bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/5">
-                        <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">Urgency Detected</span>
-                        <span className={`text-xs font-black tracking-wide uppercase ${analysisResult.urgency === 'Critical' ? 'text-rose-600 dark:text-rose-400' :
-                          analysisResult.urgency === 'High' ? 'text-amber-600 dark:text-amber-400' :
-                            analysisResult.urgency === 'Medium' ? 'text-cyan-600 dark:text-cyan-400' : 'text-emerald-600 dark:text-emerald-400'
+                      <div className="p-2 rounded-lg bg-white border border-slate-200">
+                        <span className="text-[8px] uppercase text-slate-500 font-bold block">Urgency Detected</span>
+                        <span className={`text-xs font-black tracking-wide uppercase ${analysisResult.urgency === 'Critical' ? 'text-rose-600' :
+                          analysisResult.urgency === 'High' ? 'text-amber-600' :
+                            analysisResult.urgency === 'Medium' ? 'text-cyan-600' : 'text-emerald-600'
                           }`}>{analysisResult.urgency}</span>
                       </div>
 
-                      <div className="p-2 rounded-lg bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/5">
-                        <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">Triage Confidence</span>
-                        <span className="text-xs font-black text-cyan-600 dark:text-cyan-400">{analysisResult.confidenceScore}%</span>
+                      <div className="p-2 rounded-lg bg-white border border-slate-200">
+                        <span className="text-[8px] uppercase text-slate-500 font-bold block">Triage Confidence</span>
+                        <span className="text-xs font-black text-cyan-600">{analysisResult.confidenceScore}%</span>
                       </div>
 
-                      <div className="p-2 rounded-lg bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/5">
-                        <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">Department mapped</span>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate block">{analysisResult.department}</span>
+                      <div className="p-2 rounded-lg bg-white border border-slate-200">
+                        <span className="text-[8px] uppercase text-slate-500 font-bold block">Department mapped</span>
+                        <span className="text-xs font-bold text-slate-900 truncate block">{analysisResult.department}</span>
                       </div>
 
-                      <div className="p-2 rounded-lg bg-slate-100 dark:bg-black/40 border border-slate-200 dark:border-white/5">
-                        <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">Language detected</span>
-                        <span className="text-xs font-bold text-slate-900 dark:text-white">{analysisResult.languageDetected}</span>
+                      <div className="p-2 rounded-lg bg-white border border-slate-200">
+                        <span className="text-[8px] uppercase text-slate-500 font-bold block">Language detected</span>
+                        <span className="text-xs font-bold text-slate-900">{analysisResult.languageDetected}</span>
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-xl border border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-[#030712] flex items-center justify-between">
+                    <div className="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-lg bg-[#5B2D6E]/10 dark:bg-[#5B2D6E]/30 flex items-center justify-center shrink-0 border border-[#5B2D6E]/30 dark:border-[#5B2D6E]/50">
-                          <UserCheck className="h-5 w-5 text-purple-600 dark:text-purple-400" />
+                        <div className="h-10 w-10 rounded-lg bg-purple-50 flex items-center justify-center shrink-0 border border-purple-100">
+                          <UserCheck className="h-5 w-5 text-purple-600" />
                         </div>
                         <div>
-                          <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">AI Primary Suggestion</span>
-                          <span className="text-xs font-bold text-slate-900 dark:text-white block">{analysisResult.doctorName}</span>
-                          <span className="text-[9px] text-[#5B2D6E] dark:text-cyan-400 block font-semibold">{analysisResult.specialty}</span>
+                          <span className="text-[8px] uppercase text-slate-500 font-bold block">AI Primary Suggestion</span>
+                          <span className="text-xs font-bold text-slate-900 block">{analysisResult.doctorName}</span>
+                          <span className="text-[9px] text-[#5B2D6E] block font-semibold">{analysisResult.specialty}</span>
                         </div>
                       </div>
                     </div>
 
                     {/* Matching Doctors Selector */}
                     <div>
-                      <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">Select Clinical Specialist</span>
+                      <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Select Clinical Specialist</span>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                         {demoDoctors.filter(d => d.department === analysisResult.department).map((doc) => {
                           const isSelected = selectedDoctorName === doc.name;
@@ -476,17 +470,17 @@ export function AIAppointmentAssistantPage() {
                               type="button"
                               onClick={() => setSelectedDoctorName(doc.name)}
                               className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer ${isSelected
-                                ? 'bg-indigo-500/10 dark:bg-indigo-500/10 border-indigo-500/50 shadow-md'
-                                : 'bg-slate-50 dark:bg-[#030712] border-slate-200 dark:border-white/5 hover:border-indigo-500/30 text-slate-800 dark:text-slate-200'
+                                ? 'bg-indigo-50 border-indigo-300 shadow-sm'
+                                : 'bg-white border-slate-200 hover:border-indigo-200 text-slate-800'
                                 }`}
                             >
-                              <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border ${isSelected ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-600 dark:text-indigo-400' : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-white/5 text-slate-500 dark:text-slate-400'
+                              <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 border ${isSelected ? 'bg-indigo-100 border-indigo-200 text-indigo-600' : 'bg-slate-50 border-slate-200 text-slate-500'
                                 }`}>
                                 <UserCheck className="h-4 w-4" />
                               </div>
                               <div className="min-w-0">
-                                <span className="text-xs font-bold text-slate-900 dark:text-white block truncate">{doc.name}</span>
-                                <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate">{doc.specialty} ({doc.availability})</span>
+                                <span className="text-xs font-bold text-slate-900 block truncate">{doc.name}</span>
+                                <span className="text-[9px] text-slate-500 block truncate">{doc.specialty} ({doc.availability})</span>
                               </div>
                             </button>
                           );
@@ -497,16 +491,16 @@ export function AIAppointmentAssistantPage() {
                     {/* Date and Time Selector */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
-                        <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">Select Appointment Date</span>
+                        <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Select Appointment Date</span>
                         <input
                           type="date"
                           value={bookingDate}
                           onChange={(e) => setBookingDate(e.target.value)}
-                          className="w-full bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
                         />
                       </div>
                       <div>
-                        <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">Select Appointment Time</span>
+                        <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Select Appointment Time</span>
                         <div className="grid grid-cols-2 gap-1.5">
                           {analysisResult.suggestedSlots.map((slot: string) => {
                             const isSelected = selectedSlot === slot;
@@ -516,8 +510,8 @@ export function AIAppointmentAssistantPage() {
                                 type="button"
                                 onClick={() => setSelectedSlot(slot)}
                                 className={`py-1.5 rounded-lg border text-xs font-mono font-bold transition-all cursor-pointer text-center ${isSelected
-                                  ? 'bg-cyan-500 border-cyan-400 text-[#030712] shadow-md shadow-cyan-500/20'
-                                  : 'bg-slate-50 dark:bg-[#030712] border-slate-200 dark:border-white/5 hover:border-cyan-500/30 text-slate-800 dark:text-slate-200'
+                                  ? 'bg-cyan-600 border-cyan-700 text-white shadow-sm'
+                                  : 'bg-white border-slate-200 hover:border-cyan-500 text-slate-800'
                                   }`}
                               >
                                 {slot}
@@ -529,13 +523,13 @@ export function AIAppointmentAssistantPage() {
                     </div>
 
                     {/* AI Automated Reminder Setup */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-200 dark:border-white/5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-slate-200">
                       <div>
-                        <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">AI Reminder Channel</span>
+                        <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">AI Reminder Channel</span>
                         <select
                           value={reminderChannel}
                           onChange={(e) => setReminderChannel(e.target.value as any)}
-                          className="w-full bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-bold"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-bold"
                         >
                           <option value="WhatsApp">WhatsApp Business</option>
                           <option value="SMS">SMS Gateway</option>
@@ -545,11 +539,11 @@ export function AIAppointmentAssistantPage() {
                         </select>
                       </div>
                       <div>
-                        <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">Automated Time Trigger</span>
+                        <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Automated Time Trigger</span>
                         <select
                           value={reminderTrigger}
                           onChange={(e) => setReminderTrigger(e.target.value as any)}
-                          className="w-full bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-bold"
+                          className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-bold"
                         >
                           <option value="24h">24 Hours Before</option>
                           <option value="12h">12 Hours Before</option>
@@ -563,14 +557,14 @@ export function AIAppointmentAssistantPage() {
                     <div className="flex gap-2 pt-2">
                       <Button
                         onClick={handleBookSymptomAppointment}
-                        className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 transition-all font-bold text-xs text-white cursor-pointer"
+                        className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 transition-all font-bold text-xs text-white cursor-pointer"
                       >
                         Book & Schedule AI Auto-Reminders
                       </Button>
                       <Button
                         variant="ghost"
                         onClick={() => setAnalysisResult(null)}
-                        className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/5 hover:bg-slate-50 dark:hover:bg-white/5 text-xs font-bold text-slate-600 dark:text-slate-400 cursor-pointer"
+                        className="py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-600 cursor-pointer"
                       >
                         Cancel
                       </Button>
@@ -579,33 +573,33 @@ export function AIAppointmentAssistantPage() {
                 )}
               </AnimatePresence>
             </div>
-          </GlassCard>
+          </div>
 
           {/* SECTION 3 — AI REMINDER CENTER: Outbound Call Center Simulation & DTMF */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
 
             {/* Outbound calling panel */}
-            <GlassCard className="card-glow-cyan border-slate-200 dark:border-white/5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/5 mb-4">
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                  <Phone size={16} className="text-cyan-600 dark:text-cyan-400 animate-pulse" />
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                  <Phone size={16} className="text-cyan-600" />
                   AI Voice Call Center
                 </h2>
-                <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/20 text-cyan-700 dark:text-cyan-300">Live Dialing</span>
+                <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-cyan-50 border border-cyan-200 text-cyan-700">Live Dialing</span>
               </div>
 
               {!liveCall.active ? (
                 <div className="py-8 flex flex-col items-center justify-center text-center space-y-4">
-                  <div className="h-14 w-14 rounded-full bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-white/5 flex items-center justify-center text-cyan-600 dark:text-cyan-400 shadow-inner">
-                    <Phone className="h-6 w-6 animate-pulse" />
+                  <div className="h-14 w-14 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-cyan-600 shadow-inner">
+                    <Phone className="h-6 w-6" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs font-bold text-slate-900 dark:text-white">Call simulation inactive</p>
+                    <p className="text-xs font-bold text-slate-900">Call simulation inactive</p>
                     <p className="text-[10px] text-slate-500 w-56">Select a failed or pending reminder from the live queue to test outbound AI calling flow.</p>
                   </div>
 
                   <select
-                    className="w-48 bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-2.5 py-1.5 text-[10px] text-slate-800 dark:text-slate-200 focus:outline-none"
+                    className="w-48 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[10px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     onChange={(e) => {
                       if (e.target.value) initiateCall(e.target.value);
                     }}
@@ -620,17 +614,16 @@ export function AIAppointmentAssistantPage() {
               ) : (
                 <div className="space-y-4">
                   {/* Phone Header Mock */}
-                  <div className="p-3 rounded-xl border border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-[#030712] flex items-center justify-between">
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between">
                     <div>
-                      <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">Patient Name</span>
-                      <span className="text-xs font-black text-slate-900 dark:text-white block">{liveCall.patientName}</span>
+                      <span className="text-[8px] uppercase text-slate-500 font-bold block">Patient Name</span>
+                      <span className="text-xs font-black text-slate-900 block">{liveCall.patientName}</span>
                       <span className="text-[9px] text-slate-500 font-mono block">{liveCall.phone}</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-[8px] uppercase text-slate-500 dark:text-slate-400 font-bold block">Call status</span>
-                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/20 text-cyan-700 dark:text-cyan-300">
+                      <span className="text-[8px] uppercase text-slate-500 font-bold block">Call status</span>
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-cyan-50 border border-cyan-200 text-cyan-700">
                         <span className="relative flex h-1.5 w-1.5">
-                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
                           <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-cyan-500"></span>
                         </span>
                         {liveCall.status}
@@ -639,11 +632,11 @@ export function AIAppointmentAssistantPage() {
                   </div>
 
                   {/* Waveform Visualization */}
-                  <div className="h-10 bg-slate-100 dark:bg-black/30 border border-slate-200 dark:border-white/5 rounded-xl flex items-center justify-center gap-1 px-3">
+                  <div className="h-10 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-center gap-1 px-3">
                     {waveformBars.map((h, i) => (
                       <motion.div
                         key={i}
-                        className="w-1 bg-cyan-500 dark:bg-cyan-400 rounded-full"
+                        className="w-1 bg-cyan-500 rounded-full"
                         animate={{ height: h }}
                         transition={{ type: 'spring', stiffness: 200, damping: 10 }}
                       />
@@ -651,21 +644,21 @@ export function AIAppointmentAssistantPage() {
                   </div>
 
                   {/* Chat Script Window */}
-                  <div className="h-32 bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl p-3 overflow-y-auto space-y-2.5 text-[10px]">
+                  <div className="h-32 bg-slate-50 border border-slate-200 rounded-xl p-3 overflow-y-auto space-y-2.5 text-[10px]">
                     {liveCall.conversation.map((msg, idx) => (
                       <div key={idx} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'}`}>
                         <div className={`p-2 rounded-xl max-w-[85%] text-left ${msg.sender === 'bot'
-                          ? 'bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-white/5 text-slate-800 dark:text-slate-200'
-                          : 'bg-cyan-500 text-slate-950 font-semibold'
+                          ? 'bg-white border border-slate-200 text-slate-800'
+                          : 'bg-cyan-600 text-white font-semibold'
                           }`}>
                           <p>{msg.text}</p>
-                          <span className="text-[7px] text-slate-500 dark:text-slate-400 block text-right mt-0.5">{msg.time}</span>
+                          <span className="text-[7px] text-slate-500 block text-right mt-0.5">{msg.time}</span>
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  {/* Stdin Speech Simulation Input */}
+                  {/* Speech Simulation Input */}
                   {liveCall.status === 'Connected' && (
                     <div className="flex gap-2">
                       <input
@@ -679,7 +672,7 @@ export function AIAppointmentAssistantPage() {
                             setPatientVoiceInput('');
                           }
                         }}
-                        className="flex-1 bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-3 py-1.5 text-[11px] text-slate-900 dark:text-slate-200 focus:outline-none focus:border-cyan-500"
+                        className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-[11px] text-slate-900 focus:outline-none focus:border-cyan-500"
                       />
                       <Button
                         onClick={() => {
@@ -688,7 +681,7 @@ export function AIAppointmentAssistantPage() {
                             setPatientVoiceInput('');
                           }
                         }}
-                        className="py-1.5 px-3 rounded-xl bg-cyan-500 text-slate-900 hover:bg-cyan-600 transition-colors text-[10px] font-bold cursor-pointer"
+                        className="py-1.5 px-3 rounded-xl bg-cyan-600 text-white hover:bg-cyan-700 transition-colors text-[10px] font-bold cursor-pointer"
                       >
                         <Send size={12} />
                       </Button>
@@ -697,7 +690,7 @@ export function AIAppointmentAssistantPage() {
 
                   {/* DTMF Keypad Responses */}
                   <div className="space-y-1">
-                    <span className="text-[8px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block">DTMF Dialpad Responses</span>
+                    <span className="text-[8px] uppercase font-bold text-slate-500 tracking-wider block">DTMF Dialpad Responses</span>
                     <div className="grid grid-cols-4 gap-2">
                       {[
                         { key: '1', label: '1 - Confirm' },
@@ -709,7 +702,7 @@ export function AIAppointmentAssistantPage() {
                           key={k.key}
                           type="button"
                           onClick={() => submitDTMF(k.key)}
-                          className="py-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/5 hover:border-cyan-500/30 rounded-xl text-center cursor-pointer active:scale-95 transition-all text-xs font-bold text-slate-800 dark:text-slate-200"
+                          className="py-2 bg-slate-50 border border-slate-200 hover:bg-slate-100 rounded-xl text-center cursor-pointer active:scale-95 transition-all text-xs font-bold text-slate-800"
                         >
                           {k.label}
                         </button>
@@ -720,7 +713,7 @@ export function AIAppointmentAssistantPage() {
                   <div className="flex gap-2 pt-2">
                     <Button
                       onClick={hangUpCall}
-                      className="w-full py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 shadow-lg shadow-rose-500/10"
+                      className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5"
                     >
                       <XCircle size={14} />
                       Hang Up Call
@@ -728,25 +721,25 @@ export function AIAppointmentAssistantPage() {
                   </div>
                 </div>
               )}
-            </GlassCard>
+            </div>
 
             {/* SECTION WhatsApp / SMS Preview Hub */}
-            <GlassCard className="card-glow-indigo border-slate-200 dark:border-white/5">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/5 mb-4">
-                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                  <MessageSquare size={16} className="text-indigo-600 dark:text-indigo-400" />
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
+                <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                  <MessageSquare size={16} className="text-indigo-600" />
                   AI WhatsApp Preview
                 </h2>
-                <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 text-indigo-700 dark:text-indigo-400">Mock Sandbox</span>
+                <span className="text-[9px] font-bold px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700">Mock Sandbox</span>
               </div>
 
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[8px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider">Previewing logs for:</span>
+                  <span className="text-[8px] uppercase font-bold text-slate-500 tracking-wider">Previewing logs for:</span>
                   <select
                     value={previewReminderId}
                     onChange={(e) => setPreviewReminderId(e.target.value)}
-                    className="bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-2 py-1 text-[9px] text-slate-800 dark:text-slate-200 font-bold focus:outline-none"
+                    className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-[9px] text-slate-800 font-bold focus:outline-none"
                   >
                     {reminders.map(r => (
                       <option key={r.id} value={r.id}>{r.patientName} ({r.id})</option>
@@ -755,27 +748,27 @@ export function AIAppointmentAssistantPage() {
                 </div>
 
                 {previewReminder ? (
-                  <div className="border border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-[#07131e] rounded-xl p-3 shadow-inner relative overflow-hidden flex flex-col justify-between min-h-[220px]">
+                  <div className="border border-slate-200 bg-slate-50 rounded-xl p-3 shadow-inner relative overflow-hidden flex flex-col justify-between min-h-[220px]">
                     {/* Phone Status Bar */}
-                    <div className="flex justify-between items-center text-[7px] text-slate-500 font-bold border-b border-slate-200 dark:border-white/5 pb-1 mb-2">
+                    <div className="flex justify-between items-center text-[7px] text-slate-500 font-bold border-b border-slate-200 pb-1 mb-2">
                       <span>WhatsApp Business Sandbox</span>
-                      <span className="text-emerald-500">● Live Preview</span>
+                      <span className="text-emerald-600">● Live Preview</span>
                     </div>
 
                     <div className="flex-1 space-y-3">
-                      <div className="bg-slate-100 dark:bg-[#0b141a] rounded-xl p-3 border border-slate-200 dark:border-white/5 text-[10px] text-slate-800 dark:text-slate-200 max-w-[95%]">
-                        <p className="font-bold text-emerald-600 dark:text-emerald-400 mb-1">NexaCare Verification Bot</p>
-                        <p className="text-xs">
+                      <div className="bg-white rounded-xl p-3 border border-slate-200 text-[10px] text-slate-800 max-w-[95%] shadow-sm">
+                        <p className="font-bold text-emerald-700 mb-1">NexaCare Verification Bot</p>
+                        <p className="text-xs text-slate-800">
                           Hi {previewReminder.patientName}, this is NexaCare. Your appointment with <strong>{previewReminder.doctorName}</strong> is scheduled for tomorrow at <strong>{previewReminder.time}</strong>.
                         </p>
                         <p className="mt-1 text-[8px] text-slate-500">Reply status: {previewReminder.status}</p>
-                        <p className="mt-2 text-[9px] text-indigo-600 dark:text-indigo-300 font-semibold block border-t border-slate-200 dark:border-white/5 pt-1.5">Interactive Options:</p>
+                        <p className="mt-2 text-[9px] text-indigo-600 font-semibold block border-t border-slate-200 pt-1.5">Interactive Options:</p>
 
                         <div className="flex flex-col gap-1.5 mt-2">
                           <button
                             type="button"
                             onClick={() => triggerWhatsAppResponse(previewReminder.id, 'confirm')}
-                            className="w-full py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[9px] font-bold transition-all cursor-pointer text-center"
+                            className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[9px] font-bold transition-all cursor-pointer text-center"
                           >
                             ✓ Confirm Slot
                           </button>
@@ -783,14 +776,14 @@ export function AIAppointmentAssistantPage() {
                             <button
                               type="button"
                               onClick={() => triggerWhatsAppResponse(previewReminder.id, 'reschedule')}
-                              className="py-1.5 bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-white/5 hover:border-indigo-500/20 text-slate-700 dark:text-slate-300 rounded-lg text-[9px] font-bold cursor-pointer text-center"
+                              className="py-1.5 bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 rounded-lg text-[9px] font-bold cursor-pointer text-center"
                             >
                               ↺ Reschedule
                             </button>
                             <button
                               type="button"
                               onClick={() => triggerWhatsAppResponse(previewReminder.id, 'cancel')}
-                              className="py-1.5 bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-white/5 hover:border-indigo-500/20 text-slate-700 dark:text-slate-300 rounded-lg text-[9px] font-bold cursor-pointer text-center"
+                              className="py-1.5 bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 rounded-lg text-[9px] font-bold cursor-pointer text-center"
                             >
                               ✗ Cancel
                             </button>
@@ -800,12 +793,12 @@ export function AIAppointmentAssistantPage() {
                     </div>
                   </div>
                 ) : (
-                  <div className="h-48 border border-slate-200 dark:border-white/5 bg-slate-100/40 dark:bg-slate-900/40 rounded-xl flex items-center justify-center text-[10px] text-slate-500">
+                  <div className="h-48 border border-slate-200 bg-slate-50 rounded-xl flex items-center justify-center text-[10px] text-slate-500">
                     No active sandbox session selected
                   </div>
                 )}
               </div>
-            </GlassCard>
+            </div>
 
           </div>
 
@@ -815,10 +808,10 @@ export function AIAppointmentAssistantPage() {
         <div className="lg:col-span-5 space-y-6">
 
           {/* SECTION 4 — LIVE APPOINTMENT REMINDER QUEUE */}
-          <GlassCard className="card-glow-indigo border-slate-200 dark:border-white/5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/5 mb-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                <Clock size={16} className="text-indigo-600 dark:text-indigo-400" />
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                <Clock size={16} className="text-indigo-600" />
                 Live Reminder Sync Queue
               </h2>
               <div className="flex gap-1">
@@ -826,7 +819,7 @@ export function AIAppointmentAssistantPage() {
                   <button
                     key={f}
                     onClick={() => setReminderFilter(f)}
-                    className={`px-2 py-0.5 rounded text-[8px] font-bold cursor-pointer transition-colors ${reminderFilter === f ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/5 text-slate-600 dark:text-slate-400'
+                    className={`px-2 py-0.5 rounded text-[8px] font-bold cursor-pointer transition-colors ${reminderFilter === f ? 'bg-indigo-600 text-white' : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100'
                       }`}
                   >
                     {f}
@@ -840,13 +833,13 @@ export function AIAppointmentAssistantPage() {
                 .filter(r => reminderFilter === 'All' || r.status === reminderFilter)
                 .map((rem) => {
                   return (
-                    <div key={rem.id} className="p-3 bg-slate-50 dark:bg-white/[0.01] border border-slate-200 dark:border-white/5 rounded-xl flex items-center justify-between gap-3 text-left">
+                    <div key={rem.id} className="p-3 bg-white border border-slate-150 rounded-xl flex items-center justify-between gap-3 text-left shadow-sm">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-bold text-xs text-slate-900 dark:text-white">{rem.patientName}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-900/80 border border-slate-300 dark:border-white/5 text-[7px] font-mono text-slate-600 dark:text-slate-400 font-semibold">{rem.id}</span>
+                          <span className="font-bold text-xs text-slate-900">{rem.patientName}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-50 border border-slate-200 text-[7px] font-mono text-slate-600 font-semibold">{rem.id}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-[9px] text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                        <div className="flex items-center gap-1.5 text-[9px] text-slate-500 font-medium mt-0.5">
                           <span>{rem.channel} ({rem.timeTrigger})</span>
                           <span>•</span>
                           <span className="font-mono text-[8px]">{rem.time}</span>
@@ -855,19 +848,19 @@ export function AIAppointmentAssistantPage() {
 
                       <div className="flex items-center gap-2">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] font-bold border
-                          ${rem.status === 'Confirmed' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400' :
-                            rem.status === 'Processing' ? 'bg-indigo-500/10 border-indigo-500/20 text-indigo-500 dark:text-indigo-300 animate-pulse' :
-                              rem.status === 'Delivered' ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-600 dark:text-cyan-300' :
-                                rem.status === 'Failed' ? 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400' :
-                                  rem.status === 'Escalated' ? 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400 font-extrabold' :
-                                    'bg-slate-500/10 border-slate-500/20 text-slate-600 dark:text-slate-400'}`}>
+                          ${rem.status === 'Confirmed' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                            rem.status === 'Processing' ? 'bg-indigo-50 border-indigo-200 text-indigo-700' :
+                              rem.status === 'Delivered' ? 'bg-cyan-50 border-cyan-200 text-cyan-700' :
+                                rem.status === 'Failed' ? 'bg-rose-50 border-rose-200 text-rose-700' :
+                                  rem.status === 'Escalated' ? 'bg-amber-50 border-amber-200 text-amber-800 font-extrabold' :
+                                    'bg-slate-50 border-slate-200 text-slate-700'}`}>
                           {rem.status}
                         </span>
 
                         {rem.status === 'Failed' && (
                           <button
                             onClick={() => retryReminder(rem.id)}
-                            className="p-1 rounded bg-rose-500/10 border border-rose-500/20 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer"
+                            className="p-1 rounded bg-rose-50 border border-rose-200 hover:bg-rose-100 text-rose-700 cursor-pointer"
                             title="Retry now"
                           >
                             <RotateCcw size={10} />
@@ -877,7 +870,7 @@ export function AIAppointmentAssistantPage() {
                         {rem.status === 'Pending' && (
                           <button
                             onClick={() => sendReminder(rem.id)}
-                            className="p-1 rounded bg-indigo-500/10 border border-indigo-500/20 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 cursor-pointer"
+                            className="p-1 rounded bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 cursor-pointer"
                             title="Dispatch now"
                           >
                             <Play size={10} />
@@ -888,69 +881,14 @@ export function AIAppointmentAssistantPage() {
                   );
                 })}
             </div>
-          </GlassCard>
+          </div>
 
-          {/* SECTION 6 — AI SENTIMENT & STAFF ESCALATION */}
-          <GlassCard className="card-glow-rose border-slate-200 dark:border-white/5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/5 mb-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                <AlertTriangle size={16} className="text-rose-600 dark:text-rose-500 animate-pulse" />
-                Sentiment & Escalation Monitor
-              </h2>
-              <span className="text-[8px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider">Live feeds</span>
-            </div>
-
-            <div className="space-y-3">
-              {/* Alert banner if critical alerts exist */}
-              {escalationLogs.some(e => e.status === 'Pending' && e.severity === 'high') && (
-                <div className="p-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-[9px] text-rose-600 dark:text-rose-300 font-bold flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-rose-500 dark:text-rose-400 animate-bounce shrink-0" />
-                  <span>ALERT: Severe reminder blockages detected. Patient scheduling at risk!</span>
-                </div>
-              )}
-
-              {/* Active Escalation Queue */}
-              <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {escalationLogs.map((esc) => (
-                  <div key={esc.id} className="p-3 bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl flex items-start justify-between gap-3 text-left">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs text-slate-900 dark:text-white">{esc.patientName}</span>
-                        <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase
-                          ${esc.severity === 'critical' ? 'bg-rose-600 text-white' :
-                            esc.severity === 'high' ? 'bg-amber-600 text-white' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-400'}`}>
-                          {esc.severity}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed">{esc.reason}</p>
-                      <div className="flex items-center gap-2 mt-2 text-[8px] text-slate-500 dark:text-slate-500 font-semibold font-mono">
-                        <span>Staff Assigned: {esc.assignedStaff}</span>
-                        <span>•</span>
-                        <span>{esc.timestamp}</span>
-                      </div>
-                    </div>
-
-                    {esc.status !== 'Resolved' ? (
-                      <button
-                        onClick={() => resolveEscalation(esc.id)}
-                        className="px-2 py-1 rounded bg-emerald-500/15 border border-emerald-500/20 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-[9px] whitespace-nowrap cursor-pointer"
-                      >
-                        Resolve
-                      </button>
-                    ) : (
-                      <span className="text-[9px] text-slate-500 font-mono">Resolved ✓</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </GlassCard>
 
           {/* SECTION 7 — ANALYTICS & REPORTS (Recharts Graphs) */}
-          <GlassCard className="card-glow-indigo border-slate-200 dark:border-white/5">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-white/5 mb-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                <Activity size={16} className="text-cyan-600 dark:text-cyan-400" />
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
+              <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                <Activity size={16} className="text-cyan-600" />
                 AI Reminder Performance Reports
               </h2>
             </div>
@@ -958,33 +896,33 @@ export function AIAppointmentAssistantPage() {
             <div className="space-y-4">
               {/* Chart 1: Success trend */}
               <div className="h-36">
-                <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">Reminder Success Trend (7 Days)</span>
+                <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Reminder Success Trend (7 Days)</span>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={successTrendData} margin={{ top: 5, right: 5, left: -25, bottom: 5 }}>
                     <defs>
                       <linearGradient id="colorSuccess" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#22d3ee" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#22d3ee" stopOpacity={0} />
+                        <stop offset="5%" stopColor="#0891b2" stopOpacity={0.2} />
+                        <stop offset="95%" stopColor="#0891b2" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" />
                     <XAxis dataKey="day" tick={{ fontSize: 8 }} />
                     <YAxis domain={[70, 100]} tick={{ fontSize: 8 }} />
-                    <Tooltip contentStyle={{ background: theme === 'dark' ? '#0b0f19' : '#ffffff', border: theme === 'dark' ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', color: theme === 'dark' ? '#ffffff' : '#0f172a', fontSize: 10 }} />
-                    <Area type="monotone" dataKey="success" stroke="#22d3ee" strokeWidth={2} fillOpacity={1} fill="url(#colorSuccess)" name="Success Rate %" />
+                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid rgba(0,0,0,0.1)', color: '#0f172a', fontSize: 10 }} />
+                    <Area type="monotone" dataKey="success" stroke="#0891b2" strokeWidth={2} fillOpacity={1} fill="url(#colorSuccess)" name="Success Rate %" />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
 
               {/* Chart 2: Channel delivery comparison */}
               <div className="h-36">
-                <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider block mb-2">Delivery Metrics by Channel</span>
+                <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Delivery Metrics by Channel</span>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={channelDeliveryData} margin={{ top: 5, right: 5, left: -25, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={theme === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)'} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" />
                     <XAxis dataKey="name" tick={{ fontSize: 8 }} />
                     <YAxis tick={{ fontSize: 8 }} />
-                    <Tooltip contentStyle={{ background: theme === 'dark' ? '#0b0f19' : '#ffffff', border: theme === 'dark' ? '1px solid rgba(255,255,255,0.1)' : '1px solid rgba(0,0,0,0.1)', color: theme === 'dark' ? '#ffffff' : '#0f172a', fontSize: 10 }} />
+                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid rgba(0,0,0,0.1)', color: '#0f172a', fontSize: 10 }} />
                     <Bar dataKey="Sent" fill="#3b82f6" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Read" fill="#10b981" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="Failed" fill="#f43f5e" radius={[4, 4, 0, 0]} />
@@ -992,27 +930,27 @@ export function AIAppointmentAssistantPage() {
                 </ResponsiveContainer>
               </div>
             </div>
-          </GlassCard>
+          </div>
 
         </div>
 
       </div>
 
       {/* FOOTER LIVE AUDIT LOGS */}
-      <GlassCard className="p-4 border-slate-200 dark:border-white/5">
-        <div className="flex justify-between items-center pb-2 border-b border-slate-200 dark:border-white/5 mb-2.5">
-          <span className="text-[9px] uppercase font-bold text-slate-500 dark:text-slate-400 tracking-wider flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-cyan-500 dark:bg-cyan-400 animate-ping"></span>
+      <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
+        <div className="flex justify-between items-center pb-2 border-b border-slate-200 mb-2.5">
+          <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-cyan-500"></span>
             Real-time Subsystem Audit Stream
           </span>
           <span className="text-[8px] text-slate-500 font-mono">Live Sync Engine v1.2</span>
         </div>
-        <div className="h-20 overflow-y-auto space-y-1 pr-1 font-mono text-[9px] text-slate-400 text-left">
+        <div className="h-20 overflow-y-auto space-y-1 pr-1 font-mono text-[9px] text-slate-600 text-left">
           {liveLogs.map((l, i) => (
             <div key={i} className="py-0.5 leading-relaxed truncate">{l}</div>
           ))}
         </div>
-      </GlassCard>
+      </div>
 
       {/* SECTION 5 — AI FLOATING CHATBOT ASSISTANT */}
       <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
@@ -1021,10 +959,10 @@ export function AIAppointmentAssistantPage() {
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="w-[320px] h-[380px] rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-white/10 dark:bg-[#0b0f19] dark:shadow-2xl flex flex-col overflow-hidden"
+            className="w-[320px] h-[380px] rounded-2xl border border-slate-200 bg-white shadow-xl flex flex-col overflow-hidden"
           >
             {/* Chatbot Header */}
-            <div className="p-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between">
+            <div className="p-3 bg-indigo-600 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles size={16} className="text-cyan-300" />
                 <div className="text-left">
@@ -1042,11 +980,11 @@ export function AIAppointmentAssistantPage() {
             </div>
 
             {/* Chat Messages */}
-            <div className="flex-1 p-3 overflow-y-auto space-y-2 text-[10px] bg-slate-50 dark:bg-[#0b0f19]">
+            <div className="flex-1 p-3 overflow-y-auto space-y-2 text-[10px] bg-slate-50">
               {chatMessages.map((msg, idx) => (
                 <div key={idx} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'}`}>
                   <div className={`p-2 rounded-xl max-w-[85%] text-left ${msg.sender === 'bot'
-                    ? 'bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-white/5 text-slate-800 dark:text-slate-200'
+                    ? 'bg-white border border-slate-200 text-slate-800'
                     : 'bg-indigo-600 text-white font-semibold'
                     }`}>
                     <p>{msg.text}</p>
@@ -1055,7 +993,7 @@ export function AIAppointmentAssistantPage() {
               ))}
               {isChatbotTyping && (
                 <div className="flex justify-start">
-                  <div className="p-2 rounded-xl bg-slate-200 dark:bg-slate-900 border border-slate-300 dark:border-white/5 text-slate-500 dark:text-slate-400">
+                  <div className="p-2 rounded-xl bg-white border border-slate-200 text-slate-500">
                     AI typing...
                   </div>
                 </div>
@@ -1063,7 +1001,7 @@ export function AIAppointmentAssistantPage() {
             </div>
 
             {/* Chat Input */}
-            <div className="p-2 border-t border-slate-200 dark:border-white/5 bg-slate-100 dark:bg-[#030712] flex gap-2">
+            <div className="p-2 border-t border-slate-200 bg-slate-100 flex gap-2">
               <input
                 type="text"
                 placeholder="Ask about slots, patients..."
@@ -1072,7 +1010,7 @@ export function AIAppointmentAssistantPage() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleChatbotSend();
                 }}
-                className="flex-1 bg-slate-50 dark:bg-[#030712] border border-slate-200 dark:border-white/5 rounded-xl px-2.5 py-1.5 text-[10px] text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="flex-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-[10px] text-slate-900 focus:outline-none focus:border-indigo-500"
               />
               <button
                 onClick={handleChatbotSend}
@@ -1088,7 +1026,7 @@ export function AIAppointmentAssistantPage() {
           type="button"
           aria-label="Open AI chatbot support"
           onClick={() => setShowChatbot(!showChatbot)}
-          className="ai-chat-fab h-12 w-12 rounded-full flex items-center justify-center bg-gradient-to-br from-blue-600 to-indigo-600 shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
+          className="h-12 w-12 rounded-full flex items-center justify-center bg-indigo-600 shadow-xl hover:shadow-2xl transition-all duration-300 hover:scale-105"
         >
           <Sparkles size={20} className="text-white" />
         </button>
