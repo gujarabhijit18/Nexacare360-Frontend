@@ -20,6 +20,7 @@ import { NotificationsPage } from '@/pages/NotificationsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
+import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -54,6 +55,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
       <Route path="/ai-assistant" element={<AiAssistantRedirect />} />
+      <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/" element={<RootRedirect />} />
       <Route
         path="/:role"
