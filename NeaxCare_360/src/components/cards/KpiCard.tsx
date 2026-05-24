@@ -1,0 +1,40 @@
+import type { LucideIcon } from 'lucide-react';
+import { GlassCard } from './GlassCard';
+import { cn } from '@/lib/utils';
+
+interface KpiCardProps {
+  title: string;
+  value: string;
+  change?: string;
+  icon: LucideIcon;
+  color?: 'blue' | 'cyan' | 'emerald' | 'purple' | 'rose' | 'amber';
+  delay?: number;
+}
+
+const colorMap = {
+  blue: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-500/10 dark:border-blue-500/20',
+  cyan: 'text-cyan-600 bg-cyan-50 border-cyan-200 dark:text-cyan-400 dark:bg-cyan-500/10 dark:border-cyan-500/20',
+  emerald: 'text-emerald-600 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-500/10 dark:border-emerald-500/20',
+  purple: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-500/10 dark:border-purple-500/20',
+  rose: 'text-rose-600 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-500/10 dark:border-rose-500/20',
+  amber: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-500/10 dark:border-amber-500/20',
+};
+
+export function KpiCard({ title, value, change, icon: Icon, color = 'blue' }: KpiCardProps) {
+  return (
+    <GlassCard className="relative h-full" hover={false}>
+      <div className="flex justify-between items-start">
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
+          <h3 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</h3>
+          {change && (
+            <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-semibold block">{change}</span>
+          )}
+        </div>
+        <div className={cn('p-3 rounded-xl border', colorMap[color])}>
+          <Icon size={20} />
+        </div>
+      </div>
+    </GlassCard>
+  );
+}

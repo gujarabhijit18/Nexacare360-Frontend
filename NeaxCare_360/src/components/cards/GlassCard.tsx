@@ -1,0 +1,28 @@
+import { cn } from '@/lib/utils';
+
+interface GlassCardProps {
+  className?: string;
+  children: React.ReactNode;
+  glow?: 'blue' | 'cyan' | 'purple' | 'none';
+  hover?: boolean;
+  onClick?: () => void;
+}
+
+export function GlassCard({ className, children, glow = 'none', hover = false, onClick }: GlassCardProps) {
+  return (
+    <div
+      className={cn(
+        'rounded-2xl p-6 border transition-colors',
+        'bg-white border-slate-200 shadow-sm',
+        'dark:glass-card dark:bento-shadow dark:border-transparent',
+        glow === 'blue' && 'dark:neon-glow-blue',
+        hover && 'hover:border-slate-300 dark:hover:border-white/10',
+        className
+      )}
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+    >
+      {children}
+    </div>
+  );
+}

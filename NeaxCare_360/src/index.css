@@ -1,0 +1,453 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Premium SaaS Color Palette */
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-500: #10b981;
+  --color-brand-600: #059669;
+  --color-brand-700: #047857;
+  
+  --color-dark-bg: #030712;
+  --color-dark-card: #0b0f19;
+  --color-dark-border: rgba(255, 255, 255, 0.06);
+  --color-dark-accent: #6366f1;
+
+  --color-primary-glow: rgba(99, 102, 241, 0.15);
+  --color-emerald-glow: rgba(16, 185, 129, 0.15);
+  --color-rose-glow: rgba(244, 63, 94, 0.15);
+  --color-electric-blue: #3b82f6;
+  --color-cyan-glow: #22d3ee;
+  --color-graphite: #030712;
+  --color-navy: #0b0f19;
+}
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 224 71.4% 4.1%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 71.4% 4.1%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 71.4% 4.1%;
+    --primary: 262.1 83.3% 57.8%;
+    --primary-foreground: 210 20% 98%;
+    --secondary: 220 14.3% 95.9%;
+    --secondary-foreground: 220.9 39.3% 11%;
+    --muted: 220 14.3% 95.9%;
+    --muted-foreground: 220 8.9% 46.1%;
+    --accent: 220 14.3% 95.9%;
+    --accent-foreground: 220.9 39.3% 11%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 20% 98%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 262.1 83.3% 57.8%;
+    --radius: 0.75rem;
+  }
+
+  .dark {
+    --background: 224 71.4% 4.1%;
+    --foreground: 210 20% 98%;
+    --card: 224 71.4% 4.1%;
+    --card-foreground: 210 20% 98%;
+    --popover: 224 71.4% 4.1%;
+    --popover-foreground: 210 20% 98%;
+    --primary: 263.4 70% 50.4%;
+    --primary-foreground: 210 20% 98%;
+    --secondary: 215 27.9% 16.9%;
+    --secondary-foreground: 210 20% 98%;
+    --muted: 215 27.9% 16.9%;
+    --muted-foreground: 217.9 10.6% 64.9%;
+    --accent: 215 27.9% 16.9%;
+    --accent-foreground: 210 20% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 20% 98%;
+    --border: 215 27.9% 16.9%;
+    --input: 215 27.9% 16.9%;
+    --ring: 263.4 70% 50.4%;
+  }
+
+  body {
+    background-color: #030712;
+    color: #f3f4f6;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    scroll-behavior: smooth;
+  }
+
+  html:not(.dark) body {
+    background-color: #f1f5f9;
+    color: #0f172a;
+  }
+
+  /* Reset #root to expand fully */
+  #root {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    text-align: left !important;
+    min-height: 100vh !important;
+    display: block !important;
+    background-color: transparent !important;
+  }
+}
+
+/* NexaCare AI 360 design utilities */
+.glass-card {
+  background: rgba(11, 15, 25, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.neon-glow-blue {
+  box-shadow: 0 0 40px rgba(59, 130, 246, 0.25), 0 0 80px rgba(34, 211, 238, 0.1);
+}
+
+.bento-shadow {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.gradient-mesh-bg {
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 40%, rgba(59, 130, 246, 0.15), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 20%, rgba(139, 92, 246, 0.12), transparent),
+    radial-gradient(ellipse 50% 30% at 50% 80%, rgba(34, 211, 238, 0.08), transparent),
+    #030712;
+}
+
+@keyframes mesh-shift {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.85; }
+}
+
+.animate-mesh {
+  animation: mesh-shift 8s ease-in-out infinite;
+}
+
+/* Custom premium styles */
+.glassmorphism {
+  background: rgba(11, 15, 25, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.glassmorphism-light {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.card-glow-indigo:hover {
+  box-shadow: 0 0 30px rgba(99, 102, 241, 0.15);
+  border-color: rgba(99, 102, 241, 0.3);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card-glow-emerald:hover {
+  box-shadow: 0 0 30px rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.3);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card-glow-rose:hover {
+  box-shadow: 0 0 30px rgba(244, 63, 94, 0.15);
+  border-color: rgba(244, 63, 94, 0.3);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.card-glow-amber:hover {
+  box-shadow: 0 0 30px rgba(245, 158, 11, 0.15);
+  border-color: rgba(245, 158, 11, 0.3);
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Animated Grid Background */
+.bg-grid-pattern {
+  background-size: 50px 50px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+}
+
+.bg-grid-pattern-light {
+  background-size: 50px 50px;
+  background-image: 
+    linear-gradient(to right, rgba(0, 0, 0, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.02) 1px, transparent 1px);
+}
+
+/* Beautiful Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(3, 7, 18, 0.5);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Soft text gradients */
+.text-gradient-purple {
+  background: linear-gradient(135deg, #c084fc 0%, #6366f1 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-emerald {
+  background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-cyan {
+  background: linear-gradient(135deg, #22d3ee 0%, #0891b2 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ==========================================
+   LIGHT MODE — clean, simple dashboard UI
+   ========================================== */
+html:not(.dark) {
+  ::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+
+  .bg-grid-pattern {
+    background-image:
+      linear-gradient(to right, rgba(0, 0, 0, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+  }
+
+  /* Simple cards — no glass / neon in light mode */
+  .glass-card,
+  .glassmorphism {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  }
+
+  .neon-glow-blue,
+  .bento-shadow {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+  }
+
+  .card-glow-indigo:hover,
+  .card-glow-emerald:hover,
+  .card-glow-rose:hover,
+  .card-glow-amber:hover {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
+    border-color: #e2e8f0 !important;
+  }
+
+  /* Surfaces */
+  .bg-\[\#0b0f19\],
+  .bg-\[\#0b0f19\]\/70,
+  .bg-\[\#0b0f19\]\/90 {
+    background-color: #ffffff !important;
+    border-color: #e2e8f0 !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+  }
+
+  .bg-\[\#030712\],
+  .bg-\[\#030712\]\/75 {
+    background-color: #f1f5f9 !important;
+  }
+
+  .border-white\/5,
+  .border-white\/10 {
+    border-color: #e2e8f0 !important;
+  }
+
+  .divide-white\/5 > * + * {
+    border-color: #e2e8f0 !important;
+  }
+
+  .bg-white\/5,
+  .bg-white\/\[0\.02\],
+  .bg-white\/\[0\.01\] {
+    background-color: #f8fafc !important;
+  }
+
+  .bg-white\/10 {
+    background-color: #f1f5f9 !important;
+  }
+
+  /* Typography */
+  .text-white {
+    color: #0f172a !important;
+  }
+
+  button.text-white,
+  .bg-indigo-600,
+  .bg-indigo-500,
+  .bg-rose-600,
+  .bg-rose-500,
+  .bg-\[\#5B2D6E\],
+  [class*='from-indigo'],
+  [class*='from-blue'],
+  [class*='from-rose'],
+  [class*='from-emerald'] {
+    color: #ffffff !important;
+  }
+
+  button.text-white *,
+  .bg-indigo-600 *,
+  [class*='from-indigo'] *,
+  [class*='from-blue'] * {
+    color: inherit !important;
+  }
+
+  /* Floating AI chat — icon always visible in light mode */
+  .ai-chat-fab,
+  .ai-chat-fab svg {
+    color: #ffffff !important;
+  }
+
+  .text-slate-400 {
+    color: #64748b !important;
+  }
+  .text-slate-300 {
+    color: #475569 !important;
+  }
+  .text-slate-200 {
+    color: #334155 !important;
+  }
+  .text-slate-500 {
+    color: #64748b !important;
+  }
+
+  .text-cyan-400 {
+    color: #0891b2 !important;
+  }
+  .text-indigo-400 {
+    color: #4f46e5 !important;
+  }
+  .text-emerald-400 {
+    color: #059669 !important;
+  }
+  .text-rose-400 {
+    color: #e11d48 !important;
+  }
+  .text-amber-400 {
+    color: #d97706 !important;
+  }
+  .text-purple-400 {
+    color: #7c3aed !important;
+  }
+  .text-blue-300,
+  .text-blue-400 {
+    color: #2563eb !important;
+  }
+
+  .text-rose-200 {
+    color: #b91c1c !important;
+  }
+  .text-amber-200 {
+    color: #b45309 !important;
+  }
+  .text-indigo-200 {
+    color: #4338ca !important;
+  }
+
+  .text-gradient-cyan {
+    background: linear-gradient(135deg, #0891b2 0%, #5B2D6E 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Form controls */
+  input,
+  select,
+  textarea {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #94a3b8 !important;
+  }
+
+  select option {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  /* Sidebar / nav active states in light */
+  nav button.text-white,
+  nav .hover\:text-white:hover {
+    color: #0f172a !important;
+  }
+
+  nav button .text-cyan-400 {
+    color: #0891b2 !important;
+  }
+
+  /* Alert / tinted panels */
+  .bg-indigo-500\/10,
+  .bg-purple-500\/10,
+  .bg-rose-500\/10,
+  .bg-amber-500\/10,
+  .bg-emerald-500\/10,
+  .bg-blue-500\/10,
+  .bg-cyan-500\/10 {
+    background-color: #f8fafc !important;
+  }
+
+  .border-indigo-500\/30,
+  .border-purple-500\/20,
+  .border-rose-500\/30,
+  .border-amber-500\/30,
+  .border-emerald-500\/30,
+  .border-cyan-500\/30,
+  .border-blue-500\/30 {
+    border-color: #e2e8f0 !important;
+  }
+
+  /* Modals & overlays */
+  .bg-black\/70,
+  .bg-black\/60 {
+    background-color: rgba(15, 23, 42, 0.4) !important;
+  }
+
+  /* Recharts defaults in light */
+  .recharts-cartesian-grid line {
+    stroke: #e2e8f0 !important;
+  }
+
+  .recharts-text {
+    fill: #64748b !important;
+  }
+}
+

@@ -1,0 +1,81 @@
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { useApp } from '@/context/AppContext';
+import { ProtectedRoute } from './ProtectedRoute';
+import { AuthLayout } from '@/layouts/AuthLayout';
+import { DashboardLayout } from '@/layouts/DashboardLayout';
+import { LoginPage } from '@/pages/LoginPage';
+import { HospitalAdminDashboard } from '@/components/dashboards/HospitalAdminDashboard';
+import { DoctorDashboard } from '@/components/dashboards/DoctorDashboard';
+import { NurseDashboard } from '@/components/dashboards/NurseDashboard';
+import { ReceptionDashboard } from '@/components/dashboards/ReceptionDashboard';
+import { AccountantDashboard } from '@/components/dashboards/AccountantDashboard';
+import { PharmacyDashboard } from '@/components/dashboards/PharmacyDashboard';
+import { LabDashboard } from '@/components/dashboards/LabDashboard';
+import { PatientsPage } from '@/pages/PatientsPage';
+import { AppointmentsPage } from '@/pages/AppointmentsPage';
+import { BillingPage } from '@/pages/BillingPage';
+import { InventoryPage } from '@/pages/InventoryPage';
+import { ReportsPage } from '@/pages/ReportsPage';
+import { NotificationsPage } from '@/pages/NotificationsPage';
+import { ProfilePage } from '@/pages/ProfilePage';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
+import type { UserRole } from '@/data/roles';
+
+function RoleDashboard() {
+  const { activeRole } = useApp();
+  switch (activeRole) {
+    case 'admin': return <HospitalAdminDashboard />;
+    case 'doctor': return <DoctorDashboard />;
+    case 'nurse': return <NurseDashboard />;
+    case 'reception': return <ReceptionDashboard />;
+    case 'accountant': return <AccountantDashboard />;
+    case 'pharmacy': return <PharmacyDashboard />;
+    case 'lab': return <LabDashboard />;
+    default: return <HospitalAdminDashboard />;
+  }
+}
+
+function RootRedirect() {
+  const { currentUser } = useApp();
+  if (!currentUser) return <Navigate to="/login" replace />;
+  return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
+}
+
+function AiAssistantRedirect() {
+  const { currentUser } = useApp();
+  if (!currentUser) return <Navigate to="/login" replace />;
+  const targetRole = (currentUser.role === 'admin' || currentUser.role === 'reception') ? currentUser.role : 'admin';
+  return <Navigate to={`/${targetRole}/ai-assistant`} replace />;
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
+      <Route path="/ai-assistant" element={<AiAssistantRedirect />} />
+      <Route path="/" element={<RootRedirect />} />
+      <Route
+        path="/:role"
+        element={
+          <ProtectedRoute>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<RoleDashboard />} />
+        <Route path="patients" element={<PatientsPage />} />
+        <Route path="appointments" element={<AppointmentsPage />} />
+        <Route path="billing" element={<BillingPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="reports" element={<ReportsPage />} />
+        <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="settings" element={<SettingsPage />} />
+        <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
+      </Route>
+      <Route path="*" element={<RootRedirect />} />
+    </Routes>
+  );
+}

@@ -1,0 +1,340 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { User, demoUsers } from '../data/users';
+import { ROLE_CREDENTIALS } from '../data/roles';
+import { Patient, demoPatients } from '../data/patients';
+import { Appointment, demoAppointments } from '../data/appointments';
+import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
+import { InventoryItem, demoInventory } from '../data/inventory';
+import { SystemNotification, demoNotifications } from '../data/notifications';
+
+export type PageId = 
+  | 'dashboard' 
+  | 'patients' 
+  | 'appointments' 
+  | 'billing' 
+  | 'inventory' 
+  | 'reports' 
+  | 'notifications' 
+  | 'profile' 
+  | 'settings'
+  | 'ai-assistant';
+
+interface AppContextType {
+  // Auth state
+  currentUser: User | null;
+  activeRole: User['role'];
+  login: (email: string, password: string) => boolean;
+  logout: () => void;
+  setSimulatedRole: (role: User['role']) => void;
+
+  // Navigation
+  currentPage: PageId;
+  setCurrentPage: (page: PageId) => void;
+
+  // Global Lists for interactivity
+  patients: Patient[];
+  appointments: Appointment[];
+  transactions: Transaction[];
+  insuranceClaims: InsuranceClaim[];
+  inventory: InventoryItem[];
+  notifications: SystemNotification[];
+
+  // Interactivity Actions
+  addPatient: (patient: Omit<Patient, 'id'>) => void;
+  bookAppointment: (appointment: Omit<Appointment, 'id'>) => void;
+  updateAppointmentStatus: (id: string, status: Appointment['status']) => void;
+  addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => void;
+  dispenseMedicine: (id: string, quantity: number) => boolean;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
+  triggerEmergencyAlert: (message: string) => void;
+
+  // Theme
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+const SESSION_KEY = 'nexacare_session';
+const THEME_KEY = 'nexacare_theme';
+
+function loadSessionUser(): User | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const { userId } = JSON.parse(raw) as { userId: string };
+    return demoUsers.find((u) => u.id === userId) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function loadTheme(): 'light' | 'dark' {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === 'light' || saved === 'dark') return saved;
+  return 'light';
+}
+
+function applyThemeClass(theme: 'light' | 'dark') {
+  const root = window.document.documentElement;
+  if (theme === 'dark') root.classList.add('dark');
+  else root.classList.remove('dark');
+}
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [currentUser, setCurrentUser] = useState<User | null>(() => loadSessionUser());
+  const [activeRole, setActiveRole] = useState<User['role']>(
+    () => loadSessionUser()?.role ?? 'admin'
+  );
+
+  const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
+  const [patients, setPatients] = useState<Patient[]>(demoPatients);
+  const [appointments, setAppointments] = useState<Appointment[]>(demoAppointments);
+  const [transactions, setTransactions] = useState<Transaction[]>(recentTransactions);
+  const [insuranceClaims, setInsuranceClaims] = useState<InsuranceClaim[]>(demoInsuranceClaims);
+  const [inventory, setInventory] = useState<InventoryItem[]>(demoInventory);
+  const [notifications, setNotifications] = useState<SystemNotification[]>(demoNotifications);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const initial = loadTheme();
+    applyThemeClass(initial);
+    return initial;
+  });
+
+  // Sync simulated role if currentUser changes
+  useEffect(() => {
+    if (currentUser) {
+      setActiveRole(currentUser.role);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    applyThemeClass(theme);
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const persistSession = (user: User) => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id }));
+  };
+
+  const clearSession = () => {
+    localStorage.removeItem(SESSION_KEY);
+  };
+
+  const login = (email: string, password: string): boolean => {
+    const lowerEmail = email.toLowerCase();
+    const expectedPassword = ROLE_CREDENTIALS[lowerEmail];
+
+    if (expectedPassword && (password === expectedPassword || password === '123456')) {
+      let matchingUser = demoUsers.find(u => u.email.toLowerCase() === lowerEmail);
+      if (!matchingUser) {
+        const legacyRoleMap: Record<string, User['role']> = {
+          'admin@nexacare.com': 'admin',
+          'doctor@nexacare.com': 'doctor',
+          'nurse@nexacare.com': 'nurse',
+          'reception@nexacare.com': 'reception',
+          'accountant@nexacare.com': 'accountant',
+          'pharmacy@nexacare.com': 'pharmacy',
+          'lab@nexacare.com': 'lab',
+        };
+        const role = legacyRoleMap[lowerEmail];
+        if (role) matchingUser = demoUsers.find(u => u.role === role);
+      }
+      if (matchingUser) {
+        setCurrentUser(matchingUser);
+        setActiveRole(matchingUser.role);
+        setCurrentPage('dashboard');
+        persistSession(matchingUser);
+        setTheme('light');
+        localStorage.setItem(THEME_KEY, 'light');
+        return true;
+      }
+    }
+    return false;
+  };
+
+
+  const logout = () => {
+    clearSession();
+    setCurrentUser(null);
+    setCurrentPage('dashboard');
+  };
+
+  const setSimulatedRole = (role: User['role']) => {
+    setActiveRole(role);
+    // Also change simulated user for avatar in navbar
+    const matchingUser = demoUsers.find(u => u.role === role);
+    if (matchingUser) {
+      setCurrentUser(matchingUser);
+    }
+  };
+
+  const addPatient = (newPatient: Omit<Patient, 'id'>) => {
+    const id = `P-${1000 + patients.length + 1}`;
+    const patient: Patient = {
+      ...newPatient,
+      id,
+      vitals: newPatient.vitals || { heartRate: 75, bloodPressure: '120/80', temperature: '98.6°F', oxygenLevel: 98 }
+    };
+    setPatients(prev => [patient, ...prev]);
+
+    // Push system notification
+    const newNtf: SystemNotification = {
+      id: `NTF-${Date.now()}`,
+      title: 'New Patient Registered',
+      message: `${patient.name} (${patient.gender}, age ${patient.age}) was successfully registered.`,
+      time: 'Just now',
+      type: 'info',
+      category: 'clinical',
+      read: false,
+      roleScope: ['admin', 'reception']
+    };
+    setNotifications(prev => [newNtf, ...prev]);
+  };
+
+  const bookAppointment = (newAppt: Omit<Appointment, 'id'>) => {
+    const id = `APT-${String(appointments.length + 1).padStart(3, '0')}`;
+    const appt: Appointment = {
+      ...newAppt,
+      id
+    };
+    setAppointments(prev => [appt, ...prev]);
+
+    // Register transaction if it's a new paid/insurance consult
+    const newTx: Transaction = {
+      id: `TXN-${90800 + transactions.length + 1}`,
+      patientName: appt.patientName,
+      department: appt.type === 'Lab Test' ? 'Laboratory' : appt.type === 'Surgery' ? 'Surgery' : 'Consultation',
+      amount: appt.type === 'Surgery' ? 4500 : appt.type === 'Lab Test' ? 180 : 120,
+      status: 'Paid',
+      date: new Date().toISOString().split('T')[0],
+      paymentMethod: 'Credit Card'
+    };
+    setTransactions(prev => [newTx, ...prev]);
+
+    // Push notification
+    const newNtf: SystemNotification = {
+      id: `NTF-${Date.now()}`,
+      title: 'Appointment Scheduled',
+      message: `Appointment ${appt.id} booked for ${appt.patientName} with ${appt.doctorName}.`,
+      time: 'Just now',
+      type: 'success',
+      category: 'clinical',
+      read: false,
+      roleScope: ['admin', 'doctor', 'reception']
+    };
+    setNotifications(prev => [newNtf, ...prev]);
+  };
+
+  const updateAppointmentStatus = (id: string, status: Appointment['status']) => {
+    setAppointments(prev => prev.map(a => a.id === id ? { ...a, status } : a));
+  };
+
+  const addInventoryItem = (newItem: Omit<InventoryItem, 'id' | 'status'>) => {
+    const id = `INV-${100 + inventory.length + 1}`;
+    let status: InventoryItem['status'] = 'In Stock';
+    if (newItem.quantity === 0) status = 'Out of Stock';
+    else if (newItem.quantity < newItem.minRequired) status = 'Low Stock';
+
+    const item: InventoryItem = {
+      ...newItem,
+      id,
+      status
+    };
+    setInventory(prev => [item, ...prev]);
+  };
+
+  const dispenseMedicine = (id: string, quantity: number): boolean => {
+    let success = false;
+    setInventory(prev => prev.map(item => {
+      if (item.id === id) {
+        if (item.quantity >= quantity) {
+          success = true;
+          const newQty = item.quantity - quantity;
+          let status: InventoryItem['status'] = 'In Stock';
+          if (newQty === 0) status = 'Out of Stock';
+          else if (newQty < item.minRequired) status = 'Low Stock';
+
+          // Record a transaction
+          const newTx: Transaction = {
+            id: `TXN-${90800 + transactions.length + 1}`,
+            patientName: 'Outpatient Pharmacy Walk-in',
+            department: 'Pharmacy',
+            amount: Number((quantity * item.pricePerUnit).toFixed(2)),
+            status: 'Paid',
+            date: new Date().toISOString().split('T')[0],
+            paymentMethod: 'Cash'
+          };
+          setTransactions(prevTx => [newTx, ...prevTx]);
+
+          return { ...item, quantity: newQty, status };
+        }
+      }
+      return item;
+    }));
+    return success;
+  };
+
+  const markNotificationRead = (id: string) => {
+    setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
+  };
+
+  const markAllNotificationsRead = () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+  };
+
+  const triggerEmergencyAlert = (message: string) => {
+    const newNtf: SystemNotification = {
+      id: `NTF-${Date.now()}`,
+      title: '🚨 EMERGENCY BROADCAST 🚨',
+      message,
+      time: 'Just now',
+      type: 'emergency',
+      category: 'clinical',
+      read: false
+    };
+    setNotifications(prev => [newNtf, ...prev]);
+  };
+
+  return (
+    <AppContext.Provider value={{
+      currentUser,
+      activeRole,
+      login,
+      logout,
+      setSimulatedRole,
+      currentPage,
+      setCurrentPage,
+      patients,
+      appointments,
+      transactions,
+      insuranceClaims,
+      inventory,
+      notifications,
+      addPatient,
+      bookAppointment,
+      updateAppointmentStatus,
+      addInventoryItem,
+      dispenseMedicine,
+      markNotificationRead,
+      markAllNotificationsRead,
+      triggerEmergencyAlert,
+      theme,
+      toggleTheme
+    }}>
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (context === undefined) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};

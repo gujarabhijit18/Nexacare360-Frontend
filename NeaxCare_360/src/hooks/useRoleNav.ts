@@ -1,0 +1,27 @@
+import { useParams, useNavigate } from 'react-router-dom';
+import type { UserRole } from '@/data/roles';
+import { VALID_ROLES } from '@/data/roles';
+import type { PageId } from '@/context/AppContext';
+
+export function useRoleNav() {
+  const { role } = useParams<{ role: string }>();
+  const navigate = useNavigate();
+  const validRole = (VALID_ROLES.includes(role as UserRole) ? role : 'admin') as UserRole;
+
+  const goTo = (page: PageId) => {
+    const path = page === 'dashboard' ? `/${validRole}/dashboard` : `/${validRole}/${page}`;
+    navigate(path);
+  };
+
+  return { role: validRole, goTo, navigate };
+}
+
+export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
+  admin: ['dashboard', 'patients', 'appointments', 'billing', 'inventory', 'reports', 'notifications', 'profile', 'settings', 'ai-assistant'],
+  doctor: ['dashboard', 'patients', 'appointments', 'reports', 'notifications', 'profile', 'settings'],
+  nurse: ['dashboard', 'patients', 'appointments', 'notifications', 'profile', 'settings'],
+  reception: ['dashboard', 'patients', 'appointments', 'billing', 'notifications', 'profile', 'settings', 'ai-assistant'],
+  accountant: ['dashboard', 'billing', 'reports', 'notifications', 'profile', 'settings'],
+  pharmacy: ['dashboard', 'inventory', 'billing', 'reports', 'notifications', 'profile', 'settings'],
+  lab: ['dashboard', 'patients', 'reports', 'notifications', 'profile', 'settings'],
+};
