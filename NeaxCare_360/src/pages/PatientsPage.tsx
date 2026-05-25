@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Activity, Phone, Mail, Clock } from 'lucide-react';
+import { Plus, Search, X, Activity, Phone, Mail, Clock, MessageCircle, Bell, UserCheck } from 'lucide-react';
+import { initialReminderLogs } from '@/data/patientReminders';
 import type { Patient } from '@/data/patients';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { AIInsightCard } from '@/components/ai/AIInsightCard';
@@ -121,6 +122,29 @@ export function PatientsPage() {
               <div className="mt-4 space-y-2 text-sm text-slate-300">
                 <p className="flex items-center gap-2"><Phone size={14} /> {selectedPatient.phone}</p>
                 <p className="flex items-center gap-2"><Mail size={14} /> {selectedPatient.email}</p>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {(() => {
+                  const reminder = initialReminderLogs.find((r) =>
+                    r.patientName.toLowerCase().includes(selectedPatient.name.split(' ')[0].toLowerCase())
+                  );
+                  return (
+                    <>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-[10px] font-bold text-indigo-300">
+                        <Bell size={10} />
+                        {reminder ? `Reminder: ${reminder.status}` : 'Reminder: Scheduled'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-bold text-emerald-300">
+                        <MessageCircle size={10} />
+                        WhatsApp: {reminder?.channel === 'WhatsApp' ? 'Sent' : 'Ready'}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-[10px] font-bold text-cyan-300">
+                        <UserCheck size={10} />
+                        Follow-up: {reminder?.status === 'Confirmed' ? 'Complete' : 'Pending'}
+                      </span>
+                    </>
+                  );
+                })()}
               </div>
               {selectedPatient.aiRiskLevel && (
                 <div className="mt-4">

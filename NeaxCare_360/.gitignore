@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Production build
+dist/
+build/
+
+# Vite dev cache
+.vite/
+
+# TypeScript incremental build
+*.tsbuildinfo
+
+# Environment variables (never commit secrets)
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Cursor local
+.cursor/
+
+# Test coverage
+coverage/
+
+# ESLint cache
+.eslintcache
