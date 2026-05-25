@@ -43,6 +43,7 @@ interface AppContextType {
   addPatient: (patient: Omit<Patient, 'id'>) => void;
   bookAppointment: (appointment: Omit<Appointment, 'id'>) => void;
   updateAppointmentStatus: (id: string, status: Appointment['status']) => void;
+  rescheduleAppointment: (id: string, date: string, time: string) => void;
   addInventoryItem: (item: Omit<InventoryItem, 'id' | 'status'>) => void;
   dispenseMedicine: (id: string, quantity: number) => boolean;
   markNotificationRead: (id: string) => void;
@@ -90,7 +91,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [patients, setPatients] = useState<Patient[]>(demoPatients);
-  const [appointments, setAppointments] = useState<Appointment[]>(demoAppointments);
+  const [appointments, setAppointments] = useState<Appointment[]>(() => {
+    const localData = localStorage.getItem('nexacare_appointments');
+    if (localData) {
+      try {
+        return JSON.parse(localData);
+      } catch (e) {
+        // Fallback
+      }
+    }
+    const todayStr = new Date().toISOString().split('T')[0];
+    const initial = demoAppointments.map((appt, idx) => {
+      // Map first 3 appointments to today's date dynamically
+      if (idx < 3) {
+        return { ...appt, date: todayStr };
+      }
+      return appt;
+    });
+    localStorage.setItem('nexacare_appointments', JSON.stringify(initial));
+    return initial;
+  });
   const [transactions, setTransactions] = useState<Transaction[]>(recentTransactions);
   const [insuranceClaims, setInsuranceClaims] = useState<InsuranceClaim[]>(demoInsuranceClaims);
   const [inventory, setInventory] = useState<InventoryItem[]>(demoInventory);
@@ -112,6 +132,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('nexacare_appointments', JSON.stringify(appointments));
+  }, [appointments]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -234,6 +258,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAppointments(prev => prev.map(a => a.id === id ? { ...a, status } : a));
   };
 
+  const rescheduleAppointment = (id: string, date: string, time: string) => {
+    setAppointments(prev => prev.map(a => a.id === id ? { ...a, date, time } : a));
+  };
+
   const addInventoryItem = (newItem: Omit<InventoryItem, 'id' | 'status'>) => {
     const id = `INV-${100 + inventory.length + 1}`;
     let status: InventoryItem['status'] = 'In Stock';
@@ -318,6 +346,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addPatient,
       bookAppointment,
       updateAppointmentStatus,
+      rescheduleAppointment,
       addInventoryItem,
       dispenseMedicine,
       markNotificationRead,

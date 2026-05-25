@@ -38,17 +38,53 @@ import { patientSymptoms, fallbackSymptomMapping, SymptomMapping } from '@/data/
 import { initialAppointments, PatientAppointment } from '@/data/patientAppointments';
 import { initialReminderLogs, reminderSchedules, ReminderLog } from '@/data/patientReminders';
 import { initialChatMessages, chatSuggestedReplies, getBotResponse, ChatMessage } from '@/data/patientMessages';
+import { useApp } from '../context/AppContext';
 
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
+  const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment } = useApp();
+
   // Local list of patient appointments (so patient can book, cancel, reschedule)
-  const [appointments, setAppointments] = useState<PatientAppointment[]>(initialAppointments);
-  
+  const [appointments, setAppointments] = useState<PatientAppointment[]>(() => {
+    const localData = localStorage.getItem('nexacare_patient_appointments');
+    if (localData) {
+      try {
+        return JSON.parse(localData);
+      } catch (e) {
+        // Fallback
+      }
+    }
+    return initialAppointments;
+  });
+
   // Local list of reminder logs
-  const [reminderLogs, setReminderLogs] = useState<ReminderLog[]>(initialReminderLogs);
-  
+  const [reminderLogs, setReminderLogs] = useState<ReminderLog[]>(() => {
+    const localData = localStorage.getItem('nexacare_reminder_logs');
+    if (localData) {
+      try {
+        return JSON.parse(localData);
+      } catch (e) {
+        // Fallback
+      }
+    }
+    return initialReminderLogs;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('nexacare_patient_appointments', JSON.stringify(appointments));
+  }, [appointments]);
+
+  useEffect(() => {
+    localStorage.setItem('nexacare_reminder_logs', JSON.stringify(reminderLogs));
+  }, [reminderLogs]);
+
   // Symptom Checker State
   const [symptomsInput, setSymptomsInput] = useState('');
+  const [patientName, setPatientName] = useState('');
+  const [patientMobile, setPatientMobile] = useState('');
+  const [mobileError, setMobileError] = useState('');
+  const [uploadedFile, setUploadedFile] = useState<any>(null);
+  const [fileName, setFileName] = useState<string>('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<SymptomMapping | null>(null);
   const [selectedSlot, setSelectedSlot] = useState('');
@@ -60,7 +96,7 @@ export function PatientAIAssistantPage() {
   });
   const [selectedReminderChannel, setSelectedReminderChannel] = useState<'SMS' | 'WhatsApp' | 'Voice Call'>('WhatsApp');
   const [selectedReminderSchedule, setSelectedReminderSchedule] = useState('24 hours before');
-  
+
   // Rescheduling modal/state
   const [reschedulingAppointment, setReschedulingAppointment] = useState<PatientAppointment | null>(null);
   const [newRescheduleSlot, setNewRescheduleSlot] = useState('');
@@ -89,7 +125,7 @@ export function PatientAIAssistantPage() {
 
   // Tab state for the reminder simulator widget
   const [reminderSimTab, setReminderSimTab] = useState<'whatsapp' | 'sms' | 'voice'>('whatsapp');
-  
+
   // Success toast indicators
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -146,7 +182,7 @@ export function PatientAIAssistantPage() {
   }, [reminderLogs]);
 
   // --- ACTIONS ---
-  
+
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
   };
@@ -173,6 +209,17 @@ export function PatientAIAssistantPage() {
 
   // Book Appointment Action
   const handleBookAppointment = (doc: PatientDoctor, date: string, slot: string, symptomsText: string, urgencyLevel: 'Low' | 'Medium' | 'High' | 'Critical') => {
+    if (!patientName.trim()) {
+      triggerToast('Error: Patient Full Name is required to book an appointment.');
+      return;
+    }
+    if (!patientMobile || patientMobile.length !== 10 || !/^[6-9]\d{9}$/.test(patientMobile)) {
+      setMobileError('Mobile number must start with 6-9 and be exactly 10 digits.');
+      triggerToast('Error: Patient mobile number must start with 6, 7, 8, or 9 and be exactly 10 digits.');
+      return;
+    }
+    setMobileError('');
+
     const newAppointment: PatientAppointment = {
       id: `PAPT-${Math.floor(Math.random() * 900) + 100}`,
       doctorName: doc.name,
@@ -200,12 +247,12 @@ export function PatientAIAssistantPage() {
     // Create a matching Reminder Log
     const newLog: ReminderLog = {
       id: `REML-${Math.floor(Math.random() * 900) + 100}`,
-      patientName: 'You (Patient Portal)',
+      patientName: patientName || 'You (Patient Portal)',
       doctorName: doc.name,
       channel: selectedReminderChannel,
       timeTrigger: selectedReminderSchedule as any,
       status: selectedReminderChannel === 'WhatsApp' ? 'Delivered' : 'Sent',
-      messageBody: selectedReminderChannel === 'WhatsApp' 
+      messageBody: selectedReminderChannel === 'WhatsApp'
         ? `Hello! Reminder: Your appointment with ${doc.name} is scheduled for ${date} at ${slot}. Please reply with: ✓ Confirm, ↺ Reschedule, or ✗ Cancel.`
         : `NEXACARE ALERT: Reminder: Your appointment with ${doc.name} is scheduled for ${date} at ${slot}.`,
       timestamp: new Date().toLocaleString()
@@ -214,9 +261,26 @@ export function PatientAIAssistantPage() {
     setReminderLogs(prev => [newLog, ...prev]);
     setActiveWhatsAppReminder(newLog);
 
+    // Call central bookAppointment context action to update Appointments Page calendar
+    const centralSpecialty = doc.name === 'Dr. Alexander Ross' ? 'Cardiology' : doc.specialty.split(' (')[0];
+    bookAppointment({
+      patientId: 'P-1099',
+      patientName: patientName || 'Abhijeet Gujar',
+      doctorName: doc.name,
+      specialty: centralSpecialty,
+      date: date,
+      time: slot,
+      status: 'Scheduled',
+      type: 'Consultation',
+      room: doc.name === 'Dr. Alexander Ross' ? 'Room 302' : 'Room 105',
+      notes: symptomsText || 'Standard medical checkup mapped by AI assistant.'
+    });
+
     // Reset symptom state
     setSymptomsInput('');
     setAnalysisResult(null);
+    setUploadedFile(null);
+    setFileName('');
 
     triggerToast(`AI scheduled your appointment with ${doc.name} successfully!`);
   };
@@ -241,6 +305,16 @@ export function PatientAIAssistantPage() {
         timestamp: new Date().toLocaleString()
       };
       setReminderLogs(prev => [cancelLog, ...prev]);
+
+      // Synchronize cancellation to central context
+      const matchCentral = centralAppointments.find(
+        c => c.doctorName === cancelledApp.doctorName &&
+          c.date === cancelledApp.date &&
+          c.time === cancelledApp.time
+      );
+      if (matchCentral) {
+        updateAppointmentStatus(matchCentral.id, 'Cancelled');
+      }
     }
 
     triggerToast("Appointment cancelled successfully.");
@@ -277,6 +351,17 @@ export function PatientAIAssistantPage() {
     };
 
     setReminderLogs(prev => [rescheduleLog, ...prev]);
+
+    // Synchronize reschedule to central context
+    const matchCentral = centralAppointments.find(
+      c => c.doctorName === reschedulingAppointment.doctorName &&
+        c.date === reschedulingAppointment.date &&
+        c.time === reschedulingAppointment.time
+    );
+    if (matchCentral) {
+      rescheduleAppointment(matchCentral.id, newRescheduleDate, newRescheduleSlot);
+    }
+
     setReschedulingAppointment(null);
     triggerToast("Appointment rescheduled successfully!");
   };
@@ -357,6 +442,15 @@ export function PatientAIAssistantPage() {
           ...prev,
           [logId]: "✗ Cancelled. Appointment freed in clinical slots."
         }));
+
+        // Cancel central appointment context too
+        const matchCentral = centralAppointments.find(
+          c => c.doctorName === currentLog.doctorName && c.status === 'Scheduled'
+        );
+        if (matchCentral) {
+          updateAppointmentStatus(matchCentral.id, 'Cancelled');
+        }
+
         triggerToast("Appointment cancelled via WhatsApp.");
       } else if (action === 'reschedule') {
         const matchApp = appointments.find(a => a.doctorName === currentLog.doctorName && a.status === 'Upcoming');
@@ -438,7 +532,7 @@ export function PatientAIAssistantPage() {
   const submitVoiceSpeech = () => {
     if (!voiceCallInput.trim() || voiceCallStatus !== 'Connected') return;
     const input = voiceCallInput.trim();
-    
+
     setVoiceCallLogs(prev => [
       ...prev,
       { sender: 'user', text: input, time: `0:${voiceCallTimer < 10 ? '0' : ''}${voiceCallTimer}` }
@@ -458,7 +552,7 @@ export function PatientAIAssistantPage() {
         }, 2000);
         return;
       }
-      
+
       if (lower.includes('no') || lower.includes('cancel') || lower.includes('not coming')) {
         responseText = "Understood. I have recorded a cancellation request. Your slot will be freed. Goodbye!";
         setVoiceCallLogs(prev => [...prev, { sender: 'bot', text: responseText, time: 'Just now' }]);
@@ -483,7 +577,7 @@ export function PatientAIAssistantPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased relative overflow-hidden pb-24 text-left">
-      
+
       {/* Background Animated Gradients */}
       <div className="absolute top-0 left-0 w-full h-[600px] bg-gradient-to-b from-indigo-50/80 via-cyan-50/40 to-transparent pointer-events-none z-0" />
       <div className="absolute top-[20%] right-[-10%] w-[500px] h-[500px] bg-purple-500/5 rounded-full blur-[120px] pointer-events-none" />
@@ -493,10 +587,44 @@ export function PatientAIAssistantPage() {
       <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/80 backdrop-blur-md px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 p-0.5 flex items-center justify-center shadow-lg shadow-indigo-500/15">
-              <div className="h-full w-full rounded-[10px] bg-white flex items-center justify-center">
-                <Sparkles className="h-5 w-5 text-indigo-500" />
-              </div>
+            <div className="shrink-0">
+              <svg viewBox="0 0 100 100" className="h-11 w-11 drop-shadow-sm">
+                {/* Circular white background */}
+                <circle cx="50" cy="50" r="45" fill="white" stroke="#e2e8f0" strokeWidth="1.5" />
+
+                {/* Curved outer arcs representing the circular arrows */}
+                {/* Blue bottom-left arc */}
+                <path d="M 18 68 A 36 36 0 0 0 78 78" fill="none" stroke="#0066cc" strokeWidth="3.5" strokeLinecap="round" />
+                <path d="M 78 78 L 79 70 M 78 78 L 70 81" fill="none" stroke="#0066cc" strokeWidth="3" strokeLinecap="round" />
+
+                {/* Green top-right arc */}
+                <path d="M 82 32 A 36 36 0 0 0 22 22" fill="none" stroke="#22c55e" strokeWidth="3.5" strokeLinecap="round" />
+                <path d="M 22 22 L 21 30 M 22 22 L 30 19" fill="none" stroke="#22c55e" strokeWidth="3" strokeLinecap="round" />
+
+                {/* Plus sign in the top-right */}
+                <g transform="translate(80, 22)">
+                  <circle cx="0" cy="0" r="7" fill="#0066cc" />
+                  <line x1="-4.5" y1="0" x2="4.5" y2="0" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
+                  <line x1="0" y1="-4.5" x2="0" y2="4.5" stroke="white" strokeWidth="2.5" strokeLinecap="round" />
+                </g>
+
+                {/* Heartbeat ECG line in green */}
+                <path d="M 22 62 L 34 62 L 38 52 L 42 72 L 46 42 L 50 66 L 54 62 L 78 62" fill="none" stroke="#22c55e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+
+                {/* Text inside: NexaCare 360 */}
+                <text x="50" y="44" fontFamily="sans-serif" fontSize="13.5" fontWeight="900" textAnchor="middle" fill="#0044aa">
+                  Nexa<tspan fill="#22c55e">Care</tspan>
+                </text>
+
+                <text x="50" y="55" fontFamily="sans-serif" fontSize="11" fontWeight="800" textAnchor="middle" fill="#0066cc">
+                  360
+                </text>
+
+                {/* Smarter Care subtitle */}
+                <text x="50" y="85" fontFamily="sans-serif" fontSize="4.5" fontWeight="800" letterSpacing="0.1" textAnchor="middle" fill="#64748b">
+                  SMARTER CARE, BETTER OUTCOMES
+                </text>
+              </svg>
             </div>
             <div>
               <h1 className="text-lg font-black tracking-tight text-slate-900 flex items-center gap-1.5">
@@ -515,8 +643,8 @@ export function PatientAIAssistantPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 md:px-6 py-8 relative z-10 space-y-8">
-        
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10 space-y-6 sm:space-y-8">
+
         {/* --- SUCCESS TOAST NOTIFICATION --- */}
         <AnimatePresence>
           {toastMessage && (
@@ -541,14 +669,14 @@ export function PatientAIAssistantPage() {
         <section className="relative rounded-3xl overflow-hidden border border-slate-200 bg-white p-6 md:p-10 shadow-xl backdrop-blur-md">
           <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-indigo-500/5 rounded-full blur-[100px] pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-cyan-500/5 rounded-full blur-[80px] pointer-events-none" />
-          
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-indigo-500/15 bg-indigo-50/50 text-[10px] font-bold tracking-wider text-indigo-600 uppercase">
                 <Sparkles className="h-3 w-3" />
                 Futuristic Outpatient Assistant
               </div>
-              
+
               <div className="space-y-3">
                 <h2 className="text-3xl md:text-5xl font-black text-slate-900 leading-tight tracking-tight">
                   AI Healthcare Assistant
@@ -563,7 +691,7 @@ export function PatientAIAssistantPage() {
             <div className="lg:col-span-5 flex justify-center">
               <div className="w-full max-w-[340px] rounded-3xl border border-slate-200 bg-slate-50/85 p-5 shadow-lg relative overflow-hidden group">
                 <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-indigo-500/5 to-transparent opacity-50 pointer-events-none" />
-                
+
                 {/* Glowing Pulse Widget */}
                 <div className="flex flex-col items-center py-6 text-center space-y-4">
                   <div className="relative">
@@ -598,20 +726,67 @@ export function PatientAIAssistantPage() {
         </section>
 
         {/* --- BOOKING WORKFLOW: AI SYMPTOM CHECKER --- */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+
           {/* Left Block: Interactive Input Form (7 cols) */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-5">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
                 <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
                   <Stethoscope className="h-5 w-5 text-indigo-500" />
-                  AI Symptom Triage Box
+                  AI Health Assistant & Appointment Booking
                 </h3>
                 <span className="text-[9px] font-bold py-0.5 px-2 rounded bg-indigo-50 text-indigo-600 border border-indigo-200">NLP Engine V4</span>
               </div>
 
               <div className="space-y-5 text-left">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                      Patient Full Name
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={patientName}
+                        onChange={(e) => setPatientName(e.target.value)}
+                        placeholder="e.g. Your Name"
+                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-xs font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed shadow-sm transition-all"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
+                      Patient Mobile Number
+                    </label>
+                    <div className="relative">
+                      <input
+                        type="tel"
+                        value={patientMobile}
+                        onChange={(e) => {
+                          let value = e.target.value.replace(/\D/g, '');
+                          while (value.length > 0 && !['6', '7', '8', '9'].includes(value.charAt(0))) {
+                            value = value.substring(1);
+                          }
+                          const finalValue = value.slice(0, 10);
+                          setPatientMobile(finalValue);
+                          if (finalValue.length < 10) {
+                            setMobileError('Mobile number must be exactly 10 digits.');
+                          } else {
+                            setMobileError('');
+                          }
+                        }}
+                        placeholder="e.g. 9876543210"
+                        className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500'} rounded-2xl px-4 py-3.5 text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 placeholder-slate-400 leading-relaxed shadow-sm transition-all`}
+                      />
+                    </div>
+                    {mobileError && (
+                      <p className="text-[10px] text-rose-500 font-bold block mt-1">{mobileError}</p>
+                    )}
+                  </div>
+                </div>
+
                 <div className="space-y-2">
                   <label className="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">
                     Describe how you feel (Clinical Complaint)
@@ -624,7 +799,7 @@ export function PatientAIAssistantPage() {
                       placeholder="e.g. Fever, coughing for 3 days and minor chest tightness when breathing deeply..."
                       className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-4 text-xs font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed"
                     />
-                    
+
                     <button
                       type="button"
                       onClick={() => {
@@ -636,6 +811,35 @@ export function PatientAIAssistantPage() {
                     >
                       <Mic className="h-4 w-4" />
                     </button>
+                  </div>
+
+                  {/* Clickable Quick-Fill Demo Chips */}
+                  <div className="space-y-1.5 pt-1 text-left">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
+                      💡 Click a sample symptom to auto-fill for demo:
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: "🫀 Chest Pain (Cardiologist)", text: "Severe chest discomfort with radiating left arm pain and shortness of breath" },
+                        { label: "👁️ Blurry Vision (Ophthalmologist)", text: "Sudden blurry vision, dry eyes, and mild headaches after screen usage" },
+                        { label: "🦵 Knee Stiffness (Orthopedic)", text: "Persistent dull knee pain with stiffness and swelling when walking" },
+                        { label: "🤒 High Fever (Internal Med)", text: "High fever, severe dry cough, and intense throat irritation for 3 days" },
+                        { label: "🩹 Skin Rash (Dermatologist)", text: "Red itchy skin rashes and dry patches spreading across my forearm" },
+                        { label: "🧠 Migraine (Neurologist)", text: "Pulsating severe one-sided headache with extreme sensitivity to light" }
+                      ].map((sample, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setSymptomsInput(sample.text);
+                            triggerToast(`Sample Loaded: "${sample.label}"`);
+                          }}
+                          className="px-2.5 py-1.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-xl text-[10px] font-semibold text-slate-600 hover:text-indigo-600 transition-all cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
+                        >
+                          {sample.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -734,15 +938,13 @@ export function PatientAIAssistantPage() {
                   <div className="grid grid-cols-2 gap-3 text-left">
                     <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
                       <span className="text-[8px] uppercase text-slate-400 font-bold block mb-1">Triage Level</span>
-                      <span className={`text-xs font-black tracking-wide uppercase ${
-                        analysisResult.urgency === 'Critical' ? 'text-rose-600' :
+                      <span className={`text-xs font-black tracking-wide uppercase ${analysisResult.urgency === 'Critical' ? 'text-rose-600' :
                         analysisResult.urgency === 'High' ? 'text-amber-600' :
-                        analysisResult.urgency === 'Medium' ? 'text-cyan-605' : 'text-emerald-600'
-                      } flex items-center gap-1`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${
-                          analysisResult.urgency === 'Critical' ? 'bg-rose-500 animate-ping' :
+                          analysisResult.urgency === 'Medium' ? 'text-cyan-605' : 'text-emerald-600'
+                        } flex items-center gap-1`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${analysisResult.urgency === 'Critical' ? 'bg-rose-500 animate-ping' :
                           analysisResult.urgency === 'High' ? 'bg-amber-500' : 'bg-cyan-500'
-                        }`} />
+                          }`} />
                         {analysisResult.urgency}
                       </span>
                     </div>
@@ -773,7 +975,7 @@ export function PatientAIAssistantPage() {
                       <div className="space-y-4">
                         <div>
                           <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block mb-2">Recommended Specialist</span>
-                          
+
                           <div className="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/50 flex items-center gap-3.5 shadow-sm">
                             {brokenImages[matchedDoc.id] ? (
                               <div className="h-10 w-10 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center shrink-0">
@@ -826,6 +1028,57 @@ export function PatientAIAssistantPage() {
                           </div>
                         </div>
 
+                        {/* Document Upload Field */}
+                        <div className="space-y-1.5 text-left">
+                          <span className="text-[8px] uppercase font-bold text-slate-400 block mb-1">
+                            Upload Clinical Report / Labs (Optional)
+                          </span>
+                          <div className="relative">
+                            <label className="flex items-center justify-center gap-2 p-3.5 rounded-2xl border border-dashed border-indigo-200 bg-white hover:bg-indigo-50/20 cursor-pointer transition-all shadow-sm">
+                              <input
+                                type="file"
+                                onChange={(e) => {
+                                  if (e.target.files && e.target.files[0]) {
+                                    setUploadedFile(e.target.files[0]);
+                                    setFileName(e.target.files[0].name);
+                                    triggerToast(`Document "${e.target.files[0].name}" uploaded successfully!`);
+                                  }
+                                }}
+                                className="hidden"
+                              />
+                              <div className="flex items-center gap-2">
+                                <div className="h-6 w-6 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0 border border-indigo-200">
+                                  <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    strokeWidth="2.5"
+                                    stroke="currentColor"
+                                    className="h-3.5 w-3.5 text-indigo-600"
+                                  >
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+                                  </svg>
+                                </div>
+                                <span className="text-[10px] font-bold text-slate-700">
+                                  {fileName ? fileName : 'Upload Medical PDFs, Labs, or Images'}
+                                </span>
+                              </div>
+                            </label>
+                            {fileName && (
+                              <button
+                                onClick={() => {
+                                  setUploadedFile(null);
+                                  setFileName('');
+                                }}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-500 rounded-full hover:bg-slate-100 shrink-0"
+                                type="button"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
                         {/* Health insights list */}
                         <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-2 shadow-sm">
                           <span className="text-[8px] uppercase text-indigo-600 font-bold block tracking-wider">
@@ -867,10 +1120,10 @@ export function PatientAIAssistantPage() {
         </section>
 
         {/* --- INTERACTIVE REMINDER AUTOMATION SIMULATORS --- */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+
           {/* Left Block: Channels list & simulated logs (6 columns) */}
-          <div className="lg:col-span-6 space-y-6 text-left">
+          <div className="lg:col-span-6 space-y-5 text-left">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-md">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-5">
                 <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
@@ -886,27 +1139,24 @@ export function PatientAIAssistantPage() {
               <div className="grid grid-cols-3 gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-200 mb-5 shadow-inner">
                 <button
                   onClick={() => setReminderSimTab('whatsapp')}
-                  className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    reminderSimTab === 'whatsapp' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
-                  }`}
+                  className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${reminderSimTab === 'whatsapp' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
+                    }`}
                 >
                   <MessageSquare className="h-3.5 w-3.5" />
                   WhatsApp
                 </button>
                 <button
                   onClick={() => setReminderSimTab('sms')}
-                  className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    reminderSimTab === 'sms' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
-                  }`}
+                  className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${reminderSimTab === 'sms' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
+                    }`}
                 >
                   <MessageCircle className="h-3.5 w-3.5" />
                   SMS Gateway
                 </button>
                 <button
                   onClick={() => setReminderSimTab('voice')}
-                  className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    reminderSimTab === 'voice' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
-                  }`}
+                  className={`py-2 px-2.5 rounded-xl text-[10px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${reminderSimTab === 'voice' ? 'bg-indigo-600 text-white shadow-lg' : 'text-slate-500 hover:text-slate-700'
+                    }`}
                 >
                   <Phone className="h-3.5 w-3.5" />
                   Outbound Call
@@ -928,23 +1178,21 @@ export function PatientAIAssistantPage() {
                         <div
                           key={log.id}
                           onClick={() => setActiveWhatsAppReminder(log)}
-                          className={`p-3 rounded-2xl border transition-all text-left flex justify-between items-center cursor-pointer ${
-                            isSessionActive 
-                              ? 'bg-indigo-50/60 border-indigo-200 shadow-sm' 
-                              : 'bg-slate-50/50 border-slate-200 hover:border-slate-300'
-                          }`}
+                          className={`p-3 rounded-2xl border transition-all text-left flex justify-between items-center cursor-pointer ${isSessionActive
+                            ? 'bg-indigo-50/60 border-indigo-200 shadow-sm'
+                            : 'bg-slate-50/50 border-slate-200 hover:border-slate-300'
+                            }`}
                         >
                           <div>
-                            <span className="text-[10px] font-black text-slate-900 block">To: You ({log.doctorName} Alert)</span>
+                            <span className="text-[10px] font-black text-slate-900 block">To: {log.patientName} ({log.doctorName} Alert)</span>
                             <span className="text-[8px] text-slate-505 font-mono block mt-0.5">{log.timestamp}</span>
                           </div>
-                          
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-bold ${
-                            log.status === 'Confirmed' ? 'bg-emerald-50 border border-emerald-200 text-emerald-600' :
+
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[8px] font-bold ${log.status === 'Confirmed' ? 'bg-emerald-50 border border-emerald-200 text-emerald-600' :
                             log.status === 'Cancelled' ? 'bg-rose-50 border border-rose-200 text-rose-600' :
-                            log.status === 'Rescheduled' ? 'bg-amber-50 border border-amber-200 text-amber-600' :
-                            'bg-slate-100 border border-slate-200 text-slate-500'
-                          }`}>
+                              log.status === 'Rescheduled' ? 'bg-amber-50 border border-amber-200 text-amber-600' :
+                                'bg-slate-100 border border-slate-200 text-slate-500'
+                            }`}>
                             {log.status}
                           </span>
                         </div>
@@ -995,7 +1243,7 @@ export function PatientAIAssistantPage() {
                         className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex justify-between items-center text-left shadow-sm"
                       >
                         <div>
-                          <span className="text-[10px] font-bold text-slate-800">Outbound Voice Agent to: You</span>
+                          <span className="text-[10px] font-bold text-slate-800">Outbound Voice Agent to: {log.patientName}</span>
                           <span className="text-[8px] text-slate-505 block font-mono mt-0.5">Doctor: {log.doctorName} ({log.timeTrigger})</span>
                         </div>
 
@@ -1021,7 +1269,7 @@ export function PatientAIAssistantPage() {
 
           {/* Right Block: Live Previews (6 columns) */}
           <div className="lg:col-span-6 space-y-6">
-            
+
             {/* WHATSAPP WIREFRAME SCREEN */}
             {reminderSimTab === 'whatsapp' && (
               <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xl">
@@ -1050,21 +1298,20 @@ export function PatientAIAssistantPage() {
                             <p className="text-[10px] text-slate-700 leading-relaxed font-sans">
                               {activeWhatsAppReminder.messageBody}
                             </p>
-                            
+
                             {/* Interactive Options Buttons */}
                             <div className="flex flex-col gap-1.5 pt-1.5 border-t border-slate-105">
                               <button
                                 onClick={() => handleWhatsAppActionResponse(activeWhatsAppReminder.id, 'confirm')}
                                 disabled={activeWhatsAppReminder.status === 'Confirmed'}
-                                className={`w-full py-1.5 rounded-lg text-[9px] font-black cursor-pointer transition-colors text-center ${
-                                  activeWhatsAppReminder.status === 'Confirmed'
-                                    ? 'bg-emerald-50 text-emerald-600 border border-emerald-200/50'
-                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
-                                }`}
+                                className={`w-full py-1.5 rounded-lg text-[9px] font-black cursor-pointer transition-colors text-center ${activeWhatsAppReminder.status === 'Confirmed'
+                                  ? 'bg-emerald-50 text-emerald-600 border border-emerald-200/50'
+                                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                                  }`}
                               >
                                 ✓ Confirm Outpatient Slot
                               </button>
-                              
+
                               <div className="grid grid-cols-2 gap-1.5">
                                 <button
                                   onClick={() => handleWhatsAppActionResponse(activeWhatsAppReminder.id, 'reschedule')}
@@ -1111,7 +1358,7 @@ export function PatientAIAssistantPage() {
                     <span className="text-[10px] text-slate-800 font-black">SMS GATEWAY DIALER</span>
                     <span className="h-2 w-2 rounded-full bg-emerald-500" />
                   </div>
-                  
+
                   <div className="flex-1 p-4 space-y-4 overflow-y-auto">
                     <div className="p-4 bg-white border border-slate-200 rounded-2xl max-w-[85%] text-left font-mono text-[9px] leading-relaxed text-slate-600 space-y-2 shadow-sm">
                       <p className="text-indigo-606 font-bold">NEXACARE-ALERT Gateway:</p>
@@ -1182,11 +1429,10 @@ export function PatientAIAssistantPage() {
                       <div className="flex-1 bg-white/80 border border-slate-200 rounded-2xl p-3 h-28 overflow-y-auto space-y-2.5 text-[9px] shadow-inner">
                         {voiceCallLogs.map((msg, idx) => (
                           <div key={idx} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'}`}>
-                            <div className={`p-2 rounded-2xl max-w-[85%] text-left leading-relaxed shadow-sm ${
-                              msg.sender === 'bot'
-                                ? 'bg-slate-100 border border-slate-200 text-slate-700 font-sans'
-                                : 'bg-cyan-600 text-white font-semibold font-mono'
-                            }`}>
+                            <div className={`p-2 rounded-2xl max-w-[85%] text-left leading-relaxed shadow-sm ${msg.sender === 'bot'
+                              ? 'bg-slate-100 border border-slate-200 text-slate-700 font-sans'
+                              : 'bg-cyan-600 text-white font-semibold font-mono'
+                              }`}>
                               {msg.text}
                             </div>
                           </div>
@@ -1260,8 +1506,8 @@ export function PatientAIAssistantPage() {
         </section>
 
         {/* --- MY CLINICAL SPACE: MY HEALTH DASHBOARD --- */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 text-left">
-          
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 text-left">
+
           {/* AI Clinical Insights & Alerts (12 Columns) */}
           <div className="lg:col-span-12 space-y-6">
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl space-y-5">
@@ -1395,7 +1641,7 @@ export function PatientAIAssistantPage() {
 
       {/* --- FLOATING CHAT WIDGET & PANEL --- */}
       <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end space-y-4">
-        
+
         {/* Floating Chat Panel */}
         <AnimatePresence>
           {showChatbot && (
@@ -1426,7 +1672,7 @@ export function PatientAIAssistantPage() {
                     <Languages className="h-3 w-3" />
                     {chatbotLanguage}
                   </div>
-                  
+
                   <button onClick={() => setShowChatbot(false)} className="text-slate-300 hover:text-white">
                     <X className="h-4 w-4" />
                   </button>
@@ -1437,11 +1683,10 @@ export function PatientAIAssistantPage() {
               <div className="flex-1 p-4 overflow-y-auto space-y-4 bg-slate-50/40 shadow-inner">
                 {chatMessages.map((msg) => (
                   <div key={msg.id} className={`flex ${msg.sender === 'bot' ? 'justify-start' : 'justify-end'} text-left`}>
-                    <div className={`p-3 rounded-2xl max-w-[85%] text-xs leading-relaxed shadow-sm ${
-                      msg.sender === 'bot'
-                        ? 'bg-white border border-slate-202 text-slate-805'
-                        : 'bg-indigo-600 text-white font-medium'
-                    }`}>
+                    <div className={`p-3 rounded-2xl max-w-[85%] text-xs leading-relaxed shadow-sm ${msg.sender === 'bot'
+                      ? 'bg-white border border-slate-202 text-slate-805'
+                      : 'bg-indigo-600 text-white font-medium'
+                      }`}>
                       {msg.text}
                       <span className="text-[7px] text-slate-400 block text-right mt-1 font-mono">{msg.timestamp}</span>
                     </div>
@@ -1457,7 +1702,7 @@ export function PatientAIAssistantPage() {
                     </div>
                   </div>
                 )}
-                
+
                 <div ref={chatEndRef} />
               </div>
 
@@ -1486,7 +1731,7 @@ export function PatientAIAssistantPage() {
                   }}
                   className="flex-1 bg-white border border-slate-202 rounded-xl px-3 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none focus:border-indigo-505 shadow-sm"
                 />
-                
+
                 <button
                   onClick={() => handleChatbotSend('')}
                   className="h-8 w-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center transition-colors cursor-pointer shadow-sm"
@@ -1511,7 +1756,7 @@ export function PatientAIAssistantPage() {
             ) : (
               <MessageSquare className="h-6 w-6 text-indigo-500" />
             )}
-            
+
             {/* Pulsing online green point */}
             <span className="absolute top-1 right-1 h-3 w-3 rounded-full bg-emerald-500 border border-white" />
           </div>
