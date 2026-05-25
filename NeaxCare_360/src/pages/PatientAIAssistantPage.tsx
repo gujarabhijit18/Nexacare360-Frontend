@@ -643,7 +643,7 @@ export function PatientAIAssistantPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10 space-y-6 sm:space-y-8">
+      <main className="w-full px-4 sm:px-6 lg:px-10 py-5 sm:py-6 relative z-10 space-y-5 sm:space-y-6">
 
         {/* --- SUCCESS TOAST NOTIFICATION --- */}
         <AnimatePresence>
@@ -666,7 +666,7 @@ export function PatientAIAssistantPage() {
         </AnimatePresence>
 
         {/* --- HERO SECTION --- */}
-        <section className="relative rounded-3xl overflow-hidden border border-slate-200 bg-white p-6 md:p-10 shadow-xl backdrop-blur-md">
+        <section className="relative rounded-2xl overflow-hidden border border-slate-200 bg-gradient-to-br from-white via-indigo-50/30 to-cyan-50/20 p-5 md:p-7 shadow-lg backdrop-blur-md">
           <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-indigo-500/5 rounded-full blur-[100px] pointer-events-none" />
           <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-cyan-500/5 rounded-full blur-[80px] pointer-events-none" />
 
@@ -678,7 +678,7 @@ export function PatientAIAssistantPage() {
               </div>
 
               <div className="space-y-3">
-                <h2 className="text-3xl md:text-5xl font-black text-slate-900 leading-tight tracking-tight">
+                <h2 className="text-2xl md:text-4xl font-black text-slate-900 leading-tight tracking-tight">
                   AI Healthcare Assistant
                 </h2>
                 <p className="text-base md:text-lg text-slate-600 font-medium max-w-xl">
@@ -730,7 +730,7 @@ export function PatientAIAssistantPage() {
 
           {/* Left Block: Interactive Input Form (7 cols) */}
           <div className="lg:col-span-7 space-y-5">
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-md">
               <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
                 <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
                   <Stethoscope className="h-5 w-5 text-indigo-500" />
@@ -1124,7 +1124,7 @@ export function PatientAIAssistantPage() {
 
           {/* Left Block: Channels list & simulated logs (6 columns) */}
           <div className="lg:col-span-6 space-y-5 text-left">
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-md">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-md">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-5">
                 <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
                   <Bell className="h-5 w-5 text-indigo-500" />
@@ -1567,6 +1567,102 @@ export function PatientAIAssistantPage() {
             </div>
           </div>
 
+        </section>
+
+
+        {/* --- EMERGENCY CONTACTS --- */}
+        <section className="text-left">
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-md space-y-5">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+              <h3 className="text-base font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-rose-500" />
+                Emergency Contacts
+              </h3>
+              <span className="text-[9px] font-bold py-0.5 px-2 rounded bg-rose-50 text-rose-600 border border-rose-200">SOS Ready</span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {[
+                { name: 'NexaCare Emergency Desk', role: '24/7 Hospital Helpline', phone: '1800-NEXA-911', type: 'emergency' },
+                { name: 'Dr. Alexander Ross', role: 'Primary Cardiologist', phone: '+91 98765 43210', type: 'doctor' },
+                { name: 'Priya Sharma (Family)', role: 'Emergency Guardian', phone: '+91 87654 32109', type: 'family' },
+              ].map((c, i) => (
+                <div key={i} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3 shadow-sm">
+                  <div className="flex items-center gap-3">
+                    <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 text-base ${c.type === 'emergency' ? 'bg-rose-50 border border-rose-200' : c.type === 'doctor' ? 'bg-indigo-50 border border-indigo-200' : 'bg-emerald-50 border border-emerald-200'}`}>
+                      {c.type === 'emergency' ? '🚨' : c.type === 'doctor' ? '👨‍⚕️' : '👨‍👩‍👧'}
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">{c.name}</span>
+                      <span className="text-[9px] text-slate-500 block">{c.role}</span>
+                    </div>
+                  </div>
+                  <a href={`tel:${c.phone}`} className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[9px] font-bold transition-all shrink-0 shadow-sm">
+                    <Phone className="h-3 w-3" />
+                    Call
+                  </a>
+                </div>
+              ))}
+            </div>
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse shrink-0" />
+              <p className="text-[9px] text-rose-700 font-semibold">AI SOS: In emergency, press the chatbot and type "EMERGENCY" for instant triage.</p>
+            </div>
+          </div>
+        </section>
+
+
+        {/* --- AI HEALTH TIPS --- */}
+        <section className="text-left">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-md space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="h-7 w-7 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center justify-center shrink-0">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">AI Patient Health Tips</h3>
+                  <p className="text-[9px] text-slate-500 font-medium">Symptom-aware daily recommendations</p>
+                </div>
+              </div>
+              <span className="text-[9px] font-bold py-0.5 px-2 rounded bg-indigo-50 text-indigo-600 border border-indigo-200">NLP-Powered</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {[
+                { tip: 'Drink 8–10 glasses of water daily to support kidney function and maintain healthy blood pressure.', icon: '💧', label: 'Hydration', color: 'cyan' },
+                { tip: 'Walk 30 min every morning to improve cardiovascular health and reduce systemic inflammation.', icon: '🚶', label: 'Activity', color: 'emerald' },
+                { tip: 'Sleep 7–8 hours nightly. Poor sleep elevates cortisol, disrupts insulin and weakens immunity.', icon: '😴', label: 'Sleep', color: 'indigo' },
+                { tip: 'Track chest pain, shortness of breath, or arm tingling — report immediately to your cardiologist.', icon: '🫀', label: 'Cardiac Alert', color: 'rose' },
+                { tip: 'Avoid self-medicating. Always verify prescriptions through your NexaCare verified specialist.', icon: '💊', label: 'Medication Safety', color: 'amber' },
+                { tip: 'Persistent fever above 101°F for 3+ days warrants immediate outpatient consultation and labs.', icon: '🤒', label: 'Fever Watch', color: 'orange' },
+                { tip: 'Monitor blood pressure twice daily if you are on cardiac or hypertension medication.', icon: '🩺', label: 'BP Monitoring', color: 'blue' },
+                { tip: 'Blurry vision or sudden eye pain can indicate systemic conditions — consult ophthalmology early.', icon: '👁️', label: 'Vision Health', color: 'violet' },
+                { tip: 'Skin rashes that spread or itch intensely may signal allergic reactions — avoid scratching and consult dermatology.', icon: '🩹', label: 'Skin Alert', color: 'pink' },
+              ].map((t, i) => {
+                const colors: Record<string, { bg: string; border: string; badge: string; text: string }> = {
+                  cyan:   { bg: 'bg-cyan-50',   border: 'border-cyan-100',   badge: 'bg-cyan-100 text-cyan-700',   text: 'text-cyan-600' },
+                  emerald:{ bg: 'bg-emerald-50', border: 'border-emerald-100',badge: 'bg-emerald-100 text-emerald-700', text: 'text-emerald-600' },
+                  indigo: { bg: 'bg-indigo-50',  border: 'border-indigo-100', badge: 'bg-indigo-100 text-indigo-700', text: 'text-indigo-600' },
+                  rose:   { bg: 'bg-rose-50',    border: 'border-rose-100',   badge: 'bg-rose-100 text-rose-700',   text: 'text-rose-600' },
+                  amber:  { bg: 'bg-amber-50',   border: 'border-amber-100',  badge: 'bg-amber-100 text-amber-700', text: 'text-amber-600' },
+                  orange: { bg: 'bg-orange-50',  border: 'border-orange-100', badge: 'bg-orange-100 text-orange-700',text: 'text-orange-600' },
+                  blue:   { bg: 'bg-blue-50',    border: 'border-blue-100',   badge: 'bg-blue-100 text-blue-700',   text: 'text-blue-600' },
+                  violet: { bg: 'bg-violet-50',  border: 'border-violet-100', badge: 'bg-violet-100 text-violet-700',text: 'text-violet-600' },
+                  pink:   { bg: 'bg-pink-50',    border: 'border-pink-100',   badge: 'bg-pink-100 text-pink-700',   text: 'text-pink-600' },
+                };
+                const c = colors[t.color];
+                return (
+                  <div key={i} className={`p-3.5 rounded-xl border ${c.bg} ${c.border} space-y-2 shadow-sm`}>
+                    <div className="flex items-center justify-between">
+                      <span className="text-lg">{t.icon}</span>
+                      <span className={`text-[8px] font-bold px-1.5 py-0.5 rounded-full ${c.badge}`}>{t.label}</span>
+                    </div>
+                    <p className="text-[10px] text-slate-700 leading-relaxed font-medium">{t.tip}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-[9px] text-slate-400 font-mono pt-1">⚠ These tips are AI-generated guidance only. Always consult your assigned NexaCare specialist before making health decisions.</p>
+          </div>
         </section>
 
         {/* --- RESCHEDULE TIMING MODAL --- */}
