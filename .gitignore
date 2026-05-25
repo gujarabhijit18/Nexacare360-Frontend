@@ -79,3 +79,4 @@ Desktop.ini
 *.tgz
 .vercel
 .netlify
+node_modules/
