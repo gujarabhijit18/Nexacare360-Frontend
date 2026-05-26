@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, demoUsers } from '../data/users';
-import { ROLE_CREDENTIALS } from '../data/roles';
+import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
 import { Appointment, demoAppointments } from '../data/appointments';
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
@@ -25,6 +25,13 @@ interface AppContextType {
   currentUser: User | null;
   activeRole: User['role'];
   login: (email: string, password: string) => boolean;
+  loginWithApiUser: (profile: {
+    id: number | string;
+    email: string;
+    full_name: string;
+    role_name: string;
+    profile_image?: string | null;
+  }) => boolean;
   logout: () => void;
   setSimulatedRole: (role: User['role']) => void;
 
@@ -182,9 +189,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return false;
   };
 
+  const loginWithApiUser = (profile: {
+    id: number | string;
+    email: string;
+    full_name: string;
+    role_name: string;
+    profile_image?: string | null;
+  }): boolean => {
+    const roleEntry = Object.entries(ROLE_LABELS).find(
+      ([, label]) => label.toLowerCase() === profile.role_name.toLowerCase()
+    );
+    const role = (roleEntry?.[0] ?? 'admin') as UserRole;
+
+    const apiUser: User = {
+      id: String(profile.id),
+      email: profile.email,
+      name: profile.full_name,
+      role,
+      avatar:
+        profile.profile_image ??
+        demoUsers.find((u) => u.role === role)?.avatar ??
+        demoUsers[0].avatar,
+      status: 'active',
+    };
+
+    setCurrentUser(apiUser);
+    setActiveRole(role);
+    setCurrentPage('dashboard');
+    persistSession(apiUser);
+    setTheme('light');
+    localStorage.setItem(THEME_KEY, 'light');
+    return true;
+  };
 
   const logout = () => {
     clearSession();
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
     setCurrentUser(null);
     setCurrentPage('dashboard');
   };
@@ -334,6 +375,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentUser,
       activeRole,
       login,
+      loginWithApiUser,
       logout,
       setSimulatedRole,
       currentPage,
