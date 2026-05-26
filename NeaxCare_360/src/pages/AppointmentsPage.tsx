@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -19,7 +19,7 @@ import { Appointment } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 
 export const AppointmentsPage: React.FC = () => {
-  const { theme, appointments, updateAppointmentStatus, bookAppointment, patients } = useApp();
+  const { appointments, updateAppointmentStatus, bookAppointment, patients } = useApp();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'In-Progress' | 'Completed' | 'Cancelled'>('All');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -162,6 +162,15 @@ export const AppointmentsPage: React.FC = () => {
     return h > 12 ? `${h - 12} PM` : `${h} AM`;
   };
 
+  const appointmentStats = useMemo(() => {
+    const todayKey = formatDateString(new Date());
+    return {
+      total: appointments.length,
+      today: appointments.filter((a) => a.date === todayKey).length,
+      completed: appointments.filter((a) => a.status === 'Completed').length,
+    };
+  }, [appointments]);
+
   const filteredAppts = appointments.filter(a => {
     const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
                           a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
@@ -214,6 +223,37 @@ export const AppointmentsPage: React.FC = () => {
               </button>
             );
           })}
+        </div>
+      </div>
+
+      {/* Appointment stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
+          <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
+            <Calendar size={22} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total Appointments</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{appointmentStats.total}</h3>
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
+          <div className="p-3 bg-sky-50 text-sky-600 rounded-xl shrink-0">
+            <Clock size={22} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Today&apos;s Slots</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{appointmentStats.today}</h3>
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
+          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
+            <Check size={22} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Completed</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{appointmentStats.completed}</h3>
+          </div>
         </div>
       </div>
 

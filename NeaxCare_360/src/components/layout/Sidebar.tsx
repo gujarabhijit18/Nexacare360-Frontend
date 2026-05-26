@@ -20,12 +20,14 @@ import {
   ChevronDown,
   Sparkles,
   Bot,
+  UserCheck,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
 const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   dashboard: LayoutDashboard,
   patients: Users,
+  'staff-management': UserCheck,
   appointments: Calendar,
   billing: CreditCard,
   inventory: Package,
@@ -39,6 +41,7 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
 const LABELS: Record<PageId, string> = {
   dashboard: 'Dashboard',
   patients: 'Patients',
+  'staff-management': 'Doctor & Staff',
   appointments: 'Appointments',
   billing: 'Billing & Payments',
   inventory: 'Inventory',

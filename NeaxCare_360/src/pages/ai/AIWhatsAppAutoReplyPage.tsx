@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { MessageCircle } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -58,21 +59,18 @@ export function AIWhatsAppAutoReplyPage() {
               ))}
             </div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Delivery Analytics</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={deliveryAnalytics}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="day" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Bar dataKey="sent" fill="#25D366" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="read" fill="#128C7E" radius={[4, 4, 0, 0]} opacity={0.8} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Delivery Analytics" subtitle="Messages sent vs read" variant="light" isEmpty={deliveryAnalytics.length === 0}>
+            <BarAnalyticsChart
+              data={deliveryAnalytics}
+              xKey="day"
+              bars={[
+                { dataKey: 'sent', name: 'Sent', color: '#25D366' },
+                { dataKey: 'delivered', name: 'Delivered', color: '#128C7E' },
+                { dataKey: 'read', name: 'Read', color: '#0891b2' },
+              ]}
+              variant="light"
+            />
+          </ChartCardShell>
         </>
       }
       sidebar={

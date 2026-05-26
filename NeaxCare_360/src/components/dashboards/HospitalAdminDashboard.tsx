@@ -1,8 +1,9 @@
-import { Heart, Bed, UserCheck, TrendingUp, Users, Calendar } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { Heart, Bed, UserCheck, TrendingUp, Calendar } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { cn } from '@/lib/utils';
 import { OccupancyChart } from '@/components/charts/OccupancyChart';
 import { RevenueForecastChart } from '@/components/charts/RevenueForecastChart';
 import { AIInsightCard } from '@/components/ai/AIInsightCard';
@@ -16,6 +17,46 @@ import { queuePrediction, appointmentTrends } from '@/data/forecast';
 import { demoInventory } from '@/data/inventory';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { RadialKpiChart } from '@/components/charts/RadialKpiChart';
+
+const kpiIconColorMap = {
+  blue: 'text-blue-600 bg-blue-50 border-blue-200',
+  cyan: 'text-cyan-600 bg-cyan-50 border-cyan-200',
+  emerald: 'text-emerald-600 bg-emerald-50 border-emerald-200',
+  rose: 'text-rose-600 bg-rose-50 border-rose-200',
+} as const;
+
+function AdminKpiStatCard({
+  title,
+  value,
+  change,
+  icon: Icon,
+  color = 'blue',
+}: {
+  title: string;
+  value: string;
+  change?: string;
+  icon: LucideIcon;
+  color?: keyof typeof kpiIconColorMap;
+}) {
+  return (
+    <GlassCard className="relative h-full" hover={false}>
+      <div className="flex justify-between items-start">
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
+          <h3 className="text-2xl font-bold tracking-tight text-black">{value}</h3>
+          {change && (
+            <span className="text-[10px] text-cyan-600 font-semibold block">{change}</span>
+          )}
+        </div>
+        <div className={cn('p-3 rounded-xl border', kpiIconColorMap[color])}>
+          <Icon size={20} />
+        </div>
+      </div>
+    </GlassCard>
+  );
+}
 
 export function HospitalAdminDashboard() {
   const { patients, appointments } = useApp();
@@ -25,10 +66,15 @@ export function HospitalAdminDashboard() {
   const recommendations = getRecommendationsForRole('admin');
   const lowStock = demoInventory.filter(i => i.status !== 'In Stock').length;
 
+  const onDutyCount = demoStaff.filter((s) => s.status === 'on-duty').length;
+  const staffDutyPercent = demoStaff.length
+    ? Math.round((onDutyCount / demoStaff.length) * 100)
+    : 0;
+
   const metrics = [
     { title: 'Current Inpatients', value: `${patients.filter(p => ['Inpatient', 'ICU'].includes(p.status)).length}`, change: '94% discharge index', icon: Heart, color: 'rose' as const },
     { title: 'Bed Occupancy', value: '84.2%', change: '34 beds available', icon: Bed, color: 'cyan' as const },
-    { title: 'Clinicians On Duty', value: `${demoStaff.filter(s => s.status === 'on-duty').length}`, change: 'AI staff scheduling', icon: UserCheck, color: 'blue' as const },
+    { title: 'Clinicians On Duty', value: `${onDutyCount}`, change: 'AI staff scheduling', icon: UserCheck, color: 'blue' as const },
     { title: 'Daily Revenue', value: '$24,890', change: '+18.4% vs yesterday', icon: TrendingUp, color: 'emerald' as const },
   ];
 
@@ -39,11 +85,26 @@ export function HospitalAdminDashboard() {
         <p className="text-slate-400 text-sm mt-1">AI-powered command center — Metro Health</p>
       </div>
       <BentoGrid>
-        {metrics.map((m, i) => (
+        {metrics.map((m) => (
           <BentoCell key={m.title}>
-            <KpiCard {...m} delay={i} />
+            <AdminKpiStatCard {...m} />
           </BentoCell>
         ))}
+        <BentoCell>
+          <ChartCardShell title="Bed Occupancy" variant="dark" className="h-full">
+            <RadialKpiChart value={84.2} max={100} label="Occupancy" sublabel="34 beds free" color="#22d3ee" variant="dark" />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell title="Discharge Index" variant="dark" className="h-full">
+            <RadialKpiChart value={94} max={100} label="Discharge" sublabel="94% index" color="#10b981" variant="dark" />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell title="Staff On Duty" variant="dark" className="h-full">
+            <RadialKpiChart value={staffDutyPercent} max={100} label="Clinicians" sublabel={`${onDutyCount} active`} color="#3b82f6" variant="dark" />
+          </ChartCardShell>
+        </BentoCell>
         <BentoCell span={2}>
           <OccupancyChart />
         </BentoCell>

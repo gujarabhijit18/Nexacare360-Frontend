@@ -1,6 +1,7 @@
 import { BedDouble } from 'lucide-react';
-import { Line, LineChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -51,21 +52,17 @@ export function AIBedOccupancyPage() {
               </div>
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">ICU Forecast</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={icuChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="day" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="predicted" stroke="#6366f1" strokeWidth={2} />
-                  <Line type="monotone" dataKey="actual" stroke="#10b981" strokeWidth={2} strokeDasharray="4 4" />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="ICU Forecast" subtitle="Predicted vs actual occupancy" variant="light" isEmpty={icuChartData.length === 0}>
+            <LineAnalyticsChart
+              data={icuChartData}
+              xKey="day"
+              lines={[
+                { dataKey: 'predicted', name: 'Predicted', color: '#6366f1' },
+                { dataKey: 'actual', name: 'Actual', color: '#10b981', strokeDasharray: '4 4' },
+              ]}
+              variant="light"
+            />
+          </ChartCardShell>
         </>
       }
       sidebar={

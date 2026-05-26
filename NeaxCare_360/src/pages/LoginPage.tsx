@@ -1,21 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import {
-  Mail,
-  Eye,
-  EyeOff,
-  Building,
-  Stethoscope,
-  HeartPulse,
-  UserPlus,
-  Coins,
-  Pill,
-  FlaskConical,
-} from 'lucide-react';
+import { Mail, Eye, EyeOff } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { ROLE_LABELS } from '@/data/roles';
 import type { UserRole } from '@/data/roles';
 import { LoginVisualPanel } from '@/components/login/LoginVisualPanel';
 import { LoginBrandHeader } from '@/components/login/LoginBrandHeader';
+import {
+  loginApi,
+  sendOtpApi,
+  activateAccountApi,
+  getMeApi,
+  forgotPasswordApi,
+  resetPasswordApi,
+} from '../api/api';
 
 const LOGIN = {
   primary: '#5B2D6E',
@@ -23,31 +21,96 @@ const LOGIN = {
   focusRing: 'focus:ring-[#5B2D6E]/25 focus:border-[#5B2D6E]',
 };
 
-const ROLES: {
-  role: UserRole;
-  email: string;
-  name: string;
-  icon: typeof Building;
-}[] = [
-  { role: 'admin', email: 'admin@nexacare.ai', name: 'Admin', icon: Building },
-  { role: 'doctor', email: 'doctor@nexacare.ai', name: 'Doctor', icon: Stethoscope },
-  { role: 'nurse', email: 'nurse@nexacare.ai', name: 'Nurse', icon: HeartPulse },
-  { role: 'reception', email: 'reception@nexacare.ai', name: 'Reception', icon: UserPlus },
-  { role: 'accountant', email: 'accountant@nexacare.ai', name: 'Accountant', icon: Coins },
-  { role: 'pharmacy', email: 'pharmacy@nexacare.ai', name: 'Pharmacy', icon: Pill },
-  { role: 'lab', email: 'lab@nexacare.ai', name: 'Lab', icon: FlaskConical },
-];
-
 const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${LOGIN.focusRing}`;
 
+type AuthView = 'signin' | 'forgot';
+
+function getApiErrorMessage(err: unknown): string {
+  if (typeof err === 'string') return err;
+  if (!err || typeof err !== 'object') return 'Something went wrong';
+
+  if ('detail' in err) {
+    const detail = (err as { detail: unknown }).detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((item) =>
+          typeof item === 'object' && item && 'msg' in item
+            ? String((item as { msg: unknown }).msg)
+            : String(item)
+        )
+        .join(', ');
+    }
+  }
+
+  if ('message' in err) {
+    return String((err as { message: unknown }).message);
+  }
+
+  return 'Something went wrong';
+}
+
+function buildLoginPayload(
+  email: string,
+  password: string,
+  otp: string,
+  useOtpMode: boolean
+) {
+  const trimmedEmail = email.trim();
+  const trimmedOtp = otp.trim();
+
+  if (useOtpMode) {
+    return {
+      email: trimmedEmail,
+      password,
+      otp: trimmedOtp,
+    };
+  }
+
+  const payload: { email: string; password: string; otp?: string } = {
+    email: trimmedEmail,
+    password,
+  };
+
+  if (trimmedOtp) payload.otp = trimmedOtp;
+
+  return payload;
+}
+
+function isNotActivatedError(err: unknown): boolean {
+  const message = getApiErrorMessage(err).toLowerCase();
+  return message.includes('not activated') || message.includes('verify otp');
+}
+
+function mapApiRoleName(roleName: string): UserRole {
+  const roleEntry = Object.entries(ROLE_LABELS).find(
+    ([, label]) => label.toLowerCase() === roleName.toLowerCase()
+  );
+  return (roleEntry?.[0] ?? 'admin') as UserRole;
+}
+
 export function LoginPage() {
-  const { login, currentUser } = useApp();
+  const { login, loginWithApiUser, currentUser } = useApp();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@nexacare.ai');
-  const [password, setPassword] = useState('123456');
+
+  const [authView, setAuthView] = useState<AuthView>('signin');
+  const [forgotStep, setForgotStep] = useState<1 | 2>(1);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [otp, setOtp] = useState('');
+  const [useOtpMode, setUseOtpMode] = useState(false);
+
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -55,29 +118,312 @@ export function LoginPage() {
     if (saved) setEmail(saved);
   }, []);
 
+  useEffect(() => {
+    if (useOtpMode) {
+      document.getElementById('otp')?.focus();
+    }
+  }, [useOtpMode]);
+
   if (currentUser) {
     return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
   }
 
-  const handleLogin = (e?: React.FormEvent, credEmail?: string, credPass?: string) => {
-    e?.preventDefault();
-    setLoading(true);
+  const clearMessages = () => {
     setError('');
-    const em = credEmail ?? email;
-    const pw = credPass ?? password;
-    const ok = login(em, pw);
-    setLoading(false);
-    if (ok) {
-      if (rememberMe) localStorage.setItem('nexacare_remember_email', em);
-      const user = ROLES.find((r) => r.email === em) || ROLES[0];
-      navigate(`/${user.role}/dashboard`);
-    } else {
-      setError('Invalid email or password.');
+    setSuccessMessage('');
+  };
+
+  const openForgotPassword = () => {
+    setAuthView('forgot');
+    setForgotStep(1);
+    setUseOtpMode(false);
+    setForgotOtp('');
+    setNewPassword('');
+    setConfirmPassword('');
+    clearMessages();
+  };
+
+  const backToSignIn = () => {
+    setAuthView('signin');
+    setForgotStep(1);
+    setForgotOtp('');
+    setNewPassword('');
+    setConfirmPassword('');
+    clearMessages();
+  };
+
+  const sendLoginOtp = async () => {
+    const response = (await sendOtpApi({ email: email.trim() })) as {
+      success?: boolean;
+      message?: string;
+      data?: { message?: string };
+    };
+    if (response?.success) {
+      setSuccessMessage(
+        response?.message ||
+          response?.data?.message ||
+          'OTP sent to your email and/or mobile number'
+      );
+      return true;
+    }
+    setError(response?.message || 'Failed to send OTP');
+    return false;
+  };
+
+  const handleLoginWithOtp = async () => {
+    if (!email.trim()) {
+      setError('Please enter your email first.');
+      return;
+    }
+
+    setUseOtpMode(true);
+    setOtp('');
+    clearMessages();
+
+    try {
+      setLoading(true);
+      await sendLoginOtp();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
     }
   };
 
-  const quickRole = (r: (typeof ROLES)[0]) => {
-    handleLogin(undefined, r.email, '123456');
+  const handleResendOtp = async () => {
+    if (!email.trim()) {
+      setError('Please enter your email first.');
+      return;
+    }
+    try {
+      setLoading(true);
+      clearMessages();
+      await sendLoginOtp();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUsePassword = () => {
+    setUseOtpMode(false);
+    setOtp('');
+    clearMessages();
+  };
+
+  const handleForgotSendOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!email.trim()) {
+      setError('Please enter your email.');
+      return;
+    }
+    try {
+      setLoading(true);
+      clearMessages();
+      const response = (await forgotPasswordApi({ email: email.trim() })) as {
+        success?: boolean;
+        message?: string;
+        data?: { message?: string };
+      };
+      if (response?.success) {
+        setForgotStep(2);
+        setSuccessMessage(
+          response?.message ||
+            response?.data?.message ||
+            'If the email exists, an OTP has been sent'
+        );
+      } else {
+        setError(response?.message || 'Failed to send reset OTP');
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgotResendOtp = async () => {
+    await handleForgotSendOtp();
+  };
+
+  const handleResetPassword = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    clearMessages();
+
+    if (!email.trim()) {
+      setError('Please enter your email.');
+      return;
+    }
+    if (!forgotOtp.trim()) {
+      setError('Please enter the OTP.');
+      return;
+    }
+    if (!newPassword.trim()) {
+      setError('Please enter a new password.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const response = (await resetPasswordApi({
+        email: email.trim(),
+        otp: forgotOtp.trim(),
+        new_password: newPassword,
+        confirm_password: confirmPassword,
+      })) as {
+        success?: boolean;
+        message?: string;
+        data?: { message?: string };
+      };
+      if (response?.success) {
+        setPassword(newPassword);
+        setUseOtpMode(false);
+        setOtp('');
+        setForgotOtp('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setAuthView('signin');
+        setForgotStep(1);
+        setSuccessMessage(
+          response?.message ||
+            response?.data?.message ||
+            'Password reset successful. You can sign in now.'
+        );
+      } else {
+        setError(response?.message || 'Password reset failed');
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogin = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setLoading(true);
+    clearMessages();
+
+    if (!email.trim()) {
+      setError('Please enter your email.');
+      setLoading(false);
+      return;
+    }
+
+    if (!useOtpMode && !password.trim()) {
+      setError('Please enter your password.');
+      setLoading(false);
+      return;
+    }
+
+    if (useOtpMode && !password.trim()) {
+      setError('Please use "Use password instead", enter your password, then try Login with OTP again.');
+      setLoading(false);
+      return;
+    }
+
+    if (useOtpMode && !otp.trim()) {
+      setError('Please enter the OTP sent to your email.');
+      setLoading(false);
+      return;
+    }
+
+    const trimmedEmail = email.trim();
+    const trimmedOtp = otp.trim();
+    const loginPayload = buildLoginPayload(email, password, otp, useOtpMode);
+
+    const activateAccount = async () => {
+      if (!trimmedOtp) {
+        setError('Enter the OTP to activate your account.');
+        return false;
+      }
+      const activateResponse = await activateAccountApi({
+        email: trimmedEmail,
+        otp: trimmedOtp,
+      });
+      if (!activateResponse?.success) {
+        setError(activateResponse?.message || 'Account activation failed');
+        return false;
+      }
+      setSuccessMessage(activateResponse?.message || 'Account activated');
+      return true;
+    };
+
+    const performLogin = async () => loginApi(loginPayload);
+
+    try {
+      if (useOtpMode) {
+        const activated = await activateAccount();
+        if (!activated) return;
+      }
+
+      let response;
+      try {
+        response = await performLogin();
+      } catch (loginErr) {
+        if (isNotActivatedError(loginErr)) {
+          if (!useOtpMode && !trimmedOtp) {
+            setError(
+              'Account not activated. Click "Login with OTP", enter the code from your email, then sign in.'
+            );
+            return;
+          }
+          const activated = await activateAccount();
+          if (!activated) return;
+          response = await performLogin();
+        } else {
+          throw loginErr;
+        }
+      }
+
+      if (response?.success) {
+        const accessToken = response?.data?.access_token;
+        const refreshToken = response?.data?.refresh_token;
+
+        if (accessToken) localStorage.setItem('access_token', accessToken);
+        if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
+
+        setSuccessMessage(response?.message || 'Login successful');
+
+        if (accessToken) {
+          const profileResponse = await getMeApi(accessToken);
+          if (profileResponse?.success && profileResponse?.data) {
+            const sessionOk = loginWithApiUser(profileResponse.data);
+            if (sessionOk) {
+              if (rememberMe) {
+                localStorage.setItem('nexacare_remember_email', trimmedEmail);
+              }
+              const role = mapApiRoleName(profileResponse.data.role_name);
+              navigate(`/${role}/dashboard`);
+              return;
+            }
+          }
+        }
+
+        const ok = login(trimmedEmail, password);
+        if (ok) {
+          if (rememberMe) localStorage.setItem('nexacare_remember_email', trimmedEmail);
+          navigate('/admin/dashboard');
+        } else {
+          setError('Login successful, but unable to start your session.');
+        }
+      } else {
+        setError(response?.message || 'Login failed');
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -99,135 +445,363 @@ export function LoginPage() {
             <LoginBrandHeader />
           </div>
 
-          <h1 className="text-3xl font-bold text-slate-900">Sign In</h1>
-          <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-            Welcome to <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>.
-            Enter your credentials to access your role-based dashboard successfully.
-          </p>
+          {authView === 'signin' ? (
+            <>
+              <h1 className="text-3xl font-bold text-slate-900">Sign In</h1>
+              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
+                Welcome to <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>.
+                Enter your credentials to access your role-based dashboard successfully.
+              </p>
 
-          <div className="mt-5 rounded-lg bg-[#F5F0F7] border border-purple-100 px-3 py-2.5">
-            <p className="text-xs text-[#5B2D6E]">
-              <span className="font-semibold">Demo:</span> admin@nexacare.ai /{' '}
-              <span className="font-mono font-medium">123456</span>
-            </p>
-          </div>
+              <form onSubmit={handleLogin} className="mt-6 space-y-4">
+                <div>
+                  <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                    Email
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="email"
+                      type="email"
+                      className={inputClass}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      required
+                      autoComplete="email"
+                    />
+                    <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                  </div>
+                </div>
 
-          <form onSubmit={handleLogin} className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                Email
-              </label>
-              <div className="relative">
-                <input
-                  id="email"
-                  type="email"
-                  className={inputClass}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@nexacare.ai"
-                  required
-                  autoComplete="email"
-                />
-                <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
-              </div>
-            </div>
+                {!useOtpMode ? (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="password" className="text-sm font-medium text-slate-700">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleLoginWithOtp}
+                        disabled={loading}
+                        className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
+                      >
+                        Login with OTP
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        className={inputClass}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="••••••••"
+                        required
+                        autoComplete="current-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="otp" className="text-sm font-medium text-slate-700">
+                        OTP
+                      </label>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={handleResendOtp}
+                          disabled={loading}
+                          className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
+                        >
+                          Resend OTP
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleUsePassword}
+                          disabled={loading}
+                          className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
+                        >
+                          Use password instead
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      id="otp"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      className={inputClass}
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="Enter 6-digit OTP"
+                      required
+                      autoComplete="one-time-code"
+                    />
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      Enter the OTP from your email. Use &quot;Use password instead&quot; if you prefer password sign in.
+                    </p>
+                  </div>
+                )}
 
-            <div>
-              <label htmlFor="password" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  className={inputClass}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  autoComplete="current-password"
-                />
+                <div className="flex items-center justify-between text-sm pt-1">
+                  <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
+                    />
+                    Keep me signed in
+                  </label>
+                  <button
+                    type="button"
+                    onClick={openForgotPassword}
+                    className="text-[#5B2D6E] hover:text-[#4A2458] font-medium"
+                  >
+                    Forget Password?
+                  </button>
+                </div>
+
+                {successMessage && (
+                  <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
+                    {successMessage}
+                  </p>
+                )}
+
+                {error && (
+                  <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
+
                 <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
                 >
-                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                  {loading ? 'Signing in…' : 'Sign In'}
                 </button>
-              </div>
-            </div>
+              </form>
+            </>
+          ) : (
+            <>
+              <h1 className="text-3xl font-bold text-slate-900">Reset Password</h1>
+              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
+                {forgotStep === 1
+                  ? 'Enter your email and we will send you an OTP to reset your password.'
+                  : 'Enter the OTP and your new password below.'}
+              </p>
 
-            <div className="flex items-center justify-between text-sm pt-1">
-              <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
-                />
-                Keep me signed in
-              </label>
+              {forgotStep === 1 ? (
+                <form onSubmit={handleForgotSendOtp} className="mt-6 space-y-4">
+                  <div>
+                    <label htmlFor="forgot-email" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Email
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="forgot-email"
+                        type="email"
+                        className={inputClass}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        required
+                        autoComplete="email"
+                      />
+                      <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {successMessage && (
+                    <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
+                      {successMessage}
+                    </p>
+                  )}
+
+                  {error && (
+                    <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
+                  >
+                    {loading ? 'Sending OTP…' : 'Send OTP'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={backToSignIn}
+                    className="w-full text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium"
+                  >
+                    Back to Sign In
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
+                  <div>
+                    <label htmlFor="forgot-email-readonly" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Email
+                    </label>
+                    <input
+                      id="forgot-email-readonly"
+                      type="email"
+                      className={`${inputClass} bg-slate-50`}
+                      value={email}
+                      readOnly
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label htmlFor="forgot-otp" className="text-sm font-medium text-slate-700">
+                        OTP
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleForgotResendOtp}
+                        disabled={loading}
+                        className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
+                      >
+                        Resend OTP
+                      </button>
+                    </div>
+                    <input
+                      id="forgot-otp"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      className={inputClass}
+                      value={forgotOtp}
+                      onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="Enter 6-digit OTP"
+                      required
+                      autoComplete="one-time-code"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="new-password" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      New Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="new-password"
+                        type={showNewPassword ? 'text' : 'password'}
+                        className={inputClass}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="••••••••"
+                        required
+                        autoComplete="new-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword(!showNewPassword)}
+                        className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
+                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showNewPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="confirm-password" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Confirm Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="confirm-password"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        className={inputClass}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="••••••••"
+                        required
+                        autoComplete="new-password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
+                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {successMessage && (
+                    <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
+                      {successMessage}
+                    </p>
+                  )}
+
+                  {error && (
+                    <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                      {error}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
+                  >
+                    {loading ? 'Resetting…' : 'Reset Password'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotStep(1);
+                      clearMessages();
+                    }}
+                    className="w-full text-sm text-slate-500 hover:text-slate-700"
+                  >
+                    Change email
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={backToSignIn}
+                    className="w-full text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium"
+                  >
+                    Back to Sign In
+                  </button>
+                </form>
+              )}
+            </>
+          )}
+
+          {authView === 'signin' && (
+            <p className="mt-6 text-center text-sm text-slate-500">
+              Don&apos;t have an account?{' '}
               <button
                 type="button"
-                onClick={() => alert('Demo mode — password reset is not available.')}
-                className="text-[#5B2D6E] hover:text-[#4A2458] font-medium"
+                onClick={() => alert('Account registration is not available yet.')}
+                className="font-semibold text-[#5B2D6E] hover:text-[#4A2458]"
               >
-                Forget Password?
+                Request Demo Access
               </button>
-            </div>
-
-            {error && (
-              <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
-            >
-              {loading ? 'Signing in…' : 'Sign In'}
-            </button>
-          </form>
-
-          <p className="mt-6 text-center text-sm text-slate-500">
-            Don&apos;t have an account?{' '}
-            <button
-              type="button"
-              onClick={() => alert('Demo mode — account registration is not available. Use quick demo access below.')}
-              className="font-semibold text-[#5B2D6E] hover:text-[#4A2458]"
-            >
-              Request Demo Access
-            </button>
-          </p>
-
-          <div className="mt-8 pt-6 border-t border-slate-100">
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
-              Quick demo access
             </p>
-            <div className="grid grid-cols-2 gap-2">
-              {ROLES.map((r) => {
-                const Icon = r.icon;
-                return (
-                  <button
-                    key={r.role}
-                    type="button"
-                    onClick={() => quickRole(r)}
-                    className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-white text-left hover:border-[#5B2D6E]/40 hover:bg-[#F5F0F7]"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F5F0F7] text-[#5B2D6E]">
-                      <Icon size={15} />
-                    </span>
-                    <span className="text-xs font-medium text-slate-700">{r.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
-          <p className="text-center text-xs text-slate-400 mt-8">© NexaCare AI 360 · Demo environment</p>
+          <p className="text-center text-xs text-slate-400 mt-8">© NexaCare AI 360</p>
         </div>
       </section>
     </div>
