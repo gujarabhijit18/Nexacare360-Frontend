@@ -1,6 +1,7 @@
 import { FileText, Download } from 'lucide-react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import {
@@ -39,21 +40,13 @@ export function AISmartReportsPage() {
               </div>
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Department Analytics</h3>
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={departmentReportData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                    {departmentReportData.map((e, i) => (
-                      <Cell key={i} fill={e.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Department Analytics" subtitle="Report distribution by department" variant="light" isEmpty={departmentReportData.length === 0}>
+            <PieAnalyticsChart
+              data={departmentReportData.map((e) => ({ name: e.name, value: e.value, color: e.color }))}
+              variant="light"
+              donut
+            />
+          </ChartCardShell>
         </>
       }
       sidebar={

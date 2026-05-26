@@ -1,6 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -41,22 +42,19 @@ export function AIClaimVerificationPage() {
               </div>
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Verification Graph</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={verificationChart}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="day" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Bar dataKey="approved" fill="#10b981" stackId="a" />
-                  <Bar dataKey="pending" fill="#f59e0b" stackId="a" />
-                  <Bar dataKey="rejected" fill="#f43f5e" stackId="a" />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Verification Graph" subtitle="Claims by status per day" variant="light" isEmpty={verificationChart.length === 0}>
+            <BarAnalyticsChart
+              data={verificationChart}
+              xKey="day"
+              bars={[
+                { dataKey: 'approved', name: 'Approved', color: '#10b981' },
+                { dataKey: 'pending', name: 'Pending', color: '#f59e0b' },
+                { dataKey: 'rejected', name: 'Rejected', color: '#f43f5e' },
+              ]}
+              variant="light"
+              stacked
+            />
+          </ChartCardShell>
         </>
       }
       sidebar={

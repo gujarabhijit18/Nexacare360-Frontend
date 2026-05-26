@@ -1,6 +1,7 @@
 import { Smile } from 'lucide-react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -22,21 +23,13 @@ export function AISentimentAnalysisPage() {
       kpis={sentimentKpis}
       main={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Sentiment Distribution</h3>
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={sentimentDistribution} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                    {sentimentDistribution.map((e, i) => (
-                      <Cell key={i} fill={e.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Sentiment Distribution" subtitle="Patient feedback breakdown" variant="light" isEmpty={sentimentDistribution.length === 0}>
+            <PieAnalyticsChart
+              data={sentimentDistribution.map((e) => ({ name: e.name, value: e.value, color: e.color }))}
+              variant="light"
+              donut
+            />
+          </ChartCardShell>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {satisfactionCards.map((s) => (
               <div key={s.department} className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm text-center">

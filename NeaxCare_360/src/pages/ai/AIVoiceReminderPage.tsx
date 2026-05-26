@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Phone, Play, RotateCcw } from 'lucide-react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -63,21 +64,18 @@ export function AIVoiceReminderPage() {
               </div>
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Call Analytics</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={callAnalytics}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="day" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Area type="monotone" dataKey="completed" stroke="#6366f1" fill="#6366f1" fillOpacity={0.2} />
-                  <Area type="monotone" dataKey="failed" stroke="#f43f5e" fill="#f43f5e" fillOpacity={0.15} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Call Analytics" subtitle="Completed vs failed calls" variant="light" isEmpty={callAnalytics.length === 0}>
+            <AreaAnalyticsChart
+              data={callAnalytics}
+              xKey="day"
+              areas={[
+                { dataKey: 'completed', name: 'Completed', color: '#6366f1' },
+                { dataKey: 'failed', name: 'Failed', color: '#f43f5e' },
+              ]}
+              variant="light"
+              gradientIdPrefix="voice"
+            />
+          </ChartCardShell>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Retry Queue</h3>
             <table className="w-full text-sm">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -17,6 +17,16 @@ import {
 } from 'lucide-react';
 import { Appointment } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
+import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
+import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
+import {
+  getDailyAppointmentCounts,
+  getWeeklyAppointmentTrend,
+  getAppointmentStatusDistribution,
+} from '@/utils/chartData';
 
 export const AppointmentsPage: React.FC = () => {
   const { theme, appointments, updateAppointmentStatus, bookAppointment, patients } = useApp();
@@ -162,6 +172,10 @@ export const AppointmentsPage: React.FC = () => {
     return h > 12 ? `${h - 12} PM` : `${h} AM`;
   };
 
+  const dailyApptData = useMemo(() => getDailyAppointmentCounts(appointments), [appointments]);
+  const weeklyTrendData = useMemo(() => getWeeklyAppointmentTrend(appointments), [appointments]);
+  const statusDistData = useMemo(() => getAppointmentStatusDistribution(appointments), [appointments]);
+
   const filteredAppts = appointments.filter(a => {
     const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
                           a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
@@ -216,6 +230,54 @@ export const AppointmentsPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* Appointment Analytics */}
+      <BentoGrid>
+        <BentoCell span={2}>
+          <ChartCardShell
+            title="Daily Appointments"
+            subtitle="Last 7 days"
+            variant="light"
+            isEmpty={dailyApptData.every((d) => d.count === 0)}
+          >
+            <BarAnalyticsChart
+              data={dailyApptData}
+              xKey="label"
+              bars={[{ dataKey: 'count', name: 'Appointments', color: '#6366f1' }]}
+              variant="light"
+              showLegend={false}
+            />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell span={2}>
+          <ChartCardShell
+            title="Weekly Trend"
+            subtitle="Scheduled vs completed by weekday"
+            variant="light"
+            isEmpty={weeklyTrendData.every((d) => d.scheduled === 0)}
+          >
+            <LineAnalyticsChart
+              data={weeklyTrendData}
+              xKey="day"
+              lines={[
+                { dataKey: 'scheduled', name: 'Scheduled', color: '#6366f1' },
+                { dataKey: 'completed', name: 'Completed', color: '#10b981' },
+              ]}
+              variant="light"
+            />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell span={2}>
+          <ChartCardShell
+            title="Appointment Status"
+            subtitle="Current distribution"
+            variant="light"
+            isEmpty={statusDistData.length === 0}
+          >
+            <PieAnalyticsChart data={statusDistData} variant="light" donut />
+          </ChartCardShell>
+        </BentoCell>
+      </BentoGrid>
 
       {/* View Switcher Controls - Clean Light Theme */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 p-4 border border-slate-200 bg-white shadow-sm rounded-2xl">

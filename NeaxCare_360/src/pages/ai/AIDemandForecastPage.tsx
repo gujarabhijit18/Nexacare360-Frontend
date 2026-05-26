@@ -1,6 +1,8 @@
 import { TrendingUp } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
+import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -32,36 +34,28 @@ export function AIDemandForecastPage() {
               </div>
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Inventory Demand</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={inventoryForecastData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="week" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Bar dataKey="stock" fill="#6366f1" />
-                  <Bar dataKey="demand" fill="#f59e0b" opacity={0.8} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Appointment Traffic</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={appointmentForecastData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="day" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="scheduled" stroke="#6366f1" strokeWidth={2} />
-                  <Line type="monotone" dataKey="completed" stroke="#10b981" strokeWidth={2} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Inventory Demand" subtitle="Stock vs predicted demand" variant="light" isEmpty={inventoryForecastData.length === 0}>
+            <BarAnalyticsChart
+              data={inventoryForecastData}
+              xKey="week"
+              bars={[
+                { dataKey: 'stock', name: 'Stock', color: '#6366f1' },
+                { dataKey: 'demand', name: 'Demand', color: '#f59e0b' },
+              ]}
+              variant="light"
+            />
+          </ChartCardShell>
+          <ChartCardShell title="Appointment Traffic" subtitle="Scheduled vs completed" variant="light" isEmpty={appointmentForecastData.length === 0}>
+            <LineAnalyticsChart
+              data={appointmentForecastData}
+              xKey="day"
+              lines={[
+                { dataKey: 'scheduled', name: 'Scheduled', color: '#6366f1' },
+                { dataKey: 'completed', name: 'Completed', color: '#10b981' },
+              ]}
+              variant="light"
+            />
+          </ChartCardShell>
         </>
       }
       sidebar={

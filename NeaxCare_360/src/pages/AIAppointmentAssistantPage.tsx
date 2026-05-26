@@ -39,20 +39,9 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/button';
 import { demoDoctors } from '@/data/doctors';
-import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell
-} from 'recharts';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 
 export function AIAppointmentAssistantPage() {
   const { theme, appointments, bookAppointment, patients } = useApp();
@@ -1105,41 +1094,40 @@ export function AIAppointmentAssistantPage() {
             </div>
 
             <div className="space-y-4">
-              {/* Chart 1: Success trend */}
-              <div className="h-36">
-                <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Reminder Success Trend (7 Days)</span>
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={successTrendData} margin={{ top: 5, right: 5, left: -25, bottom: 5 }}>
-                    <defs>
-                      <linearGradient id="colorSuccess" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#0891b2" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#0891b2" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" />
-                    <XAxis dataKey="day" tick={{ fontSize: 8 }} />
-                    <YAxis domain={[70, 100]} tick={{ fontSize: 8 }} />
-                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid rgba(0,0,0,0.1)', color: '#0f172a', fontSize: 10 }} />
-                    <Area type="monotone" dataKey="success" stroke="#0891b2" strokeWidth={2} fillOpacity={1} fill="url(#colorSuccess)" name="Success Rate %" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
+              <ChartCardShell
+                title="Reminder Success Trend"
+                subtitle="7-day success rate %"
+                variant="light"
+                isEmpty={successTrendData.length === 0}
+                className="border-0 shadow-none p-0"
+              >
+                <AreaAnalyticsChart
+                  data={successTrendData}
+                  xKey="day"
+                  areas={[{ dataKey: 'success', name: 'Success Rate %', color: '#0891b2' }]}
+                  variant="light"
+                  gradientIdPrefix="aiSuccess"
+                />
+              </ChartCardShell>
 
-              {/* Chart 2: Channel delivery comparison */}
-              <div className="h-36">
-                <span className="text-[9px] uppercase font-bold text-slate-500 tracking-wider block mb-2">Delivery Metrics by Channel</span>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={channelDeliveryData} margin={{ top: 5, right: 5, left: -25, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.05)" />
-                    <XAxis dataKey="name" tick={{ fontSize: 8 }} />
-                    <YAxis tick={{ fontSize: 8 }} />
-                    <Tooltip contentStyle={{ background: '#ffffff', border: '1px solid rgba(0,0,0,0.1)', color: '#0f172a', fontSize: 10 }} />
-                    <Bar dataKey="Sent" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Read" fill="#10b981" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Failed" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <ChartCardShell
+                title="Delivery Metrics by Channel"
+                subtitle="Sent, read, and failed"
+                variant="light"
+                isEmpty={channelDeliveryData.length === 0}
+                className="border-0 shadow-none p-0"
+              >
+                <BarAnalyticsChart
+                  data={channelDeliveryData}
+                  xKey="name"
+                  bars={[
+                    { dataKey: 'Sent', name: 'Sent', color: '#3b82f6' },
+                    { dataKey: 'Read', name: 'Read', color: '#10b981' },
+                    { dataKey: 'Failed', name: 'Failed', color: '#f43f5e' },
+                  ]}
+                  variant="light"
+                />
+              </ChartCardShell>
             </div>
           </div>
 

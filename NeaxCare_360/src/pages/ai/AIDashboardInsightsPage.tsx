@@ -1,6 +1,7 @@
 import { Lightbulb, TrendingUp } from 'lucide-react';
-import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIInsightCard } from '@/components/ai/AIInsightCard';
 import { roleInsights, roleRecommendations } from '@/data/aiInsights';
@@ -38,20 +39,15 @@ export function AIDashboardInsightsPage() {
               />
             ))}
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Occupancy Trend</h3>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={occupancyForecast}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="day" fontSize={11} />
-                  <YAxis fontSize={11} />
-                  <Tooltip />
-                  <Area type="monotone" dataKey="predicted" stroke="#6366f1" fill="#6366f1" fillOpacity={0.2} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Occupancy Trend" subtitle="AI-predicted bed occupancy" variant="light" isEmpty={occupancyForecast.length === 0}>
+            <AreaAnalyticsChart
+              data={occupancyForecast}
+              xKey="day"
+              areas={[{ dataKey: 'predicted', name: 'Predicted', color: '#6366f1' }]}
+              variant="light"
+              gradientIdPrefix="insights"
+            />
+          </ChartCardShell>
         </>
       }
       sidebar={<AIRecommendationPanel recommendations={adminRecs} />}

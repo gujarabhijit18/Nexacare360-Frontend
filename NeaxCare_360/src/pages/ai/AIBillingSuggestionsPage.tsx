@@ -1,6 +1,7 @@
 import { CreditCard } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import {
@@ -44,21 +45,18 @@ export function AIBillingSuggestionsPage() {
               ))}
             </div>
           </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Revenue Analytics</h3>
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={revenueChartData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="month" fontSize={11} />
-                  <YAxis fontSize={11} tickFormatter={(v) => `$${Number(v) / 1000}k`} />
-                  <Tooltip />
-                  <Bar dataKey="revenue" fill="#6366f1" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="predicted" fill="#22d3ee" radius={[4, 4, 0, 0]} opacity={0.7} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Revenue Analytics" subtitle="Actual vs predicted monthly revenue" variant="light" isEmpty={revenueChartData.length === 0}>
+            <BarAnalyticsChart
+              data={revenueChartData}
+              xKey="month"
+              bars={[
+                { dataKey: 'revenue', name: 'Revenue', color: '#6366f1' },
+                { dataKey: 'predicted', name: 'Predicted', color: '#22d3ee' },
+              ]}
+              variant="light"
+              yTickFormatter={(v) => `$${v / 1000}k`}
+            />
+          </ChartCardShell>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
             <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Pending Payments</h3>
             <table className="w-full text-sm">
@@ -90,18 +88,15 @@ export function AIBillingSuggestionsPage() {
       }
       sidebar={
         <>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Payment Trend</h3>
-            <div className="h-40">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={paymentTrend}>
-                  <XAxis dataKey="week" fontSize={10} />
-                  <YAxis fontSize={10} />
-                  <Bar dataKey="collected" fill="#10b981" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+          <ChartCardShell title="Payment Trend" subtitle="Weekly collections" variant="light" isEmpty={paymentTrend.length === 0}>
+            <BarAnalyticsChart
+              data={paymentTrend}
+              xKey="week"
+              bars={[{ dataKey: 'collected', name: 'Collected', color: '#10b981' }]}
+              variant="light"
+              showLegend={false}
+            />
+          </ChartCardShell>
           <AIRecommendationPanel recommendations={billingRecommendations} />
           <AIActivityFeed items={billingActivity} title="Recent Activity" />
         </>

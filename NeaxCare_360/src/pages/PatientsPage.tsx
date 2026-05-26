@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '@/context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -14,6 +14,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { KpiCard } from '@/components/cards/KpiCard';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
+import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
+import {
+  getPatientGrowthSeries,
+  getGenderDistribution,
+  getAgeGroupDistribution,
+  getPatientCategoryBreakdown,
+} from '@/utils/chartData';
 
 interface ExtendedPatient extends Patient {
   medicalHistory?: string;
@@ -54,6 +65,8 @@ export function PatientsPage() {
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [editingPatientId, setEditingPatientId] = useState<string | null>(null);
 
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
+
   // Form Field states
   const [name, setName] = useState('');
   const [age, setAge] = useState<number>(30);
@@ -87,6 +100,11 @@ export function PatientsPage() {
     const matchRisk = riskFilter === 'All' || p.aiRiskLevel === riskFilter;
     return matchSearch && matchStatus && matchRisk;
   });
+
+  const patientGrowthData = useMemo(() => getPatientGrowthSeries(patients), [patients]);
+  const genderData = useMemo(() => getGenderDistribution(patients), [patients]);
+  const ageGroupData = useMemo(() => getAgeGroupDistribution(patients), [patients]);
+  const categoryData = useMemo(() => getPatientCategoryBreakdown(patients), [patients]);
 
   // Table Data Mapping
   const tableData = filtered.map(p => ({
@@ -129,7 +147,20 @@ export function PatientsPage() {
     setName(patient.name);
     setAge(patient.age);
     setGender(patient.gender);
-    setPhone(patient.phone);
+    
+    // Sanitize phone to strictly match the 10-digit 6-9 starting validation
+    let cleanPhone = patient.phone.replace(/\D/g, '');
+    if (cleanPhone.length === 11 && cleanPhone.startsWith('1')) {
+      cleanPhone = cleanPhone.substring(1);
+    }
+    if (cleanPhone.length > 10) {
+      cleanPhone = cleanPhone.slice(-10);
+    }
+    if (!['6', '7', '8', '9'].includes(cleanPhone[0])) {
+      cleanPhone = '';
+    }
+    setPhone(cleanPhone);
+    
     setAddress(patient.address);
     setMedicalHistory(patient.medicalHistory || '');
     setStatus(patient.status);
@@ -146,6 +177,11 @@ export function PatientsPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !phone) return;
+
+    if (phone.length !== 10) {
+      alert('Phone number must be exactly 10 digits starting with 6-9.');
+      return;
+    }
 
     if (modalMode === 'add') {
       const newId = `P-${1000 + patients.length + 1}`;
@@ -212,13 +248,21 @@ export function PatientsPage() {
     setShowModal(false);
   };
 
-  const handleDelete = (id: string) => {
-    if (confirm('Are you sure you want to permanently delete this patient record?')) {
-      setPatients(prev => prev.filter(p => p.id !== id));
-      if (selectedPatient?.id === id) {
-        setSelectedPatient(null);
-      }
+  const requestDelete = (id: string) => {
+    const patient = patients.find(p => p.id === id);
+    setDeleteConfirm({
+      id,
+      label: patient?.name ?? id,
+    });
+  };
+
+  const executeConfirmedDelete = () => {
+    if (!deleteConfirm) return;
+    setPatients(prev => prev.filter(p => p.id !== deleteConfirm.id));
+    if (selectedPatient?.id === deleteConfirm.id) {
+      setSelectedPatient(null);
     }
+    setDeleteConfirm(null);
   };
 
   // Helper to add timeline event inside detailed drawer
@@ -348,6 +392,62 @@ export function PatientsPage() {
         </BentoCell>
       </BentoGrid>
 
+      {/* Patient Analytics Charts */}
+      <BentoGrid>
+        <BentoCell span={2}>
+          <ChartCardShell
+            title="Patient Growth"
+            subtitle="Registrations by month (last visit)"
+            variant="light"
+            isEmpty={patientGrowthData.length === 0}
+          >
+            <LineAnalyticsChart
+              data={patientGrowthData}
+              xKey="month"
+              lines={[{ dataKey: 'patients', name: 'Patients', color: '#0891b2' }]}
+              variant="light"
+              showLegend={false}
+            />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell
+            title="Gender Distribution"
+            subtitle="Patient demographics"
+            variant="light"
+            isEmpty={genderData.length === 0}
+          >
+            <PieAnalyticsChart data={genderData} variant="light" donut />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell
+            title="Age Groups"
+            subtitle="Population by age bracket"
+            variant="light"
+            isEmpty={ageGroupData.every((d) => d.count === 0)}
+          >
+            <BarAnalyticsChart
+              data={ageGroupData}
+              xKey="group"
+              bars={[{ dataKey: 'count', name: 'Patients', color: '#3b82f6' }]}
+              variant="light"
+              showLegend={false}
+            />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell
+            title="Patient Categories"
+            subtitle="Status breakdown"
+            variant="light"
+            isEmpty={categoryData.length === 0}
+          >
+            <PieAnalyticsChart data={categoryData} variant="light" donut />
+          </ChartCardShell>
+        </BentoCell>
+      </BentoGrid>
+
       {/* Global Filter Bar */}
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[240px]">
@@ -452,7 +552,7 @@ export function PatientsPage() {
                             <Edit2 size={14} />
                           </button>
                           <button 
-                            onClick={() => handleDelete(String(r.id))} 
+                            onClick={() => requestDelete(String(r.id))} 
                             className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md transition"
                             title="Delete Patient"
                           >
@@ -523,7 +623,7 @@ export function PatientsPage() {
                         <Edit2 size={13} />
                       </button>
                       <button 
-                        onClick={() => handleDelete(patient.id)}
+                        onClick={() => requestDelete(patient.id)}
                         className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
                       >
                         <Trash2 size={13} />
@@ -584,7 +684,7 @@ export function PatientsPage() {
                         <Edit2 size={13} />
                       </button>
                       <button 
-                        onClick={() => handleDelete(patient.id)}
+                        onClick={() => requestDelete(patient.id)}
                         className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-md transition"
                       >
                         <Trash2 size={13} />
@@ -625,7 +725,7 @@ export function PatientsPage() {
                   <Button 
                     size="sm" 
                     variant="destructive" 
-                    onClick={() => handleDelete(selectedPatient.id)}
+                    onClick={() => requestDelete(selectedPatient.id)}
                     className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
                   >
                     <Trash2 size={12} className="mr-1" /> Delete
@@ -812,12 +912,30 @@ export function PatientsPage() {
                   <div>
                     <label className="text-xs font-semibold text-slate-500 block mb-1">Phone Number *</label>
                     <Input 
-                      placeholder="e.g. +1 (555) 019-2834" 
+                      type="tel"
+                      placeholder="e.g. 9876543210" 
                       value={phone} 
-                      onChange={e => setPhone(e.target.value)} 
+                      onChange={e => {
+                        const val = e.target.value;
+                        const digits = val.replace(/\D/g, '');
+                        if (digits.length > 0) {
+                          const firstDigit = digits[0];
+                          if (!['6', '7', '8', '9'].includes(firstDigit)) {
+                            return;
+                          }
+                        }
+                        if (digits.length <= 10) {
+                          setPhone(digits);
+                        }
+                      }} 
                       required 
-                      className="bg-slate-50 border-slate-200 text-slate-800 focus:border-cyan-500"
+                      className={`bg-slate-50 border-slate-200 text-slate-800 focus:border-cyan-500 ${
+                        phone && phone.length !== 10 ? 'border-rose-300 focus:border-rose-500' : ''
+                      }`}
                     />
+                    {phone && phone.length < 10 && (
+                      <p className="text-[10px] text-rose-500 mt-1">Must be a 10-digit number starting with 6-9 (currently {phone.length}/10 digits)</p>
+                    )}
                   </div>
 
                   <div>
@@ -965,6 +1083,16 @@ export function PatientsPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ConfirmDeleteDialog
+        open={deleteConfirm !== null}
+        title="Delete patient record?"
+        description="This will permanently remove the patient record and associated local data. This action cannot be undone."
+        itemLabel={deleteConfirm?.label}
+        confirmLabel="Delete patient"
+        onConfirm={executeConfirmedDelete}
+        onCancel={() => setDeleteConfirm(null)}
+      />
     </div>
   );
 }

@@ -17,7 +17,8 @@ export type PageId =
   | 'notifications' 
   | 'profile' 
   | 'settings'
-  | 'ai-assistant';
+  | 'ai-assistant'
+  | 'staff-management';
 
 interface AppContextType {
   // Auth state
