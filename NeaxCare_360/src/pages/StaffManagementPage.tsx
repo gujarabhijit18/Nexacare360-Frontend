@@ -32,7 +32,15 @@ interface DoctorStaff {
   availability: string[]; // e.g. ["Mon", "Tue", "Wed"]
 }
 
-export function DoctorStaffManagementPage() {
+const STAFF_ROLES: DoctorStaff['role'][] = ['Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab'];
+
+export function StaffManagementPage() {
+  const isDoctorPage = false;
+  const pageBg = 'bg-emerald-50';
+  const pageTitle = 'Staff Management';
+  const pageSubtitle = 'Admin Portal • Manage nurses, admin, lab and support staff';
+  const totalCountLabel = 'Total Staff';
+  const roleOptions: DoctorStaff['role'][] = STAFF_ROLES;
   // ----------------------------------------------------
   // Initial Demo Data
   // ----------------------------------------------------
@@ -142,6 +150,7 @@ export function DoctorStaffManagementPage() {
     localStorage.setItem('nexacare_local_doctors_staff', JSON.stringify(doctorsAndStaff));
   }, [doctorsAndStaff]);
 
+
   // Tab selections
   const [activeTab, setActiveTab] = useState<'staff' | 'departments' | 'schedule'>('staff');
   
@@ -233,8 +242,10 @@ export function DoctorStaffManagementPage() {
   const openAddStaffModal = () => {
     setStaffModalMode('add');
     setEditingStaffId(null);
+    const defaultRole: DoctorStaff['role'] = isDoctorPage ? 'Doctor' : 'Nurse';
+    setStaffRole(defaultRole);
     const newIdNum = doctorsAndStaff.length + 1;
-    setStaffIdInput(staffRole === 'Doctor' ? `DOC-${String(newIdNum).padStart(3, '0')}` : `STF-${String(newIdNum).padStart(3, '0')}`);
+    setStaffIdInput(defaultRole === 'Doctor' ? `DOC-${String(newIdNum).padStart(3, '0')}` : `STF-${String(newIdNum).padStart(3, '0')}`);
     setStaffName('');
     setStaffSpecialization('');
     setStaffPhone('');
@@ -418,7 +429,11 @@ export function DoctorStaffManagementPage() {
   // ----------------------------------------------------
   // Filtered Lists & KPIs
   // ----------------------------------------------------
-  const filteredDoctorsStaff = doctorsAndStaff.filter(staff => {
+  const scopedList = isDoctorPage
+    ? doctorsAndStaff.filter((s) => s.role === 'Doctor')
+    : doctorsAndStaff.filter((s) => s.role !== 'Doctor');
+
+  const filteredDoctorsStaff = scopedList.filter(staff => {
     const query = searchQuery.toLowerCase();
     const matchesSearch = 
       staff.name.toLowerCase().includes(query) ||
@@ -434,20 +449,20 @@ export function DoctorStaffManagementPage() {
     return matchesSearch && matchesRole && matchesDept && matchesStatus;
   });
 
-  const totalCliniciansOnDuty = doctorsAndStaff.filter(s => s.status === 'on-duty').length;
-  const breakClinicians = doctorsAndStaff.filter(s => s.status === 'break').length;
+  const totalCliniciansOnDuty = scopedList.filter(s => s.status === 'on-duty').length;
+  const breakClinicians = scopedList.filter(s => s.status === 'break').length;
 
   return (
-    <div className="min-h-full space-y-6 bg-slate-50 p-4 md:p-6 text-slate-800">
+    <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
       
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
-            Doctor & Staff Command Center
+            {pageTitle}
           </h1>
           <p className="text-slate-500 text-sm mt-0.5">
-            Admin Portal • Organize clinicial departments, rosters, shifts and availability
+            {pageSubtitle}
           </p>
         </div>
 
@@ -484,8 +499,8 @@ export function DoctorStaffManagementPage() {
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
             <div className="p-3 bg-blue-50 text-blue-600 rounded-xl"><UserCheck size={20} /></div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total Staff</p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{doctorsAndStaff.length}</h3>
+              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">{totalCountLabel}</p>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{scopedList.length}</h3>
             </div>
           </div>
         </BentoCell>
@@ -529,20 +544,22 @@ export function DoctorStaffManagementPage() {
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <Input 
                 className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400" 
-                placeholder="Search staff by ID, name, specialty, email..." 
+                placeholder={isDoctorPage ? 'Search doctors by ID, name, specialty, email...' : 'Search staff by ID, name, role, email...'} 
                 value={searchQuery} 
                 onChange={e => setSearchQuery(e.target.value)} 
               />
             </div>
             
-            <select 
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500" 
-              value={roleFilter} 
-              onChange={e => setRoleFilter(e.target.value)}
-            >
-              <option value="All">All Roles</option>
-              {['Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab'].map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
+            {!isDoctorPage && (
+              <select 
+                className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500" 
+                value={roleFilter} 
+                onChange={e => setRoleFilter(e.target.value)}
+              >
+                <option value="All">All Roles</option>
+                {STAFF_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
+            )}
 
             <select 
               className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500" 
@@ -565,7 +582,7 @@ export function DoctorStaffManagementPage() {
             </select>
 
             <Button onClick={openAddStaffModal} className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto">
-              <Plus size={14} className="mr-1" /> Add Roster Member
+              <Plus size={14} className="mr-1" /> {isDoctorPage ? 'Add Doctor' : 'Add Staff Member'}
             </Button>
           </div>
 
@@ -769,7 +786,7 @@ export function DoctorStaffManagementPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                  {doctorsAndStaff.map(staff => (
+                  {scopedList.map(staff => (
                     <tr key={staff.doctor_id} className="hover:bg-slate-50/50 transition-colors">
                       <td className="p-4">
                         <div className="font-semibold text-slate-900">{staff.name}</div>
@@ -958,8 +975,9 @@ export function DoctorStaffManagementPage() {
                     <select
                       className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
                       value={staffRole}
+                      disabled={isDoctorPage}
                       onChange={(e) => {
-                        const newRole = e.target.value as any;
+                        const newRole = e.target.value as DoctorStaff['role'];
                         setStaffRole(newRole);
                         // Auto generate ID based on role if adding
                         if (staffModalMode === 'add') {
@@ -968,7 +986,7 @@ export function DoctorStaffManagementPage() {
                         }
                       }}
                     >
-                      {['Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab'].map(r => <option key={r} value={r}>{r}</option>)}
+                      {roleOptions.map(r => <option key={r} value={r}>{r}</option>)}
                     </select>
                   </div>
                   <div className="space-y-1">
@@ -1212,3 +1230,4 @@ export function DoctorStaffManagementPage() {
     </div>
   );
 }
+

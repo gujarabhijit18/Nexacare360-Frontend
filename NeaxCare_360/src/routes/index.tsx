@@ -12,7 +12,9 @@ import { AccountantDashboard } from '@/components/dashboards/AccountantDashboard
 import { PharmacyDashboard } from '@/components/dashboards/PharmacyDashboard';
 import { LabDashboard } from '@/components/dashboards/LabDashboard';
 import { PatientsPage } from '@/pages/PatientsPage';
-import { DoctorStaffManagementPage } from '@/pages/DoctorStaffManagementPage';
+import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
+import { StaffManagementPage } from '@/pages/StaffManagementPage';
+import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { BillingPage } from '@/pages/BillingPage';
 import { InventoryPage } from '@/pages/InventoryPage';
@@ -83,7 +85,9 @@ export function AppRoutes() {
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<RoleDashboard />} />
         <Route path="patients" element={<PatientsPage />} />
-        <Route path="staff-management" element={<DoctorStaffManagementPage />} />
+        <Route path="doctor-management" element={<DoctorManagementPage />} />
+        <Route path="staff-management" element={<StaffManagementPage />} />
+        <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="inventory" element={<InventoryPage />} />
