@@ -9,7 +9,6 @@ import { DoctorDashboard } from '@/components/dashboards/DoctorDashboard';
 import { NurseDashboard } from '@/components/dashboards/NurseDashboard';
 import { ReceptionDashboard } from '@/components/dashboards/ReceptionDashboard';
 import { AccountantDashboard } from '@/components/dashboards/AccountantDashboard';
-import { PharmacyDashboard } from '@/components/dashboards/PharmacyDashboard';
 import { LabDashboard } from '@/components/dashboards/LabDashboard';
 import { PatientsPage } from '@/pages/PatientsPage';
 import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
@@ -38,6 +37,16 @@ import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
 import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
 import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
 import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
+import {
+  PharmacyBillingPage,
+  PharmacyDashboardPage,
+  PharmacyInventoryPage,
+  PharmacyMedicinesPage,
+  PharmacyPrescriptionsPage,
+  PharmacyPurchasesPage,
+  PharmacyReportsPage,
+  PharmacySuppliersPage,
+} from '@/modules/pharmacy/pages';
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -48,7 +57,7 @@ function RoleDashboard() {
     case 'nurse': return <NurseDashboard />;
     case 'reception': return <ReceptionDashboard />;
     case 'accountant': return <AccountantDashboard />;
-    case 'pharmacy': return <PharmacyDashboard />;
+    case 'pharmacy': return <PharmacyDashboardPage />;
     case 'lab': return <LabDashboard />;
     default: return <HospitalAdminDashboard />;
   }
@@ -84,6 +93,14 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<RoleDashboard />} />
+        <Route path="pharmacy-dashboard" element={<PharmacyDashboardPage />} />
+        <Route path="pharmacy-medicines" element={<PharmacyMedicinesPage />} />
+        <Route path="pharmacy-inventory" element={<PharmacyInventoryPage />} />
+        <Route path="pharmacy-prescriptions" element={<PharmacyPrescriptionsPage />} />
+        <Route path="pharmacy-billing" element={<PharmacyBillingPage />} />
+        <Route path="pharmacy-suppliers" element={<PharmacySuppliersPage />} />
+        <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
+        <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />

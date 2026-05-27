@@ -20,7 +20,15 @@ export type PageId =
   | 'ai-assistant'
   | 'doctor-management'
   | 'staff-management'
-  | 'bed-allocation';
+  | 'bed-allocation'
+  | 'pharmacy-dashboard'
+  | 'pharmacy-medicines'
+  | 'pharmacy-inventory'
+  | 'pharmacy-prescriptions'
+  | 'pharmacy-billing'
+  | 'pharmacy-suppliers'
+  | 'pharmacy-purchases'
+  | 'pharmacy-reports';
 
 interface AppContextType {
   // Auth state
@@ -94,6 +102,31 @@ function applyThemeClass(theme: 'light' | 'dark') {
   const root = window.document.documentElement;
   if (theme === 'dark') root.classList.add('dark');
   else root.classList.remove('dark');
+}
+
+function mapApiRoleToUserRole(roleName: string): UserRole {
+  const normalized = roleName.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const aliasMap: Record<string, UserRole> = {
+    admin: 'admin',
+    hospitaladmin: 'admin',
+    doctor: 'doctor',
+    nurse: 'nurse',
+    reception: 'reception',
+    receptionist: 'reception',
+    accountant: 'accountant',
+    pharmacy: 'pharmacy',
+    pharmacist: 'pharmacy',
+    lab: 'lab',
+    laboratory: 'lab',
+    labtechnician: 'lab',
+  };
+
+  if (aliasMap[normalized]) return aliasMap[normalized];
+
+  const roleEntry = Object.entries(ROLE_LABELS).find(
+    ([, label]) => label.toLowerCase().replace(/\s+/g, '') === normalized
+  );
+  return (roleEntry?.[0] ?? 'admin') as UserRole;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -202,10 +235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     role_name: string;
     profile_image?: string | null;
   }): boolean => {
-    const roleEntry = Object.entries(ROLE_LABELS).find(
-      ([, label]) => label.toLowerCase() === profile.role_name.toLowerCase()
-    );
-    const role = (roleEntry?.[0] ?? 'admin') as UserRole;
+    const role = mapApiRoleToUserRole(profile.role_name);
 
     const apiUser: User = {
       id: String(profile.id),

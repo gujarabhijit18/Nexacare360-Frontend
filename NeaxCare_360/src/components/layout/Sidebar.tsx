@@ -22,11 +22,20 @@ import {
   Bot,
   UserCheck,
   Bed,
+  Truck,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
 const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   dashboard: LayoutDashboard,
+  'pharmacy-dashboard': LayoutDashboard,
+  'pharmacy-medicines': Package,
+  'pharmacy-inventory': Package,
+  'pharmacy-prescriptions': Calendar,
+  'pharmacy-billing': CreditCard,
+  'pharmacy-suppliers': Users,
+  'pharmacy-purchases': Truck,
+  'pharmacy-reports': BarChart3,
   patients: Users,
   'doctor-management': User,
   'staff-management': UserCheck,
@@ -43,6 +52,14 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
 
 const LABELS: Record<PageId, string> = {
   dashboard: 'Dashboard',
+  'pharmacy-dashboard': 'Pharmacy Dashboard',
+  'pharmacy-medicines': 'Medicines',
+  'pharmacy-inventory': 'Inventory',
+  'pharmacy-prescriptions': 'Prescriptions',
+  'pharmacy-billing': 'Billing',
+  'pharmacy-suppliers': 'Suppliers',
+  'pharmacy-purchases': 'Purchases',
+  'pharmacy-reports': 'Reports',
   patients: 'Patients',
   'doctor-management': 'Doctors',
   'staff-management': 'Staff',
@@ -63,7 +80,7 @@ interface SidebarProps {
   onNavigate?: () => void;
 }
 
-export function Sidebar({ onOpenAI, mobile, onNavigate }: SidebarProps) {
+export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const { currentUser, logout, notifications, theme } = useApp();
   const { role } = useParams<{ role: string }>();
   const location = useLocation();
@@ -122,8 +139,8 @@ export function Sidebar({ onOpenAI, mobile, onNavigate }: SidebarProps) {
             <Sparkles className="h-5 w-5 text-white" />
           </div>
           {(!isCollapsed || mobile) && (
-            <span className="font-extrabold text-lg tracking-tight text-slate-900 dark:text-white truncate">
-              NexaCare <span className="text-[#5B2D6E] dark:text-cyan-400">AI 360</span>
+            <span className={`font-extrabold text-lg tracking-tight truncate ${theme === 'dark' ? 'text-white' : 'text-slate-900'}`}>
+              NexaCare <span className={theme === 'dark' ? 'text-cyan-300' : 'text-[#5B2D6E]'}>AI 360</span>
             </span>
           )}
         </div>
@@ -144,23 +161,6 @@ export function Sidebar({ onOpenAI, mobile, onNavigate }: SidebarProps) {
 
       {/* Scrollable nav — all menu + AI modules */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-white/20">
-        {onOpenAI && (!isCollapsed || mobile) && (
-          <div className="px-3 pt-3 pb-1 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenAI}
-              className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl border text-sm font-semibold ${
-                theme === 'dark'
-                  ? 'bg-purple-500/10 border-purple-500/30 text-purple-300'
-                  : 'bg-purple-50 border-purple-200 text-[#5B2D6E]'
-              }`}
-            >
-              <Bot size={18} className="shrink-0" />
-              <span className="truncate">AI Assistant</span>
-            </button>
-          </div>
-        )}
-
         <nav className="px-3 py-2 space-y-0.5">
           {menuItems.map((id) => {
             const isActive = currentPage === id && !isAiModuleActive;
