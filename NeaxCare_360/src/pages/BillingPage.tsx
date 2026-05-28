@@ -95,8 +95,8 @@ export const BillingPage: React.FC = () => {
     .reduce((sum, t) => sum + t.amount, 0);
 
   const metrics = [
-    { title: 'Gross Revenue Ledger', value: `$${grossRevenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, change: 'Daily billing target met', icon: Coins, color: 'emerald' },
-    { title: 'Outstanding Receivables', value: `$${outstandingInvoices.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, change: `${localTxns.filter(t => t.status === 'Pending').length} unpaid invoices`, icon: CreditCard, color: 'amber' },
+    { title: 'Gross Revenue Ledger', value: `Rs ${grossRevenue.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, change: 'Daily billing target met', icon: Coins, color: 'emerald' },
+    { title: 'Outstanding Receivables', value: `Rs ${outstandingInvoices.toLocaleString(undefined, { minimumFractionDigits: 2 })}`, change: `${localTxns.filter(t => t.status === 'Pending').length} unpaid invoices`, icon: CreditCard, color: 'amber' },
     { title: 'Insurance Audit Backlog', value: `${localClaims.filter(c => c.status === 'Pending' || c.status === 'Under Review').length} Audits`, change: 'Avg filing cycle: 8h', icon: FileText, color: 'indigo' },
     { title: 'Filing Integrity SLA', value: '99.4%', change: 'Zero submission errors', icon: Wallet, color: 'purple' }
   ];
@@ -171,7 +171,7 @@ export const BillingPage: React.FC = () => {
                     <td className="py-3.5 px-4 text-slate-400">
                       <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-[10px] font-semibold">{tx.department}</span>
                     </td>
-                    <td className="py-3.5 px-4 font-mono font-semibold text-white">${tx.amount}</td>
+                    <td className="py-3.5 px-4 font-mono font-semibold text-white">Rs {tx.amount}</td>
                     <td className="py-3.5 px-4 font-semibold text-slate-400">{tx.paymentMethod}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-400">{tx.date}</td>
                     <td className="py-3.5 px-4">
@@ -213,7 +213,7 @@ export const BillingPage: React.FC = () => {
                     <h5 className="font-bold text-xs text-white">{claim.patientName}</h5>
                     <span className="text-[9px] text-slate-500 font-mono">Policy: {claim.policyNumber}</span>
                   </div>
-                  <span className="text-xs font-mono font-bold text-indigo-400">${claim.amountClaimed}</span>
+                  <span className="text-xs font-mono font-bold text-indigo-400">Rs {claim.amountClaimed}</span>
                 </div>
                 <p className="text-[9px] text-slate-400 font-bold uppercase tracking-wider font-mono">Carrier: {claim.provider}</p>
 
@@ -306,7 +306,7 @@ export const BillingPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Gross Charge ($)</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400">Gross Charge (Rs)</label>
                     <input
                       type="number"
                       required
