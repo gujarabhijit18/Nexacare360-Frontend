@@ -83,8 +83,26 @@ function isNotActivatedError(err: unknown): boolean {
 }
 
 function mapApiRoleName(roleName: string): UserRole {
+  const normalized = roleName.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const aliasMap: Record<string, UserRole> = {
+    admin: 'admin',
+    hospitaladmin: 'admin',
+    doctor: 'doctor',
+    nurse: 'nurse',
+    reception: 'reception',
+    receptionist: 'reception',
+    accountant: 'accountant',
+    pharmacy: 'pharmacy',
+    pharmacist: 'pharmacy',
+    lab: 'lab',
+    laboratory: 'lab',
+    labtechnician: 'lab',
+  };
+
+  if (aliasMap[normalized]) return aliasMap[normalized];
+
   const roleEntry = Object.entries(ROLE_LABELS).find(
-    ([, label]) => label.toLowerCase() === roleName.toLowerCase()
+    ([, label]) => label.toLowerCase().replace(/\s+/g, '') === normalized
   );
   return (roleEntry?.[0] ?? 'admin') as UserRole;
 }

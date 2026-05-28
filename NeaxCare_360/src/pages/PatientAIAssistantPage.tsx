@@ -31,7 +31,12 @@ import {
   Smile,
   X,
   PhoneCall,
-  UserCheck
+  UserCheck,
+  MapPin,
+  Mail,
+  Map,
+  Navigation,
+  Compass
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { patientDoctors, PatientDoctor } from '@/data/patientDoctors';
@@ -56,6 +61,78 @@ const LANGUAGE_OPTIONS: { value: PortalLang; label: string; sublabel: string }[]
   { value: 'hi', label: 'हिंदी', sublabel: 'Hindi' },
   { value: 'mr', label: 'मराठी', sublabel: 'Marathi' },
 ];
+
+const LOCAL_ADDRESS_TEXTS = {
+  en: {
+    sectionTitle: "Hospital Location & Contact",
+    sectionSubtitle: "Visit us or get in touch for round-the-clock medical care",
+    hospitalName: "NexaCare 360 Multi-Specialty Hospital",
+    badgeHQ: "HQ & Trauma Center",
+    addressLabel: "Address",
+    addressValue: "NexaCare 360 Healthcare Tower, Plot No. 45, Sector 12, Dwarka, New Delhi, Delhi 110075",
+    phoneLabel: "General Queries",
+    phoneValue: "+91 11 4567 8900",
+    emergencyLabel: "Emergency Helpline (24/7)",
+    emergencyValue: "1800-NEXA-911 (Toll Free)",
+    emailLabel: "Email Support",
+    emailValue: "care@nexacare360.com",
+    hoursLabel: "Operational Hours",
+    hoursValue: "Emergency & Trauma: 24/7 Open",
+    opdHoursValue: "Outpatient Department (OPD): 9:00 AM - 8:00 PM (Mon-Sat)",
+    btnDirections: "Get Directions",
+    btnCallNow: "Call Desk",
+    tabMainCampus: "Main Campus Map",
+    tabEmergency: "Emergency Gate Map",
+    tabPharmacy: "Nearest Pharmacy",
+    mapInteractionHint: "Use gestures to pinch/zoom and pan the live map"
+  },
+  hi: {
+    sectionTitle: "अस्पताल का स्थान और संपर्क",
+    sectionSubtitle: "चौबीसों घंटे चिकित्सा देखभाल के लिए हमसे मिलें या संपर्क करें",
+    hospitalName: "नेक्साकेयर 360 मल्टी-स्पेशलिटी अस्पताल",
+    badgeHQ: "मुख्यालय और ट्रॉमा सेंटर",
+    addressLabel: "पता",
+    addressValue: "नेक्साकेयर 360 हेल्थकेयर टावर, प्लॉट नंबर 45, सेक्टर 12, द्वारका, नई दिल्ली, दिल्ली 110075",
+    phoneLabel: "सामान्य पूछताछ",
+    phoneValue: "+91 11 4567 8900",
+    emergencyLabel: "आपातकालीन हेल्पलाइन (24/7)",
+    emergencyValue: "1800-NEXA-911 (टोल फ्री)",
+    emailLabel: "ईमेल समर्थन",
+    emailValue: "care@nexacare360.com",
+    hoursLabel: "कार्यकारी घंटे",
+    hoursValue: "आपातकालीन और आघात: 24/7 खुला",
+    opdHoursValue: "बाह्य रोगी विभाग (OPD): सुबह 9:00 - रात 8:00 (सोम-शनि)",
+    btnDirections: "दिशा-निर्देश",
+    btnCallNow: "कॉल करें",
+    tabMainCampus: "मुख्य परिसर",
+    tabEmergency: "आपातकालीन द्वार",
+    tabPharmacy: "निकटतम फार्मेसी",
+    mapInteractionHint: "लाइव मानचित्र को ज़ूम और स्थानांतरित करने के लिए जेस्चर का उपयोग करें"
+  },
+  mr: {
+    sectionTitle: "रुग्णालय स्थान आणि संपर्क",
+    sectionSubtitle: "२४ तास वैद्यकीय काळजीसाठी आम्हाला भेट द्या किंवा संपर्क साधा",
+    hospitalName: "नेक्साकेअर 360 मल्टी-स्पेशालिटी रुग्णालय",
+    badgeHQ: "मुख्यालय आणि ट्रॉमा सेंटर",
+    addressLabel: "पत्ता",
+    addressValue: "नेक्साकेअर 360 हेल्थकेअर टॉवर, प्लॉट नंबर 45, सेक्टर 12, द्वारका, नवी दिल्ली, दिल्ली 110075",
+    phoneLabel: "सामान्य चौकशी",
+    phoneValue: "+91 11 4567 8900",
+    emergencyLabel: "आणीबाणी हेल्पलाइन (24/7)",
+    emergencyValue: "1800-NEXA-911 (टोल फ्री)",
+    emailLabel: "ईमेल समर्थन",
+    emailValue: "care@nexacare360.com",
+    hoursLabel: "कामाची वेळ",
+    hoursValue: "आणीबाणी आणि अपघात विभाग: 24/7 उघडे",
+    opdHoursValue: "बाह्यरुग्ण विभाग (OPD): सकाळी 9:00 - रात्री 8:00 (सोम-शनि)",
+    btnDirections: "दिशा-निर्देश",
+    btnCallNow: "कॉल करा",
+    tabMainCampus: "मुख्य परिसर नकाशा",
+    tabEmergency: "आणीबाणी गेट",
+    tabPharmacy: "जवळची फार्मसी",
+    mapInteractionHint: "लाइव नकाशा झूम आणि हलवण्यासाठी जेश्चर वापरा"
+  }
+};
 
 function readStoredLang(): PortalLang {
   const saved = localStorage.getItem(PORTAL_LANG_KEY);
@@ -173,6 +250,8 @@ function LanguageDropdown({
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
   const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment } = useApp();
+
+
 
   // Local list of patient appointments (so patient can book, cancel, reschedule)
   const [appointments, setAppointments] = useState<PatientAppointment[]>(() => {
@@ -1373,6 +1452,173 @@ export function PatientAIAssistantPage() {
               })}
             </div>
             <p className="text-base text-slate-400 font-mono pt-1">{copy.healthTips.disclaimer}</p>
+          </div>
+        </section>
+
+        {/* --- HOSPITAL LOCATION & CONTACT WITH INTERACTIVE MAP --- */}
+        <section className="text-left">
+          <div className="rounded-3xl border border-slate-200 bg-white p-6 md:p-8 shadow-md space-y-6 relative overflow-hidden">
+            {/* Background design elements */}
+            <div className="absolute top-0 right-0 w-[300px] h-[300px] bg-indigo-500/5 rounded-full blur-[80px] pointer-events-none" />
+            <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-cyan-500/5 rounded-full blur-[80px] pointer-events-none" />
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 pb-4 gap-3 relative z-10">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 border border-indigo-500/20">
+                  <Map className="h-4.5 w-4.5 text-indigo-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg md:text-xl font-extrabold uppercase tracking-wider text-slate-900">
+                    {LOCAL_ADDRESS_TEXTS[lang].sectionTitle}
+                  </h3>
+                  <p className="text-sm md:text-base text-slate-500 font-medium font-sans">
+                    {LOCAL_ADDRESS_TEXTS[lang].sectionSubtitle}
+                  </p>
+                </div>
+              </div>
+              <span className="self-start sm:self-auto text-xs font-bold py-1 px-3 rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center gap-1.5 shrink-0 shadow-sm animate-pulse">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                {LOCAL_ADDRESS_TEXTS[lang].hoursValue}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 relative z-10">
+              {/* Left Column: Address & Details Card (5 cols) */}
+              <div className="lg:col-span-5 flex flex-col justify-between space-y-6">
+                <div className="space-y-5">
+                  {/* Hospital Identity */}
+                  <div className="space-y-1">
+                    <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-150">
+                      <Sparkles className="h-3 w-3" />
+                      {LOCAL_ADDRESS_TEXTS[lang].badgeHQ}
+                    </div>
+                    <h4 className="text-lg md:text-xl font-extrabold text-slate-900 leading-tight">
+                      {LOCAL_ADDRESS_TEXTS[lang].hospitalName}
+                    </h4>
+                  </div>
+
+                  {/* Information List */}
+                  <div className="space-y-4">
+                    {/* Address Detail */}
+                    <div className="flex gap-3 items-start group">
+                      <div className="h-9 w-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200 group-hover:bg-indigo-50/30 transition-all shrink-0 shadow-sm">
+                        <MapPin className="h-4.5 w-4.5" />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs uppercase font-bold text-slate-400 block tracking-wider">
+                          {LOCAL_ADDRESS_TEXTS[lang].addressLabel}
+                        </span>
+                        <p className="text-sm md:text-base font-bold text-slate-800 leading-relaxed">
+                          {LOCAL_ADDRESS_TEXTS[lang].addressValue}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Phone Details */}
+                    <div className="flex gap-3 items-start group">
+                      <div className="h-9 w-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200 group-hover:bg-indigo-50/30 transition-all shrink-0 shadow-sm">
+                        <PhoneCall className="h-4.5 w-4.5" />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs uppercase font-bold text-slate-400 block tracking-wider">
+                          {LOCAL_ADDRESS_TEXTS[lang].phoneLabel}
+                        </span>
+                        <a href={`tel:${LOCAL_ADDRESS_TEXTS[lang].phoneValue}`} className="text-sm md:text-base font-bold text-indigo-600 hover:text-indigo-700 hover:underline block leading-relaxed">
+                          {LOCAL_ADDRESS_TEXTS[lang].phoneValue}
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Emergency Phone */}
+                    <div className="flex gap-3 items-start group">
+                      <div className="h-9 w-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500 group-hover:bg-rose-100/50 transition-all shrink-0 shadow-sm">
+                        <Phone className="h-4.5 w-4.5" />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs uppercase font-bold text-rose-500 block tracking-wider">
+                          {LOCAL_ADDRESS_TEXTS[lang].emergencyLabel}
+                        </span>
+                        <a href="tel:1800911000" className="text-sm md:text-base font-black text-rose-600 hover:text-rose-700 hover:underline block leading-relaxed">
+                          {LOCAL_ADDRESS_TEXTS[lang].emergencyValue}
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Email Support */}
+                    <div className="flex gap-3 items-start group">
+                      <div className="h-9 w-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200 group-hover:bg-indigo-50/30 transition-all shrink-0 shadow-sm">
+                        <Mail className="h-4.5 w-4.5" />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs uppercase font-bold text-slate-400 block tracking-wider">
+                          {LOCAL_ADDRESS_TEXTS[lang].emailLabel}
+                        </span>
+                        <a href={`mailto:${LOCAL_ADDRESS_TEXTS[lang].emailValue}`} className="text-sm md:text-base font-bold text-slate-700 hover:text-indigo-600 transition-colors block leading-relaxed">
+                          {LOCAL_ADDRESS_TEXTS[lang].emailValue}
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* OPD Operational Hours */}
+                    <div className="flex gap-3 items-start group">
+                      <div className="h-9 w-9 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-500 group-hover:text-indigo-600 group-hover:border-indigo-200 group-hover:bg-indigo-50/30 transition-all shrink-0 shadow-sm">
+                        <Clock className="h-4.5 w-4.5" />
+                      </div>
+                      <div className="space-y-0.5 min-w-0">
+                        <span className="text-xs uppercase font-bold text-slate-400 block tracking-wider">
+                          {LOCAL_ADDRESS_TEXTS[lang].hoursLabel}
+                        </span>
+                        <p className="text-sm md:text-base font-semibold text-slate-600 leading-relaxed">
+                          {LOCAL_ADDRESS_TEXTS[lang].opdHoursValue}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Primary Actions Grid */}
+                <div className="grid grid-cols-2 gap-3 pt-3 text-center">
+                  <a
+                    href="https://maps.google.com/?q=NexaCare+360+Multi-Specialty+Hospital+Dwarka+New+Delhi"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm md:text-base font-bold shadow-md shadow-indigo-600/15 transition-all active:scale-98"
+                  >
+                    <Navigation className="h-4 w-4 shrink-0" />
+                    {LOCAL_ADDRESS_TEXTS[lang].btnDirections}
+                  </a>
+                  <a
+                    href={`tel:${LOCAL_ADDRESS_TEXTS[lang].phoneValue}`}
+                    className="flex items-center justify-center gap-1.5 py-3 px-4 rounded-xl border border-slate-200 hover:border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-sm md:text-base font-bold transition-all active:scale-98"
+                  >
+                    <PhoneCall className="h-4 w-4 shrink-0" />
+                    {LOCAL_ADDRESS_TEXTS[lang].btnCallNow}
+                  </a>
+                </div>
+              </div>
+
+              {/* Right Column: Custom Single Map Viewer (7 cols) */}
+              <div className="lg:col-span-7 flex flex-col justify-end">
+                {/* Map Display Window */}
+                <div className="relative rounded-3xl overflow-hidden border border-slate-200 bg-slate-100 shadow-lg h-full min-h-[320px] group">
+                  {/* Subtle map hint overlay */}
+                  <div className="absolute bottom-3 left-3 z-10 bg-slate-900/70 backdrop-blur-md px-3 py-1.5 rounded-xl text-xs text-white font-medium pointer-events-none flex items-center gap-1.5 shadow-md">
+                    <Navigation className="h-3.5 w-3.5 text-indigo-400 animate-pulse" />
+                    {LOCAL_ADDRESS_TEXTS[lang].mapInteractionHint}
+                  </div>
+
+                  {/* Active Map Iframe */}
+                  <iframe
+                    title="NexaCare Hospital Location Map"
+                    src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d14013.918919696956!2d77.03928169999999!3d28.585353599999997!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x390d1ad761a29cdb%3A0xc6226e6ef3e3e002!2sSector%2012%20Dwarka%2C%20Dwarka%2C%20New%20Delhi%2C%20Delhi!5e0!3m2!1sen!2sin!4v1716000000000!5m2!1sen!2sin"
+                    className="w-full h-full border-0 grayscale hover:grayscale-0 transition-all duration-700"
+                    allowFullScreen={true}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

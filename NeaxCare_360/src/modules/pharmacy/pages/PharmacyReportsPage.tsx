@@ -1,0 +1,54 @@
+import { Download } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { ReportChart } from '../components';
+import {
+  dailySalesReport,
+  inventoryReport,
+  medicineCategoryReport,
+  monthlySalesReport,
+  yearlySalesReport,
+} from '../data';
+
+export function PharmacyReportsPage() {
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <PageHeader title="Reports & Analytics" subtitle="Sales, inventory, expiry and profit/loss intelligence" />
+        <div className="flex gap-2">
+          <input type="date" className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200" />
+          <input type="date" className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200" />
+          <button className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 text-xs font-bold">
+            <Download size={13} />
+            Download Report
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <ReportChart title="Daily Sales" type="bar" data={dailySalesReport} xKey="label" yKey="sales" />
+        <ReportChart title="Monthly Sales" type="line" data={monthlySalesReport} xKey="month" yKey="sales" />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <ReportChart title="Medicine Category Analytics" type="pie" data={medicineCategoryReport} pieNameKey="name" pieValueKey="value" />
+        <ReportChart title="Inventory Report" type="bar" data={inventoryReport} xKey="name" yKey="count" />
+        <ReportChart title="Yearly Revenue" type="line" data={yearlySalesReport} xKey="year" yKey="revenue" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
+          <p className="text-[10px] uppercase text-emerald-300 font-bold">Profit (YTD)</p>
+          <h3 className="text-xl text-emerald-200 font-bold mt-1">Rs. 2,41,210</h3>
+        </div>
+        <div className="rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4">
+          <p className="text-[10px] uppercase text-rose-300 font-bold">Loss/Wastage</p>
+          <h3 className="text-xl text-rose-200 font-bold mt-1">Rs. 64,000</h3>
+        </div>
+        <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/10 p-4">
+          <p className="text-[10px] uppercase text-indigo-300 font-bold">Net Margin</p>
+          <h3 className="text-xl text-indigo-200 font-bold mt-1">18.3%</h3>
+        </div>
+      </div>
+    </div>
+  );
+}

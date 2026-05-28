@@ -1,0 +1,91 @@
+export type MedicineStatus = 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Expiring Soon' | 'Expired';
+export type PrescriptionStatus = 'Approved' | 'Pending' | 'Completed';
+export type InvoiceStatus = 'Paid' | 'Pending' | 'Cancelled';
+export type SupplierStatus = 'Active' | 'Inactive';
+export type PurchaseStatus = 'Pending' | 'In Transit' | 'Delivered';
+
+export interface Medicine {
+  id: string;
+  name: string;
+  category: string;
+  batchNumber: string;
+  expiryDate: string;
+  price: number;
+  quantity: number;
+  supplier: string;
+  status: MedicineStatus;
+  imageUrl?: string;
+}
+
+export interface InventoryMovement {
+  id: string;
+  medicineId: string;
+  medicineName: string;
+  type: 'Stock In' | 'Stock Out';
+  quantity: number;
+  date: string;
+  reference: string;
+}
+
+export interface Prescription {
+  id: string;
+  patientName: string;
+  doctorName: string;
+  date: string;
+  medicines: string[];
+  notes: string;
+  status: PrescriptionStatus;
+}
+
+export interface InvoiceItem {
+  medicineId: string;
+  medicineName: string;
+  unitPrice: number;
+  quantity: number;
+}
+
+export interface Invoice {
+  id: string;
+  patientName: string;
+  medicines: string;
+  totalAmount: number;
+  paymentMethod: 'Cash' | 'Card' | 'UPI';
+  paymentStatus: InvoiceStatus;
+  date: string;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  contact: string;
+  email: string;
+  address: string;
+  totalOrders: number;
+  status: SupplierStatus;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  supplier: string;
+  medicineCount: number;
+  totalAmount: number;
+  orderDate: string;
+  deliveryStatus: PurchaseStatus;
+}
+
+export interface DailySalesPoint {
+  label: string;
+  sales: number;
+}
+
+export interface MonthlySalesPoint {
+  month: string;
+  sales: number;
+  profit: number;
+}
+
+export interface CategoryPoint {
+  name: string;
+  value: number;
+  color: string;
+}

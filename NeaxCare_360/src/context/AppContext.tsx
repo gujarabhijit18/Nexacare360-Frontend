@@ -18,7 +18,17 @@ export type PageId =
   | 'profile' 
   | 'settings'
   | 'ai-assistant'
-  | 'staff-management';
+  | 'doctor-management'
+  | 'staff-management'
+  | 'bed-allocation'
+  | 'pharmacy-dashboard'
+  | 'pharmacy-medicines'
+  | 'pharmacy-inventory'
+  | 'pharmacy-prescriptions'
+  | 'pharmacy-billing'
+  | 'pharmacy-suppliers'
+  | 'pharmacy-purchases'
+  | 'pharmacy-reports';
 
 interface AppContextType {
   // Auth state
@@ -72,8 +82,11 @@ function loadSessionUser(): User | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
-    const { userId } = JSON.parse(raw) as { userId: string };
-    return demoUsers.find((u) => u.id === userId) ?? null;
+    const parsed = JSON.parse(raw) as { userId: string; user?: User };
+    // If full user object was stored (API login), restore it directly
+    if (parsed.user) return parsed.user;
+    // Fallback: demo login – look up by userId
+    return demoUsers.find((u) => u.id === parsed.userId) ?? null;
   } catch {
     return null;
   }
@@ -89,6 +102,31 @@ function applyThemeClass(theme: 'light' | 'dark') {
   const root = window.document.documentElement;
   if (theme === 'dark') root.classList.add('dark');
   else root.classList.remove('dark');
+}
+
+function mapApiRoleToUserRole(roleName: string): UserRole {
+  const normalized = roleName.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const aliasMap: Record<string, UserRole> = {
+    admin: 'admin',
+    hospitaladmin: 'admin',
+    doctor: 'doctor',
+    nurse: 'nurse',
+    reception: 'reception',
+    receptionist: 'reception',
+    accountant: 'accountant',
+    pharmacy: 'pharmacy',
+    pharmacist: 'pharmacy',
+    lab: 'lab',
+    laboratory: 'lab',
+    labtechnician: 'lab',
+  };
+
+  if (aliasMap[normalized]) return aliasMap[normalized];
+
+  const roleEntry = Object.entries(ROLE_LABELS).find(
+    ([, label]) => label.toLowerCase().replace(/\s+/g, '') === normalized
+  );
+  return (roleEntry?.[0] ?? 'admin') as UserRole;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -150,7 +188,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const persistSession = (user: User) => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id }));
+    // Store the full user object so API-authenticated users survive a page refresh
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id, user }));
   };
 
   const clearSession = () => {
@@ -196,10 +235,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     role_name: string;
     profile_image?: string | null;
   }): boolean => {
-    const roleEntry = Object.entries(ROLE_LABELS).find(
-      ([, label]) => label.toLowerCase() === profile.role_name.toLowerCase()
-    );
-    const role = (roleEntry?.[0] ?? 'admin') as UserRole;
+    const role = mapApiRoleToUserRole(profile.role_name);
 
     const apiUser: User = {
       id: String(profile.id),
@@ -223,11 +259,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
+    // Clear all auth-related storage first
     clearSession();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
+    // Reset React state
     setCurrentUser(null);
     setCurrentPage('dashboard');
+    // Hard redirect so the browser re-evaluates auth from a clean slate.
+    // This prevents stale React-router state from keeping the user on a protected page.
+    window.location.replace('/login');
   };
 
   const setSimulatedRole = (role: User['role']) => {
