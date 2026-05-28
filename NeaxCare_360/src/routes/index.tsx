@@ -9,9 +9,11 @@ import { DoctorDashboard } from '@/components/dashboards/DoctorDashboard';
 import { NurseDashboard } from '@/components/dashboards/NurseDashboard';
 import { ReceptionDashboard } from '@/components/dashboards/ReceptionDashboard';
 import { AccountantDashboard } from '@/components/dashboards/AccountantDashboard';
-import { PharmacyDashboard } from '@/components/dashboards/PharmacyDashboard';
 import { LabDashboard } from '@/components/dashboards/LabDashboard';
 import { PatientsPage } from '@/pages/PatientsPage';
+import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
+import { StaffManagementPage } from '@/pages/StaffManagementPage';
+import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { BillingPage } from '@/pages/BillingPage';
 import { InventoryPage } from '@/pages/InventoryPage';
@@ -21,6 +23,30 @@ import { ProfilePage } from '@/pages/ProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
+import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
+import { AIBillingSuggestionsPage } from '@/pages/ai/AIBillingSuggestionsPage';
+import { AISmartReportsPage } from '@/pages/ai/AISmartReportsPage';
+import { AIPatientFollowupPage } from '@/pages/ai/AIPatientFollowupPage';
+import { AIPrescriptionOCRPage } from '@/pages/ai/AIPrescriptionOCRPage';
+import { AIClaimVerificationPage } from '@/pages/ai/AIClaimVerificationPage';
+import { AIBedOccupancyPage } from '@/pages/ai/AIBedOccupancyPage';
+import { AIDemandForecastPage } from '@/pages/ai/AIDemandForecastPage';
+import { AISentimentAnalysisPage } from '@/pages/ai/AISentimentAnalysisPage';
+import { AIDocumentScannerPage } from '@/pages/ai/AIDocumentScannerPage';
+import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
+import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
+import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
+import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
+import {
+  PharmacyBillingPage,
+  PharmacyDashboardPage,
+  PharmacyInventoryPage,
+  PharmacyMedicinesPage,
+  PharmacyPrescriptionsPage,
+  PharmacyPurchasesPage,
+  PharmacyReportsPage,
+  PharmacySuppliersPage,
+} from '@/modules/pharmacy/pages';
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -31,7 +57,7 @@ function RoleDashboard() {
     case 'nurse': return <NurseDashboard />;
     case 'reception': return <ReceptionDashboard />;
     case 'accountant': return <AccountantDashboard />;
-    case 'pharmacy': return <PharmacyDashboard />;
+    case 'pharmacy': return <PharmacyDashboardPage />;
     case 'lab': return <LabDashboard />;
     default: return <HospitalAdminDashboard />;
   }
@@ -67,7 +93,18 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<RoleDashboard />} />
+        <Route path="pharmacy-dashboard" element={<PharmacyDashboardPage />} />
+        <Route path="pharmacy-medicines" element={<PharmacyMedicinesPage />} />
+        <Route path="pharmacy-inventory" element={<PharmacyInventoryPage />} />
+        <Route path="pharmacy-prescriptions" element={<PharmacyPrescriptionsPage />} />
+        <Route path="pharmacy-billing" element={<PharmacyBillingPage />} />
+        <Route path="pharmacy-suppliers" element={<PharmacySuppliersPage />} />
+        <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
+        <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
         <Route path="patients" element={<PatientsPage />} />
+        <Route path="doctor-management" element={<DoctorManagementPage />} />
+        <Route path="staff-management" element={<StaffManagementPage />} />
+        <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="inventory" element={<InventoryPage />} />
@@ -76,6 +113,20 @@ export function AppRoutes() {
         <Route path="profile" element={<ProfilePage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
+        <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
+        <Route path="ai-billing" element={<AIBillingSuggestionsPage />} />
+        <Route path="ai-smart-reports" element={<AISmartReportsPage />} />
+        <Route path="ai-followup" element={<AIPatientFollowupPage />} />
+        <Route path="ai-prescription-ocr" element={<AIPrescriptionOCRPage />} />
+        <Route path="ai-claims" element={<AIClaimVerificationPage />} />
+        <Route path="ai-bed-prediction" element={<AIBedOccupancyPage />} />
+        <Route path="ai-demand-forecast" element={<AIDemandForecastPage />} />
+        <Route path="ai-sentiment" element={<AISentimentAnalysisPage />} />
+        <Route path="ai-ocr" element={<AIDocumentScannerPage />} />
+        <Route path="ai-whatsapp" element={<AIWhatsAppAutoReplyPage />} />
+        <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
+        <Route path="ai-insights" element={<AIDashboardInsightsPage />} />
+        <Route path="ai-revenue-forecast" element={<AIRevenueForecastPage />} />
       </Route>
       <Route path="*" element={<RootRedirect />} />
     </Routes>

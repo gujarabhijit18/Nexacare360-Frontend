@@ -7,8 +7,8 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { getInsightsForRole } from '@/utils/dataSelectors';
 import { demoMedicines, medicineDemand, expiryAnalytics } from '@/data/pharmacy';
 import { inventoryForecast } from '@/data/forecast';
-import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
-import { chartColors } from '@/components/charts/chartTheme';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 
 export function PharmacyDashboard() {
   const insights = getInsightsForRole('pharmacy');
@@ -27,34 +27,26 @@ export function PharmacyDashboard() {
           <AIPredictionChart title="AI Stock Prediction" data={inventoryForecast.map(f => ({ label: f.week, actual: f.stock, predicted: f.demand }))} labelKey="label" />
         </BentoCell>
         <BentoCell span={2}>
-          <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-4">Medicine Demand</h4>
-            <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={medicineDemand}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
-                  <XAxis dataKey="name" stroke={chartColors.text} fontSize={10} />
-                  <YAxis stroke={chartColors.text} fontSize={10} />
-                  <Tooltip contentStyle={{ background: '#0b0f19', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }} />
-                  <Bar dataKey="demand" fill={chartColors.primary} radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </GlassCard>
+          <ChartCardShell title="Medicine Demand" subtitle="Predicted unit demand" variant="dark" isEmpty={medicineDemand.length === 0}>
+            <BarAnalyticsChart
+              data={medicineDemand}
+              xKey="name"
+              bars={[{ dataKey: 'demand', name: 'Demand', color: '#3b82f6' }]}
+              variant="dark"
+              showLegend={false}
+            />
+          </ChartCardShell>
         </BentoCell>
         <BentoCell span={2}>
-          <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-4">Expiry Analytics</h4>
-            <div className="h-40">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={expiryAnalytics}>
-                  <XAxis dataKey="month" stroke={chartColors.text} fontSize={10} />
-                  <YAxis stroke={chartColors.text} fontSize={10} />
-                  <Bar dataKey="expiring" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </GlassCard>
+          <ChartCardShell title="Expiry Analytics" subtitle="Items expiring by month" variant="dark" isEmpty={expiryAnalytics.length === 0}>
+            <BarAnalyticsChart
+              data={expiryAnalytics}
+              xKey="month"
+              bars={[{ dataKey: 'expiring', name: 'Expiring', color: '#f59e0b' }]}
+              variant="dark"
+              showLegend={false}
+            />
+          </ChartCardShell>
         </BentoCell>
         <BentoCell span={2}>
           <GlassCard>

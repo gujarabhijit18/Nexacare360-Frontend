@@ -1,3 +1,5 @@
+/** Chat copy for PatientAIAssistantPage lives in src/locales/patient-ai-assistant/ */
+
 export interface ChatMessage {
   id: string;
   sender: 'bot' | 'user';

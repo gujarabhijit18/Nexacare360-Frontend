@@ -1,29 +1,20 @@
 # Dependencies
 node_modules/
-**/node_modules/
 
-# Build output
+# Production build
 dist/
-**/dist/
 build/
-**/build/
-out/
-**/out/
 
-# Vite
-*.local
+# Vite dev cache
 .vite/
-**/.vite/
 
-# TypeScript
+# TypeScript incremental build
 *.tsbuildinfo
-**/.tmp/
 
-# Environment & secrets
+# Environment variables (never commit secrets)
 .env
 .env.*
 !.env.example
-*.pem
 
 # Logs
 logs/

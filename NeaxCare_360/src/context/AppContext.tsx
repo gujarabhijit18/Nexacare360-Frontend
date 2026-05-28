@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, demoUsers } from '../data/users';
-import { ROLE_CREDENTIALS } from '../data/roles';
+import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
 import { Appointment, demoAppointments } from '../data/appointments';
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
@@ -17,13 +17,31 @@ export type PageId =
   | 'notifications' 
   | 'profile' 
   | 'settings'
-  | 'ai-assistant';
+  | 'ai-assistant'
+  | 'doctor-management'
+  | 'staff-management'
+  | 'bed-allocation'
+  | 'pharmacy-dashboard'
+  | 'pharmacy-medicines'
+  | 'pharmacy-inventory'
+  | 'pharmacy-prescriptions'
+  | 'pharmacy-billing'
+  | 'pharmacy-suppliers'
+  | 'pharmacy-purchases'
+  | 'pharmacy-reports';
 
 interface AppContextType {
   // Auth state
   currentUser: User | null;
   activeRole: User['role'];
   login: (email: string, password: string) => boolean;
+  loginWithApiUser: (profile: {
+    id: number | string;
+    email: string;
+    full_name: string;
+    role_name: string;
+    profile_image?: string | null;
+  }) => boolean;
   logout: () => void;
   setSimulatedRole: (role: User['role']) => void;
 
@@ -64,8 +82,11 @@ function loadSessionUser(): User | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
-    const { userId } = JSON.parse(raw) as { userId: string };
-    return demoUsers.find((u) => u.id === userId) ?? null;
+    const parsed = JSON.parse(raw) as { userId: string; user?: User };
+    // If full user object was stored (API login), restore it directly
+    if (parsed.user) return parsed.user;
+    // Fallback: demo login – look up by userId
+    return demoUsers.find((u) => u.id === parsed.userId) ?? null;
   } catch {
     return null;
   }
@@ -81,6 +102,31 @@ function applyThemeClass(theme: 'light' | 'dark') {
   const root = window.document.documentElement;
   if (theme === 'dark') root.classList.add('dark');
   else root.classList.remove('dark');
+}
+
+function mapApiRoleToUserRole(roleName: string): UserRole {
+  const normalized = roleName.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const aliasMap: Record<string, UserRole> = {
+    admin: 'admin',
+    hospitaladmin: 'admin',
+    doctor: 'doctor',
+    nurse: 'nurse',
+    reception: 'reception',
+    receptionist: 'reception',
+    accountant: 'accountant',
+    pharmacy: 'pharmacy',
+    pharmacist: 'pharmacy',
+    lab: 'lab',
+    laboratory: 'lab',
+    labtechnician: 'lab',
+  };
+
+  if (aliasMap[normalized]) return aliasMap[normalized];
+
+  const roleEntry = Object.entries(ROLE_LABELS).find(
+    ([, label]) => label.toLowerCase().replace(/\s+/g, '') === normalized
+  );
+  return (roleEntry?.[0] ?? 'admin') as UserRole;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -142,7 +188,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const persistSession = (user: User) => {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id }));
+    // Store the full user object so API-authenticated users survive a page refresh
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id, user }));
   };
 
   const clearSession = () => {
@@ -181,11 +228,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return false;
   };
 
+  const loginWithApiUser = (profile: {
+    id: number | string;
+    email: string;
+    full_name: string;
+    role_name: string;
+    profile_image?: string | null;
+  }): boolean => {
+    const role = mapApiRoleToUserRole(profile.role_name);
+
+    const apiUser: User = {
+      id: String(profile.id),
+      email: profile.email,
+      name: profile.full_name,
+      role,
+      avatar:
+        profile.profile_image ??
+        demoUsers.find((u) => u.role === role)?.avatar ??
+        demoUsers[0].avatar,
+      status: 'active',
+    };
+
+    setCurrentUser(apiUser);
+    setActiveRole(role);
+    setCurrentPage('dashboard');
+    persistSession(apiUser);
+    setTheme('light');
+    localStorage.setItem(THEME_KEY, 'light');
+    return true;
+  };
 
   const logout = () => {
+    // Clear all auth-related storage first
     clearSession();
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    // Reset React state
     setCurrentUser(null);
     setCurrentPage('dashboard');
+    // Hard redirect so the browser re-evaluates auth from a clean slate.
+    // This prevents stale React-router state from keeping the user on a protected page.
+    window.location.replace('/login');
   };
 
   const setSimulatedRole = (role: User['role']) => {
@@ -333,6 +416,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       currentUser,
       activeRole,
       login,
+      loginWithApiUser,
       logout,
       setSimulatedRole,
       currentPage,

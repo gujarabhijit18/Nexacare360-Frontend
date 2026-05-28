@@ -1,180 +1,1702 @@
-import { useState } from 'react';
-import { useApp } from '@/context/AppContext';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Activity, Phone, Mail, Clock } from 'lucide-react';
-import type { Patient } from '@/data/patients';
+import {
+  Plus, Search, X, Activity, Phone, Mail, Clock,
+  UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
+  MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
+  Loader2, RefreshCw, Upload, Download, UsersRound,
+} from 'lucide-react';
+import type { Patient as ChartPatient } from '@/data/patients';
 import { AISmartTable } from '@/components/ai/AISmartTable';
-import { AIInsightCard } from '@/components/ai/AIInsightCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
-import { KpiCard } from '@/components/cards/KpiCard';
-import { Users, Heart, ShieldAlert } from 'lucide-react';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
+import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
+import {
+  getPatientGrowthSeries,
+  getGenderDistribution,
+  getAgeGroupDistribution,
+  getPatientCategoryBreakdown,
+} from '@/utils/chartData';
+import {
+  listPatientsApi,
+  searchPatientsApi,
+  filterPatientsApi,
+  getPatientByIdApi,
+  createPatientApi,
+  updatePatientApi,
+  deletePatientApi,
+  getPatientHistoryApi,
+  listPatientDocumentsApi,
+  uploadPatientDocumentApi,
+  listFamilyMembersApi,
+  addFamilyMemberApi,
+  getApiErrorMessage,
+} from '@/api/api';
+import type {
+  Patient as PatientApi,
+  PaginatedPatients,
+  PatientHistoryItem,
+  PatientDocument,
+  FamilyMember,
+  PatientStatus,
+} from '@/api/api';
+
+const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
+const GENDERS = ['Male', 'Female', 'Other'] as const;
+
+function displayName(p: PatientApi) {
+  return `${p.first_name} ${p.last_name}`.trim();
+}
+
+function ageFromDob(dob?: string): number {
+  if (!dob) return 0;
+  const birth = new Date(dob);
+  if (Number.isNaN(birth.getTime())) return 0;
+  const today = new Date();
+  let age = today.getFullYear() - birth.getFullYear();
+  const m = today.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
+  return Math.max(0, age);
+}
+
+function formatDate(iso?: string) {
+  if (!iso) return '—';
+  try {
+    return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+function unwrapPaginated(res: { data?: PaginatedPatients }): PaginatedPatients {
+  const data = res?.data;
+  return {
+    items: data?.items ?? [],
+    total: data?.total ?? 0,
+    page: data?.page ?? 1,
+    size: data?.size ?? 20,
+    pages: data?.pages ?? 1,
+  };
+}
+
+function statusBadgeVariant(status: string): 'success' | 'secondary' | 'destructive' {
+  if (status === 'active') return 'success';
+  if (status === 'inactive') return 'secondary';
+  return 'secondary';
+}
+
+function mapPatientToTableRow(p: PatientApi) {
+  return {
+    id: p.patient_code ?? String(p.id),
+    numericId: p.id,
+    name: displayName(p),
+    age: ageFromDob(p.dob),
+    gender: p.gender,
+    phone: p.phone,
+    status: p.status,
+    room: p.city || '—',
+    doctor: p.blood_group || '—',
+    risk: '—',
+    lastVisit: formatDate(p.created_at),
+    critical: false,
+  };
+}
+
+function mapPatientToChartShape(p: PatientApi): ChartPatient {
+  return {
+    id: String(p.id),
+    name: displayName(p),
+    age: ageFromDob(p.dob),
+    gender: p.gender,
+    bloodType: p.blood_group || 'O+',
+    phone: p.phone,
+    email: p.email || '',
+    address: p.address || '',
+    lastVisit: p.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
+    status: 'Inpatient',
+    room: p.city || '—',
+    primaryDoctor: '—',
+    vitals: {
+      heartRate: 72,
+      bloodPressure: '120/80',
+      temperature: '98.6°F',
+      oxygenLevel: 98,
+    },
+    symptoms: [],
+    allergies: p.allergies ? [p.allergies] : [],
+    medications: [],
+    aiRiskLevel: 'low',
+  };
+}
+
+function getPhoneError(number: string): string | undefined {
+  if (!number.trim()) return 'Mobile number is required.';
+  if (!/^\d{10}$/.test(number)) return 'Enter exactly 10 digits.';
+  if (!/^[6-9]/.test(number)) return 'Number must start with 6, 7, 8, or 9.';
+  return undefined;
+}
+
+function getEmailError(email: string): string | undefined {
+  const trimmed = email.trim();
+  if (!trimmed) return undefined;
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  if (!emailRegex.test(trimmed)) return 'Enter a valid email address.';
+  return undefined;
+}
+
+function getPincodeError(pincode: string): string | undefined {
+  const trimmed = pincode.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d{6}$/.test(trimmed)) return 'Pincode must be 6 digits.';
+  return undefined;
+}
+
+function hasActiveFilters(filters: {
+  gender: string;
+  blood_group: string;
+  city: string;
+  state: string;
+  status: string;
+}) {
+  return (
+    filters.gender !== 'All' ||
+    filters.blood_group !== 'All' ||
+    filters.city.trim() !== '' ||
+    filters.state.trim() !== '' ||
+    filters.status !== 'All'
+  );
+}
 
 export function PatientsPage() {
-  const { patients, addPatient } = useApp();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [riskFilter, setRiskFilter] = useState<string>('All');
-  const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [status, setStatus] = useState<Patient['status']>('Inpatient');
+  const [patients, setPatients] = useState<PatientApi[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pagination, setPagination] = useState({
+    page: 1,
+    size: 20,
+    total: 0,
+    pages: 1,
+  });
+  const [sortBy] = useState('created_at');
+  const [sortOrder] = useState<'asc' | 'desc'>('desc');
 
-  const filtered = patients.filter(p => {
-    const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) || p.id.includes(search);
-    const matchStatus = statusFilter === 'All' || p.status === statusFilter;
-    const matchRisk = riskFilter === 'All' || p.aiRiskLevel === riskFilter;
-    return matchSearch && matchStatus && matchRisk;
+  const [activeView, setActiveView] = useState<'table' | 'card' | 'grid'>('table');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [filters, setFilters] = useState({
+    gender: 'All',
+    blood_group: 'All',
+    city: '',
+    state: '',
+    status: 'All',
   });
 
-  const tableData = filtered.map(p => ({
-    id: p.id,
-    name: p.name,
-    status: p.status,
-    room: p.room,
-    doctor: p.primaryDoctor,
-    risk: p.aiRiskLevel || 'low',
-    critical: p.aiRiskLevel === 'high',
-  }));
+  const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
+  const [patientDetail, setPatientDetail] = useState<PatientApi | null>(null);
+  const [drawerLoading, setDrawerLoading] = useState(false);
+  const [history, setHistory] = useState<PatientHistoryItem[]>([]);
+  const [documents, setDocuments] = useState<PatientDocument[]>([]);
+  const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [documentUploading, setDocumentUploading] = useState(false);
 
-  const handleAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name || !phone) return;
-    addPatient({
-      name, age: 30, gender: 'Male', bloodType: 'O+', phone,
-      email: `${name.toLowerCase().replace(' ', '.')}@example.com`,
-      address: 'NexaCare Health District', lastVisit: new Date().toISOString().split('T')[0],
-      status, room: 'Ward-101', primaryDoctor: 'Dr. Alexander Ross',
-      vitals: { heartRate: 72, bloodPressure: '120/80', temperature: '98.6°F', oxygenLevel: 98 },
-      symptoms: [], allergies: [], medications: [], aiRiskLevel: 'low',
+  const [showModal, setShowModal] = useState(false);
+  const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
+  const [editingPatientId, setEditingPatientId] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  const documentInputRef = useRef<HTMLInputElement>(null);
+
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [gender, setGender] = useState('Male');
+  const [dob, setDob] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('O+');
+  const [maritalStatus, setMaritalStatus] = useState('');
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [pincode, setPincode] = useState('');
+  const [emergencyName, setEmergencyName] = useState('');
+  const [emergencyPhone, setEmergencyPhone] = useState('');
+  const [allergies, setAllergies] = useState('');
+  const [medicalHistory, setMedicalHistory] = useState('');
+  const [chronicDisease, setChronicDisease] = useState('');
+  const [insuranceProvider, setInsuranceProvider] = useState('');
+  const [insuranceNumber, setInsuranceNumber] = useState('');
+  const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
+
+  const [familyName, setFamilyName] = useState('');
+  const [familyRelationship, setFamilyRelationship] = useState('Spouse');
+  const [familyPhone, setFamilyPhone] = useState('');
+  const [familyEmail, setFamilyEmail] = useState('');
+  const [familySubmitting, setFamilySubmitting] = useState(false);
+
+  const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
+
+  const showToast = useCallback((message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
+    return () => clearTimeout(t);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    setPagination((p) => ({ ...p, page: 1 }));
+  }, [debouncedSearch, filters]);
+
+  const chartPatients = useMemo(
+    () => patients.map(mapPatientToChartShape),
+    [patients]
+  );
+
+  const patientGrowthData = useMemo(
+    () => getPatientGrowthSeries(chartPatients),
+    [chartPatients]
+  );
+  const genderData = useMemo(() => getGenderDistribution(chartPatients), [chartPatients]);
+  const ageGroupData = useMemo(() => getAgeGroupDistribution(chartPatients), [chartPatients]);
+  const categoryData = useMemo(
+    () =>
+      patients.length
+        ? [
+            {
+              name: 'active',
+              value: patients.filter((p) => p.status === 'active').length,
+            },
+            {
+              name: 'inactive',
+              value: patients.filter((p) => p.status !== 'active').length,
+            },
+          ].filter((d) => d.value > 0)
+        : [],
+    [patients]
+  );
+
+  const tableData = useMemo(() => patients.map(mapPatientToTableRow), [patients]);
+
+  const uniqueCities = useMemo(() => {
+    const set = new Set(patients.map((p) => p.city).filter(Boolean) as string[]);
+    return Array.from(set);
+  }, [patients]);
+
+  const fetchPatients = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const params: Record<string, string | number> = {
+        page: pagination.page,
+        size: pagination.size,
+      };
+
+      let res;
+      if (debouncedSearch.trim()) {
+        res = await searchPatientsApi({ ...params, q: debouncedSearch.trim() });
+      } else if (hasActiveFilters(filters)) {
+        const filterParams: Record<string, string | number> = { ...params };
+        if (filters.gender !== 'All') filterParams.gender = filters.gender;
+        if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
+        if (filters.city.trim()) filterParams.city = filters.city.trim();
+        if (filters.state.trim()) filterParams.state = filters.state.trim();
+        if (filters.status !== 'All') filterParams.status = filters.status;
+        res = await filterPatientsApi(filterParams);
+      } else {
+        res = await listPatientsApi({
+          ...params,
+          sort_by: sortBy,
+          sort_order: sortOrder,
+        });
+      }
+
+      const paginated = unwrapPaginated(res);
+      const items = paginated.items.filter((p) => !p.is_deleted);
+      setPatients(items);
+      setPagination((p) => ({
+        ...p,
+        total: paginated.total,
+        pages: paginated.pages,
+        page: paginated.page,
+      }));
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      setError(msg);
+      setPatients([]);
+      if (msg.toLowerCase().includes('authenticated')) {
+        showToast('Please log in to view patients.', 'error');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    pagination.page,
+    pagination.size,
+    debouncedSearch,
+    filters,
+    sortBy,
+    sortOrder,
+    showToast,
+  ]);
+
+  useEffect(() => {
+    fetchPatients();
+  }, [fetchPatients]);
+
+  const resetFilters = () => {
+    setFilters({
+      gender: 'All',
+      blood_group: 'All',
+      city: '',
+      state: '',
+      status: 'All',
     });
-    setShowAddModal(false);
-    setName('');
-    setPhone('');
+    setSearchQuery('');
   };
 
+  const resetForm = () => {
+    setFirstName('');
+    setLastName('');
+    setGender('Male');
+    setDob('');
+    setBloodGroup('O+');
+    setMaritalStatus('');
+    setPhone('');
+    setEmail('');
+    setAddress('');
+    setCity('');
+    setState('');
+    setPincode('');
+    setEmergencyName('');
+    setEmergencyPhone('');
+    setAllergies('');
+    setMedicalHistory('');
+    setChronicDisease('');
+    setInsuranceProvider('');
+    setInsuranceNumber('');
+    setPatientStatus('active');
+    setFormErrors({});
+  };
+
+  const buildPatientFields = () => ({
+    first_name: firstName.trim(),
+    last_name: lastName.trim(),
+    gender,
+    dob,
+    blood_group: bloodGroup,
+    marital_status: maritalStatus.trim() || undefined,
+    phone,
+    email: email.trim() || undefined,
+    address: address.trim() || undefined,
+    city: city.trim() || undefined,
+    state: state.trim() || undefined,
+    pincode: pincode.trim() || undefined,
+    emergency_contact_name: emergencyName.trim() || undefined,
+    emergency_contact_number: emergencyPhone.trim() || undefined,
+    allergies: allergies.trim() || undefined,
+    medical_history: medicalHistory.trim() || undefined,
+    chronic_disease: chronicDisease.trim() || undefined,
+    insurance_provider: insuranceProvider.trim() || undefined,
+    insurance_number: insuranceNumber.trim() || undefined,
+    status: patientStatus,
+  });
+
+  const openAddModal = () => {
+    setModalMode('add');
+    setEditingPatientId(null);
+    resetForm();
+    setShowModal(true);
+  };
+
+  const openEditModal = (patient: PatientApi) => {
+    setModalMode('edit');
+    setEditingPatientId(patient.id);
+    setFirstName(patient.first_name);
+    setLastName(patient.last_name);
+    setGender(patient.gender);
+    setDob(patient.dob?.split('T')[0] ?? patient.dob);
+    setBloodGroup(patient.blood_group || 'O+');
+    setMaritalStatus(patient.marital_status ?? '');
+    let cleanPhone = patient.phone.replace(/\D/g, '');
+    if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
+    setPhone(cleanPhone);
+    setEmail(patient.email ?? '');
+    setAddress(patient.address ?? '');
+    setCity(patient.city ?? '');
+    setState(patient.state ?? '');
+    setPincode(patient.pincode ?? '');
+    setEmergencyName(patient.emergency_contact_name ?? '');
+    setEmergencyPhone(patient.emergency_contact_number ?? '');
+    setAllergies(patient.allergies ?? '');
+    setMedicalHistory(patient.medical_history ?? '');
+    setChronicDisease(patient.chronic_disease ?? '');
+    setInsuranceProvider(patient.insurance_provider ?? '');
+    setInsuranceNumber(patient.insurance_number ?? '');
+    setPatientStatus((patient.status as PatientStatus) || 'active');
+    setFormErrors({});
+    setShowModal(true);
+  };
+
+  const validateForm = () => {
+    const errors: Record<string, string | undefined> = {
+      firstName: !firstName.trim() ? 'First name is required.' : undefined,
+      lastName: !lastName.trim() ? 'Last name is required.' : undefined,
+      phone: getPhoneError(phone),
+      email: getEmailError(email),
+      pincode: getPincodeError(pincode),
+      dob: !dob ? 'Date of birth is required.' : undefined,
+    };
+    if (dob && new Date(dob) > new Date()) {
+      errors.dob = 'Date of birth cannot be in the future.';
+    }
+    setFormErrors(errors);
+    return !Object.values(errors).some(Boolean);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+
+    setSubmitting(true);
+    try {
+      const payload = buildPatientFields();
+      if (modalMode === 'add') {
+        const res = await createPatientApi(payload);
+        showToast(res?.message ?? 'Patient registered successfully', 'success');
+      } else if (editingPatientId != null) {
+        const res = await updatePatientApi(editingPatientId, payload);
+        showToast(res?.message ?? 'Patient updated successfully', 'success');
+      }
+      setShowModal(false);
+      resetForm();
+      await fetchPatients();
+      if (selectedPatientId === editingPatientId && editingPatientId != null) {
+        openPatientDrawer(editingPatientId);
+      }
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const requestDelete = (id: number) => {
+    const patient = patients.find((p) => p.id === id);
+    setDeleteConfirm({
+      id,
+      label: patient ? displayName(patient) : String(id),
+    });
+  };
+
+  const executeConfirmedDelete = async () => {
+    if (!deleteConfirm) return;
+    try {
+      const res = await deletePatientApi(deleteConfirm.id);
+      setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      if (selectedPatientId === deleteConfirm.id) {
+        setSelectedPatientId(null);
+        setPatientDetail(null);
+      }
+      showToast(res?.message ?? 'Patient removed', 'success');
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setDeleteConfirm(null);
+    }
+  };
+
+  const openPatientDrawer = async (id: number) => {
+    setSelectedPatientId(id);
+    setDrawerLoading(true);
+    setPatientDetail(null);
+    setHistory([]);
+    setDocuments([]);
+    setFamilyMembers([]);
+    try {
+      const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
+        getPatientByIdApi(id),
+        getPatientHistoryApi(id),
+        listPatientDocumentsApi(id),
+        listFamilyMembersApi(id),
+      ]);
+      if (detailRes?.data) setPatientDetail(detailRes.data);
+      const hist = historyRes?.data;
+      setHistory(Array.isArray(hist) ? hist : []);
+      const docs = docsRes?.data;
+      setDocuments(Array.isArray(docs) ? docs : []);
+      const family = familyRes?.data;
+      setFamilyMembers(Array.isArray(family) ? family : []);
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+      setSelectedPatientId(null);
+    } finally {
+      setDrawerLoading(false);
+    }
+  };
+
+  const refreshDrawerData = async (id: number) => {
+    const [docsRes, familyRes, historyRes] = await Promise.all([
+      listPatientDocumentsApi(id),
+      listFamilyMembersApi(id),
+      getPatientHistoryApi(id),
+    ]);
+    const docs = docsRes?.data;
+    setDocuments(Array.isArray(docs) ? docs : []);
+    const family = familyRes?.data;
+    setFamilyMembers(Array.isArray(family) ? family : []);
+    const hist = historyRes?.data;
+    setHistory(Array.isArray(hist) ? hist : []);
+  };
+
+  const handleDocumentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || selectedPatientId == null) return;
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('File must be under 10MB.', 'error');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    setDocumentUploading(true);
+    setUploadProgress(0);
+    try {
+      await uploadPatientDocumentApi(selectedPatientId, formData, (ev) => {
+        if (ev.total) setUploadProgress(Math.round((ev.loaded * 100) / ev.total));
+      });
+      showToast('Document uploaded', 'success');
+      await refreshDrawerData(selectedPatientId);
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setDocumentUploading(false);
+      setUploadProgress(0);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddFamilyMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPatientId || !familyName.trim() || !familyPhone.trim()) return;
+    const phoneErr = getPhoneError(familyPhone);
+    if (phoneErr) {
+      showToast(phoneErr, 'error');
+      return;
+    }
+    setFamilySubmitting(true);
+    try {
+      await addFamilyMemberApi(selectedPatientId, {
+        full_name: familyName.trim(),
+        relationship_type: familyRelationship,
+        phone: familyPhone,
+        email: familyEmail.trim() || undefined,
+      });
+      showToast('Family member added', 'success');
+      setFamilyName('');
+      setFamilyPhone('');
+      setFamilyEmail('');
+      await refreshDrawerData(selectedPatientId);
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setFamilySubmitting(false);
+    }
+  };
+
+  const selectedPatient =
+    patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
+
+  const activeCount = patients.filter((p) => p.status === 'active').length;
+  const inactiveCount = patients.filter((p) => p.status !== 'active').length;
+  const cityCount = new Set(patients.map((p) => p.city).filter(Boolean)).size;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+
+  const prescriptionsFromHistory = history.filter((h) => h.prescription);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap justify-between items-start gap-4">
+    <div className="space-y-6 text-slate-800">
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white">Patient Management</h1>
-          <p className="text-slate-400 text-sm mt-1">AI-powered insights & medical history</p>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            Patient Registry Dashboard
+          </h1>
+          <p className="text-slate-500 text-sm mt-0.5">
+            Manage, track and register patient clinical profiles
+          </p>
         </div>
-        <Button onClick={() => setShowAddModal(true)}><Plus size={16} /> Register Patient</Button>
+        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
+          {[
+            { id: 'table', label: 'List View', icon: LayoutList },
+            { id: 'card', label: 'Card View', icon: Grid },
+            { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveView(tab.id as typeof activeView)}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                  active
+                    ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
+                }`}
+              >
+                <Icon size={14} />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <BentoGrid>
-        <BentoCell><KpiCard title="Total Patients" value={`${patients.length}`} icon={Users} color="blue" /></BentoCell>
-        <BentoCell><KpiCard title="ICU" value={`${patients.filter(p => p.status === 'ICU').length}`} icon={Heart} color="rose" /></BentoCell>
-        <BentoCell><KpiCard title="High AI Risk" value={`${patients.filter(p => p.aiRiskLevel === 'high').length}`} icon={ShieldAlert} color="amber" /></BentoCell>
-        <BentoCell><KpiCard title="Inpatient" value={`${patients.filter(p => p.status === 'Inpatient').length}`} icon={Activity} color="emerald" /></BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
+            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+              <Users size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+                Total Patients
+              </p>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{pagination.total}</h3>
+            </div>
+          </div>
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
+            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+              <UserCheck size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+                Active
+              </p>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{activeCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
+            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+              <ShieldAlert size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+                Inactive
+              </p>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{inactiveCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
+        <BentoCell>
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
+            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
+              <Activity size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
+                Cities
+              </p>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{cityCount}</h3>
+            </div>
+          </div>
+        </BentoCell>
       </BentoGrid>
 
-      <GlassCard className="p-4">
-        <div className="flex flex-wrap gap-3 mb-4">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-            <Input className="pl-10" placeholder="Search patients..." value={search} onChange={e => setSearch(e.target.value)} />
-          </div>
-          <select className="rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-sm" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-            {['All', 'ICU', 'Inpatient', 'Outpatient', 'Discharged'].map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
-          <select className="rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-sm" value={riskFilter} onChange={e => setRiskFilter(e.target.value)}>
-            {['All', 'low', 'medium', 'high'].map(s => <option key={s} value={s}>Risk: {s}</option>)}
-          </select>
+      <BentoGrid>
+        <BentoCell span={2}>
+          <ChartCardShell
+            title="Patient Growth"
+            subtitle="Registrations by month"
+            variant="light"
+            isEmpty={patientGrowthData.length === 0}
+          >
+            <LineAnalyticsChart
+              data={patientGrowthData}
+              xKey="month"
+              lines={[{ dataKey: 'patients', name: 'Patients', color: '#0891b2' }]}
+              variant="light"
+              showLegend={false}
+            />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell
+            title="Gender Distribution"
+            subtitle="Patient demographics"
+            variant="light"
+            isEmpty={genderData.length === 0}
+          >
+            <PieAnalyticsChart data={genderData} variant="light" donut />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell
+            title="Age Groups"
+            subtitle="Population by age bracket"
+            variant="light"
+            isEmpty={ageGroupData.every((d) => d.count === 0)}
+          >
+            <BarAnalyticsChart
+              data={ageGroupData}
+              xKey="group"
+              bars={[{ dataKey: 'count', name: 'Patients', color: '#3b82f6' }]}
+              variant="light"
+              showLegend={false}
+            />
+          </ChartCardShell>
+        </BentoCell>
+        <BentoCell>
+          <ChartCardShell
+            title="Status Breakdown"
+            subtitle="Active vs inactive"
+            variant="light"
+            isEmpty={categoryData.length === 0}
+          >
+            <PieAnalyticsChart data={categoryData} variant="light" donut />
+          </ChartCardShell>
+        </BentoCell>
+      </BentoGrid>
+
+      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+            placeholder="Search by name, code, phone, email..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
         </div>
-        <AISmartTable
-          title="Patient Registry"
-          columns={[
-            { key: 'id', label: 'ID' },
-            { key: 'name', label: 'Name' },
-            { key: 'status', label: 'Status', render: (r) => <Badge variant={r.status === 'ICU' ? 'destructive' : 'secondary'}>{String(r.status)}</Badge> },
-            { key: 'room', label: 'Room' },
-            { key: 'doctor', label: 'Doctor' },
-            { key: 'risk', label: 'AI Risk', render: (r) => <Badge variant={r.risk === 'high' ? 'destructive' : r.risk === 'medium' ? 'warning' : 'success'}>{String(r.risk)}</Badge> },
-          ]}
-          data={tableData}
-          aiBadgeKey="critical"
-        />
-        <div className="mt-2 flex flex-wrap gap-2">
-          {filtered.slice(0, 8).map(p => (
-            <button key={p.id} onClick={() => setSelectedPatient(p)} className="text-xs px-3 py-1 rounded-lg border border-white/10 hover:border-cyan-500/40 text-slate-400 hover:text-white">
-              View {p.name}
-            </button>
+        <select
+          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+          value={filters.status}
+          onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
+        >
+          <option value="All">All Status</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+        <select
+          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+          value={filters.gender}
+          onChange={(e) => setFilters((f) => ({ ...f, gender: e.target.value }))}
+        >
+          <option value="All">All Gender</option>
+          {GENDERS.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
           ))}
+        </select>
+        <select
+          className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
+          value={filters.blood_group}
+          onChange={(e) => setFilters((f) => ({ ...f, blood_group: e.target.value }))}
+        >
+          <option value="All">All Blood</option>
+          {BLOOD_GROUPS.map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
+        <Input
+          placeholder="City"
+          value={filters.city}
+          onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))}
+          className="w-28 text-xs bg-slate-50 border-slate-200"
+        />
+        <Input
+          placeholder="State"
+          value={filters.state}
+          onChange={(e) => setFilters((f) => ({ ...f, state: e.target.value }))}
+          className="w-28 text-xs bg-slate-50 border-slate-200"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          onClick={resetFilters}
+          className="text-xs border-slate-200"
+        >
+          Reset
+        </Button>
+        <Button
+          onClick={openAddModal}
+          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+        >
+          <Plus size={14} className="mr-1" /> Add Patient
+        </Button>
+      </div>
+
+      {error && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+          <p className="text-sm text-rose-700">{error}</p>
+          <Button size="sm" variant="outline" onClick={fetchPatients} className="border-rose-200 shrink-0">
+            <RefreshCw size={14} className="mr-1" /> Retry
+          </Button>
         </div>
-      </GlassCard>
+      )}
+
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={activeView}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.2 }}
+        >
+          {loading && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="bg-white border border-slate-200 rounded-2xl p-5 h-40 animate-pulse"
+                />
+              ))}
+            </div>
+          )}
+
+          {!loading && activeView === 'table' && (
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+              <AISmartTable
+                title=""
+                columns={[
+                  { key: 'id', label: 'ID' },
+                  { key: 'name', label: 'Name' },
+                  { key: 'age', label: 'Age' },
+                  { key: 'gender', label: 'Gender' },
+                  { key: 'phone', label: 'Phone' },
+                  {
+                    key: 'status',
+                    label: 'Status',
+                    render: (r) => (
+                      <Badge variant={statusBadgeVariant(String(r.status))}>
+                        {String(r.status)}
+                      </Badge>
+                    ),
+                  },
+                  { key: 'room', label: 'City' },
+                  { key: 'doctor', label: 'Blood' },
+                  { key: 'lastVisit', label: 'Registered' },
+                  {
+                    key: 'actions',
+                    label: 'Actions',
+                    render: (r) => {
+                      const numericId = (r as { numericId: number }).numericId;
+                      return (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => openPatientDrawer(numericId)}
+                            className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 rounded-md"
+                          >
+                            <Eye size={14} />
+                          </button>
+                          <button
+                            onClick={() => {
+                              const p = patients.find((x) => x.id === numericId);
+                              if (p) openEditModal(p);
+                            }}
+                            className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            onClick={() => requestDelete(numericId)}
+                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      );
+                    },
+                  },
+                ]}
+                data={tableData}
+                aiBadgeKey="critical"
+              />
+              {patients.length === 0 && (
+                <p className="text-center py-12 text-slate-400 italic">
+                  {debouncedSearch.trim()
+                    ? 'No patients match your search.'
+                    : 'No patients found.'}
+                </p>
+              )}
+            </div>
+          )}
+
+          {!loading && activeView === 'card' && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              {patients.map((patient) => (
+                <div
+                  key={patient.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-col justify-between hover:border-cyan-500/50 hover:shadow-md transition-all"
+                >
+                  <div>
+                    <div className="flex justify-between items-start">
+                      <img
+                        src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(patient))}&background=e0f2fe&color=0369a1`}
+                        alt=""
+                        className="h-11 w-11 rounded-xl border border-slate-100"
+                      />
+                      <Badge variant={statusBadgeVariant(patient.status)}>
+                        {patient.status}
+                      </Badge>
+                    </div>
+                    <div className="mt-3">
+                      <h3 className="font-bold text-slate-800 text-sm">{displayName(patient)}</h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {patient.patient_code ?? patient.id} · {ageFromDob(patient.dob)} Yrs ·{' '}
+                        {patient.gender}
+                      </p>
+                    </div>
+                    <div className="space-y-1.5 text-xs text-slate-600 pt-3 mt-3 border-t border-slate-100">
+                      <p className="flex items-center gap-1.5">
+                        <Phone size={12} className="text-slate-400" /> {patient.phone}
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <MapPin size={12} className="text-slate-400" /> {patient.city || '—'}
+                      </p>
+                      <p className="flex items-center gap-1.5">
+                        <Heart size={12} className="text-slate-400" />{' '}
+                        {patient.blood_group || '—'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end gap-1">
+                    <button
+                      onClick={() => openPatientDrawer(patient.id)}
+                      className="p-1.5 text-slate-500 hover:text-cyan-600 hover:bg-slate-50 rounded-lg"
+                    >
+                      <Eye size={13} />
+                    </button>
+                    <button
+                      onClick={() => openEditModal(patient)}
+                      className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
+                    >
+                      <Edit2 size={13} />
+                    </button>
+                    <button
+                      onClick={() => requestDelete(patient.id)}
+                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {patients.length === 0 && (
+                <div className="col-span-full text-center py-12 text-slate-400 italic">
+                  No patients found.
+                </div>
+              )}
+            </div>
+          )}
+
+          {!loading && activeView === 'grid' && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {patients.map((patient) => (
+                <div
+                  key={patient.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-4 flex gap-4 hover:shadow-xs transition"
+                >
+                  <div className="flex flex-col items-center">
+                    <img
+                      src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(patient))}&background=e0f2fe&color=0369a1`}
+                      alt=""
+                      className="h-12 w-12 rounded-xl border border-slate-100"
+                    />
+                    <span className="text-[10px] text-slate-400 font-bold mt-1.5">
+                      {patient.patient_code ?? patient.id}
+                    </span>
+                  </div>
+                  <div className="flex-1 flex flex-col justify-between">
+                    <div>
+                      <div className="flex justify-between items-start">
+                        <h4 className="font-bold text-slate-800 text-sm">{displayName(patient)}</h4>
+                        <Badge variant={statusBadgeVariant(patient.status)} className="text-[10px]">
+                          {patient.status}
+                        </Badge>
+                      </div>
+                      <p className="text-[10px] text-slate-400">
+                        {patient.gender} · {patient.blood_group || '—'}
+                      </p>
+                    </div>
+                    <div className="flex justify-end gap-1 mt-2">
+                      <button
+                        onClick={() => openPatientDrawer(patient.id)}
+                        className="p-1 text-slate-500 hover:text-cyan-600"
+                      >
+                        <Eye size={13} />
+                      </button>
+                      <button
+                        onClick={() => openEditModal(patient)}
+                        className="p-1 text-slate-500 hover:text-amber-600"
+                      >
+                        <Edit2 size={13} />
+                      </button>
+                      <button
+                        onClick={() => requestDelete(patient.id)}
+                        className="p-1 text-slate-500 hover:text-rose-600"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
+
+      {!loading && pagination.pages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pagination.page <= 1}
+            onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
+          >
+            Previous
+          </Button>
+          <span className="text-xs text-slate-500">
+            Page {pagination.page} of {pagination.pages} ({pagination.total} total)
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pagination.page >= pagination.pages}
+            onClick={() =>
+              setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
+            }
+          >
+            Next
+          </Button>
+        </div>
+      )}
 
       <AnimatePresence>
-        {selectedPatient && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex justify-end">
-            <div className="absolute inset-0 bg-black/60" onClick={() => setSelectedPatient(null)} />
-            <motion.div initial={{ x: 400 }} animate={{ x: 0 }} exit={{ x: 400 }} className="relative w-full max-w-md h-full glass-card p-6 overflow-y-auto">
-              <button onClick={() => setSelectedPatient(null)} className="absolute top-4 right-4 p-2 hover:bg-white/10 rounded-lg"><X size={18} /></button>
-              <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(selectedPatient.name)}&background=3b82f6&color=fff`} alt="" className="h-20 w-20 rounded-2xl mb-4" />
-              <h2 className="text-xl font-bold text-white">{selectedPatient.name}</h2>
-              <p className="text-slate-400 text-sm">{selectedPatient.id} · {selectedPatient.status}</p>
-              <div className="mt-4 space-y-2 text-sm text-slate-300">
-                <p className="flex items-center gap-2"><Phone size={14} /> {selectedPatient.phone}</p>
-                <p className="flex items-center gap-2"><Mail size={14} /> {selectedPatient.email}</p>
+        {selectedPatientId != null && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex justify-end"
+          >
+            <div
+              className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
+              onClick={() => setSelectedPatientId(null)}
+            />
+            <motion.div
+              initial={{ x: 450 }}
+              animate={{ x: 0 }}
+              exit={{ x: 450 }}
+              className="relative w-full max-w-lg h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-5"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex gap-2">
+                  {selectedPatient && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openEditModal(selectedPatient)}
+                      >
+                        <Edit2 size={12} className="mr-1" /> Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => requestDelete(selectedPatient.id)}
+                        className="bg-rose-50 text-rose-600 border border-rose-200"
+                      >
+                        <Trash2 size={12} className="mr-1" /> Delete
+                      </Button>
+                    </>
+                  )}
+                </div>
+                <button onClick={() => setSelectedPatientId(null)} className="p-1.5 hover:bg-slate-100 rounded-lg">
+                  <X size={18} />
+                </button>
               </div>
-              {selectedPatient.aiRiskLevel && (
-                <div className="mt-4">
-                  <AIInsightCard
-                    title="AI Patient Insight"
-                    description={`Risk level ${selectedPatient.aiRiskLevel}. Monitor vitals and follow-up per AI care pathway.`}
-                    confidence={selectedPatient.aiRiskLevel === 'high' ? 94 : 78}
-                    trend={selectedPatient.aiRiskLevel === 'high' ? 'down' : 'stable'}
-                  />
+
+              {drawerLoading && (
+                <div className="flex justify-center py-12 gap-2 text-slate-400">
+                  <Loader2 className="animate-spin" size={20} />
+                  <span className="text-sm">Loading profile...</span>
                 </div>
               )}
-              {selectedPatient.timeline && selectedPatient.timeline.length > 0 && (
-                <div className="mt-6">
-                  <h4 className="font-bold text-sm text-white mb-3">Medical History Timeline</h4>
-                  <ul className="space-y-3 border-l border-cyan-500/30 pl-4">
-                    {selectedPatient.timeline.map((t, i) => (
-                      <li key={i} className="relative">
-                        <span className="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-cyan-400" />
-                        <p className="text-xs text-slate-500 flex items-center gap-1"><Clock size={10} />{t.date}</p>
-                        <p className="text-sm text-white">{t.event}</p>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+
+              {!drawerLoading && selectedPatient && (
+                <>
+                  <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                    <img
+                      src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
+                      alt=""
+                      className="h-14 w-14 rounded-xl border border-slate-200"
+                    />
+                    <div>
+                      <h2 className="text-lg font-bold text-slate-900">{displayName(selectedPatient)}</h2>
+                      <p className="text-xs text-slate-500">
+                        {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
+                        {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
+                      </p>
+                      <div className="mt-1.5 flex gap-1.5">
+                        <Badge variant={statusBadgeVariant(selectedPatient.status)}>
+                          {selectedPatient.status}
+                        </Badge>
+                        {selectedPatient.blood_group && (
+                          <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <p>
+                      <span className="text-slate-500">Allergies:</span>{' '}
+                      {selectedPatient.allergies || 'None recorded'}
+                    </p>
+                    <p>
+                      <span className="text-slate-500">Medical history:</span>{' '}
+                      {selectedPatient.medical_history || '—'}
+                    </p>
+                    <p>
+                      <span className="text-slate-500">Chronic disease:</span>{' '}
+                      {selectedPatient.chronic_disease || '—'}
+                    </p>
+                    <p>
+                      <span className="text-slate-500">Insurance:</span>{' '}
+                      {selectedPatient.insurance_provider
+                        ? `${selectedPatient.insurance_provider} (${selectedPatient.insurance_number})`
+                        : '—'}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                      <Clock size={11} /> Visit History
+                    </h4>
+                    {history.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No visit history recorded.</p>
+                    ) : (
+                      <ul className="space-y-2 max-h-32 overflow-y-auto border-l border-slate-200 pl-3">
+                        {history.map((h, i) => (
+                          <li key={h.id ?? i} className="text-xs">
+                            <p className="text-slate-400">
+                              {formatDate(h.visit_date ?? h.date)}
+                            </p>
+                            <p className="font-semibold text-slate-800">{h.diagnosis || 'Visit'}</p>
+                            {h.doctor_name || h.doctor ? (
+                              <p className="text-slate-500">Dr. {h.doctor_name ?? h.doctor}</p>
+                            ) : null}
+                            {h.prescription && (
+                              <p className="text-slate-600">Rx: {h.prescription}</p>
+                            )}
+                            {h.notes && <p className="text-slate-500">{h.notes}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {prescriptionsFromHistory.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                        <Activity size={11} /> Prescriptions (from history)
+                      </h4>
+                      <div className="space-y-1">
+                        {prescriptionsFromHistory.map((h, i) => (
+                          <div
+                            key={i}
+                            className="text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                          >
+                            {h.prescription}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                      <FileText size={11} /> Documents
+                    </h4>
+                    <input
+                      ref={documentInputRef}
+                      type="file"
+                      accept=".pdf,image/*"
+                      className="hidden"
+                      onChange={handleDocumentUpload}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={documentUploading}
+                      onClick={() => documentInputRef.current?.click()}
+                      className="text-xs"
+                    >
+                      {documentUploading ? (
+                        <>
+                          <Loader2 size={12} className="mr-1 animate-spin" /> {uploadProgress}%
+                        </>
+                      ) : (
+                        <>
+                          <Upload size={12} className="mr-1" /> Upload document
+                        </>
+                      )}
+                    </Button>
+                    {documents.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No documents uploaded.</p>
+                    ) : (
+                      <div className="space-y-1">
+                        {documents.map((doc, i) => {
+                          const url = doc.url ?? doc.file_url;
+                          const name = doc.file_name ?? doc.name ?? 'Document';
+                          return (
+                            <div
+                              key={doc.id ?? i}
+                              className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                            >
+                              <div>
+                                <p className="font-semibold text-slate-800">{name}</p>
+                                <p className="text-slate-400">
+                                  {formatDate(doc.created_at ?? doc.uploaded_at)}
+                                </p>
+                              </div>
+                              {url && (
+                                <div className="flex gap-1">
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="p-1 text-cyan-600 hover:bg-cyan-50 rounded"
+                                  >
+                                    <Eye size={12} />
+                                  </a>
+                                  <a
+                                    href={url}
+                                    download
+                                    className="p-1 text-slate-600 hover:bg-slate-100 rounded"
+                                  >
+                                    <Download size={12} />
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                      <UsersRound size={11} /> Family Members
+                    </h4>
+                    {familyMembers.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No family members listed.</p>
+                    ) : (
+                      <div className="space-y-1">
+                        {familyMembers.map((fm, i) => (
+                          <div
+                            key={fm.id ?? i}
+                            className="text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                          >
+                            <p className="font-semibold text-slate-800">{fm.full_name}</p>
+                            <p className="text-slate-500">
+                              {fm.relationship_type} · {fm.phone}
+                            </p>
+                            {fm.email && <p className="text-slate-400">{fm.email}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <form onSubmit={handleAddFamilyMember} className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      <p className="text-[9px] font-bold text-slate-400 uppercase">Add family member</p>
+                      <Input
+                        placeholder="Full name"
+                        value={familyName}
+                        onChange={(e) => setFamilyName(e.target.value)}
+                        className="text-xs bg-white"
+                        required
+                      />
+                      <select
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                        value={familyRelationship}
+                        onChange={(e) => setFamilyRelationship(e.target.value)}
+                      >
+                        {['Spouse', 'Parent', 'Child', 'Sibling', 'Other'].map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <Input
+                        placeholder="Phone"
+                        value={familyPhone}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                          if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setFamilyPhone(d);
+                        }}
+                        className="text-xs bg-white"
+                        required
+                      />
+                      <Input
+                        placeholder="Email (optional)"
+                        value={familyEmail}
+                        onChange={(e) => setFamilyEmail(e.target.value)}
+                        className="text-xs bg-white"
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={familySubmitting}
+                        className="bg-slate-800 text-white text-xs w-full"
+                      >
+                        {familySubmitting ? 'Adding...' : 'Add member'}
+                      </Button>
+                    </form>
+                  </div>
+
+                  <div className="mt-auto pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
+                    <p className="flex items-center gap-1.5">
+                      <Phone size={12} /> {selectedPatient.phone}
+                    </p>
+                    {selectedPatient.email && (
+                      <p className="flex items-center gap-1.5">
+                        <Mail size={12} /> {selectedPatient.email}
+                      </p>
+                    )}
+                    <p className="flex items-center gap-1.5">
+                      <MapPin size={12} />{' '}
+                      {[selectedPatient.address, selectedPatient.city, selectedPatient.state]
+                        .filter(Boolean)
+                        .join(', ') || '—'}
+                    </p>
+                  </div>
+                </>
               )}
-              <GlassCard className="mt-4 p-4">
-                <p className="text-xs text-slate-400 mb-2">Vitals</p>
-                <p className="text-sm text-white">HR {selectedPatient.vitals.heartRate} · BP {selectedPatient.vitals.bloodPressure} · SpO2 {selectedPatient.vitals.oxygenLevel}%</p>
-              </GlassCard>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
-        {showAddModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70">
-            <GlassCard className="w-full max-w-md">
-              <h3 className="font-bold text-lg text-white mb-4">Register Patient</h3>
-              <form onSubmit={handleAdd} className="space-y-3">
-                <Input placeholder="Full name" value={name} onChange={e => setName(e.target.value)} required />
-                <Input placeholder="Phone" value={phone} onChange={e => setPhone(e.target.value)} required />
-                <select className="w-full rounded-xl bg-[#0b0f19] border border-white/10 px-3 py-2 text-sm" value={status} onChange={e => setStatus(e.target.value as Patient['status'])}>
-                  {['Inpatient', 'Outpatient', 'ICU', 'Discharged'].map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
-                <div className="flex gap-2">
-                  <Button type="button" variant="secondary" className="flex-1" onClick={() => setShowAddModal(false)}>Cancel</Button>
-                  <Button type="submit" className="flex-1">Register</Button>
+        {showModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+          >
+            <GlassCard className="w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
+              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2">
+                  <User className="text-cyan-600" />
+                  {modalMode === 'add' ? 'Register New Patient' : 'Update Patient Record'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">First Name *</label>
+                    <Input
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      className={`bg-slate-50 ${formErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {formErrors.firstName && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.firstName}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Last Name *</label>
+                    <Input
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      className={`bg-slate-50 ${formErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {formErrors.lastName && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.lastName}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Phone *</label>
+                    <Input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                        if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setPhone(d);
+                      }}
+                      className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {formErrors.phone && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.phone}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Email</label>
+                    <Input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className={`bg-slate-50 ${formErrors.email ? 'border-rose-400' : 'border-slate-200'}`}
+                    />
+                    {formErrors.email && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.email}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Date of Birth *</label>
+                    <Input
+                      type="date"
+                      max={todayStr}
+                      value={dob}
+                      onChange={(e) => setDob(e.target.value)}
+                      className={`bg-slate-50 ${formErrors.dob ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {formErrors.dob && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dob}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Gender</label>
+                    <select
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                    >
+                      {GENDERS.map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
+                    <select
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                      value={bloodGroup}
+                      onChange={(e) => setBloodGroup(e.target.value)}
+                    >
+                      {BLOOD_GROUPS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
+                    <Input
+                      value={maritalStatus}
+                      onChange={(e) => setMaritalStatus(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                      placeholder="Married"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Status</label>
+                    <select
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                      value={patientStatus}
+                      onChange={(e) => setPatientStatus(e.target.value as PatientStatus)}
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="font-semibold text-slate-500 block mb-1">Address</label>
+                    <Input
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">City</label>
+                    <Input
+                      list="city-suggestions"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                    <datalist id="city-suggestions">
+                      {uniqueCities.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">State</label>
+                    <Input
+                      value={state}
+                      onChange={(e) => setState(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Pincode</label>
+                    <Input
+                      value={pincode}
+                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      className={`bg-slate-50 ${formErrors.pincode ? 'border-rose-400' : 'border-slate-200'}`}
+                    />
+                    {formErrors.pincode && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.pincode}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Name</label>
+                    <Input
+                      value={emergencyName}
+                      onChange={(e) => setEmergencyName(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Phone</label>
+                    <Input
+                      type="tel"
+                      value={emergencyPhone}
+                      onChange={(e) => {
+                        const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                        if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setEmergencyPhone(d);
+                      }}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="font-semibold text-slate-500 block mb-1">Allergies</label>
+                    <Input
+                      value={allergies}
+                      onChange={(e) => setAllergies(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="font-semibold text-slate-500 block mb-1">Medical History</label>
+                    <textarea
+                      rows={2}
+                      value={medicalHistory}
+                      onChange={(e) => setMedicalHistory(e.target.value)}
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 p-2 text-sm"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="font-semibold text-slate-500 block mb-1">Chronic Disease</label>
+                    <Input
+                      value={chronicDisease}
+                      onChange={(e) => setChronicDisease(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Insurance Provider</label>
+                    <Input
+                      value={insuranceProvider}
+                      onChange={(e) => setInsuranceProvider(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">Insurance Number</label>
+                    <Input
+                      value={insuranceNumber}
+                      onChange={(e) => setInsuranceNumber(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setShowModal(false)}
+                    disabled={submitting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={submitting}
+                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 size={14} className="mr-1 animate-spin" /> Saving...
+                      </>
+                    ) : modalMode === 'add' ? (
+                      'Register Patient'
+                    ) : (
+                      'Save Changes'
+                    )}
+                  </Button>
                 </div>
               </form>
             </GlassCard>
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ConfirmDeleteDialog
+        open={deleteConfirm !== null}
+        title="Delete patient record?"
+        description="This will permanently remove the patient record. This action cannot be undone."
+        itemLabel={deleteConfirm?.label}
+        confirmLabel="Delete patient"
+        onConfirm={executeConfirmedDelete}
+        onCancel={() => setDeleteConfirm(null)}
+      />
+
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
+          <div
+            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {toast.message}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
