@@ -356,29 +356,10 @@ export function LoginPage() {
     }
 
     const trimmedEmail = email.trim();
-    const trimmedOtp = otp.trim();
-    const loginPayload = buildLoginPayload(email, password, otp, useOtpMode);
-
-    const activateAccount = async () => {
-      if (!trimmedOtp) {
-        setError('Enter the OTP to activate your account.');
-        return false;
-      }
-      const activateResponse = await activateAccountApi({
-        email: trimmedEmail,
-        otp: trimmedOtp,
-      });
-      if (!activateResponse?.success) {
-        setError(activateResponse?.message || 'Account activation failed');
-        return false;
-      }
-      setSuccessMessage(activateResponse?.message || 'Account activated');
-      return true;
-    };
-
-    const performLogin = async () => loginApi(loginPayload);
-
+    
     try {
+      /* 
+      // API Login is bypassed/commented out for local demo login support
       if (useOtpMode) {
         const activated = await activateAccount();
         if (!activated) return;
@@ -426,16 +407,18 @@ export function LoginPage() {
             }
           }
         }
+      }
+      */
 
-        const ok = login(trimmedEmail, password);
-        if (ok) {
-          if (rememberMe) localStorage.setItem('nexacare_remember_email', trimmedEmail);
-          navigate('/admin/dashboard');
-        } else {
-          setError('Login successful, but unable to start your session.');
+      // Directly execute local demo login
+      const ok = login(trimmedEmail, password);
+      if (ok) {
+        if (rememberMe) {
+          localStorage.setItem('nexacare_remember_email', trimmedEmail);
         }
+        setSuccessMessage('Demo Login successful!');
       } else {
-        setError(response?.message || 'Login failed');
+        setError('Invalid credentials. Please use standard demo credentials (e.g. admin@nexacare.com / Adi@1234).');
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
