@@ -2,7 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import {
   Users, Clock, Calendar, Phone, CheckCircle, AlertCircle, Volume2, Plus, Search, Trash2, 
   UserCheck, UserX, Receipt, Send, Printer, User, Sparkles, RefreshCw, X, ShieldAlert,
-  CreditCard, Coins, Check, ArrowRight
+  CreditCard, Coins, Check, ArrowRight,
+  Play
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
@@ -49,7 +50,7 @@ export function ReceptionDashboard() {
   const insights = getInsightsForRole('reception');
 
   // Tabs state
-  const [activeTab, setActiveTab] = useState<'queue' | 'checkin' | 'billing'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'checkin' | 'billing' | 'workflow'>('queue');
 
   // Queue state
   const [queue, setQueue] = useState<QueueItem[]>(() => {
@@ -106,6 +107,12 @@ export function ReceptionDashboard() {
   const [showBillingModal, setShowBillingModal] = useState(false);
   const [showPrintPreview, setShowPrintPreview] = useState(false);
   const [successToast, setSuccessToast] = useState('');
+
+  // Check-in/Check-out workflow state
+  const [selectedPatientForCheckout, setSelectedPatientForCheckout] = useState<QueueItem | null>(null);
+  const [checkoutStep, setCheckoutStep] = useState<'arrival' | 'assign-doctor' | 'completed' | null>(null);
+  const [selectedDoctorForAssign, setSelectedDoctorForAssign] = useState('');
+  const [checkoutNotes, setCheckoutNotes] = useState('');
 
   // Save queue to local storage
   useEffect(() => {
@@ -249,6 +256,97 @@ export function ReceptionDashboard() {
     setCheckoutItem(null);
   };
 
+  // Get next waiting patient in queue
+  const getNextWaitingPatient = (): QueueItem | null => {
+    return queue.find(q => q.status === 'Waiting') || null;
+  };
+
+  // Automatically call next waiting patient
+  const handleCallNextPatient = () => {
+    const nextPatient = getNextWaitingPatient();
+    if (!nextPatient) {
+      setSuccessToast("No waiting patients in queue.");
+      return;
+    }
+    handleCallPatient(nextPatient);
+  };
+
+  // CHECK-IN/CHECK-OUT WORKFLOW
+  // Step 1: Mark Patient Arrival
+  const handleMarkArrival = (patient: QueueItem) => {
+    setSelectedPatientForCheckout(patient);
+    setCheckoutStep('arrival');
+    setSuccessToast(`${patient.patientName} arrival marked at ${new Date().toLocaleTimeString()}`);
+    setTimeout(() => {
+      setCheckoutStep('assign-doctor');
+      setSuccessToast(`Proceed to assign doctor for ${patient.patientName}`);
+    }, 1500);
+  };
+
+  // Step 2: Assign Doctor
+  const handleAssignDoctor = () => {
+    if (!selectedPatientForCheckout || !selectedDoctorForAssign) {
+      alert("Please select a doctor for assignment");
+      return;
+    }
+    
+    const updatedQueue = queue.map(q => {
+      if (q.id === selectedPatientForCheckout.id) {
+        return {
+          ...q,
+          doctorName: selectedDoctorForAssign,
+          room: getRoomForDoctor(selectedDoctorForAssign),
+          status: 'In Consultation' as const
+        };
+      }
+      return q;
+    });
+    
+    setQueue(updatedQueue);
+    setSuccessToast(`Doctor ${selectedDoctorForAssign} assigned to ${selectedPatientForCheckout.patientName}`);
+    setCheckoutStep('completed');
+    setSelectedDoctorForAssign('');
+  };
+
+  // Step 3: Mark Consultation Completed
+  const handleMarkConsultationCompleted = () => {
+    if (!selectedPatientForCheckout) return;
+
+    // Find matching appointment for billing
+    const matchingAppt = appointments.find(a => 
+      a.patientName.toLowerCase() === selectedPatientForCheckout.patientName.toLowerCase() && 
+      a.status !== 'Completed' &&
+      a.status !== 'Cancelled'
+    );
+
+    setCheckoutItem(selectedPatientForCheckout);
+    setCheckoutApptId(matchingAppt?.id ?? '');
+    setConsultationFee(getFeeForDoctor(selectedPatientForCheckout.doctorName));
+    setRegistrationFee(20);
+    setExtraFee(selectedPatientForCheckout.visitType === 'Lab Test' ? 60 : selectedPatientForCheckout.visitType === 'Emergency' ? 100 : 0);
+    setPaymentMethod('Cash');
+    setPaymentStatus('Paid');
+    setShowPrintPreview(false);
+    setShowBillingModal(true);
+    
+    setSuccessToast(`Consultation completed for ${selectedPatientForCheckout.patientName}. Opening billing...`);
+    
+    // Reset checkout workflow
+    setTimeout(() => {
+      setSelectedPatientForCheckout(null);
+      setCheckoutStep(null);
+      setCheckoutNotes('');
+    }, 2000);
+  };
+
+  // Reset Checkout Workflow
+  const handleResetCheckoutWorkflow = () => {
+    setSelectedPatientForCheckout(null);
+    setCheckoutStep(null);
+    setSelectedDoctorForAssign('');
+    setCheckoutNotes('');
+  };
+
   // Reset Queue
   const handleResetQueue = () => {
     if (window.confirm("Are you sure you want to reset the active queue board?")) {
@@ -272,7 +370,7 @@ export function ReceptionDashboard() {
       visitType: appt.type,
       waitTime: '10 min',
       status: 'Waiting',
-      checkInTime,
+      checkInTime: checkinTime,
       room
     };
 
@@ -293,42 +391,47 @@ export function ReceptionDashboard() {
       return;
     }
 
+    // Store values before resetting form
+    const patientName = walkinName;
+    const doctorName = walkinDoctor;
+    const visitType = walkinType;
     const checkinTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-    const tokenNo = getNextTokenNumber(walkinType);
-    const room = getRoomForDoctor(walkinDoctor);
+    const tokenNo = getNextTokenNumber(visitType);
+    const room = getRoomForDoctor(doctorName);
     
     // Generate new patient ID
     const nextPatientId = `P-${1000 + patients.length + 1}`;
     
     // 1. Add patient to global list
     addPatient({
-      name: walkinName,
+      name: patientName,
       age: parseInt(walkinAge) || 30,
       gender: walkinGender,
       phone: walkinPhone,
-      email: `${walkinName.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
+      email: `${patientName.toLowerCase().replace(/\s+/g, '')}@gmail.com`,
       address: 'Walk-in Registration Desk',
       lastVisit: new Date().toISOString().split('T')[0],
       status: 'Outpatient',
       room,
-      primaryDoctor: walkinDoctor,
+      primaryDoctor: doctorName,
       vitals: { heartRate: 72, bloodPressure: '120/80', temperature: '98.6°F', oxygenLevel: 98 },
       symptoms: ['Routine Outpatient Visit'],
       allergies: ['None'],
-      medications: []
+      medications: [],
+      bloodType: ''
     });
 
     // 2. Register appointment in global list
     const nextApptId = `APT-${String(appointments.length + 1).padStart(3, '0')}`;
     bookAppointment({
       patientId: nextPatientId,
-      patientName: walkinName,
-      doctorName: walkinDoctor,
-      specialty: demoDoctors.find(d => d.name === walkinDoctor)?.specialty ?? 'General Practice',
+      patientName: patientName,
+      doctorName: doctorName,
+      specialty: demoDoctors.find(d => d.name === doctorName)?.specialty ?? 'General Practice',
       date: new Date().toISOString().split('T')[0],
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       status: 'In-Progress',
-      type: walkinType as any,
+      type: visitType as any,
       room,
       notes: 'Registered at reception desk as a walk-in patient.'
     });
@@ -338,22 +441,27 @@ export function ReceptionDashboard() {
       id: `Q-${Date.now()}`,
       tokenNo,
       patientId: nextPatientId,
-      patientName: walkinName,
-      doctorName: walkinDoctor,
-      visitType: walkinType,
+      patientName: patientName,
+      doctorName: doctorName,
+      visitType: visitType,
       waitTime: '15 min',
       status: 'Waiting',
-      checkInTime,
+      checkInTime: checkinTime,
       room
     };
 
     setQueue(prev => [...prev, newQueueItem]);
     
-    // Reset Form
+    // Reset Form - ALL fields including doctor and visit type
     setWalkinName('');
     setWalkinAge('');
     setWalkinPhone('');
-    setSuccessToast(`Registered & Checked-in walk-in ${walkinName}. Token: ${tokenNo}`);
+    setWalkinDoctor('');
+    setWalkinType('Consultation');
+    setWalkinGender('Male');
+    
+    // Show success toast with stored values
+    setSuccessToast(`✓ "${patientName}" registered | Token: ${tokenNo} | Doctor: ${doctorName} | ${room}`);
   };
 
   // Change queue status manually
@@ -429,7 +537,7 @@ export function ReceptionDashboard() {
       </div>
 
       {/* Tab Selector */}
-      <div className="flex border-b border-white/10 gap-1.5 p-1 rounded-xl bg-black/20 w-fit">
+      <div className="flex border-b border-white/10 gap-1.5 p-1 rounded-xl bg-black/20 w-fit flex-wrap">
         <button
           onClick={() => setActiveTab('queue')}
           className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
@@ -438,6 +546,15 @@ export function ReceptionDashboard() {
         >
           <Clock size={14} />
           Live Queue Board ({activeQueueCount})
+        </button>
+        <button
+          onClick={() => setActiveTab('workflow')}
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+            activeTab === 'workflow' ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20' : 'text-slate-400 hover:text-white hover:bg-white/5'
+          }`}
+        >
+          <UserCheck size={14} />
+          Check-In/Out Workflow
         </button>
         <button
           onClick={() => setActiveTab('checkin')}
@@ -460,10 +577,10 @@ export function ReceptionDashboard() {
       </div>
 
       {/* Main Workspace Panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className={`grid gap-6 ${activeTab === 'workflow' ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-3'}`}>
         
         {/* Workspace Center Panel */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className={`space-y-6 ${activeTab === 'workflow' ? '' : 'lg:col-span-2'}`}>
           <AnimatePresence mode="wait">
             
             {/* TAB 1: Queue Board */}
@@ -771,6 +888,265 @@ export function ReceptionDashboard() {
               </motion.div>
             )}
 
+            {/* TAB 2.5: Patient Check-In/Check-Out Workflow */}
+            {activeTab === 'workflow' && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="space-y-6"
+              >
+                {/* Workflow Header */}
+                <GlassCard className="relative overflow-hidden border-blue-500/30 bg-gradient-to-br from-blue-950/40 to-black/30">
+                  <div className="absolute -right-8 -top-8 w-48 h-48 bg-blue-500/10 rounded-full blur-3xl" />
+                  <div className="absolute -left-8 -bottom-8 w-32 h-32 bg-purple-500/5 rounded-full blur-2xl" />
+                  
+                  <div className="relative z-10">
+                    <h2 className="text-2xl font-bold text-white mb-2 flex items-center gap-3">
+                      <UserCheck size={28} className="text-blue-400" />
+                      Patient Check-In/Check-Out System
+                    </h2>
+                    <p className="text-sm text-slate-300">Complete workflow: Patient Arrival → Doctor Assignment → Consultation Completion</p>
+                  </div>
+                </GlassCard>
+
+                {/* Main Workflow Panel - Full Width */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  
+                  {/* Left: Patient Selection */}
+                  <GlassCard className="border-blue-500/30 bg-gradient-to-br from-blue-950/30 to-black/20">
+                    <h3 className="font-bold text-lg uppercase tracking-wider text-white mb-4 flex items-center gap-2">
+                      <Users size={20} className="text-blue-400" />
+                      Available Patients to Check-In
+                    </h3>
+
+                    {!selectedPatientForCheckout ? (
+                      <div className="space-y-3">
+                        {queue.filter(q => q.status === 'Waiting').length === 0 ? (
+                          <div className="text-center py-12 text-slate-400 italic">
+                            <Clock size={32} className="mx-auto mb-2 opacity-50" />
+                            <p>No waiting patients in queue</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-3 max-h-96 overflow-y-auto">
+                            {queue.filter(q => q.status === 'Waiting').map(patient => (
+                              <button
+                                key={patient.id}
+                                onClick={() => handleMarkArrival(patient)}
+                                className="w-full p-4 rounded-xl bg-gradient-to-r from-blue-500/10 to-cyan-500/10 hover:from-blue-500/20 hover:to-cyan-500/20 border border-blue-500/20 hover:border-blue-500/40 text-left transition-all group"
+                              >
+                                <div className="flex justify-between items-start mb-2">
+                                  <div className="flex-1">
+                                    <p className="font-bold text-white text-base group-hover:text-blue-300 transition-colors">{patient.patientName}</p>
+                                    <p className="text-xs text-slate-400 mt-1">Patient ID: <span className="font-mono text-slate-300">{patient.patientId}</span></p>
+                                  </div>
+                                  <Badge className="bg-blue-500/20 text-blue-300 border-blue-500/30 font-mono font-bold">
+                                    {patient.tokenNo}
+                                  </Badge>
+                                </div>
+                                <div className="grid grid-cols-3 gap-3 pt-3 border-t border-white/10 text-xs">
+                                  <div>
+                                    <p className="text-slate-500 font-bold text-sm">Visit Type</p>
+                                    <p className="text-slate-300 mt-0.5 font-semibold">{patient.visitType}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-slate-500 font-bold text-sm">Wait Time</p>
+                                    <p className="text-amber-400 mt-0.5 font-semibold">{patient.waitTime}</p>
+                                  </div>
+                                  <div>
+                                    <p className="text-slate-500 font-bold text-sm">Check-in</p>
+                                    <p className="text-cyan-400 font-mono mt-0.5 font-semibold">{patient.checkInTime}</p>
+                                  </div>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-center py-12">
+                        <p className="text-slate-400 mb-3">Patient selected:</p>
+                        <p className="text-2xl font-bold text-blue-300 mb-4">{selectedPatientForCheckout.patientName}</p>
+                        <Button
+                          onClick={handleResetCheckoutWorkflow}
+                          variant="secondary"
+                          className="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-4 cursor-pointer"
+                        >
+                          Select Different Patient
+                        </Button>
+                      </div>
+                    )}
+                  </GlassCard>
+
+                  {/* Right: Workflow Steps */}
+                  {selectedPatientForCheckout && (
+                    <div className="space-y-4">
+                      {/* Step 1: Arrival */}
+                      <GlassCard className={`border-2 transition-all ${
+                        checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed'
+                          ? 'bg-emerald-500/10 border-emerald-500/40'
+                          : 'bg-slate-500/10 border-slate-500/20'
+                      }`}>
+                        <div className="flex items-start justify-between mb-4">
+                          <div className="flex items-center gap-3">
+                            <div className={`p-3 rounded-lg ${
+                              checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed'
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : 'bg-slate-500/20 text-slate-400'
+                            }`}>
+                              <Check size={20} />
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold uppercase text-slate-400 tracking-widest">Step 1</p>
+                              <p className="text-lg font-bold text-white">Mark Patient Arrival</p>
+                            </div>
+                          </div>
+                          {checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed' && (
+                            <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30">✓ Complete</Badge>
+                          )}
+                        </div>
+                        {checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed' ? (
+                          <div className="text-base text-emerald-300">
+                            ✓ Patient arrived at <span className="font-mono font-bold text-emerald-400">{selectedPatientForCheckout.checkInTime}</span>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500">Click "Mark Arrival" to record patient's check-in time</p>
+                        )}
+                      </GlassCard>
+
+                      {/* Step 2: Assign Doctor */}
+                      <GlassCard className={`border-2 transition-all ${
+                        checkoutStep === 'assign-doctor' || checkoutStep === 'completed'
+                          ? 'bg-cyan-500/10 border-cyan-500/40'
+                          : 'bg-slate-500/10 border-slate-500/20'
+                      }`}>
+                        <div className="flex items-start justify-between mb-4">
+                          <div className="flex items-center gap-3">
+                            <div className={`p-3 rounded-lg ${
+                              checkoutStep === 'assign-doctor' || checkoutStep === 'completed'
+                                ? 'bg-cyan-500/20 text-cyan-400'
+                                : 'bg-slate-500/20 text-slate-400'
+                            }`}>
+                              <Users size={24} />
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold uppercase text-slate-400 tracking-widest">Step 2</p>
+                              <p className="text-lg font-bold text-white">Assign Doctor</p>
+                            </div>
+                          </div>
+                          {checkoutStep === 'completed' && (
+                            <Badge className="bg-cyan-500/20 text-cyan-300 border-cyan-500/30">✓ Complete</Badge>
+                          )}
+                        </div>
+
+                        {checkoutStep !== 'assign-doctor' && checkoutStep !== null ? (
+                          <div className="text-base text-cyan-300">
+                            ✓ Doctor: <span className="font-bold text-cyan-400">{selectedPatientForCheckout.doctorName}</span> in <span className="font-bold font-mono text-cyan-400">{selectedPatientForCheckout.room}</span>
+                          </div>
+                        ) : checkoutStep === 'assign-doctor' ? (
+                          <div className="space-y-3">
+                            <select
+                              value={selectedDoctorForAssign}
+                              onChange={(e) => setSelectedDoctorForAssign(e.target.value)}
+                              className="w-full bg-black/40 border border-cyan-500/30 rounded-lg px-3 py-2.5 text-base text-slate-300 focus:outline-none focus:border-cyan-500 transition-colors"
+                            >
+                              <option value="">Select Doctor...</option>
+                              {demoDoctors.map(doc => (
+                                <option key={doc.id} value={doc.name}>
+                                  {doc.name} - {doc.specialty}
+                                </option>
+                              ))}
+                            </select>
+                            <Button
+                              onClick={handleAssignDoctor}
+                              disabled={!selectedDoctorForAssign}
+                              className="w-full bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-600 text-white font-bold py-3 rounded-lg transition-all cursor-pointer text-base"
+                            >
+                              Confirm Doctor Assignment
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500">Complete Step 1 first to assign a doctor</p>
+                        )}
+                      </GlassCard>
+
+                      {/* Step 3: Completed */}
+                      <GlassCard className={`border-2 transition-all ${
+                        checkoutStep === 'completed'
+                          ? 'bg-emerald-500/10 border-emerald-500/40'
+                          : 'bg-slate-500/10 border-slate-500/20'
+                      }`}>
+                        <div className="flex items-start justify-between mb-4">
+                          <div className="flex items-center gap-3">
+                            <div className={`p-3 rounded-lg ${
+                              checkoutStep === 'completed'
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : 'bg-slate-500/20 text-slate-400'
+                            }`}>
+                              <CheckCircle size={24} />
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold uppercase text-slate-400 tracking-widest">Step 3</p>
+                              <p className="text-lg font-bold text-white">Mark Consultation Completed</p>
+                            </div>
+                          </div>
+                          {checkoutStep === 'completed' && (
+                            <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30">Ready</Badge>
+                          )}
+                        </div>
+
+                        {checkoutStep === 'completed' ? (
+                          <div className="space-y-3">
+                            <textarea
+                              value={checkoutNotes}
+                              onChange={(e) => setCheckoutNotes(e.target.value)}
+                              placeholder="Add consultation notes (optional)..."
+                              className="w-full bg-black/40 border border-white/10 rounded-lg px-3 py-2.5 text-base text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 resize-none"
+                              rows={3}
+                            />
+                            <Button
+                              onClick={handleMarkConsultationCompleted}
+                              className="w-full bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer text-base"
+                            >
+                              <CheckCircle size={18} />
+                              Complete & Process Billing
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-500">Complete Steps 1 & 2 to finalize consultation</p>
+                        )}
+                      </GlassCard>
+                    </div>
+                  )}
+                </div>
+
+                {/* Workflow Status Summary */}
+                {selectedPatientForCheckout && (
+                  <GlassCard className="bg-gradient-to-r from-slate-900 to-slate-800 border-slate-600">
+                    <h3 className="font-bold text-base uppercase tracking-wider text-white mb-4">Current Workflow Status</h3>
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+                      <div className="p-3 rounded-lg bg-slate-100/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
+                        <p className="text-slate-400 dark:text-slate-300 font-bold mb-2 text-xs">Patient Name</p>
+                        <p className="text-slate-900 dark:text-white font-bold text-base">{selectedPatientForCheckout.patientName}</p>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-100/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
+                        <p className="text-slate-400 dark:text-slate-300 font-bold mb-2 text-xs">Token</p>
+                        <p className="text-cyan-600 dark:text-cyan-400 font-mono font-bold text-lg">{selectedPatientForCheckout.tokenNo}</p>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-100/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
+                        <p className="text-slate-400 dark:text-slate-300 font-bold mb-2 text-xs">Assigned Doctor</p>
+                        <p className="text-blue-600 dark:text-blue-300 font-bold text-base">{selectedPatientForCheckout.doctorName || 'Pending'}</p>
+                      </div>
+                      <div className="p-3 rounded-lg bg-slate-100/70 dark:bg-black/40 border border-slate-200 dark:border-white/10">
+                        <p className="text-slate-400 dark:text-slate-300 font-bold mb-2 text-xs">Room</p>
+                        <p className="text-emerald-600 dark:text-emerald-300 font-bold text-base">{selectedPatientForCheckout.room || 'Pending'}</p>
+                      </div>
+                    </div>
+                  </GlassCard>
+                )}
+              </motion.div>
+            )}
+
             {/* TAB 3: Billing Ledger */}
             {activeTab === 'billing' && (
               <motion.div
@@ -882,8 +1258,280 @@ export function ReceptionDashboard() {
         </div>
 
         {/* TAB SIDE PANEL: Walk-in Registration Desk */}
+        {activeTab !== 'workflow' && (
         <div className="space-y-6">
           
+          {/* TOKEN QUEUE SYSTEM - Next Patient Display */}
+          <GlassCard className="relative overflow-hidden border-emerald-500/30 bg-gradient-to-br from-emerald-950/30 to-black/20">
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl" />
+            <div className="absolute -left-8 -bottom-8 w-24 h-24 bg-cyan-500/5 rounded-full blur-2xl" />
+            
+            <div className="relative z-10">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h4 className="font-bold text-sm uppercase tracking-wider text-white mb-1 font-heading flex items-center gap-2">
+                    <Clock size={16} className="text-emerald-400" />
+                    Token Queue System
+                  </h4>
+                  <p className="text-[9px] text-slate-400">Real-time patient calling queue</p>
+                </div>
+                <Badge className="bg-emerald-500/20 text-emerald-300 border-emerald-500/30 font-bold text-[10px]">
+                  {activeQueueCount} Active
+                </Badge>
+              </div>
+
+              {/* Next Patient Card */}
+              <div className="mb-4 p-4 rounded-xl bg-slate-100/70 dark:bg-black/40 border border-slate-200 dark:border-emerald-500/20">
+                {getNextWaitingPatient() ? (
+                  <div className="space-y-3">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-[10px] uppercase font-bold text-slate-400">Next Patient:</span>
+                      <span className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+                        {getNextWaitingPatient()?.tokenNo}
+                      </span>
+                    </div>
+                    <div className="pt-3 border-t border-slate-200 dark:border-white/10 space-y-2">
+                      <div>
+                        <p className="text-[9px] text-slate-400 dark:text-slate-300 uppercase font-bold">Patient Name</p>
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">{getNextWaitingPatient()?.patientName}</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <p className="text-[9px] text-slate-400 dark:text-slate-300 uppercase font-bold">Doctor</p>
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">{getNextWaitingPatient()?.doctorName}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] text-slate-400 dark:text-slate-300 uppercase font-bold">Room</p>
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">{getNextWaitingPatient()?.room}</p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 pt-2">
+                        <div>
+                          <p className="text-[9px] text-slate-400 dark:text-slate-300 uppercase font-bold">Check-in</p>
+                          <p className="text-xs font-mono font-bold text-cyan-600 dark:text-cyan-400">{getNextWaitingPatient()?.checkInTime}</p>
+                        </div>
+                        <div>
+                          <p className="text-[9px] text-slate-400 dark:text-slate-300 uppercase font-bold">Wait Time</p>
+                          <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{getNextWaitingPatient()?.waitTime}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-6">
+                    <p className="text-sm text-slate-400 italic">No waiting patients</p>
+                    <p className="text-[9px] text-slate-500 mt-1">Queue is cleared</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Call Next Patient Button */}
+              <Button
+                onClick={handleCallNextPatient}
+                disabled={!getNextWaitingPatient()}
+                className={`w-full font-bold text-sm flex items-center justify-center gap-2 transition-all ${
+                  getNextWaitingPatient()
+                    ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white shadow-lg shadow-emerald-500/30 cursor-pointer'
+                    : 'bg-slate-700 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <Volume2 size={16} />
+                Call Next Patient
+              </Button>
+
+              {/* Queue Statistics */}
+              <div className="mt-4 grid grid-cols-2 gap-3 text-[10px]">
+                <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20">
+                  <p className="text-indigo-300 font-bold">Waiting</p>
+                  <p className="text-xl font-bold text-white mt-0.5">{waitingCount}</p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20">
+                  <p className="text-cyan-300 font-bold">In Progress</p>
+                  <p className="text-xl font-bold text-white mt-0.5">{inConsultCount}</p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                  <p className="text-emerald-300 font-bold">Completed</p>
+                  <p className="text-xl font-bold text-white mt-0.5">{completedTodayCount}</p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/20">
+                  <p className="text-rose-300 font-bold">Total Tokens</p>
+                  <p className="text-xl font-bold text-white mt-0.5">{queue.length}</p>
+                </div>
+              </div>
+            </div>
+          </GlassCard>
+
+          {/* PATIENT CHECK-IN/CHECK-OUT WORKFLOW */}
+          <GlassCard className="relative overflow-hidden border-blue-500/30 bg-gradient-to-br from-blue-950/30 to-black/20">
+            <div className="absolute -right-8 -top-8 w-32 h-32 bg-blue-500/10 rounded-full blur-3xl" />
+            <div className="absolute -left-8 -bottom-8 w-24 h-24 bg-purple-500/5 rounded-full blur-2xl" />
+            
+            <div className="relative z-10">
+              <h4 className="font-bold text-sm uppercase tracking-wider text-white mb-1 font-heading flex items-center gap-2">
+                <UserCheck size={16} className="text-blue-400" />
+                Patient Check-In/Check-Out
+              </h4>
+              <p className="text-sm text-slate-300 mb-4 font-medium">Complete 3-step workflow: Arrival → Doctor Assignment → Completion</p>
+
+              {!selectedPatientForCheckout ? (
+                <div className="space-y-3">
+                  {/* Select Patient from Queue */}
+                  <div>
+                    <label className="text-[9px] uppercase font-bold text-slate-400 mb-2 block">Select Patient from Waiting Queue</label>
+                    <div className="space-y-2 max-h-40 overflow-y-auto">
+                      {queue.filter(q => q.status === 'Waiting').length === 0 ? (
+                        <p className="text-xs text-slate-500 text-center py-4 italic">No waiting patients</p>
+                      ) : (
+                        queue.filter(q => q.status === 'Waiting').map(patient => (
+                          <button
+                            key={patient.id}
+                            onClick={() => handleMarkArrival(patient)}
+                            className="w-full p-3 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 hover:border-blue-500/40 text-left transition-all text-xs text-white"
+                          >
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <p className="font-bold">{patient.patientName}</p>
+                                <p className="text-[9px] text-slate-400 mt-0.5">Token: <span className="font-mono text-cyan-400">{patient.tokenNo}</span></p>
+                              </div>
+                              <span className="text-[9px] text-slate-400">{patient.waitTime}</span>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Current Patient Info */}
+                  <div className="p-3.5 rounded-lg bg-slate-100/70 dark:bg-black/40 border border-slate-200 dark:border-blue-500/20">
+                    <div className="flex justify-between items-start mb-2">
+                      <div>
+                        <p className="text-[9px] text-slate-400 dark:text-slate-300 uppercase font-bold">Current Patient</p>
+                        <p className="text-sm font-bold text-slate-900 dark:text-white mt-0.5">{selectedPatientForCheckout.patientName}</p>
+                      </div>
+                      <Badge className="bg-blue-500/20 text-blue-600 dark:text-blue-300 border-blue-500/30 text-[9px] font-bold">
+                        {selectedPatientForCheckout.tokenNo}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-white/10 text-[9px]">
+                      <div>
+                        <p className="text-slate-400 dark:text-slate-300 font-bold">Visit Type</p>
+                        <p className="text-slate-800 dark:text-slate-300 mt-0.5 font-semibold">{selectedPatientForCheckout.visitType}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400 dark:text-slate-300 font-bold">Check-in Time</p>
+                        <p className="text-cyan-600 dark:text-cyan-400 font-mono mt-0.5 font-bold">{selectedPatientForCheckout.checkInTime}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Workflow Steps */}
+                  <div className="space-y-2">
+                    {/* Step 1: Arrival */}
+                    <div className={`p-3 rounded-lg border-2 transition-all ${
+                      checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed'
+                        ? 'bg-emerald-500/10 border-emerald-500/30'
+                        : 'bg-slate-500/10 border-slate-500/20'
+                    }`}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Check size={14} className={checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed' ? 'text-emerald-400' : 'text-slate-400'} />
+                        <p className="text-[9px] font-bold uppercase text-slate-300">Step 1: Mark Patient Arrival</p>
+                      </div>
+                      <p className={`text-[9px] ${checkoutStep === 'arrival' || checkoutStep === 'assign-doctor' || checkoutStep === 'completed' ? 'text-emerald-300' : 'text-slate-400'}`}>
+                        ✓ Patient arrival marked at {selectedPatientForCheckout.checkInTime}
+                      </p>
+                    </div>
+
+                    {/* Step 2: Assign Doctor */}
+                    <div className={`p-3 rounded-lg border-2 transition-all ${
+                      checkoutStep === 'assign-doctor' || checkoutStep === 'completed'
+                        ? 'bg-cyan-500/10 border-cyan-500/30'
+                        : 'bg-slate-500/10 border-slate-500/20'
+                    }`}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Users size={14} className={checkoutStep === 'assign-doctor' || checkoutStep === 'completed' ? 'text-cyan-400' : 'text-slate-400'} />
+                        <p className="text-[9px] font-bold uppercase text-slate-300">Step 2: Assign Doctor</p>
+                      </div>
+                      
+                      {checkoutStep !== 'assign-doctor' && checkoutStep !== null ? (
+                        <p className={`text-[9px] ${checkoutStep === 'completed' ? 'text-cyan-300' : 'text-slate-400'}`}>
+                          ✓ Doctor: <span className="font-bold text-cyan-300">{selectedPatientForCheckout.doctorName}</span> in <span className="font-bold text-cyan-300">{selectedPatientForCheckout.room}</span>
+                        </p>
+                      ) : checkoutStep === 'assign-doctor' ? (
+                        <div className="space-y-2">
+                          <select
+                            value={selectedDoctorForAssign}
+                            onChange={(e) => setSelectedDoctorForAssign(e.target.value)}
+                            className="w-full bg-black/30 border border-cyan-500/20 rounded-lg px-2 py-1.5 text-[9px] text-slate-300 focus:outline-none focus:border-cyan-500"
+                          >
+                            <option value="">Select Doctor...</option>
+                            {demoDoctors.map(doc => (
+                              <option key={doc.id} value={doc.name}>
+                                {doc.name} - {doc.specialty}
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            onClick={handleAssignDoctor}
+                            disabled={!selectedDoctorForAssign}
+                            className="w-full bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-600 text-white text-[9px] font-bold py-1.5 cursor-pointer"
+                          >
+                            Assign Doctor
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="text-[9px] text-slate-400">Pending doctor assignment...</p>
+                      )}
+                    </div>
+
+                    {/* Step 3: Completed */}
+                    <div className={`p-3 rounded-lg border-2 transition-all ${
+                      checkoutStep === 'completed'
+                        ? 'bg-emerald-500/10 border-emerald-500/30'
+                        : 'bg-slate-500/10 border-slate-500/20'
+                    }`}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <CheckCircle size={16} className={checkoutStep === 'completed' ? 'text-emerald-400' : 'text-slate-400'} />
+                        <p className="text-xs font-bold uppercase text-slate-300">Step 3: Mark Consultation Completed</p>
+                      </div>
+                      
+                      {checkoutStep === 'completed' ? (
+                        <div className="space-y-2">
+                          <textarea
+                            value={checkoutNotes}
+                            onChange={(e) => setCheckoutNotes(e.target.value)}
+                            placeholder="Add consultation notes (optional)..."
+                            className="w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-[9px] text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 resize-none"
+                            rows={2}
+                          />
+                          <Button
+                            onClick={handleMarkConsultationCompleted}
+                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-[9px] font-bold py-1.5 flex items-center justify-center gap-2 cursor-pointer"
+                          >
+                            <CheckCircle size={12} />
+                            Complete & Bill
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="text-[9px] text-slate-400">Complete patient consultation...</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Cancel Workflow */}
+                  <Button
+                    onClick={handleResetCheckoutWorkflow}
+                    variant="secondary"
+                    className="w-full bg-slate-700 hover:bg-slate-600 text-white text-[9px] font-bold py-1.5 cursor-pointer"
+                  >
+                    Cancel Workflow
+                  </Button>
+                </div>
+              )}
+            </div>
+          </GlassCard>
+
           {/* Walk-in Register Form */}
           <GlassCard className="relative overflow-hidden">
             <div className="absolute right-0 top-0 w-20 h-20 bg-indigo-500/5 rounded-full blur-xl" />
@@ -933,6 +1581,7 @@ export function ReceptionDashboard() {
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-400">Phone Number</label>
                 <Input
+                  type="tel"
                   required
                   placeholder="e.g. 9876543210"
                   value={walkinPhone}
@@ -1000,6 +1649,7 @@ export function ReceptionDashboard() {
           
           {insights.length > 0 && <AIInsightCard {...insights[0]} />}
         </div>
+        )}
       </div>
 
       {/* BILLING PREVIEW & RECEIPT GENERATOR MODAL */}
