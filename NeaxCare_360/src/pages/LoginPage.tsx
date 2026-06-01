@@ -454,6 +454,25 @@ export function LoginPage() {
                 Enter your credentials to access your role-based dashboard successfully.
               </p>
 
+              <div 
+                onClick={() => {
+                  setEmail('admin@nexacare.ai');
+                  setPassword('123456');
+                  setUseOtpMode(false);
+                  clearMessages();
+                }}
+                className="mt-4 p-3.5 rounded-xl border border-purple-100 bg-purple-50/40 hover:bg-purple-50/70 active:scale-[0.99] transition-all cursor-pointer text-xs flex items-center justify-between shadow-sm"
+              >
+                <div>
+                  <span className="font-semibold text-[#5B2D6E] block mb-0.5 flex items-center gap-1">
+                    💡 Quick Demo Access (Hospital Admin)
+                  </span>
+                  <span className="text-slate-600 block">Email: <strong className="font-medium text-slate-800">admin@nexacare.ai</strong></span>
+                  <span className="text-slate-600 block">Password: <strong className="font-medium text-slate-800">123456</strong></span>
+                </div>
+                <span className="text-[10px] font-bold text-[#5B2D6E] uppercase tracking-wider bg-purple-100/80 px-2.5 py-1.5 rounded-lg">Click to Autofill</span>
+              </div>
+
               <form onSubmit={handleLogin} className="mt-6 space-y-4">
                 <div>
                   <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
