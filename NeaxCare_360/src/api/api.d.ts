@@ -288,6 +288,19 @@ export declare const addFamilyMemberApi: (
   }
 ) => Promise<ApiResponse<FamilyMember>>;
 
+export declare const getRolesApi: () => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: string[];
+}>;
+
+export declare const registerApi: (payload: Record<string, unknown>) => Promise<{
+  success?: boolean;
+  message?: string;
+  id?: number | string;
+  email?: string;
+}>;
+
 export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   success?: boolean;
   message?: string;

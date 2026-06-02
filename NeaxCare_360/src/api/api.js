@@ -10,12 +10,72 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("access_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const isPublicUrl = 
+    config.url?.includes("/auth/login") ||
+    config.url?.includes("/auth/register") ||
+    config.url?.includes("/auth/roles") ||
+    config.url?.includes("/auth/send-otp") ||
+    config.url?.includes("/auth/verify-otp") ||
+    config.url?.includes("/auth/activate") ||
+    config.url?.includes("/auth/forgot-password") ||
+    config.url?.includes("/auth/reset-password");
+
+  if (!isPublicUrl) {
+    const token = localStorage.getItem("access_token");
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    
+    const isPublicUrl = 
+      originalRequest.url?.includes("/auth/login") ||
+      originalRequest.url?.includes("/auth/register") ||
+      originalRequest.url?.includes("/auth/roles") ||
+      originalRequest.url?.includes("/auth/send-otp") ||
+      originalRequest.url?.includes("/auth/verify-otp") ||
+      originalRequest.url?.includes("/auth/activate") ||
+      originalRequest.url?.includes("/auth/forgot-password") ||
+      originalRequest.url?.includes("/auth/reset-password");
+
+    if (
+      error.response?.status === 401 &&
+      !originalRequest._retry &&
+      !isPublicUrl
+    ) {
+      originalRequest._retry = true;
+      try {
+        const refreshToken = localStorage.getItem("refresh_token");
+        if (refreshToken) {
+          const response = await axios.post(`${BASE_URL}/auth/refresh-token`, {
+            refresh_token: refreshToken,
+          });
+          const newAccessToken = response.data?.data?.access_token || response.data?.access_token;
+          if (newAccessToken) {
+            localStorage.setItem("access_token", newAccessToken);
+            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+            return api(originalRequest);
+          }
+        }
+      } catch (refreshError) {
+        console.error("Refresh token expired or invalid", refreshError);
+        localStorage.removeItem("access_token");
+        localStorage.removeItem("refresh_token");
+        localStorage.removeItem("nexacare_session");
+        if (window.location.pathname !== "/login" && window.location.pathname !== "/register") {
+          window.location.replace("/login");
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const getApiErrorMessage = (error) => {
   const data = error?.response?.data ?? error;
@@ -46,6 +106,26 @@ const handleApiRequest = async (requestFn) => {
 
 const handleDoctorRequest = handleApiRequest;
 const handlePatientRequest = handleApiRequest;
+
+// LIST ROLES
+export const getRolesApi = async () => {
+  try {
+    const response = await api.get("/auth/roles");
+    return response.data;
+  } catch (error) {
+    throw error.response?.data ?? { message: error.message };
+  }
+};
+
+// REGISTER
+export const registerApi = async (payload) => {
+  try {
+    const response = await api.post("/auth/register", payload);
+    return response.data;
+  } catch (error) {
+    throw error.response?.data ?? { message: error.message };
+  }
+};
 
 // LOGIN
 export const loginApi = async (payload) => {

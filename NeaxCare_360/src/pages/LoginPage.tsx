@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
-import { Mail, Eye, EyeOff } from 'lucide-react';
+import { useNavigate, Navigate, useLocation } from 'react-router-dom';
+import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { ROLE_LABELS } from '@/data/roles';
 import type { UserRole } from '@/data/roles';
@@ -13,6 +13,8 @@ import {
   getMeApi,
   forgotPasswordApi,
   resetPasswordApi,
+  getRolesApi,
+  registerApi,
 } from '../api/api';
 
 const LOGIN = {
@@ -23,7 +25,7 @@ const LOGIN = {
 
 const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none ${LOGIN.focusRing}`;
 
-type AuthView = 'signin' | 'forgot';
+type AuthView = 'signin' | 'forgot' | 'register';
 
 function getApiErrorMessage(err: unknown): string {
   if (typeof err === 'string') return err;
@@ -110,6 +112,7 @@ function mapApiRoleName(roleName: string): UserRole {
 export function LoginPage() {
   const { login, loginWithApiUser, currentUser } = useApp();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [authView, setAuthView] = useState<AuthView>('signin');
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
@@ -131,16 +134,125 @@ export function LoginPage() {
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Registration Form States
+  const [regFullName, setRegFullName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regGender, setRegGender] = useState('Male');
+  const [regDob, setRegDob] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regRoleName, setRegRoleName] = useState('Patient');
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [rolesList, setRolesList] = useState<string[]>([]);
+
   useEffect(() => {
     const saved = localStorage.getItem('nexacare_remember_email');
-    if (saved) setEmail(saved);
-  }, []);
+    if (location.state && (location.state as { email?: string }).email) {
+      const regEmail = (location.state as { email: string }).email;
+      setEmail(regEmail);
+      setSuccessMessage('Registration successful! Please sign in using your credentials.');
+    } else if (saved) {
+      setEmail(saved);
+    }
+  }, [location.state]);
 
   useEffect(() => {
     if (useOtpMode) {
       document.getElementById('otp')?.focus();
     }
   }, [useOtpMode]);
+
+  useEffect(() => {
+    const loadRoles = async () => {
+      try {
+        const response = await getRolesApi();
+        if (response && response.success && Array.isArray(response.data)) {
+          setRolesList(response.data);
+          if (response.data.length > 0) {
+            if (response.data.includes('Patient')) {
+              setRegRoleName('Patient');
+            } else {
+              setRegRoleName(response.data[0]);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load roles', err);
+        // Fallback roles
+        setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Lab']);
+      }
+    };
+    loadRoles();
+  }, []);
+
+  const handleRegister = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    setLoading(true);
+    clearMessages();
+
+    if (!regFullName.trim()) {
+      setError('Please enter your full name.');
+      setLoading(false);
+      return;
+    }
+    if (!regEmail.trim()) {
+      setError('Please enter your email.');
+      setLoading(false);
+      return;
+    }
+    if (!regPhone.trim()) {
+      setError('Please enter your phone number.');
+      setLoading(false);
+      return;
+    }
+    if (!regDob) {
+      setError('Please select your date of birth.');
+      setLoading(false);
+      return;
+    }
+    if (!regPassword.trim()) {
+      setError('Please enter a password.');
+      setLoading(false);
+      return;
+    }
+    if (regPassword.length < 6) {
+      setError('Password must be at least 6 characters.');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const payload = {
+        full_name: regFullName.trim(),
+        email: regEmail.trim(),
+        phone: regPhone.trim(),
+        gender: regGender,
+        date_of_birth: regDob,
+        password: regPassword,
+        role_name: regRoleName,
+      };
+
+      const response = await registerApi(payload);
+      if (response && (response.success || response.id || response.email)) {
+        setSuccessMessage(response.message || 'Registration successful! You can sign in now.');
+        // Set email in login page for easy login
+        setEmail(regEmail.trim());
+        setAuthView('signin');
+        // Clear reg form
+        setRegFullName('');
+        setRegEmail('');
+        setRegPhone('');
+        setRegDob('');
+        setRegPassword('');
+      } else {
+        setError(response?.message || 'Registration failed');
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   if (currentUser) {
     return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
@@ -463,7 +575,7 @@ export function LoginPage() {
             <LoginBrandHeader />
           </div>
 
-          {authView === 'signin' ? (
+          {authView === 'signin' && (
             <>
               <h1 className="text-3xl font-bold text-slate-900">Sign In</h1>
               <p className="mt-2 text-sm text-slate-500 leading-relaxed">
@@ -610,7 +722,9 @@ export function LoginPage() {
                 </button>
               </form>
             </>
-          ) : (
+          )}
+
+          {authView === 'forgot' && (
             <>
               <h1 className="text-3xl font-bold text-slate-900">Reset Password</h1>
               <p className="mt-2 text-sm text-slate-500 leading-relaxed">
@@ -806,15 +920,210 @@ export function LoginPage() {
             </>
           )}
 
+          {authView === 'register' && (
+            <>
+              <h1 className="text-3xl font-bold text-slate-900">Create Account</h1>
+              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
+                Join <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>. Complete the form to register your account.
+              </p>
+
+              <form onSubmit={handleRegister} className="mt-6 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Full Name */}
+                  <div>
+                    <label htmlFor="reg-fullname" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-fullname"
+                        type="text"
+                        className={inputClass}
+                        value={regFullName}
+                        onChange={(e) => setRegFullName(e.target.value)}
+                        placeholder="John Doe"
+                        required
+                      />
+                      <User className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Email */}
+                  <div>
+                    <label htmlFor="reg-email" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Email
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-email"
+                        type="email"
+                        className={inputClass}
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        placeholder="john@example.com"
+                        required
+                      />
+                      <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Phone */}
+                  <div>
+                    <label htmlFor="reg-phone" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Phone Number
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-phone"
+                        type="tel"
+                        className={inputClass}
+                        value={regPhone}
+                        onChange={(e) => setRegPhone(e.target.value)}
+                        placeholder="e.g. 8856021156"
+                        required
+                      />
+                      <Phone className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Date of Birth */}
+                  <div>
+                    <label htmlFor="reg-dob" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Date of Birth
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="reg-dob"
+                        type="date"
+                        className={inputClass}
+                        value={regDob}
+                        onChange={(e) => setRegDob(e.target.value)}
+                        required
+                      />
+                      <Calendar className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Gender */}
+                  <div>
+                    <label htmlFor="reg-gender" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Gender
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="reg-gender"
+                        className={`${inputClass} appearance-none pr-10`}
+                        value={regGender}
+                        onChange={(e) => setRegGender(e.target.value)}
+                        required
+                      >
+                        <option value="Male">Male</option>
+                        <option value="Female">Female</option>
+                        <option value="Other">Other</option>
+                      </select>
+                      <ChevronDown className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  {/* Role */}
+                  <div>
+                    <label htmlFor="reg-role" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Role
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="reg-role"
+                        className={`${inputClass} appearance-none pr-10`}
+                        value={regRoleName}
+                        onChange={(e) => setRegRoleName(e.target.value)}
+                        required
+                      >
+                        {rolesList.length > 0 ? (
+                          rolesList.map((role) => (
+                            <option key={role} value={role}>
+                              {role}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="Patient">Patient</option>
+                        )}
+                      </select>
+                      <Shield className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Password */}
+                <div>
+                  <label htmlFor="reg-password" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="reg-password"
+                      type={showRegPassword ? 'text' : 'password'}
+                      className={inputClass}
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="••••••••"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRegPassword(!showRegPassword)}
+                      className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
+                      aria-label={showRegPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showRegPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+                    </button>
+                  </div>
+                </div>
+
+                {successMessage && (
+                  <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
+                    {successMessage}
+                  </p>
+                )}
+
+                {error && (
+                  <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
+                >
+                  {loading ? 'Registering…' : 'Register Account'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthView('signin');
+                    clearMessages();
+                  }}
+                  className="w-full text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium flex items-center justify-center gap-2"
+                >
+                  <ArrowLeft size={16} /> Back to Sign In
+                </button>
+              </form>
+            </>
+          )}
+
           {authView === 'signin' && (
             <p className="mt-6 text-center text-sm text-slate-500">
               Don&apos;t have an account?{' '}
               <button
                 type="button"
-                onClick={() => alert('Account registration is not available yet.')}
-                className="font-semibold text-[#5B2D6E] hover:text-[#4A2458]"
+                onClick={() => {
+                  navigate('/register');
+                }}
+                className="font-semibold text-[#5B2D6E] hover:text-[#4A2458] cursor-pointer"
               >
-                Request Demo Access
+                Sign Up
               </button>
             </p>
           )}
