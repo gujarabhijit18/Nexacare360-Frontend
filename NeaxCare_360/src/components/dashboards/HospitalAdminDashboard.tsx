@@ -133,7 +133,9 @@ export function HospitalAdminDashboard() {
         <BentoCell>
           <GlassCard>
             <h4 className="font-bold text-sm text-white mb-3">Appointments Today</h4>
-            <p className="text-3xl font-bold text-blue-400">{appointments.filter(a => a.date === '2026-05-23').length}</p>
+            <p className="text-3xl font-bold text-blue-400">
+              {appointments.filter(a => a.date === new Date().toISOString().split('T')[0]).length}
+            </p>
             <Button variant="secondary" className="mt-4 w-full" size="sm" onClick={() => navigate(`/${role}/appointments`)}><Calendar size={14} className="mr-1" /> Schedule</Button>
           </GlassCard>
         </BentoCell>

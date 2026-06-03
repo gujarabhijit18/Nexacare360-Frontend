@@ -2,10 +2,11 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, demoUsers } from '../data/users';
 import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
-import { Appointment, demoAppointments } from '../data/appointments';
+import { Appointment, demoAppointments, mapApiAppointmentToFrontend } from '../data/appointments';
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
 import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
+import { listAppointmentsApi } from '../api/api';
 
 export type PageId = 
   | 'dashboard' 
@@ -71,6 +72,7 @@ interface AppContextType {
   // Theme
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  refreshAppointments: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -137,26 +139,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [patients, setPatients] = useState<Patient[]>(demoPatients);
-  const [appointments, setAppointments] = useState<Appointment[]>(() => {
-    const localData = localStorage.getItem('nexacare_appointments');
-    if (localData) {
-      try {
-        return JSON.parse(localData);
-      } catch (e) {
-        // Fallback
-      }
-    }
-    const todayStr = new Date().toISOString().split('T')[0];
-    const initial = demoAppointments.map((appt, idx) => {
-      // Map first 3 appointments to today's date dynamically
-      if (idx < 3) {
-        return { ...appt, date: todayStr };
-      }
-      return appt;
-    });
-    localStorage.setItem('nexacare_appointments', JSON.stringify(initial));
-    return initial;
-  });
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>(recentTransactions);
   const [insuranceClaims, setInsuranceClaims] = useState<InsuranceClaim[]>(demoInsuranceClaims);
   const [inventory, setInventory] = useState<InventoryItem[]>(demoInventory);
@@ -166,6 +149,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(initial);
     return initial;
   });
+
+  const refreshAppointments = async () => {
+    try {
+      const res = await listAppointmentsApi({ page: 1, size: 100 });
+      if (res?.success && res?.data?.items) {
+        const mapped = res.data.items.map(mapApiAppointmentToFrontend);
+        setAppointments(mapped);
+      }
+    } catch (error) {
+      console.error('Failed to refresh appointments in context:', error);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser) {
+      refreshAppointments();
+    } else {
+      setAppointments([]);
+    }
+  }, [currentUser]);
 
   // Sync simulated role if currentUser changes
   useEffect(() => {
@@ -178,10 +181,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
-
-  useEffect(() => {
-    localStorage.setItem('nexacare_appointments', JSON.stringify(appointments));
-  }, [appointments]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -437,7 +436,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       markAllNotificationsRead,
       triggerEmergencyAlert,
       theme,
-      toggleTheme
+      toggleTheme,
+      refreshAppointments
     }}>
       {children}
     </AppContext.Provider>

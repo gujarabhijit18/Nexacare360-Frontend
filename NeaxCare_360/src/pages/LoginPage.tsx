@@ -326,6 +326,28 @@ export function LoginPage() {
     }
   };
 
+  const performLogin = async () => {
+    const payload = buildLoginPayload(email, password, otp, useOtpMode);
+    return await loginApi(payload);
+  };
+
+  const activateAccount = async () => {
+    if (!otp.trim()) {
+      setError('Please enter the OTP sent to your email to activate your account.');
+      setUseOtpMode(true);
+      return false;
+    }
+    const response = (await activateAccountApi({
+      email: email.trim(),
+      otp: otp.trim(),
+    })) as { success?: boolean; message?: string };
+    if (response?.success) {
+      return true;
+    }
+    setError(response?.message || 'Activation failed');
+    return false;
+  };
+
   const handleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setLoading(true);
@@ -358,11 +380,12 @@ export function LoginPage() {
     const trimmedEmail = email.trim();
     
     try {
-      /* 
-      // API Login is bypassed/commented out for local demo login support
       if (useOtpMode) {
         const activated = await activateAccount();
-        if (!activated) return;
+        if (!activated) {
+          setLoading(false);
+          return;
+        }
       }
 
       let response;
@@ -370,14 +393,18 @@ export function LoginPage() {
         response = await performLogin();
       } catch (loginErr) {
         if (isNotActivatedError(loginErr)) {
-          if (!useOtpMode && !trimmedOtp) {
+          if (!useOtpMode && !otp.trim()) {
             setError(
               'Account not activated. Click "Login with OTP", enter the code from your email, then sign in.'
             );
+            setLoading(false);
             return;
           }
           const activated = await activateAccount();
-          if (!activated) return;
+          if (!activated) {
+            setLoading(false);
+            return;
+          }
           response = await performLogin();
         } else {
           throw loginErr;
@@ -405,20 +432,14 @@ export function LoginPage() {
               navigate(`/${role}/dashboard`);
               return;
             }
+          } else {
+            setError(profileResponse?.message || 'Failed to retrieve profile data.');
           }
+        } else {
+          setError('Access token was not provided.');
         }
-      }
-      */
-
-      // Directly execute local demo login
-      const ok = login(trimmedEmail, password);
-      if (ok) {
-        if (rememberMe) {
-          localStorage.setItem('nexacare_remember_email', trimmedEmail);
-        }
-        setSuccessMessage('Demo Login successful!');
       } else {
-        setError('Invalid credentials. Please use standard demo credentials (e.g. admin@nexacare.com / Adi@1234).');
+        setError(response?.message || 'Login failed.');
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -454,24 +475,7 @@ export function LoginPage() {
                 Enter your credentials to access your role-based dashboard successfully.
               </p>
 
-              <div 
-                onClick={() => {
-                  setEmail('admin@nexacare.ai');
-                  setPassword('123456');
-                  setUseOtpMode(false);
-                  clearMessages();
-                }}
-                className="mt-4 p-3.5 rounded-xl border border-purple-100 bg-purple-50/40 hover:bg-purple-50/70 active:scale-[0.99] transition-all cursor-pointer text-xs flex items-center justify-between shadow-sm"
-              >
-                <div>
-                  <span className="font-semibold text-[#5B2D6E] block mb-0.5 flex items-center gap-1">
-                    💡 Quick Demo Access (Hospital Admin)
-                  </span>
-                  <span className="text-slate-600 block">Email: <strong className="font-medium text-slate-800">admin@nexacare.ai</strong></span>
-                  <span className="text-slate-600 block">Password: <strong className="font-medium text-slate-800">123456</strong></span>
-                </div>
-                <span className="text-[10px] font-bold text-[#5B2D6E] uppercase tracking-wider bg-purple-100/80 px-2.5 py-1.5 rounded-lg">Click to Autofill</span>
-              </div>
+
 
               <form onSubmit={handleLogin} className="mt-6 space-y-4">
                 <div>

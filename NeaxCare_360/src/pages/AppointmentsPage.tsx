@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -7,22 +7,76 @@ import {
   Calendar, 
   Clock, 
   User, 
-  Stethoscope, 
-  MapPin, 
   Check, 
   X,
-  FileText,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  RefreshCw
 } from 'lucide-react';
-import { Appointment } from '../data/appointments';
+import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import {
+  listAppointmentsApi,
+  createAppointmentApi,
+  updateAppointmentApi,
+  deleteAppointmentApi,
+  confirmAppointmentApi,
+  cancelAppointmentApi,
+  rescheduleAppointmentApi,
+  getTodayAppointmentsApi,
+  getUpcomingAppointmentsApi,
+  getCalendarAppointmentsApi,
+  listPatientsApi,
+  listDoctorsApi
+} from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
-  const { appointments, updateAppointmentStatus, bookAppointment, patients } = useApp();
+  const { refreshAppointments } = useApp();
+  const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'In-Progress' | 'Completed' | 'Cancelled'>('All');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Pagination State (for List view)
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(20);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+
+  // Lists for dropdown options
+  const [dbPatients, setDbPatients] = useState<any[]>([]);
+  const [dbDoctors, setDbDoctors] = useState<any[]>([]);
+
+  // Selection states
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
+  const [selectedDateForPopup, setSelectedDateForPopup] = useState<Date | null>(null);
+  const [selectedApptDetails, setSelectedApptDetails] = useState<Appointment | null>(null);
+
+  // Form State for Booking
+  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const [time, setTime] = useState('11:00 AM');
+  const [type, setType] = useState<Appointment['type']>('Consultation');
+  const [room, setRoom] = useState('Room 102');
+  const [notes, setNotes] = useState('');
+
+  // Reschedule / Cancel / Update form states
+  const [showRescheduleModal, setShowRescheduleModal] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleTime, setRescheduleTime] = useState('');
+  const [rescheduleNotes, setRescheduleNotes] = useState('');
+
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updateNotes, setUpdateNotes] = useState('');
+
+  // Today / Upcoming Counts
+  const [todayCount, setTodayCount] = useState(0);
+  const [upcomingCount, setUpcomingCount] = useState(0);
 
   // Helper to get start of week (Monday) from a given date
   const getStartOfWeek = (date: Date): Date => {
@@ -39,43 +93,13 @@ export const AppointmentsPage: React.FC = () => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
-  
-  // Selection states
-  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date()); // Default to today's date dynamically!
-  const [selectedDateForPopup, setSelectedDateForPopup] = useState<Date | null>(null);
-  const [selectedApptDetails, setSelectedApptDetails] = useState<Appointment | null>(null);
 
-  // Form State
-  const [patientName, setPatientName] = useState('');
-  const [doctorName, setDoctorName] = useState('Dr. Alexander Ross');
-  const [specialty, setSpecialty] = useState('Cardiology');
-  const [time, setTime] = useState('11:00 AM');
-  const [type, setType] = useState<Appointment['type']>('Consultation');
-  const [room, setRoom] = useState('Room 102');
-  const [notes, setNotes] = useState('');
-
-  const handleBook = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!patientName || !time) return;
-
-    bookAppointment({
-      patientId: `P-${1000 + patients.length + 1}`,
-      patientName,
-      doctorName,
-      specialty,
-      date: formatDateString(selectedDate),
-      time,
-      status: 'Scheduled',
-      type,
-      room,
-      notes: notes || 'Scheduled checkup'
-    });
-
-    // Reset
-    setPatientName('');
-    setTime('11:00 AM');
-    setNotes('');
-    setShowAddModal(false);
+  // Helper to format date in YYYY-MM-DD
+  const formatDateString = (date: Date): string => {
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   };
 
   // Helper to parse slot time (e.g. "09:00 AM" -> 9)
@@ -99,14 +123,6 @@ export const AppointmentsPage: React.FC = () => {
     if (isPm && hr !== 12) hr += 12;
     if (!isPm && hr === 12) hr = 0;
     return hr * 60 + min;
-  };
-
-  // Helper to format date in YYYY-MM-DD
-  const formatDateString = (date: Date): string => {
-    const yyyy = date.getFullYear();
-    const mm = String(date.getMonth() + 1).padStart(2, '0');
-    const dd = String(date.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
   };
 
   // Generate Week Days (Monday to Sunday)
@@ -162,36 +178,370 @@ export const AppointmentsPage: React.FC = () => {
     return h > 12 ? `${h - 12} PM` : `${h} AM`;
   };
 
-  const appointmentStats = useMemo(() => {
-    const todayKey = formatDateString(new Date());
-    return {
-      total: appointments.length,
-      today: appointments.filter((a) => a.date === todayKey).length,
-      completed: appointments.filter((a) => a.status === 'Completed').length,
+  // Load patients and doctors on mount
+  useEffect(() => {
+    const loadDropdownData = async () => {
+      try {
+        const patientsRes = await listPatientsApi({ page: 1, size: 100 });
+        if (patientsRes?.success && patientsRes?.data?.items) {
+          setDbPatients(patientsRes.data.items);
+          if (patientsRes.data.items.length > 0) {
+            setSelectedPatientId(String(patientsRes.data.items[0].id));
+          }
+        }
+        
+        const doctorsRes = await listDoctorsApi({ page: 1, size: 100 });
+        if (doctorsRes?.success && doctorsRes?.data?.items) {
+          setDbDoctors(doctorsRes.data.items);
+          if (doctorsRes.data.items.length > 0) {
+            setSelectedDoctorId(String(doctorsRes.data.items[0].id));
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load patients/doctors for dropdowns:', err);
+      }
     };
-  }, [appointments]);
+    loadDropdownData();
+  }, []);
 
-  const filteredAppts = appointments.filter(a => {
-    const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
-                          a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
-                          a.specialty.toLowerCase().includes(search.toLowerCase()) ||
-                          a.id.toLowerCase().includes(search.toLowerCase());
-    const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
-    return matchesSearch && matchesFilter;
-  });
+  // Fetch appointments data based on current page / view Type / dates
+  const fetchAppointmentsData = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      let fetched: Appointment[] = [];
+      if (viewType === 'list') {
+        const params: any = {
+          page,
+          size: pageSize,
+        };
+        const res = await listAppointmentsApi(params);
+        if (res?.success && res?.data) {
+          fetched = (res.data.items || []).map(mapApiAppointmentToFrontend);
+          setTotalPages(res.data.pages || 1);
+          setTotalItems(res.data.total || 0);
+        } else {
+          setError(res?.message || 'Failed to fetch appointments.');
+        }
+      } else {
+        // Calendar/grid views range
+        let start: Date;
+        let end: Date;
+        if (viewType === 'week') {
+          start = currentWeekStart;
+          end = new Date(currentWeekStart);
+          end.setDate(end.getDate() + 6);
+        } else {
+          const grid = getMonthDays(currentMonthDate);
+          start = grid[0].date;
+          end = grid[grid.length - 1].date;
+        }
+
+        const res = await getCalendarAppointmentsApi({
+          start_date: formatDateString(start),
+          end_date: formatDateString(end),
+        });
+
+        if (res?.success && res?.data) {
+          fetched = (res.data || []).map(mapApiAppointmentToFrontend);
+        } else {
+          setError(res?.message || 'Failed to fetch calendar data.');
+        }
+      }
+      setAppointmentsList(fetched);
+    } catch (err: any) {
+      setError(err?.message || 'An error occurred while fetching appointments.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch stats dashboard counts
+  const fetchCounts = async () => {
+    try {
+      const todayRes = await getTodayAppointmentsApi();
+      if (todayRes?.success && todayRes?.data) {
+        setTodayCount(todayRes.data.length);
+      }
+      
+      const upcomingRes = await getUpcomingAppointmentsApi({ limit: 20 });
+      if (upcomingRes?.success && upcomingRes?.data) {
+        setUpcomingCount(upcomingRes.data.length);
+      }
+    } catch (err) {
+      console.error('Failed to fetch counts:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchAppointmentsData();
+    fetchCounts();
+  }, [viewType, page, pageSize, currentWeekStart, currentMonthDate]);
+
+  // Operations handlers
+  const handleBook = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedPatientId || !selectedDoctorId || !time) return;
+
+    try {
+      setLoading(true);
+      let formattedTime = time.trim();
+      const match = formattedTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
+      if (match) {
+        let hr = parseInt(match[1], 10);
+        const min = match[2];
+        const ampm = match[3].toUpperCase();
+        if (ampm === 'PM' && hr !== 12) hr += 12;
+        if (ampm === 'AM' && hr === 12) hr = 0;
+        formattedTime = `${String(hr).padStart(2, '0')}:${min}:00`;
+      } else if (!formattedTime.includes(':')) {
+        formattedTime = "11:00:00";
+      } else if (formattedTime.split(':').length === 2) {
+        formattedTime = `${formattedTime}:00`;
+      }
+
+      const payload = {
+        patient_id: parseInt(selectedPatientId, 10),
+        doctor_id: parseInt(selectedDoctorId, 10),
+        appointment_date: formatDateString(selectedDate),
+        appointment_time: formattedTime,
+      };
+
+      const res = await createAppointmentApi(payload);
+      if (res?.success) {
+        alert(res.message || 'Appointment booked successfully.');
+        setShowAddModal(false);
+        setTime('11:00 AM');
+        setNotes('');
+        fetchAppointmentsData();
+        fetchCounts();
+        refreshAppointments();
+      } else {
+        alert(res?.message || 'Failed to book appointment.');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to book appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirm = async (apptId: string) => {
+    try {
+      setLoading(true);
+      const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
+      if (res?.success) {
+        alert('Appointment confirmed successfully!');
+        if (selectedApptDetails && selectedApptDetails.id === apptId) {
+          setSelectedApptDetails({
+            ...selectedApptDetails,
+            status: 'Scheduled',
+          });
+        }
+        fetchAppointmentsData();
+        fetchCounts();
+        refreshAppointments();
+      } else {
+        alert(res?.message || 'Failed to confirm appointment.');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to confirm appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApptDetails) return;
+    if (!cancelReason.trim()) {
+      alert('Cancel reason is mandatory.');
+      return;
+    }
+    const apptId = selectedApptDetails.id;
+    try {
+      setLoading(true);
+      const res = await cancelAppointmentApi({
+        appointment_id: parseInt(apptId, 10),
+        reason: cancelReason.trim(),
+      });
+      if (res?.success) {
+        alert('Appointment cancelled successfully!');
+        setSelectedApptDetails({
+          ...selectedApptDetails,
+          status: 'Cancelled',
+        });
+        setShowCancelModal(false);
+        setCancelReason('');
+        fetchAppointmentsData();
+        fetchCounts();
+        refreshAppointments();
+      } else {
+        alert(res?.message || 'Failed to cancel appointment.');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to cancel appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReschedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApptDetails) return;
+    if (!rescheduleDate || !rescheduleTime) {
+      alert('Date and time are required.');
+      return;
+    }
+    const apptId = selectedApptDetails.id;
+    try {
+      setLoading(true);
+      let formattedTime = rescheduleTime.trim();
+      const match = formattedTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
+      if (match) {
+        let hr = parseInt(match[1], 10);
+        const min = match[2];
+        const ampm = match[3].toUpperCase();
+        if (ampm === 'PM' && hr !== 12) hr += 12;
+        if (ampm === 'AM' && hr === 12) hr = 0;
+        formattedTime = `${String(hr).padStart(2, '0')}:${min}:00`;
+      } else if (!formattedTime.includes(':')) {
+        formattedTime = "11:00:00";
+      } else if (formattedTime.split(':').length === 2) {
+        formattedTime = `${formattedTime}:00`;
+      }
+
+      const res = await rescheduleAppointmentApi({
+        appointment_id: parseInt(apptId, 10),
+        appointment_date: rescheduleDate,
+        appointment_time: formattedTime,
+        notes: rescheduleNotes,
+      });
+      if (res?.success) {
+        alert('Appointment rescheduled successfully!');
+        setSelectedApptDetails({
+          ...selectedApptDetails,
+          date: rescheduleDate,
+          time: rescheduleTime,
+          notes: rescheduleNotes,
+        });
+        setShowRescheduleModal(false);
+        setRescheduleDate('');
+        setRescheduleTime('');
+        setRescheduleNotes('');
+        fetchAppointmentsData();
+        fetchCounts();
+        refreshAppointments();
+      } else {
+        alert(res?.message || 'Failed to reschedule appointment.');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to reschedule appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateNotes = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedApptDetails) return;
+    const apptId = selectedApptDetails.id;
+    try {
+      setLoading(true);
+      let formattedTime = selectedApptDetails.time.trim();
+      const match = formattedTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
+      if (match) {
+        let hr = parseInt(match[1], 10);
+        const min = match[2];
+        const ampm = match[3].toUpperCase();
+        if (ampm === 'PM' && hr !== 12) hr += 12;
+        if (ampm === 'AM' && hr === 12) hr = 0;
+        formattedTime = `${String(hr).padStart(2, '0')}:${min}:00`;
+      }
+
+      const res = await updateAppointmentApi(parseInt(apptId, 10), {
+        appointment_date: selectedApptDetails.date,
+        appointment_time: formattedTime,
+        notes: updateNotes,
+      });
+      if (res?.success) {
+        alert('Appointment updated successfully!');
+        setSelectedApptDetails({
+          ...selectedApptDetails,
+          notes: updateNotes,
+        });
+        setShowUpdateModal(false);
+        setUpdateNotes('');
+        fetchAppointmentsData();
+        refreshAppointments();
+      } else {
+        alert(res?.message || 'Failed to update appointment.');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to update appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDelete = async (apptId: string) => {
+    const confirmDelete = window.confirm('Are you sure you want to delete this appointment?');
+    if (!confirmDelete) return;
+
+    try {
+      setLoading(true);
+      const res = await deleteAppointmentApi(parseInt(apptId, 10));
+      if (res?.success) {
+        alert('Appointment deleted successfully.');
+        setSelectedApptDetails(null);
+        fetchAppointmentsData();
+        fetchCounts();
+        refreshAppointments();
+      } else {
+        alert(res?.message || 'Failed to delete appointment.');
+      }
+    } catch (err: any) {
+      alert(err?.message || 'Failed to delete appointment.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredAppts = useMemo(() => {
+    return appointmentsList.filter(a => {
+      const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
+                            a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
+                            a.specialty.toLowerCase().includes(search.toLowerCase()) ||
+                            a.id.toLowerCase().includes(search.toLowerCase());
+      const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
+      return matchesSearch && matchesFilter;
+    });
+  }, [appointmentsList, search, statusFilter]);
 
   return (
     <div className="space-y-6 text-left relative font-sans">
       
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <PageHeader title="Appointments" subtitle="AI-optimized scheduling & physician slots" />
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
-        >
-          <Plus size={14} />
-          Book Slot
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              fetchAppointmentsData();
+              fetchCounts();
+            }}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
+          >
+            <Plus size={14} />
+            Book Slot
+          </button>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -233,8 +583,8 @@ export const AppointmentsPage: React.FC = () => {
             <Calendar size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total Appointments</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{appointmentStats.total}</h3>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total (Current Filtered View)</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{totalItems || appointmentsList.length}</h3>
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
@@ -242,17 +592,17 @@ export const AppointmentsPage: React.FC = () => {
             <Clock size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Today&apos;s Slots</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{appointmentStats.today}</h3>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Today&apos;s Appointments</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{todayCount}</h3>
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
-            <Check size={22} />
+          <div className="p-3 bg-purple-50 text-purple-600 rounded-xl shrink-0">
+            <Calendar size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Completed</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{appointmentStats.completed}</h3>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Upcoming Limit 20</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{upcomingCount}</h3>
           </div>
         </div>
       </div>
@@ -374,8 +724,21 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       </div>
 
+      {loading && appointmentsList.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+          <RefreshCw size={24} className="animate-spin text-indigo-500 mb-2" />
+          <span className="text-xs font-bold">Loading live appointments...</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="p-4 bg-rose-50 border border-rose-250 text-rose-800 rounded-2xl text-xs font-bold">
+          ⚠️ {error}
+        </div>
+      )}
+
       {/* Week Calendar View - Clean Light Clinical UI */}
-      {viewType === 'week' && (
+      {!loading && viewType === 'week' && (
         <div className="border border-slate-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
           <div className="min-w-[900px]">
             {/* Grid Header */}
@@ -493,7 +856,7 @@ export const AppointmentsPage: React.FC = () => {
       )}
 
       {/* Month Calendar View - Clean Bordered Individual Cards & Light UI */}
-      {viewType === 'month' && (
+      {!loading && viewType === 'month' && (
         <div className="border border-slate-200 bg-white rounded-2xl p-5 shadow-sm">
           <div className="grid grid-cols-7 gap-2 border-b border-slate-100 pb-3 mb-3">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
@@ -571,83 +934,103 @@ export const AppointmentsPage: React.FC = () => {
       )}
 
       {/* List (Table) View */}
-      {viewType === 'list' && (
+      {!loading && viewType === 'list' && (
         <div className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-400 text-[10px] uppercase font-bold">
-                  <th className="py-3 px-4">Slot ID</th>
-                  <th className="py-3 px-4">Patient Name</th>
-                  <th className="py-3 px-4">Physician assigned</th>
-                  <th className="py-3 px-4">Timing</th>
-                  <th className="py-3 px-4">Consult Category</th>
-                  <th className="py-3 px-4">Room</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Triage Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredAppts.map((appt) => (
-                  <tr key={appt.id} className="hover:bg-slate-50/40 transition-colors">
-                    <td className="py-4 px-4 font-mono font-semibold text-slate-400">{appt.id}</td>
-                    <td className="py-4 px-4 font-bold text-slate-900">
-                      <div>
-                        {appt.patientName}
-                        <span className="text-[9px] text-slate-500 block font-mono">ID: {appt.patientId}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div>
-                        <span className="font-bold text-slate-800">{appt.doctorName}</span>
-                        <span className="text-[9px] text-indigo-500 block font-semibold">{appt.specialty}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div>
-                        <span className="font-mono font-semibold block text-slate-800">{appt.time}</span>
-                        <span className="text-[9px] text-slate-500 block font-mono">{appt.date}</span>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">{appt.type}</span>
-                    </td>
-                    <td className="py-4 px-4 font-mono font-semibold text-slate-700">{appt.room}</td>
-                    <td className="py-4 px-4">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
-                        ${appt.status === 'Completed' ? 'bg-emerald-50/10 border-emerald-50/20 text-emerald-600' :
-                          appt.status === 'In-Progress' ? 'bg-amber-50/10 border-amber-50/20 text-amber-600 animate-pulse font-extrabold' :
-                          appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
-                          'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
-                        {appt.status}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4 text-right space-x-2">
-                      {appt.status === 'Scheduled' && (
-                        <button
-                          onClick={() => updateAppointmentStatus(appt.id, 'In-Progress')}
-                          className="px-2.5 py-1 rounded-lg border border-amber-500/20 bg-amber-50/5 text-amber-500 font-bold hover:bg-amber-50/10 transition-colors text-[10px] cursor-pointer"
-                        >
-                          Check In
-                        </button>
-                      )}
-                      {appt.status === 'In-Progress' && (
-                        <button
-                          onClick={() => updateAppointmentStatus(appt.id, 'Completed')}
-                          className="px-2.5 py-1 rounded-lg border border-emerald-500/20 bg-emerald-50/5 text-emerald-500 font-bold hover:bg-emerald-50/10 transition-colors text-[10px] cursor-pointer"
-                        >
-                          Complete
-                        </button>
-                      )}
-                      {appt.status === 'Completed' && (
-                        <span className="text-[10px] text-slate-500 font-semibold font-mono">Done ✓</span>
-                      )}
-                    </td>
+          {filteredAppts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 text-slate-500">
+              <Calendar size={48} className="text-slate-300 mb-2" />
+              <p className="text-sm font-bold">No appointments found</p>
+              <p className="text-xs text-slate-400">Try adjusting your filters or book a new slot.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-slate-600">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-400 text-[10px] uppercase font-bold">
+                    <th className="py-3 px-4">Slot ID</th>
+                    <th className="py-3 px-4">Patient Name</th>
+                    <th className="py-3 px-4">Physician assigned</th>
+                    <th className="py-3 px-4">Timing</th>
+                    <th className="py-3 px-4">Consult Category</th>
+                    <th className="py-3 px-4">Room</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-right">Triage Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredAppts.map((appt) => (
+                    <tr key={appt.id} className="hover:bg-slate-50/40 transition-colors">
+                      <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
+                      <td className="py-4 px-4 font-bold text-slate-900">
+                        <div>
+                          {appt.patientName}
+                          <span className="text-[9px] text-slate-500 block font-mono">ID: {appt.patientId}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div>
+                          <span className="font-bold text-slate-800">{appt.doctorName}</span>
+                          <span className="text-[9px] text-indigo-500 block font-semibold">{appt.specialty}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div>
+                          <span className="font-mono font-semibold block text-slate-800">{appt.time}</span>
+                          <span className="text-[9px] text-slate-500 block font-mono">{appt.date}</span>
+                        </div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <span className="px-2.5 py-0.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 font-semibold text-[10px]">{appt.type}</span>
+                      </td>
+                      <td className="py-4 px-4 font-mono font-semibold text-slate-700">{appt.room}</td>
+                      <td className="py-4 px-4">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
+                          ${appt.status === 'Completed' ? 'bg-emerald-50/10 border-emerald-50/20 text-emerald-600' :
+                            appt.status === 'In-Progress' ? 'bg-amber-50/10 border-amber-50/20 text-amber-600 animate-pulse font-extrabold' :
+                            appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
+                            'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
+                          {appt.status}
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-right">
+                        <button
+                          onClick={() => setSelectedApptDetails(appt)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 font-bold transition-colors text-[10px] cursor-pointer"
+                        >
+                          View details
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
+                  <span className="text-slate-500 text-xs">
+                    Showing Page {page} of {totalPages} ({totalItems} items)
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      disabled={page <= 1}
+                      onClick={() => setPage(p => Math.max(p - 1, 1))}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      disabled={page >= totalPages}
+                      onClick={() => setPage(p => Math.min(p + 1, totalPages))}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -668,7 +1051,6 @@ export const AppointmentsPage: React.FC = () => {
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
               className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-fit max-h-[85vh] bg-white border border-slate-200 rounded-2xl p-6 z-55 shadow-2xl flex flex-col gap-4 text-slate-800"
             >
-              {/* Modal Header */}
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex flex-col">
                   <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">
@@ -691,7 +1073,6 @@ export const AppointmentsPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Appointment Cards List */}
               <div className="flex-1 overflow-y-auto space-y-3 pr-1 py-1 max-h-[350px]">
                 {(() => {
                   const dateStr = formatDateString(selectedDateForPopup);
@@ -712,64 +1093,43 @@ export const AppointmentsPage: React.FC = () => {
                     );
                   }
 
-                  return sortedAppts.map((appt) => {
-                    const isSurgery = appt.type === 'Surgery';
-                    const isLab = appt.type === 'Lab Test';
-                    const isEmergency = appt.type === 'Emergency';
-                    const isFollowUp = appt.type === 'Follow-up';
-
-                    return (
-                      <div
-                        key={appt.id}
-                        onClick={() => {
-                          setSelectedApptDetails(appt);
-                          setSelectedDateForPopup(null);
-                        }}
-                        className={`p-3 rounded-xl border text-left cursor-pointer transition-all hover:shadow-md hover:border-indigo-300 flex items-center justify-between gap-3 bg-white ${
-                          isSurgery
-                            ? 'border-rose-100 hover:bg-rose-50/20'
-                            : isLab
-                            ? 'border-purple-100 hover:bg-purple-50/20'
-                            : isEmergency
-                            ? 'border-red-100 hover:bg-red-50/20'
-                            : isFollowUp
-                            ? 'border-amber-100 hover:bg-amber-50/20'
-                            : 'border-indigo-100 hover:bg-indigo-50/20'
-                        }`}
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1.5">
-                            <span className="text-[9px] font-bold font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
-                              {appt.time}
-                            </span>
-                            <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
-                              appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                              appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600' :
-                              appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                              'bg-indigo-50 border-indigo-100 text-indigo-600'
-                            }`}>
-                              {appt.status}
-                            </span>
-                          </div>
-                          <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
-                          <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                            {appt.doctorName} • {appt.room}
-                          </p>
+                  return sortedAppts.map((appt) => (
+                    <div
+                      key={appt.id}
+                      onClick={() => {
+                        setSelectedApptDetails(appt);
+                        setSelectedDateForPopup(null);
+                      }}
+                      className="p-3 rounded-xl border border-indigo-100 hover:bg-indigo-50/20 text-left cursor-pointer transition-all hover:shadow-md flex items-center justify-between gap-3 bg-white"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="text-[9px] font-bold font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
+                            {appt.time}
+                          </span>
+                          <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
+                            appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
+                            appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 font-bold' :
+                            appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                            'bg-indigo-50 border-indigo-100 text-indigo-600'
+                          }`}>
+                            {appt.status}
+                          </span>
                         </div>
-                        <ChevronRight size={14} className="text-slate-400 shrink-0" />
+                        <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
+                        <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                          {appt.doctorName} • {appt.room}
+                        </p>
                       </div>
-                    );
-                  });
+                      <ChevronRight size={14} className="text-slate-400 shrink-0" />
+                    </div>
+                  ));
                 })()}
               </div>
 
-              {/* Footer / Actions */}
               <div className="flex gap-2 border-t border-slate-100 pt-3">
                 <button
                   onClick={() => {
-                    setPatientName('');
-                    setTime('11:00 AM');
-                    setNotes('');
                     setShowAddModal(true);
                     setSelectedDateForPopup(null);
                   }}
@@ -866,10 +1226,7 @@ export const AppointmentsPage: React.FC = () => {
                   Clinical Visit Workflow
                 </span>
                 <div className="flex items-center justify-between relative mt-2 px-2">
-                  {/* Background line */}
                   <div className="absolute top-[14px] left-[12%] right-[12%] h-[2px] bg-slate-200 z-0" />
-                  
-                  {/* Filled line */}
                   <div 
                     className="absolute top-[14px] left-[12%] h-[2px] bg-indigo-600 transition-all duration-305 z-0"
                     style={{
@@ -889,7 +1246,7 @@ export const AppointmentsPage: React.FC = () => {
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Scheduled</span>
                   </div>
 
-                  {/* Checked In / In-Progress Step */}
+                  {/* Checked In Step */}
                   <div className="flex flex-col items-center z-10">
                     <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${
                       selectedApptDetails.status === 'In-Progress'
@@ -915,65 +1272,68 @@ export const AppointmentsPage: React.FC = () => {
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Completed</span>
                   </div>
                 </div>
-
-                {/* Subtext and alerts based on status */}
-                {selectedApptDetails.status === 'Scheduled' && (
-                  <div className="text-[9.5px] text-slate-600 font-semibold flex items-center gap-1.5 mt-1 bg-white border border-slate-150 p-2 rounded-lg">
-                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400 shrink-0" />
-                    <span>Patient arrived at the clinic? Please click <strong className="text-indigo-600">Check In</strong> to start consultation.</span>
-                  </div>
-                )}
-                {selectedApptDetails.status === 'In-Progress' && (
-                  <div className="text-[9.5px] text-amber-600 font-semibold flex items-center gap-1.5 mt-1 bg-amber-50/50 border border-amber-100 p-2 rounded-lg">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-ping shrink-0" />
-                    <span>Patient is currently in session. Click <strong className="text-emerald-600">Complete Treatment</strong> after physician checkup.</span>
-                  </div>
-                )}
-                {selectedApptDetails.status === 'Completed' && (
-                  <div className="text-[9.5px] text-emerald-600 font-semibold flex items-center gap-1.5 mt-1 bg-emerald-50/50 border border-emerald-100 p-2 rounded-lg">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    <span>Treatment successfully finished & clinical file generated! ✓</span>
-                  </div>
-                )}
               </div>
 
               <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                 <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
-                <p className="text-[10px] leading-relaxed font-sans text-slate-600">{selectedApptDetails.notes}</p>
+                <p className="text-[10px] leading-relaxed font-sans text-slate-600">{selectedApptDetails.notes || "No notes available."}</p>
               </div>
 
-              <div className="flex gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-1">
                 {selectedApptDetails.status === 'Scheduled' && (
                   <button
-                    onClick={() => {
-                      updateAppointmentStatus(selectedApptDetails.id, 'In-Progress');
-                      setSelectedApptDetails({
-                        ...selectedApptDetails,
-                        status: 'In-Progress'
-                      });
-                    }}
-                    className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                    onClick={() => handleConfirm(selectedApptDetails.id)}
+                    className="flex-1 min-w-[100px] py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
                   >
-                    Check In Patient
+                    Confirm Visit
                   </button>
                 )}
-                {selectedApptDetails.status === 'In-Progress' && (
-                  <button
-                    onClick={() => {
-                      updateAppointmentStatus(selectedApptDetails.id, 'Completed');
-                      setSelectedApptDetails({
-                        ...selectedApptDetails,
-                        status: 'Completed'
-                      });
-                    }}
-                    className="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
-                  >
-                    Complete Treatment
-                  </button>
+
+                {selectedApptDetails.status !== 'Cancelled' && selectedApptDetails.status !== 'Completed' && (
+                  <>
+                    <button
+                      onClick={() => {
+                        setRescheduleDate(selectedApptDetails.date);
+                        setRescheduleTime(selectedApptDetails.time);
+                        setRescheduleNotes(selectedApptDetails.notes);
+                        setShowRescheduleModal(true);
+                      }}
+                      className="flex-1 min-w-[100px] py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                    >
+                      Reschedule
+                    </button>
+                    <button
+                      onClick={() => {
+                        setCancelReason('');
+                        setShowCancelModal(true);
+                      }}
+                      className="flex-1 min-w-[100px] py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </>
                 )}
+
+                <button
+                  onClick={() => {
+                    setUpdateNotes(selectedApptDetails.notes);
+                    setShowUpdateModal(true);
+                  }}
+                  className="flex-1 min-w-[100px] py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                >
+                  Update Notes
+                </button>
+
+                <button
+                  onClick={() => handleDelete(selectedApptDetails.id)}
+                  className="flex-1 min-w-[100px] py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer transition-colors"
+                >
+                  Delete
+                </button>
+                
                 <button
                   onClick={() => setSelectedApptDetails(null)}
-                  className="flex-1 py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold text-[10px] cursor-pointer transition-colors"
+                  className="w-full py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold text-[10px] cursor-pointer transition-colors"
                 >
                   Close Panel
                 </button>
@@ -1015,29 +1375,36 @@ export const AppointmentsPage: React.FC = () => {
               <form onSubmit={handleBook} className="space-y-4 text-left">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Patient Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Clint Barton"
-                    value={patientName}
-                    onChange={(e) => setPatientName(e.target.value)}
+                  <select
+                    value={selectedPatientId}
+                    onChange={(e) => setSelectedPatientId(e.target.value)}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
-                  />
+                  >
+                    {dbPatients.length === 0 ? (
+                      <option value="">No patients available</option>
+                    ) : (
+                      dbPatients.map(p => (
+                        <option key={p.id} value={p.id}>{p.first_name} {p.last_name} (ID: {p.id})</option>
+                      ))
+                    )}
+                  </select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
                     <label className="text-[9px] uppercase font-bold text-slate-400">Physician assigned</label>
                     <select
-                      value={doctorName}
-                      onChange={(e) => {
-                        setDoctorName(e.target.value);
-                        setSpecialty(e.target.value.includes('Ross') ? 'Cardiology' : 'General Surgery');
-                      }}
+                      value={selectedDoctorId}
+                      onChange={(e) => setSelectedDoctorId(e.target.value)}
                       className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
                     >
-                      <option value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiology)</option>
-                      <option value="Dr. Sarah Vance">Dr. Sarah Vance (Surgery)</option>
+                      {dbDoctors.length === 0 ? (
+                        <option value="">No doctors available</option>
+                      ) : (
+                        dbDoctors.map(d => (
+                          <option key={d.id} value={d.id}>Dr. {d.first_name} {d.last_name} ({d.specialization})</option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -1094,10 +1461,189 @@ export const AppointmentsPage: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer"
+                  disabled={loading}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 >
-                  Schedule Appointment
+                  {loading ? 'Scheduling...' : 'Schedule Appointment'}
                 </button>
+              </form>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Reschedule Modal */}
+      <AnimatePresence>
+        {showRescheduleModal && selectedApptDetails && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowRescheduleModal(false)}
+              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+            >
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900 mb-4">
+                Reschedule Appointment
+              </h3>
+              <form onSubmit={handleReschedule} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={rescheduleDate}
+                    onChange={(e) => setRescheduleDate(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Time</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 11:30 AM"
+                    value={rescheduleTime}
+                    onChange={(e) => setRescheduleTime(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Reschedule Notes</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Provide reason or comments..."
+                    value={rescheduleNotes}
+                    onChange={(e) => setRescheduleNotes(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Reschedule
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowRescheduleModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Cancel Modal */}
+      <AnimatePresence>
+        {showCancelModal && selectedApptDetails && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowCancelModal(false)}
+              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+            >
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900 mb-4">
+                Cancel Appointment
+              </h3>
+              <form onSubmit={handleCancel} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Reason (Mandatory)</label>
+                  <textarea
+                    rows={3}
+                    required
+                    placeholder="Provide reason for cancellation..."
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Confirm Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Update Notes Modal */}
+      <AnimatePresence>
+        {showUpdateModal && selectedApptDetails && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowUpdateModal(false)}
+              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+            >
+              <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900 mb-4">
+                Update Appointment Details
+              </h3>
+              <form onSubmit={handleUpdateNotes} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Notes</label>
+                  <textarea
+                    rows={4}
+                    placeholder="Update notes/comments..."
+                    value={updateNotes}
+                    onChange={(e) => setUpdateNotes(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    className="flex-1 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowUpdateModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
               </form>
             </motion.div>
           </>
@@ -1106,4 +1652,3 @@ export const AppointmentsPage: React.FC = () => {
     </div>
   );
 };
-

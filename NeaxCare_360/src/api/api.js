@@ -292,4 +292,38 @@ export const listFamilyMembersApi = async (id) =>
 export const addFamilyMemberApi = async (id, payload) =>
   handlePatientRequest(() => api.post(`/patients/${id}/family-members`, payload));
 
+// APPOINTMENTS
+export const createAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments", payload));
+
+export const listAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments", { params }));
+
+export const getAppointmentByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/appointments/${id}`));
+
+export const updateAppointmentApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/appointments/${id}`, payload));
+
+export const deleteAppointmentApi = async (id) =>
+  handleApiRequest(() => api.delete(`/appointments/${id}`));
+
+export const confirmAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments/confirm", payload));
+
+export const cancelAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments/cancel", payload));
+
+export const rescheduleAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments/reschedule", payload));
+
+export const getTodayAppointmentsApi = async () =>
+  handleApiRequest(() => api.get("/appointments/today"));
+
+export const getUpcomingAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/upcoming", { params }));
+
+export const getCalendarAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/calendar", { params }));
+
 export default api;
