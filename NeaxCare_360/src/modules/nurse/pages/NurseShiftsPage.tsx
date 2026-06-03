@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { Calendar, Clock, ClipboardCheck, FileText } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { GlassCard } from '@/components/cards/GlassCard';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useApp } from '@/context/AppContext';
+import { nurseShiftSchedule, nurseAttendance, handoverNotes, type HandoverNote } from '../data';
+import { DataTable, StatusBadge } from '@/modules/pharmacy/components';
+
+export function NurseShiftsPage() {
+  const { currentUser } = useApp();
+  const [notes, setNotes] = useState<HandoverNote[]>(handoverNotes);
+  const [checkedIn, setCheckedIn] = useState(false);
+  const [newNote, setNewNote] = useState({ summary: '', criticalPatients: '' });
+
+  const addHandoverNote = () => {
+    if (!newNote.summary.trim()) return;
+    setNotes(prev => [{
+      id: `HN-${Date.now()}`,
+      date: new Date().toISOString().split('T')[0],
+      fromNurse: currentUser?.name || 'Nurse',
+      toNurse: 'Next Shift Nurse',
+      ward: 'ICU & General',
+      summary: newNote.summary,
+      criticalPatients: newNote.criticalPatients.split(',').map(s => s.trim()).filter(Boolean),
+    }, ...prev]);
+    setNewNote({ summary: '', criticalPatients: '' });
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Shift Management" subtitle="Nurse shift schedule, attendance tracking, and shift handover notes" />
+
+      <GlassCard className="p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <p className="text-sm text-slate-400">Current Shift</p>
+            <p className="text-lg font-bold text-white">{currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)'}</p>
+            <p className="text-xs text-slate-500 mt-1">{currentUser?.hospitalName}</p>
+          </div>
+          <Button variant={checkedIn ? 'secondary' : 'default'} onClick={() => setCheckedIn(!checkedIn)}>
+            <ClipboardCheck size={16} className="mr-2" />
+            {checkedIn ? 'Checked In ✓' : 'Mark Attendance'}
+          </Button>
+        </div>
+      </GlassCard>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-6">
+          <GlassCard>
+            <h4 className="font-bold text-sm text-white mb-4 flex items-center gap-2">
+              <Calendar size={16} /> Shift Schedule
+            </h4>
+            <DataTable
+              rows={nurseShiftSchedule}
+              columns={[
+                { key: 'date', header: 'Date', render: r => r.date },
+                { key: 'shift', header: 'Shift', render: r => r.shift },
+                { key: 'ward', header: 'Ward', render: r => r.ward },
+                { key: 'status', header: 'Status', render: r => <StatusBadge status={r.status} /> },
+              ]}
+            />
+          </GlassCard>
+
+          <GlassCard>
+            <h4 className="font-bold text-sm text-white mb-4 flex items-center gap-2">
+              <Clock size={16} /> Attendance History
+            </h4>
+            <DataTable
+              rows={nurseAttendance}
+              columns={[
+                { key: 'date', header: 'Date', render: r => r.date },
+                { key: 'in', header: 'Check In', render: r => r.checkIn },
+                { key: 'out', header: 'Check Out', render: r => r.checkOut || '—' },
+                { key: 'status', header: 'Status', render: r => <StatusBadge status={r.status} /> },
+              ]}
+            />
+          </GlassCard>
+        </div>
+
+        <div className="space-y-6">
+          <GlassCard>
+            <h4 className="font-bold text-sm text-white mb-4 flex items-center gap-2">
+              <FileText size={16} /> Shift Handover Notes
+            </h4>
+            <div className="space-y-3 mb-4 max-h-64 overflow-y-auto">
+              {notes.map(n => (
+                <div key={n.id} className="p-3 rounded-xl border border-white/5 bg-white/[0.02]">
+                  <div className="flex justify-between text-[10px] text-slate-500 mb-1">
+                    <span>{n.date}</span>
+                    <span>{n.fromNurse} → {n.toNurse}</span>
+                  </div>
+                  <p className="text-xs text-slate-300">{n.summary}</p>
+                  {n.criticalPatients.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {n.criticalPatients.map(p => (
+                        <span key={p} className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 border border-rose-500/20 text-rose-400">{p}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="border-t border-white/5 pt-4 space-y-2">
+              <p className="text-xs font-bold text-slate-400">Add Handover Note</p>
+              <Input placeholder="Shift summary..." value={newNote.summary} onChange={e => setNewNote(n => ({ ...n, summary: e.target.value }))} />
+              <Input placeholder="Critical patients (comma separated)" value={newNote.criticalPatients} onChange={e => setNewNote(n => ({ ...n, criticalPatients: e.target.value }))} />
+              <Button className="w-full" size="sm" onClick={addHandoverNote}>Save Handover Note</Button>
+            </div>
+          </GlassCard>
+        </div>
+      </div>
+    </div>
+  );
+}

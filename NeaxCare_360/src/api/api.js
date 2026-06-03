@@ -10,7 +10,7 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const isPublicUrl = 
+  const isPublicUrl =
     config.url?.includes("/auth/login") ||
     config.url?.includes("/auth/register") ||
     config.url?.includes("/auth/roles") ||
@@ -33,8 +33,8 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    
-    const isPublicUrl = 
+
+    const isPublicUrl =
       originalRequest.url?.includes("/auth/login") ||
       originalRequest.url?.includes("/auth/register") ||
       originalRequest.url?.includes("/auth/roles") ||
@@ -167,7 +167,7 @@ export const activateAccountApi = async (payload) => {
   }
 };
 
-// CURRENT USER PROFILE
+// CURRENT USER PROFILE //
 export const getMeApi = async (token) => {
   try {
     const response = await api.get("/auth/me", {
@@ -181,7 +181,7 @@ export const getMeApi = async (token) => {
   }
 };
 
-// FORGOT PASSWORD
+// FORGOT PASSWORD //
 export const forgotPasswordApi = async (payload) => {
   try {
     const response = await api.post(
@@ -194,7 +194,7 @@ export const forgotPasswordApi = async (payload) => {
   }
 };
 
-// RESET PASSWORD
+// RESET PASSWORD //
 export const resetPasswordApi = async (payload) => {
   try {
     const response = await api.post(
@@ -207,7 +207,7 @@ export const resetPasswordApi = async (payload) => {
   }
 };
 
-// CHANGE PASSWORD
+// CHANGE PASSWORD //
 export const changePasswordApi = async (payload, token) => {
   try {
     const response = await api.post(
@@ -226,7 +226,7 @@ export const changePasswordApi = async (payload, token) => {
   }
 };
 
-// REFRESH TOKEN
+// REFRESH TOKEN //
 export const refreshTokenApi = async (payload) => {
   try {
     const response = await api.post(
@@ -239,6 +239,7 @@ export const refreshTokenApi = async (payload) => {
     throw error.response?.data ?? { message: error.message };
   }
 };
+
 
 // DOCTORS
 export const listDoctorsApi = async (params = {}) =>
@@ -372,3 +373,4 @@ export const addFamilyMemberApi = async (id, payload) =>
   handlePatientRequest(() => api.post(`/patients/${id}/family-members`, payload));
 
 export default api;
+

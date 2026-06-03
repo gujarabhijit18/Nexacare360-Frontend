@@ -48,6 +48,14 @@ import {
   PharmacyReportsPage,
   PharmacySuppliersPage,
 } from '@/modules/pharmacy/pages';
+import {
+  NurseVitalsPage,
+  NurseMedicationsPage,
+  NurseTasksPage,
+  NurseLabPage,
+  NurseCommunicationPage,
+  NurseShiftsPage,
+} from '@/modules/nurse/pages';
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -103,6 +111,12 @@ export function AppRoutes() {
         <Route path="pharmacy-suppliers" element={<PharmacySuppliersPage />} />
         <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
         <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
+        <Route path="nurse-vitals" element={<NurseVitalsPage />} />
+        <Route path="nurse-medications" element={<NurseMedicationsPage />} />
+        <Route path="nurse-tasks" element={<NurseTasksPage />} />
+        <Route path="nurse-lab" element={<NurseLabPage />} />
+        <Route path="nurse-communication" element={<NurseCommunicationPage />} />
+        <Route path="nurse-shifts" element={<NurseShiftsPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />

@@ -280,15 +280,15 @@ export function PatientsPage() {
     () =>
       patients.length
         ? [
-            {
-              name: 'active',
-              value: patients.filter((p) => p.status === 'active').length,
-            },
-            {
-              name: 'inactive',
-              value: patients.filter((p) => p.status !== 'active').length,
-            },
-          ].filter((d) => d.value > 0)
+          {
+            name: 'active',
+            value: patients.filter((p) => p.status === 'active').length,
+          },
+          {
+            name: 'inactive',
+            value: patients.filter((p) => p.status !== 'active').length,
+          },
+        ].filter((d) => d.value > 0)
         : [],
     [patients]
   );
@@ -654,11 +654,10 @@ export function PatientsPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveView(tab.id as typeof activeView)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  active
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
                     ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
                     : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
-                }`}
+                  }`}
               >
                 <Icon size={14} />
                 {tab.label}
@@ -1687,11 +1686,10 @@ export function PatientsPage() {
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
           <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${
-              toast.type === 'success'
+            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
+              }`}
           >
             {toast.message}
           </div>

@@ -28,7 +28,13 @@ export type PageId =
   | 'pharmacy-billing'
   | 'pharmacy-suppliers'
   | 'pharmacy-purchases'
-  | 'pharmacy-reports';
+  | 'pharmacy-reports'
+  | 'nurse-vitals'
+  | 'nurse-medications'
+  | 'nurse-tasks'
+  | 'nurse-lab'
+  | 'nurse-communication'
+  | 'nurse-shifts';
 
 interface AppContextType {
   // Auth state
