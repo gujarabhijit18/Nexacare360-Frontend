@@ -6,7 +6,6 @@ import {
   MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound,
 } from 'lucide-react';
-import type { Patient as ChartPatient } from '@/data/patients';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -14,16 +13,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
-import { ChartCardShell } from '@/components/charts/ChartCardShell';
-import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
-import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
-import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
-import {
-  getPatientGrowthSeries,
-  getGenderDistribution,
-  getAgeGroupDistribution,
-  getPatientCategoryBreakdown,
-} from '@/utils/chartData';
 import {
   listPatientsApi,
   searchPatientsApi,
@@ -106,33 +95,6 @@ function mapPatientToTableRow(p: PatientApi) {
     risk: '—',
     lastVisit: formatDate(p.created_at),
     critical: false,
-  };
-}
-
-function mapPatientToChartShape(p: PatientApi): ChartPatient {
-  return {
-    id: String(p.id),
-    name: displayName(p),
-    age: ageFromDob(p.dob),
-    gender: p.gender,
-    bloodType: p.blood_group || 'O+',
-    phone: p.phone,
-    email: p.email || '',
-    address: p.address || '',
-    lastVisit: p.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
-    status: 'Inpatient',
-    room: p.city || '—',
-    primaryDoctor: '—',
-    vitals: {
-      heartRate: 72,
-      bloodPressure: '120/80',
-      temperature: '98.6°F',
-      oxygenLevel: 98,
-    },
-    symptoms: [],
-    allergies: p.allergies ? [p.allergies] : [],
-    medications: [],
-    aiRiskLevel: 'low',
   };
 }
 
@@ -265,33 +227,6 @@ export function PatientsPage() {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [debouncedSearch, filters]);
 
-  const chartPatients = useMemo(
-    () => patients.map(mapPatientToChartShape),
-    [patients]
-  );
-
-  const patientGrowthData = useMemo(
-    () => getPatientGrowthSeries(chartPatients),
-    [chartPatients]
-  );
-  const genderData = useMemo(() => getGenderDistribution(chartPatients), [chartPatients]);
-  const ageGroupData = useMemo(() => getAgeGroupDistribution(chartPatients), [chartPatients]);
-  const categoryData = useMemo(
-    () =>
-      patients.length
-        ? [
-            {
-              name: 'active',
-              value: patients.filter((p) => p.status === 'active').length,
-            },
-            {
-              name: 'inactive',
-              value: patients.filter((p) => p.status !== 'active').length,
-            },
-          ].filter((d) => d.value > 0)
-        : [],
-    [patients]
-  );
 
   const tableData = useMemo(() => patients.map(mapPatientToTableRow), [patients]);
 
@@ -723,60 +658,6 @@ export function PatientsPage() {
         </BentoCell>
       </BentoGrid>
 
-      <BentoGrid>
-        <BentoCell span={2}>
-          <ChartCardShell
-            title="Patient Growth"
-            subtitle="Registrations by month"
-            variant="light"
-            isEmpty={patientGrowthData.length === 0}
-          >
-            <LineAnalyticsChart
-              data={patientGrowthData}
-              xKey="month"
-              lines={[{ dataKey: 'patients', name: 'Patients', color: '#0891b2' }]}
-              variant="light"
-              showLegend={false}
-            />
-          </ChartCardShell>
-        </BentoCell>
-        <BentoCell>
-          <ChartCardShell
-            title="Gender Distribution"
-            subtitle="Patient demographics"
-            variant="light"
-            isEmpty={genderData.length === 0}
-          >
-            <PieAnalyticsChart data={genderData} variant="light" donut />
-          </ChartCardShell>
-        </BentoCell>
-        <BentoCell>
-          <ChartCardShell
-            title="Age Groups"
-            subtitle="Population by age bracket"
-            variant="light"
-            isEmpty={ageGroupData.every((d) => d.count === 0)}
-          >
-            <BarAnalyticsChart
-              data={ageGroupData}
-              xKey="group"
-              bars={[{ dataKey: 'count', name: 'Patients', color: '#3b82f6' }]}
-              variant="light"
-              showLegend={false}
-            />
-          </ChartCardShell>
-        </BentoCell>
-        <BentoCell>
-          <ChartCardShell
-            title="Status Breakdown"
-            subtitle="Active vs inactive"
-            variant="light"
-            isEmpty={categoryData.length === 0}
-          >
-            <PieAnalyticsChart data={categoryData} variant="light" donut />
-          </ChartCardShell>
-        </BentoCell>
-      </BentoGrid>
 
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
