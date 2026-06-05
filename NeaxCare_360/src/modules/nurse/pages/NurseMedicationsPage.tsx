@@ -4,19 +4,18 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { useApp } from '@/context/AppContext';
-import { nurseMedicationSchedule, type MedicationSchedule } from '../data';
+import { type MedicationSchedule } from '../data';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
 
 export function NurseMedicationsPage() {
-  const { patients } = useApp();
-  const [meds, setMeds] = useState<MedicationSchedule[]>(nurseMedicationSchedule);
+  const { patients, nurseMeds, markMedicationGiven } = useApp();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
 
-  const missedCount = meds.filter(m => m.missed).length;
-  const dueCount = meds.filter(m => !m.administered && !m.missed).length;
+  const missedCount = nurseMeds.filter(m => m.missed).length;
+  const dueCount = nurseMeds.filter(m => !m.administered && !m.missed).length;
 
-  const rows = meds.filter(m => {
+  const rows = nurseMeds.filter(m => {
     const matchSearch = m.patientName.toLowerCase().includes(search.toLowerCase()) || m.medicine.toLowerCase().includes(search.toLowerCase());
     const matchFilter =
       filter === 'All' ||
@@ -25,10 +24,6 @@ export function NurseMedicationsPage() {
       (filter === 'Missed' && m.missed);
     return matchSearch && matchFilter;
   });
-
-  const markAdministered = (id: string) => {
-    setMeds(prev => prev.map(m => m.id === id ? { ...m, administered: true, missed: false } : m));
-  };
 
   return (
     <div className="space-y-6">
@@ -48,7 +43,7 @@ export function NurseMedicationsPage() {
           <div className="flex items-center gap-3">
             <Pill className="text-emerald-400" size={24} />
             <div>
-              <p className="text-2xl font-bold text-white">{meds.filter(m => m.administered).length}</p>
+              <p className="text-2xl font-bold text-white">{nurseMeds.filter(m => m.administered).length}</p>
               <p className="text-xs text-slate-400">Administered Today</p>
             </div>
           </div>
@@ -94,7 +89,7 @@ export function NurseMedicationsPage() {
             key: 'actions',
             header: 'Actions',
             render: r => !r.administered && !r.missed ? (
-              <Button size="sm" onClick={() => markAdministered(r.id)}>Mark Given</Button>
+              <Button size="sm" onClick={() => markMedicationGiven(r.id)}>Mark Given</Button>
             ) : null,
           },
         ]}

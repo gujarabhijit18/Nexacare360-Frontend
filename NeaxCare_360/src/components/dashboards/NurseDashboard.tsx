@@ -11,7 +11,7 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { getInsightsForRole } from '@/utils/dataSelectors';
 import { bedMonitoring } from '@/data/vitals';
-import { getPatientNurseStatus, nurseMedicationSchedule, nurseTasks, doctorInstructions } from '@/modules/nurse/data';
+import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
 
 const STATUS_COLORS: Record<string, string> = {
@@ -21,14 +21,22 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export function NurseDashboard() {
-  const { patients, triggerEmergencyAlert, currentUser, notifications } = useApp();
+  const {
+    patients,
+    triggerEmergencyAlert,
+    currentUser,
+    notifications,
+    nurseTasks,
+    nurseMeds,
+    doctorInstructions,
+  } = useApp();
   const { goTo } = useRoleNav();
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const assignedPatients = patients.filter(p => p.status !== 'Discharged');
   const insights = getInsightsForRole('nurse');
   const criticalCount = assignedPatients.filter(p => getPatientNurseStatus(p.status, p.aiRiskLevel) === 'Critical').length;
-  const medsDue = nurseMedicationSchedule.filter(m => !m.administered && !m.missed).length;
+  const medsDue = nurseMeds.filter(m => !m.administered && !m.missed).length;
   const pendingTasks = nurseTasks.filter(t => t.status === 'Pending').length;
   const unreadAlerts = notifications.filter(n => !n.read && (!n.roleScope || n.roleScope.includes('nurse'))).length;
   const pendingInstructions = doctorInstructions.filter(i => !i.acknowledged).length;

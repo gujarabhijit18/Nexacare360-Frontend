@@ -3,27 +3,24 @@ import { ClipboardList, Clock } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { nurseTasks, type NurseTask, type TaskStatus } from '../data';
+import { type NurseTask, type TaskStatus } from '../data';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
+import { useApp } from '@/context/AppContext';
 
 export function NurseTasksPage() {
-  const [tasks, setTasks] = useState<NurseTask[]>(nurseTasks);
+  const { nurseTasks, updateNurseTaskStatus: updateStatus } = useApp();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
 
-  const pending = tasks.filter(t => t.status === 'Pending').length;
-  const completed = tasks.filter(t => t.status === 'Completed').length;
-  const delayed = tasks.filter(t => t.status === 'Delayed').length;
+  const pending = nurseTasks.filter(t => t.status === 'Pending').length;
+  const completed = nurseTasks.filter(t => t.status === 'Completed').length;
+  const delayed = nurseTasks.filter(t => t.status === 'Delayed').length;
 
-  const rows = tasks.filter(t => {
+  const rows = nurseTasks.filter(t => {
     const matchSearch = t.patientName.toLowerCase().includes(search.toLowerCase()) || t.type.toLowerCase().includes(search.toLowerCase());
     const matchFilter = filter === 'All' || t.status === filter;
     return matchSearch && matchFilter;
   });
-
-  const updateStatus = (id: string, status: TaskStatus) => {
-    setTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t));
-  };
 
   return (
     <div className="space-y-6">

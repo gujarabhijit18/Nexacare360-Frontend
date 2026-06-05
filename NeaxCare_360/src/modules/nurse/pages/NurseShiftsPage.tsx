@@ -5,26 +5,27 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
-import { nurseShiftSchedule, nurseAttendance, handoverNotes, type HandoverNote } from '../data';
+import { type HandoverNote, type ShiftEntry, type AttendanceRecord } from '../data';
 import { DataTable, StatusBadge } from '@/modules/pharmacy/components';
 
 export function NurseShiftsPage() {
-  const { currentUser } = useApp();
-  const [notes, setNotes] = useState<HandoverNote[]>(handoverNotes);
-  const [checkedIn, setCheckedIn] = useState(false);
+  const {
+    currentUser,
+    nurseShifts: nurseShiftSchedule,
+    nurseAttendance,
+    handoverNotes: notes,
+    addHandoverNote,
+    markAttendance,
+  } = useApp();
   const [newNote, setNewNote] = useState({ summary: '', criticalPatients: '' });
 
-  const addHandoverNote = () => {
+  const todayStr = new Date().toISOString().split('T')[0];
+  const todayRecord = nurseAttendance.find(a => a.date === todayStr);
+  const checkedIn = !!todayRecord && !todayRecord.checkOut;
+
+  const handleAddHandoverNote = () => {
     if (!newNote.summary.trim()) return;
-    setNotes(prev => [{
-      id: `HN-${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
-      fromNurse: currentUser?.name || 'Nurse',
-      toNurse: 'Next Shift Nurse',
-      ward: 'ICU & General',
-      summary: newNote.summary,
-      criticalPatients: newNote.criticalPatients.split(',').map(s => s.trim()).filter(Boolean),
-    }, ...prev]);
+    addHandoverNote(newNote.summary, newNote.criticalPatients);
     setNewNote({ summary: '', criticalPatients: '' });
   };
 
@@ -39,7 +40,7 @@ export function NurseShiftsPage() {
             <p className="text-lg font-bold text-white">{currentUser?.shift || 'Day Shift (07:00 AM - 07:00 PM)'}</p>
             <p className="text-xs text-slate-500 mt-1">{currentUser?.hospitalName}</p>
           </div>
-          <Button variant={checkedIn ? 'secondary' : 'default'} onClick={() => setCheckedIn(!checkedIn)}>
+          <Button variant={checkedIn ? 'secondary' : 'default'} onClick={markAttendance}>
             <ClipboardCheck size={16} className="mr-2" />
             {checkedIn ? 'Checked In ✓' : 'Mark Attendance'}
           </Button>
@@ -55,10 +56,10 @@ export function NurseShiftsPage() {
             <DataTable
               rows={nurseShiftSchedule}
               columns={[
-                { key: 'date', header: 'Date', render: r => r.date },
-                { key: 'shift', header: 'Shift', render: r => r.shift },
-                { key: 'ward', header: 'Ward', render: r => r.ward },
-                { key: 'status', header: 'Status', render: r => <StatusBadge status={r.status} /> },
+                { key: 'date', header: 'Date', render: (r: ShiftEntry) => r.date },
+                { key: 'shift', header: 'Shift', render: (r: ShiftEntry) => r.shift },
+                { key: 'ward', header: 'Ward', render: (r: ShiftEntry) => r.ward },
+                { key: 'status', header: 'Status', render: (r: ShiftEntry) => <StatusBadge status={r.status} /> },
               ]}
             />
           </GlassCard>
@@ -70,10 +71,10 @@ export function NurseShiftsPage() {
             <DataTable
               rows={nurseAttendance}
               columns={[
-                { key: 'date', header: 'Date', render: r => r.date },
-                { key: 'in', header: 'Check In', render: r => r.checkIn },
-                { key: 'out', header: 'Check Out', render: r => r.checkOut || '—' },
-                { key: 'status', header: 'Status', render: r => <StatusBadge status={r.status} /> },
+                { key: 'date', header: 'Date', render: (r: AttendanceRecord) => r.date },
+                { key: 'in', header: 'Check In', render: (r: AttendanceRecord) => r.checkIn },
+                { key: 'out', header: 'Check Out', render: (r: AttendanceRecord) => r.checkOut || '—' },
+                { key: 'status', header: 'Status', render: (r: AttendanceRecord) => <StatusBadge status={r.status} /> },
               ]}
             />
           </GlassCard>
@@ -106,7 +107,7 @@ export function NurseShiftsPage() {
               <p className="text-xs font-bold text-slate-400">Add Handover Note</p>
               <Input placeholder="Shift summary..." value={newNote.summary} onChange={e => setNewNote(n => ({ ...n, summary: e.target.value }))} />
               <Input placeholder="Critical patients (comma separated)" value={newNote.criticalPatients} onChange={e => setNewNote(n => ({ ...n, criticalPatients: e.target.value }))} />
-              <Button className="w-full" size="sm" onClick={addHandoverNote}>Save Handover Note</Button>
+              <Button className="w-full" size="sm" onClick={handleAddHandoverNote}>Save Handover Note</Button>
             </div>
           </GlassCard>
         </div>

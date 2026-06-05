@@ -5,44 +5,34 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
-import { doctorChatMessages, doctorInstructions, type ChatMessage } from '../data';
+import { type ChatMessage } from '../data';
 import { StatusBadge } from '@/modules/pharmacy/components';
 
 export function NurseCommunicationPage() {
-  const { currentUser, patients, triggerEmergencyAlert } = useApp();
-  const [messages, setMessages] = useState<ChatMessage[]>(doctorChatMessages);
-  const [instructions, setInstructions] = useState(doctorInstructions);
+  const {
+    currentUser,
+    patients,
+    triggerEmergencyAlert,
+    doctorChatMessages: messages,
+    doctorInstructions: instructions,
+    acknowledgeDoctorInstruction: acknowledgeInstruction,
+    sendDoctorChatMessage,
+    sendPatientStatusUpdate,
+  } = useApp();
   const [newMessage, setNewMessage] = useState('');
   const [updateText, setUpdateText] = useState('');
   const [selectedPatient, setSelectedPatient] = useState(patients[0]?.id || '');
 
   const sendMessage = () => {
     if (!newMessage.trim()) return;
-    setMessages(prev => [...prev, {
-      id: `CH-${Date.now()}`,
-      from: currentUser?.name || 'Nurse',
-      role: 'nurse',
-      message: newMessage,
-      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-    }]);
+    sendDoctorChatMessage(newMessage);
     setNewMessage('');
   };
 
   const sendPatientUpdate = () => {
     if (!updateText.trim()) return;
-    const patient = patients.find(p => p.id === selectedPatient);
-    setMessages(prev => [...prev, {
-      id: `CH-${Date.now()}`,
-      from: currentUser?.name || 'Nurse',
-      role: 'nurse',
-      message: `[Update — ${patient?.name}] ${updateText}`,
-      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-    }]);
+    sendPatientStatusUpdate(selectedPatient, updateText);
     setUpdateText('');
-  };
-
-  const acknowledgeInstruction = (id: string) => {
-    setInstructions(prev => prev.map(i => i.id === id ? { ...i, acknowledged: true } : i));
   };
 
   return (

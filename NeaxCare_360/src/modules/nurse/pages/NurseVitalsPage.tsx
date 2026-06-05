@@ -6,20 +6,19 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
-import { vitalsTimeSeries, type VitalsReading } from '@/data/vitals';
+import { type VitalsReading } from '@/data/vitals';
 import { checkVitalsAbnormal } from '../data';
 import { DataTable } from '@/modules/pharmacy/components/DataTable';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 
 export function NurseVitalsPage() {
-  const { patients, triggerEmergencyAlert } = useApp();
+  const { patients, triggerEmergencyAlert, vitalsReadings, addVitalsReading } = useApp();
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
-  const [readings, setReadings] = useState<Record<string, VitalsReading[]>>(vitalsTimeSeries);
   const [form, setForm] = useState({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
   const [alerts, setAlerts] = useState<string[]>([]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
-  const chartData = (readings[selectedId] || []).map(r => ({
+  const chartData = (vitalsReadings[selectedId] || []).map(r => ({
     time: r.time,
     'Heart Rate': r.heartRate,
     'SpO2': r.oxygenLevel,
@@ -39,10 +38,7 @@ export function NurseVitalsPage() {
     if (abnormal.length > 0) {
       triggerEmergencyAlert(`${patient?.name}: ${abnormal.join(', ')}`);
     }
-    setReadings(prev => ({
-      ...prev,
-      [selectedId]: [...(prev[selectedId] || []), reading],
-    }));
+    addVitalsReading(selectedId, reading);
     setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
   };
 
@@ -122,7 +118,7 @@ export function NurseVitalsPage() {
       </div>
 
       <DataTable
-        rows={readings[selectedId] || []}
+        rows={vitalsReadings[selectedId] || []}
         columns={[
           { key: 'time', header: 'Time', render: r => r.time },
           { key: 'temp', header: 'Temp (°F)', render: r => r.temperature },

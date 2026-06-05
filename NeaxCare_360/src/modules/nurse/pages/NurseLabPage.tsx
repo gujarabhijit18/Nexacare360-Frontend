@@ -3,11 +3,12 @@ import { FlaskConical, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { demoLabReports, demoTestOrders, type TestOrder } from '@/data/labReports';
+import { demoLabReports, type TestOrder } from '@/data/labReports';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
+import { useApp } from '@/context/AppContext';
 
 export function NurseLabPage() {
-  const [orders, setOrders] = useState<TestOrder[]>(demoTestOrders);
+  const { labOrders: orders, toggleLabSample: toggleSample } = useApp();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'requests' | 'reports'>('requests');
 
@@ -17,10 +18,6 @@ export function NurseLabPage() {
   const filteredReports = demoLabReports.filter(r =>
     r.patientName.toLowerCase().includes(search.toLowerCase()) || r.testType.toLowerCase().includes(search.toLowerCase())
   );
-
-  const toggleSample = (id: string) => {
-    setOrders(prev => prev.map(o => o.id === id ? { ...o, sampleCollected: !o.sampleCollected } : o));
-  };
 
   return (
     <div className="space-y-6">

@@ -6,6 +6,25 @@ import { Appointment, demoAppointments } from '../data/appointments';
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
 import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
+import { vitalsTimeSeries as initialVitalsTimeSeries, type VitalsReading } from '../data/vitals';
+import { demoTestOrders as initialTestOrders, type TestOrder } from '../data/labReports';
+import {
+  nurseTasks as initialNurseTasks,
+  nurseMedicationSchedule as initialNurseMedicationSchedule,
+  doctorInstructions as initialDoctorInstructions,
+  doctorChatMessages as initialDoctorChatMessages,
+  nurseShiftSchedule as initialNurseShiftSchedule,
+  nurseAttendance as initialNurseAttendance,
+  handoverNotes as initialHandoverNotes,
+  type NurseTask,
+  type MedicationSchedule,
+  type DoctorInstruction,
+  type ChatMessage,
+  type ShiftEntry,
+  type AttendanceRecord,
+  type HandoverNote,
+  type TaskStatus,
+} from '../modules/nurse/data';
 
 export type PageId = 
   | 'dashboard' 
@@ -63,6 +82,17 @@ interface AppContextType {
   inventory: InventoryItem[];
   notifications: SystemNotification[];
 
+  // Nurse Station state
+  nurseTasks: NurseTask[];
+  nurseMeds: MedicationSchedule[];
+  doctorInstructions: DoctorInstruction[];
+  doctorChatMessages: ChatMessage[];
+  nurseShifts: ShiftEntry[];
+  nurseAttendance: AttendanceRecord[];
+  handoverNotes: HandoverNote[];
+  vitalsReadings: Record<string, VitalsReading[]>;
+  labOrders: TestOrder[];
+
   // Interactivity Actions
   addPatient: (patient: Omit<Patient, 'id'>) => void;
   bookAppointment: (appointment: Omit<Appointment, 'id'>) => void;
@@ -73,6 +103,17 @@ interface AppContextType {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   triggerEmergencyAlert: (message: string) => void;
+
+  // Nurse Dashboard Actions
+  updateNurseTaskStatus: (id: string, status: TaskStatus) => void;
+  markMedicationGiven: (id: string) => void;
+  acknowledgeDoctorInstruction: (id: string) => void;
+  sendDoctorChatMessage: (message: string) => void;
+  sendPatientStatusUpdate: (patientId: string, updateText: string) => void;
+  markAttendance: () => void;
+  addHandoverNote: (summary: string, criticalPatients: string) => void;
+  addVitalsReading: (patientId: string, reading: VitalsReading) => void;
+  toggleLabSample: (id: string) => void;
 
   // Theme
   theme: 'light' | 'dark';
@@ -172,6 +213,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(initial);
     return initial;
   });
+
+  // Nurse Station state
+  const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
+  const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMedicationSchedule);
+  const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
+  const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
+  const [nurseShifts] = useState<ShiftEntry[]>(initialNurseShiftSchedule);
+  const [nurseAttendance, setNurseAttendance] = useState<AttendanceRecord[]>(initialNurseAttendance);
+  const [handoverNotes, setHandoverNotes] = useState<HandoverNote[]>(initialHandoverNotes);
+  const [vitalsReadings, setVitalsReadings] = useState<Record<string, VitalsReading[]>>(initialVitalsTimeSeries);
+  const [labOrders, setLabOrders] = useState<TestOrder[]>(initialTestOrders);
 
   // Sync simulated role if currentUser changes
   useEffect(() => {
@@ -417,6 +469,126 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications(prev => [newNtf, ...prev]);
   };
 
+  const updateNurseTaskStatus = (id: string, status: TaskStatus) => {
+    setNurseTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t));
+  };
+
+  const markMedicationGiven = (id: string) => {
+    setNurseMeds(prev => prev.map(m => m.id === id ? { ...m, administered: true, missed: false } : m));
+    
+    // Auto-complete corresponding nurse task of type 'Medication'
+    const med = nurseMeds.find(m => m.id === id);
+    if (med) {
+      setNurseTasks(prev => prev.map(t => 
+        t.patientName === med.patientName && t.type === 'Medication' && t.status === 'Pending' 
+          ? { ...t, status: 'Completed' } 
+          : t
+      ));
+    }
+  };
+
+  const acknowledgeDoctorInstruction = (id: string) => {
+    setDoctorInstructions(prev => prev.map(i => i.id === id ? { ...i, acknowledged: true } : i));
+  };
+
+  const sendDoctorChatMessage = (message: string) => {
+    setDoctorChatMessages(prev => [...prev, {
+      id: `CH-${Date.now()}`,
+      from: currentUser?.name || 'Nurse',
+      role: 'nurse',
+      message,
+      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    }]);
+  };
+
+  const sendPatientStatusUpdate = (patientId: string, updateText: string) => {
+    const patientObj = patients.find(p => p.id === patientId);
+    setDoctorChatMessages(prev => [...prev, {
+      id: `CH-${Date.now()}`,
+      from: currentUser?.name || 'Nurse',
+      role: 'nurse',
+      message: `[Update — ${patientObj?.name || 'Patient'}] ${updateText}`,
+      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    }]);
+  };
+
+  const markAttendance = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    
+    setNurseAttendance(prev => {
+      const existingToday = prev.find(a => a.date === today);
+      if (existingToday) {
+        return prev.map(a => a.date === today ? { ...a, checkOut: timeNow } : a);
+      } else {
+        return [...prev, {
+          id: `AT-${Date.now()}`,
+          date: today,
+          checkIn: timeNow,
+          status: 'Present' as const
+        }];
+      }
+    });
+  };
+
+  const addHandoverNote = (summary: string, criticalPatients: string) => {
+    setHandoverNotes(prev => [{
+      id: `HN-${Date.now()}`,
+      date: new Date().toISOString().split('T')[0],
+      fromNurse: currentUser?.name || 'Nurse',
+      toNurse: 'Next Shift Nurse',
+      ward: 'ICU & General',
+      summary,
+      criticalPatients: criticalPatients.split(',').map(s => s.trim()).filter(Boolean),
+    }, ...prev]);
+  };
+
+  const addVitalsReading = (patientId: string, reading: VitalsReading) => {
+    setVitalsReadings(prev => ({
+      ...prev,
+      [patientId]: [...(prev[patientId] || []), reading],
+    }));
+
+    setPatients(prev => prev.map(p => {
+      if (p.id === patientId) {
+        return {
+          ...p,
+          vitals: {
+            heartRate: reading.heartRate,
+            bloodPressure: reading.bloodPressure,
+            temperature: `${reading.temperature}°F`,
+            oxygenLevel: reading.oxygenLevel,
+          }
+        };
+      }
+      return p;
+    }));
+  };
+
+  const toggleLabSample = (id: string) => {
+    let targetOrder: TestOrder | undefined;
+    setLabOrders(prev => prev.map(o => {
+      if (o.id === id) {
+        targetOrder = { ...o, sampleCollected: !o.sampleCollected };
+        return targetOrder;
+      }
+      return o;
+    }));
+
+    if (targetOrder) {
+      const orderVal = targetOrder;
+      setNurseTasks(prev => prev.map(t => {
+        if (t.patientName === orderVal.patientName && t.type === 'Lab Sample Collection') {
+          return {
+            ...t,
+            status: orderVal.sampleCollected ? 'Completed' : 'Pending'
+          };
+        }
+        return t;
+      }));
+    }
+  };
+
   return (
     <AppContext.Provider value={{
       currentUser,
@@ -433,6 +605,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       insuranceClaims,
       inventory,
       notifications,
+      nurseTasks,
+      nurseMeds,
+      doctorInstructions,
+      doctorChatMessages,
+      nurseShifts,
+      nurseAttendance,
+      handoverNotes,
+      vitalsReadings,
+      labOrders,
       addPatient,
       bookAppointment,
       updateAppointmentStatus,
@@ -442,6 +623,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       markNotificationRead,
       markAllNotificationsRead,
       triggerEmergencyAlert,
+      updateNurseTaskStatus,
+      markMedicationGiven,
+      acknowledgeDoctorInstruction,
+      sendDoctorChatMessage,
+      sendPatientStatusUpdate,
+      markAttendance,
+      addHandoverNote,
+      addVitalsReading,
+      toggleLabSample,
       theme,
       toggleTheme
     }}>
