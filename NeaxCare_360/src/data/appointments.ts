@@ -12,99 +12,7 @@ export interface Appointment {
   notes: string;
 }
 
-export const demoAppointments: Appointment[] = [
-  {
-    id: 'APT-001',
-    patientId: 'P-1001',
-    patientName: 'Eleanor Vance',
-    doctorName: 'Dr. Alexander Ross',
-    specialty: 'Cardiology',
-    date: '2026-05-23',
-    time: '09:00 AM',
-    status: 'Scheduled',
-    type: 'Consultation',
-    room: 'Room 302',
-    notes: 'Initial checkup after chest discomfort'
-  },
-  {
-    id: 'APT-002',
-    patientId: 'P-1002',
-    patientName: 'Arthur Dent',
-    doctorName: 'Dr. Alexander Ross',
-    specialty: 'Internal Medicine',
-    date: '2026-05-23',
-    time: '10:30 AM',
-    status: 'In-Progress',
-    type: 'Follow-up',
-    room: 'Ward-204',
-    notes: 'Evaluate concussion recovery and post-hydration status'
-  },
-  {
-    id: 'APT-003',
-    patientId: 'P-1003',
-    patientName: 'Sarah Connor',
-    doctorName: 'Dr. Sarah Vance',
-    specialty: 'General Surgery',
-    date: '2026-05-23',
-    time: '11:45 AM',
-    status: 'Scheduled',
-    type: 'Surgery',
-    room: 'OR-B',
-    notes: 'Surgical closure of wound laceration'
-  },
-  {
-    id: 'APT-004',
-    patientId: 'P-1004',
-    patientName: 'Bruce Wayne',
-    doctorName: 'Dr. Sarah Vance',
-    specialty: 'Orthopedics',
-    date: '2026-05-23',
-    time: '02:00 PM',
-    status: 'Scheduled',
-    type: 'Consultation',
-    room: 'Room 105',
-    notes: 'Joint rehabilitation follow-up and MRI review'
-  },
-  {
-    id: 'APT-005',
-    patientId: 'P-1006',
-    patientName: 'Peter Parker',
-    doctorName: 'Dr. Alexander Ross',
-    specialty: 'General Practice',
-    date: '2026-05-23',
-    time: '03:30 PM',
-    status: 'Scheduled',
-    type: 'Follow-up',
-    room: 'Room 102',
-    notes: 'Bi-annual physical examination'
-  },
-  {
-    id: 'APT-006',
-    patientId: 'P-1005',
-    patientName: 'Ellen Ripley',
-    doctorName: 'Dr. Alexander Ross',
-    specialty: 'Pulmonology',
-    date: '2026-05-22',
-    time: '04:00 PM',
-    status: 'Completed',
-    type: 'Lab Test',
-    room: 'Lab-A',
-    notes: 'Pulmonary function test after high pressure gas exposure'
-  },
-  {
-    id: 'APT-007',
-    patientId: 'P-1001',
-    patientName: 'Eleanor Vance',
-    doctorName: 'Dr. Alexander Ross',
-    specialty: 'Cardiology',
-    date: '2026-05-23',
-    time: '08:15 AM',
-    status: 'Completed',
-    type: 'Emergency',
-    room: 'ER-2',
-    notes: 'Brought in via EMS due to severe sudden angina'
-  }
-];
+export const demoAppointments: Appointment[] = [];
 
 export const queuePatients = [
   { id: 'Q-1', patientName: 'Tony Stark', type: 'Emergency', doctor: 'Dr. Alexander Ross', queueNo: 'ER-01', waitTime: '2 min', status: 'Immediate' },
@@ -113,3 +21,49 @@ export const queuePatients = [
   { id: 'Q-4', patientName: 'Wanda Maximoff', type: 'Lab Test', doctor: 'Dr. Bruce Banner', queueNo: 'L-04', waitTime: '8 min', status: 'Prepped' },
   { id: 'Q-5', patientName: 'Clinton Barton', type: 'Consultation', doctor: 'Dr. Sarah Vance', queueNo: 'A-14', waitTime: '30 min', status: 'Waiting' }
 ];
+
+export function mapApiAppointmentToFrontend(item: any): Appointment {
+  const patientName = item.patient
+    ? `${item.patient.first_name || ''} ${item.patient.last_name || ''}`.trim()
+    : item.patient_name || `Patient #${item.patient_id}`;
+
+  const doctorName = item.doctor
+    ? `Dr. ${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim()
+    : item.doctor_name || `Doctor #${item.doctor_id}`;
+
+  const specialty = item.doctor?.specialization || item.specialty || 'General Medicine';
+
+  // Map backend status to frontend status
+  let status: Appointment['status'] = 'Scheduled';
+  const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
+  if (apiStatus === 'completed') status = 'Completed';
+  else if (apiStatus === 'cancelled') status = 'Cancelled';
+  else if (apiStatus === 'in-progress' || apiStatus === 'in_progress') status = 'In-Progress';
+  else if (apiStatus === 'confirmed' || apiStatus === 'scheduled') status = 'Scheduled';
+
+  // Map backend time format (e.g. "10:30:00" -> "10:30 AM")
+  let timeStr = item.appointment_time || item.time || '09:00 AM';
+  if (timeStr.includes(':')) {
+    const parts = timeStr.split(':');
+    let hr = parseInt(parts[0], 10);
+    const min = parts[1];
+    const ampm = hr >= 12 ? 'PM' : 'AM';
+    hr = hr % 12;
+    if (hr === 0) hr = 12;
+    timeStr = `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
+  }
+
+  return {
+    id: String(item.id),
+    patientId: String(item.patient_id),
+    patientName: patientName || 'Unknown Patient',
+    doctorName: doctorName || 'Dr. Alexander Ross',
+    specialty: specialty,
+    date: item.appointment_date || item.date || '',
+    time: timeStr,
+    status,
+    type: item.appointment_type || item.type || 'Consultation',
+    room: item.room || 'Room 102',
+    notes: item.notes || '',
+  };
+}

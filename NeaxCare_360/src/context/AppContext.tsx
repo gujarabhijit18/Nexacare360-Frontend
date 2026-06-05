@@ -2,39 +2,20 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, demoUsers } from '../data/users';
 import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
-import { Appointment, demoAppointments } from '../data/appointments';
+import { Appointment, demoAppointments, mapApiAppointmentToFrontend } from '../data/appointments';
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
 import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
-import { vitalsTimeSeries as initialVitalsTimeSeries, type VitalsReading } from '../data/vitals';
-import { demoTestOrders as initialTestOrders, type TestOrder } from '../data/labReports';
-import {
-  nurseTasks as initialNurseTasks,
-  nurseMedicationSchedule as initialNurseMedicationSchedule,
-  doctorInstructions as initialDoctorInstructions,
-  doctorChatMessages as initialDoctorChatMessages,
-  nurseShiftSchedule as initialNurseShiftSchedule,
-  nurseAttendance as initialNurseAttendance,
-  handoverNotes as initialHandoverNotes,
-  type NurseTask,
-  type MedicationSchedule,
-  type DoctorInstruction,
-  type ChatMessage,
-  type ShiftEntry,
-  type AttendanceRecord,
-  type HandoverNote,
-  type TaskStatus,
-} from '../modules/nurse/data';
 
-export type PageId = 
-  | 'dashboard' 
-  | 'patients' 
-  | 'appointments' 
-  | 'billing' 
-  | 'inventory' 
-  | 'reports' 
-  | 'notifications' 
-  | 'profile' 
+export type PageId =
+  | 'dashboard'
+  | 'patients'
+  | 'appointments'
+  | 'billing'
+  | 'inventory'
+  | 'reports'
+  | 'notifications'
+  | 'profile'
   | 'settings'
   | 'ai-assistant'
   | 'doctor-management'
@@ -118,6 +99,7 @@ interface AppContextType {
   // Theme
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  refreshAppointments: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -184,26 +166,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentPage, setCurrentPage] = useState<PageId>('dashboard');
   const [patients, setPatients] = useState<Patient[]>(demoPatients);
-  const [appointments, setAppointments] = useState<Appointment[]>(() => {
-    const localData = localStorage.getItem('nexacare_appointments');
-    if (localData) {
-      try {
-        return JSON.parse(localData);
-      } catch (e) {
-        // Fallback
-      }
-    }
-    const todayStr = new Date().toISOString().split('T')[0];
-    const initial = demoAppointments.map((appt, idx) => {
-      // Map first 3 appointments to today's date dynamically
-      if (idx < 3) {
-        return { ...appt, date: todayStr };
-      }
-      return appt;
-    });
-    localStorage.setItem('nexacare_appointments', JSON.stringify(initial));
-    return initial;
-  });
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>(recentTransactions);
   const [insuranceClaims, setInsuranceClaims] = useState<InsuranceClaim[]>(demoInsuranceClaims);
   const [inventory, setInventory] = useState<InventoryItem[]>(demoInventory);
@@ -213,17 +176,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(initial);
     return initial;
   });
-
-  // Nurse Station state
-  const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
-  const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMedicationSchedule);
-  const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
-  const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
-  const [nurseShifts] = useState<ShiftEntry[]>(initialNurseShiftSchedule);
-  const [nurseAttendance, setNurseAttendance] = useState<AttendanceRecord[]>(initialNurseAttendance);
-  const [handoverNotes, setHandoverNotes] = useState<HandoverNote[]>(initialHandoverNotes);
-  const [vitalsReadings, setVitalsReadings] = useState<Record<string, VitalsReading[]>>(initialVitalsTimeSeries);
-  const [labOrders, setLabOrders] = useState<TestOrder[]>(initialTestOrders);
 
   // Sync simulated role if currentUser changes
   useEffect(() => {
@@ -236,10 +188,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(theme);
     localStorage.setItem(THEME_KEY, theme);
   }, [theme]);
-
-  useEffect(() => {
-    localStorage.setItem('nexacare_appointments', JSON.stringify(appointments));
-  }, [appointments]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -475,13 +423,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const markMedicationGiven = (id: string) => {
     setNurseMeds(prev => prev.map(m => m.id === id ? { ...m, administered: true, missed: false } : m));
-    
+
     // Auto-complete corresponding nurse task of type 'Medication'
     const med = nurseMeds.find(m => m.id === id);
     if (med) {
-      setNurseTasks(prev => prev.map(t => 
-        t.patientName === med.patientName && t.type === 'Medication' && t.status === 'Pending' 
-          ? { ...t, status: 'Completed' } 
+      setNurseTasks(prev => prev.map(t =>
+        t.patientName === med.patientName && t.type === 'Medication' && t.status === 'Pending'
+          ? { ...t, status: 'Completed' }
           : t
       ));
     }
@@ -515,7 +463,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const markAttendance = () => {
     const today = new Date().toISOString().split('T')[0];
     const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-    
+
     setNurseAttendance(prev => {
       const existingToday = prev.find(a => a.date === today);
       if (existingToday) {
@@ -633,7 +581,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addVitalsReading,
       toggleLabSample,
       theme,
-      toggleTheme
+      toggleTheme,
+      refreshAppointments
     }}>
       {children}
     </AppContext.Provider>

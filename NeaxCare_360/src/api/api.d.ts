@@ -356,5 +356,104 @@ export declare const refreshTokenApi: (
   payload: Record<string, unknown>
 ) => Promise<unknown>;
 
+export declare const createAppointmentApi: (payload: {
+  patient_id: number;
+  doctor_id: number;
+  appointment_date: string;
+  appointment_time: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any;
+}>;
+
+export declare const listAppointmentsApi: (params?: {
+  patient_id?: number | string;
+  doctor_id?: number | string;
+  page?: number;
+  size?: number;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    items: any[];
+    total: number;
+    page: number;
+    size: number;
+    pages: number;
+  };
+}>;
+
+export declare const getAppointmentByIdApi: (id: number | string) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any;
+}>;
+
+export declare const updateAppointmentApi: (
+  id: number | string,
+  payload: {
+    appointment_date?: string;
+    appointment_time?: string;
+    notes?: string;
+  }
+) => Promise<{
+  success?: boolean;
+  message?: string;
+}>;
+
+export declare const deleteAppointmentApi: (id: number | string) => Promise<{
+  success?: boolean;
+  message?: string;
+}>;
+
+export declare const confirmAppointmentApi: (payload: {
+  appointment_id: number | string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+}>;
+
+export declare const cancelAppointmentApi: (payload: {
+  appointment_id: number | string;
+  reason: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+}>;
+
+export declare const rescheduleAppointmentApi: (payload: {
+  appointment_id: number | string;
+  appointment_date: string;
+  appointment_time: string;
+  notes?: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+}>;
+
+export declare const getTodayAppointmentsApi: () => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any[];
+}>;
+
+export declare const getUpcomingAppointmentsApi: (params?: {
+  limit?: number;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any[];
+}>;
+
+export declare const getCalendarAppointmentsApi: (params?: {
+  start_date: string;
+  end_date: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: any[];
+}>;
+
 declare const api: unknown;
 export default api;

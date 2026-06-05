@@ -438,6 +438,28 @@ export function LoginPage() {
     }
   };
 
+  const performLogin = async () => {
+    const payload = buildLoginPayload(email, password, otp, useOtpMode);
+    return await loginApi(payload);
+  };
+
+  const activateAccount = async () => {
+    if (!otp.trim()) {
+      setError('Please enter the OTP sent to your email to activate your account.');
+      setUseOtpMode(true);
+      return false;
+    }
+    const response = (await activateAccountApi({
+      email: email.trim(),
+      otp: otp.trim(),
+    })) as { success?: boolean; message?: string };
+    if (response?.success) {
+      return true;
+    }
+    setError(response?.message || 'Activation failed');
+    return false;
+  };
+
   const handleLogin = async (e?: React.FormEvent) => {
     e?.preventDefault();
     setLoading(true);
@@ -468,32 +490,14 @@ export function LoginPage() {
     }
 
     const trimmedEmail = email.trim();
-    const trimmedOtp = otp.trim();
-    const loginPayload = buildLoginPayload(email, password, otp, useOtpMode);
-
-    const activateAccount = async () => {
-      if (!trimmedOtp) {
-        setError('Enter the OTP to activate your account.');
-        return false;
-      }
-      const activateResponse = await activateAccountApi({
-        email: trimmedEmail,
-        otp: trimmedOtp,
-      });
-      if (!activateResponse?.success) {
-        setError(activateResponse?.message || 'Account activation failed');
-        return false;
-      }
-      setSuccessMessage(activateResponse?.message || 'Account activated');
-      return true;
-    };
-
-    const performLogin = async () => loginApi(loginPayload);
-
+    
     try {
       if (useOtpMode) {
         const activated = await activateAccount();
-        if (!activated) return;
+        if (!activated) {
+          setLoading(false);
+          return;
+        }
       }
 
       let response;
@@ -501,14 +505,18 @@ export function LoginPage() {
         response = await performLogin();
       } catch (loginErr) {
         if (isNotActivatedError(loginErr)) {
-          if (!useOtpMode && !trimmedOtp) {
+          if (!useOtpMode && !otp.trim()) {
             setError(
               'Account not activated. Click "Login with OTP", enter the code from your email, then sign in.'
             );
+            setLoading(false);
             return;
           }
           const activated = await activateAccount();
-          if (!activated) return;
+          if (!activated) {
+            setLoading(false);
+            return;
+          }
           response = await performLogin();
         } else {
           throw loginErr;
@@ -536,18 +544,14 @@ export function LoginPage() {
               navigate(`/${role}/dashboard`);
               return;
             }
+          } else {
+            setError(profileResponse?.message || 'Failed to retrieve profile data.');
           }
-        }
-
-        const ok = login(trimmedEmail, password);
-        if (ok) {
-          if (rememberMe) localStorage.setItem('nexacare_remember_email', trimmedEmail);
-          navigate('/admin/dashboard');
         } else {
-          setError('Login successful, but unable to start your session.');
+          setError('Access token was not provided.');
         }
       } else {
-        setError(response?.message || 'Login failed');
+        setError(response?.message || 'Login failed.');
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -582,6 +586,8 @@ export function LoginPage() {
                 Welcome to <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>.
                 Enter your credentials to access your role-based dashboard successfully.
               </p>
+
+
 
               <form onSubmit={handleLogin} className="mt-6 space-y-4">
                 <div>
