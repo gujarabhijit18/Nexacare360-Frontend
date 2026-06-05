@@ -265,7 +265,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
-    // Clear all auth-related storage first
     clearSession();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
@@ -317,7 +316,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setAppointments(prev => [appt, ...prev]);
 
-    // Register transaction if it's a new paid/insurance consult
     const newTx: Transaction = {
       id: `TXN-${90800 + transactions.length + 1}`,
       patientName: appt.patientName,
@@ -596,3 +594,15 @@ export const useApp = () => {
   }
   return context;
 };
+function setNurseTasks(arg0: (prev: any) => any) {
+  throw new Error('Function not implemented.');
+}
+
+function setNurseMeds(arg0: (prev: any) => any) {
+  throw new Error('Function not implemented.');
+}
+
+function setDoctorInstructions(arg0: (prev: any) => any) {
+  throw new Error('Function not implemented.');
+}
+
