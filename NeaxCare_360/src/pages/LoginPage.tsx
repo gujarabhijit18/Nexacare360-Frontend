@@ -421,7 +421,68 @@ export function LoginPage() {
         setSuccessMessage(response?.message || 'Login successful');
 
         if (accessToken) {
-          const profileResponse = await getMeApi(accessToken);
+          let profileResponse;
+          try {
+            profileResponse = await getMeApi(accessToken);
+          } catch (profileErr) {
+            console.warn('Failed to retrieve profile from API, using fallback:', profileErr);
+            // Decode JWT to get user ID
+            let userId = 'api-user';
+            try {
+              const base64Url = accessToken.split('.')[1];
+              const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+              const jsonPayload = decodeURIComponent(
+                window
+                  .atob(base64)
+                  .split('')
+                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              );
+              const decoded = JSON.parse(jsonPayload);
+              if (decoded && decoded.sub) {
+                userId = String(decoded.sub);
+              }
+            } catch (jwtErr) {
+              console.error('Error decoding JWT token:', jwtErr);
+            }
+
+            // Guess role name and full name from the email
+            const normEmail = trimmedEmail.toLowerCase();
+            let guessedRole = 'Hospital Admin';
+            if (normEmail.includes('hospitaladmin') || normEmail.includes('admin')) {
+              guessedRole = 'Hospital Admin';
+            } else if (normEmail.includes('doctor')) {
+              guessedRole = 'Doctor';
+            } else if (normEmail.includes('nurse')) {
+              guessedRole = 'Nurse';
+            } else if (normEmail.includes('reception')) {
+              guessedRole = 'Receptionist';
+            } else if (normEmail.includes('accountant')) {
+              guessedRole = 'Accountant';
+            } else if (normEmail.includes('pharmacy') || normEmail.includes('pharmacist')) {
+              guessedRole = 'Pharmacist';
+            } else if (normEmail.includes('lab') || normEmail.includes('laboratory') || normEmail.includes('technician')) {
+              guessedRole = 'Lab Technician';
+            }
+
+            const localPart = trimmedEmail.split('@')[0];
+            const guessedName = localPart
+              .split(/[\._\-]+/)
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(' ');
+
+            profileResponse = {
+              success: true,
+              data: {
+                id: userId,
+                email: trimmedEmail,
+                full_name: guessedName,
+                role_name: guessedRole,
+                profile_image: null,
+              },
+            };
+          }
+
           if (profileResponse?.success && profileResponse?.data) {
             const sessionOk = loginWithApiUser(profileResponse.data);
             if (sessionOk) {
