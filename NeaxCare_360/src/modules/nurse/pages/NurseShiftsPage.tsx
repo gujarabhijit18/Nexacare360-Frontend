@@ -95,7 +95,7 @@ export function NurseShiftsPage() {
                   <p className="text-xs text-slate-300">{n.summary}</p>
                   {n.criticalPatients.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
-                      {n.criticalPatients.map(p => (
+                      {n.criticalPatients.map((p: string) => (
                         <span key={p} className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 border border-rose-500/20 text-rose-400">{p}</span>
                       ))}
                     </div>

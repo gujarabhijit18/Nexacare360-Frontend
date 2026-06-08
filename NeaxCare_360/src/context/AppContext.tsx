@@ -6,6 +6,26 @@ import { Appointment, demoAppointments, mapApiAppointmentToFrontend } from '../d
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
 import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
+import {
+  NurseTask,
+  MedicationSchedule,
+  DoctorInstruction,
+  ChatMessage,
+  ShiftEntry,
+  AttendanceRecord,
+  HandoverNote,
+  TaskStatus,
+  nurseTasks as initialNurseTasks,
+  nurseMedicationSchedule as initialNurseMeds,
+  doctorInstructions as initialDoctorInstructions,
+  doctorChatMessages as initialDoctorChatMessages,
+  nurseShiftSchedule as initialNurseShifts,
+  nurseAttendance as initialNurseAttendance,
+  handoverNotes as initialHandoverNotes
+} from '../modules/nurse/data';
+import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
+import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
+import { listAppointmentsApi } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -171,6 +191,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [insuranceClaims, setInsuranceClaims] = useState<InsuranceClaim[]>(demoInsuranceClaims);
   const [inventory, setInventory] = useState<InventoryItem[]>(demoInventory);
   const [notifications, setNotifications] = useState<SystemNotification[]>(demoNotifications);
+
+  // Nurse Station states
+  const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
+  const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMeds);
+  const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
+  const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
+  const [nurseShifts, setNurseShifts] = useState<ShiftEntry[]>(initialNurseShifts);
+  const [nurseAttendance, setNurseAttendance] = useState<AttendanceRecord[]>(initialNurseAttendance);
+  const [handoverNotes, setHandoverNotes] = useState<HandoverNote[]>(initialHandoverNotes);
+  const [vitalsReadings, setVitalsReadings] = useState<Record<string, VitalsReading[]>>(initialVitalsReadings);
+  const [labOrders, setLabOrders] = useState<TestOrder[]>(initialLabOrders);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const initial = loadTheme();
     applyThemeClass(initial);
@@ -535,6 +567,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const refreshAppointments = async () => {
+    try {
+      const res = await listAppointmentsApi({ page: 1, size: 100 });
+      if (res?.success && res?.data?.items) {
+        setAppointments(res.data.items.map(mapApiAppointmentToFrontend));
+      }
+    } catch (err) {
+      console.error('Failed to refresh appointments in context:', err);
+    }
+  };
+
   return (
     <AppContext.Provider value={{
       currentUser,
@@ -594,15 +637,4 @@ export const useApp = () => {
   }
   return context;
 };
-function setNurseTasks(arg0: (prev: any) => any) {
-  throw new Error('Function not implemented.');
-}
-
-function setNurseMeds(arg0: (prev: any) => any) {
-  throw new Error('Function not implemented.');
-}
-
-function setDoctorInstructions(arg0: (prev: any) => any) {
-  throw new Error('Function not implemented.');
-}
 
