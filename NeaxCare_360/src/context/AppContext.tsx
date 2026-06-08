@@ -21,6 +21,7 @@ export type PageId =
   | 'ai-assistant'
   | 'doctor-management'
   | 'staff-management'
+  | 'department-management'
   | 'bed-allocation'
   | 'pharmacy-dashboard'
   | 'pharmacy-medicines'

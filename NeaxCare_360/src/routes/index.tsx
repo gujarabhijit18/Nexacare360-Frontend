@@ -13,6 +13,7 @@ import { LabDashboard } from '@/components/dashboards/LabDashboard';
 import { PatientsPage } from '@/pages/PatientsPage';
 import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
 import { StaffManagementPage } from '@/pages/StaffManagementPage';
+import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { BillingPage } from '@/pages/BillingPage';
@@ -103,6 +104,7 @@ export function AppRoutes() {
         <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
+        <Route path="department-management" element={<DepartmentManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />

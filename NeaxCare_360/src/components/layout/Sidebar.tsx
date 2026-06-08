@@ -23,6 +23,7 @@ import {
   UserCheck,
   Bed,
   Truck,
+  Building,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
@@ -38,6 +39,7 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'pharmacy-reports': BarChart3,
   patients: Users,
   'doctor-management': User,
+  'department-management': Building,
   'staff-management': UserCheck,
   'bed-allocation': Bed,
   appointments: Calendar,
@@ -62,6 +64,7 @@ const LABELS: Record<PageId, string> = {
   'pharmacy-reports': 'Reports',
   patients: 'Patients',
   'doctor-management': 'Doctors',
+  'department-management': 'Departments',
   'staff-management': 'Staff',
   'bed-allocation': 'Bed Allocation',
   appointments: 'Appointments',

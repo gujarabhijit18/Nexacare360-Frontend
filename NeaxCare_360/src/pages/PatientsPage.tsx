@@ -1307,7 +1307,9 @@ export function PatientsPage() {
               <form onSubmit={handleSubmit} className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">First Name *</label>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      First Name <span className="text-rose-600">*</span>
+                    </label>
                     <Input
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
@@ -1319,7 +1321,9 @@ export function PatientsPage() {
                     )}
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Last Name *</label>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Last Name <span className="text-rose-600">*</span>
+                    </label>
                     <Input
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
@@ -1331,7 +1335,9 @@ export function PatientsPage() {
                     )}
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Phone *</label>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Phone <span className="text-rose-600">*</span>
+                    </label>
                     <Input
                       type="tel"
                       value={phone}
@@ -1359,7 +1365,9 @@ export function PatientsPage() {
                     )}
                   </div>
                   <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Date of Birth *</label>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Date of Birth <span className="text-rose-600">*</span>
+                    </label>
                     <Input
                       type="date"
                       max={todayStr}

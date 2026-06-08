@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bed, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
@@ -9,6 +9,35 @@ import {
 import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
 } from 'recharts';
+import {
+  listFloorsApi,
+  createFloorApi,
+  updateFloorApi,
+  deleteFloorApi,
+  createRoomApi,
+  updateRoomApi,
+  deleteRoomApi,
+  createBedApi,
+  updateBedApi,
+  deleteBedApi,
+  allocateBedApi,
+  transferBedApi,
+  releaseBedApi,
+  listBedActivityLogsApi,
+  getBedAnalyticsSummaryApi,
+  getBedIcuAnalyticsApi,
+  listPatientsApi,
+  getApiErrorMessage,
+} from '@/api/api';
+import type {
+  BedApiFloor,
+  BedApiRoom,
+  BedApiBed,
+  BedActivityLogApi,
+  BedAnalyticsSummary,
+  BedIcuAnalytics,
+  Patient as ApiPatient,
+} from '@/api/api';
 
 // --- DATA TYPES & INTERFACES ---
 export interface PatientInfo {
@@ -89,187 +118,144 @@ export interface ActivityLog {
   timestamp: string;
 }
 
-// --- DUMMY INITIAL STRUCTURE & DATA ---
-const INITIAL_STRUCTURE: Floor[] = [
-  {
-    id: 'floor-1',
-    number: 1,
-    name: 'General Ward',
-    type: 'General',
-    description: 'Main medical & surgical general ward',
-    rooms: [
-      {
-        id: 'room-101',
-        number: '101',
-        name: 'Room 101',
-        type: 'General',
-        capacity: 3,
-        description: 'Standard multi-bed general room',
-        beds: [
-          { id: 'bed-A1', name: 'Bed A1', type: 'Standard', status: 'Available' },
-          { 
-            id: 'bed-A2', 
-            name: 'Bed A2', 
-            type: 'Standard', 
-            status: 'Occupied', 
-            patient: { id: 'PAT-1001', name: 'Rahul Sharma', age: 45, disease: 'Dengue', admissionDate: '2026-05-20', notes: 'Hydration therapy ongoing. Platelets monitoring.' },
-            allocationTime: '10:30 AM',
-            admissionDate: '2026-05-20'
-          },
-          { id: 'bed-A3', name: 'Bed A3', type: 'Standard', status: 'Cleaning' }
-        ]
-      },
-      {
-        id: 'room-102',
-        number: '102',
-        name: 'Room 102',
-        type: 'General',
-        capacity: 2,
-        description: 'Standard double-bed general room',
-        beds: [
-          { id: 'bed-B1', name: 'Bed B1', type: 'Standard', status: 'Reserved' },
-          { id: 'bed-B2', name: 'Bed B2', type: 'Standard', status: 'Available' }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'floor-2',
-    number: 2,
-    name: 'ICU Department',
-    type: 'ICU',
-    description: 'Intensive care department with critical life support',
-    rooms: [
-      {
-        id: 'room-201',
-        number: '201',
-        name: 'ICU Room 201',
-        type: 'ICU',
-        capacity: 3,
-        description: 'High dependency ICU unit',
-        beds: [
-          { 
-            id: 'bed-ICU-1', 
-            name: 'ICU Bed 1', 
-            type: 'ICU', 
-            status: 'Occupied', 
-            patient: { id: 'PAT-1002', name: 'Priya Patel', age: 32, disease: 'Pneumonia', admissionDate: '2026-05-22', notes: 'High flow oxygen mask support. Vitals stable.' },
-            allocationTime: '08:15 AM',
-            admissionDate: '2026-05-22'
-          },
-          { id: 'bed-ICU-2', name: 'ICU Bed 2', type: 'ICU', status: 'Maintenance' },
-          { id: 'bed-ICU-3', name: 'ICU Bed 3', type: 'ICU', status: 'Available' }
-        ]
-      },
-      {
-        id: 'room-202',
-        number: '202',
-        name: 'ICU Room 202',
-        type: 'ICU',
-        capacity: 2,
-        description: 'Cardiac intensive care ICU unit',
-        beds: [
-          { 
-            id: 'bed-ICU-4', 
-            name: 'ICU Bed 4', 
-            type: 'ICU', 
-            status: 'Occupied', 
-            patient: { id: 'PAT-1003', name: 'Amit Verma', age: 60, disease: 'Cardiac Observation', admissionDate: '2026-05-24', notes: 'Continuous ECG and blood pressure observation.' },
-            allocationTime: '02:00 PM',
-            admissionDate: '2026-05-24'
-          },
-          { id: 'bed-ICU-5', name: 'ICU Bed 5', type: 'ICU', status: 'Available' }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'floor-3',
-    number: 3,
-    name: 'Deluxe Rooms',
-    type: 'Deluxe',
-    description: 'Premium suite single-patient deluxe rooms',
-    rooms: [
-      {
-        id: 'room-301',
-        number: '301',
-        name: 'Deluxe Room 301',
-        type: 'Deluxe',
-        capacity: 1,
-        description: 'Executive deluxe private room',
-        beds: [
-          { id: 'bed-Deluxe-1', name: 'Deluxe Bed 1', type: 'Standard', status: 'Available' }
-        ]
-      },
-      {
-        id: 'room-302',
-        number: '302',
-        name: 'Deluxe Room 302',
-        type: 'Deluxe',
-        capacity: 1,
-        description: 'Super deluxe suite private room',
-        beds: [
-          { 
-            id: 'bed-Deluxe-2', 
-            name: 'Deluxe Bed 2', 
-            type: 'Standard', 
-            status: 'Occupied', 
-            patient: { id: 'PAT-1004', name: 'Sneha Joshi', age: 29, disease: 'Recovery', admissionDate: '2026-05-25', notes: 'Post-operative observation. Physical therapy starts tomorrow.' },
-            allocationTime: '11:00 AM',
-            admissionDate: '2026-05-25'
-          }
-        ]
-      }
-    ]
+function unwrapList<T>(res: unknown): T[] {
+  const r = res as { data?: T[] | { items?: T[] } };
+  if (Array.isArray(r?.data)) return r.data;
+  const nested = r?.data as { items?: T[] } | undefined;
+  if (Array.isArray(nested?.items)) return nested.items;
+  if (Array.isArray(res)) return res as T[];
+  return [];
+}
+
+function unwrapObject<T>(res: unknown): T | null {
+  const r = res as { data?: T };
+  return r?.data ?? (res as T) ?? null;
+}
+
+function calcAgeFromDob(dob?: string): number {
+  if (!dob) return 0;
+  const born = new Date(dob);
+  if (Number.isNaN(born.getTime())) return 0;
+  const today = new Date();
+  let age = today.getFullYear() - born.getFullYear();
+  const m = today.getMonth() - born.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < born.getDate())) age--;
+  return Math.max(age, 0);
+}
+
+function formatLogType(type: string): ActivityLog['type'] {
+  const t = type.toLowerCase();
+  if (t.includes('alloc')) return 'allocation';
+  if (t.includes('release')) return 'release';
+  if (t.includes('transfer')) return 'transfer';
+  return 'crud';
+}
+
+function normalizeBedStatus(status?: string): BedStatus {
+  const valid: BedStatus[] = ['Available', 'Occupied', 'Reserved', 'Cleaning', 'Maintenance'];
+  return valid.includes(status as BedStatus) ? (status as BedStatus) : 'Available';
+}
+
+function normalizeBedType(type?: string): BedType {
+  const valid: BedType[] = ['Standard', 'ICU', 'Ventilator', 'Pediatric', 'Emergency'];
+  return valid.includes(type as BedType) ? (type as BedType) : 'Standard';
+}
+
+function normalizeRoomType(type?: string): RoomType {
+  const valid: RoomType[] = ['General', 'ICU', 'Emergency', 'Deluxe', 'Private', 'Semi-Private'];
+  return valid.includes(type as RoomType) ? (type as RoomType) : 'General';
+}
+
+function mapApiPatientToInfo(p: ApiPatient): PatientInfo {
+  return {
+    id: String(p.id),
+    name: `${p.first_name} ${p.last_name}`.trim(),
+    age: calcAgeFromDob(p.dob),
+    disease: p.chronic_disease || p.medical_history || 'General admission',
+  };
+}
+
+function mapApiBedToBed(apiBed: BedApiBed): Bed {
+  const patientId = apiBed.patient_id ?? apiBed.patient?.id ?? apiBed.patient?.patient_id;
+  const patientName =
+    apiBed.patient_name ??
+    apiBed.patient?.name ??
+    apiBed.patient?.patient_name ??
+    apiBed.patient?.full_name;
+  const bed: Bed = {
+    id: String(apiBed.id),
+    name: apiBed.name,
+    type: normalizeBedType(apiBed.type),
+    status: normalizeBedStatus(apiBed.status),
+    allocationTime: apiBed.allocation_time,
+    admissionDate: apiBed.admission_date,
+  };
+  if (patientId || patientName) {
+    bed.patient = {
+      id: String(patientId ?? ''),
+      name: patientName ?? 'Patient',
+      age: apiBed.patient?.age ?? 0,
+      disease: apiBed.patient?.disease ?? '—',
+      notes: apiBed.notes ?? apiBed.patient?.notes,
+      admissionDate: apiBed.admission_date,
+    };
   }
-];
+  return bed;
+}
 
-const INITIAL_PATIENTS: PatientInfo[] = [
-  { id: 'PAT-1001', name: 'Rahul Sharma', age: 45, disease: 'Dengue' },
-  { id: 'PAT-1002', name: 'Priya Patel', age: 32, disease: 'Pneumonia' },
-  { id: 'PAT-1003', name: 'Amit Verma', age: 60, disease: 'Cardiac Observation' },
-  { id: 'PAT-1004', name: 'Sneha Joshi', age: 29, disease: 'Recovery' },
-  { id: 'PAT-1005', name: 'Aarav Kulkarni', age: 35, disease: 'High Fever' },
-  { id: 'PAT-1006', name: 'Meera Nair', age: 52, disease: 'Asthma' },
-  { id: 'PAT-1007', name: 'Rohan Gupta', age: 48, disease: 'Fractured Leg' }
-];
+function mapApiRoomToRoom(apiRoom: BedApiRoom): Room {
+  return {
+    id: String(apiRoom.id),
+    number: String(apiRoom.number),
+    name: apiRoom.name,
+    type: normalizeRoomType(apiRoom.type),
+    capacity: apiRoom.capacity,
+    description: apiRoom.description,
+    beds: (apiRoom.beds ?? []).map(mapApiBedToBed),
+  };
+}
 
-const INITIAL_LOGS: ActivityLog[] = [
-  { id: 'log-1', type: 'allocation', message: 'Assigned Rahul Sharma to Bed A2 (Floor 1)', timestamp: '2026-05-20 10:30 AM' },
-  { id: 'log-2', type: 'allocation', message: 'Assigned Priya Patel to ICU Bed 1 (Floor 2)', timestamp: '2026-05-22 08:15 AM' },
-  { id: 'log-3', type: 'allocation', message: 'Assigned Amit Verma to ICU Bed 4 (Floor 2)', timestamp: '2026-05-24 02:00 PM' },
-  { id: 'log-4', type: 'allocation', message: 'Assigned Sneha Joshi to Deluxe Bed 2 (Floor 3)', timestamp: '2026-05-25 11:00 AM' }
-];
+function mapApiFloorToFloor(apiFloor: BedApiFloor): Floor {
+  return {
+    id: String(apiFloor.id),
+    number: apiFloor.number,
+    name: apiFloor.name,
+    type: apiFloor.type,
+    description: apiFloor.description,
+    rooms: (apiFloor.rooms ?? []).map(mapApiRoomToRoom),
+  };
+}
+
+function mapApiLogToLog(log: BedActivityLogApi): ActivityLog {
+  return {
+    id: String(log.id),
+    type: formatLogType(log.type),
+    message: log.message,
+    timestamp: log.timestamp,
+  };
+}
+
+function getAllocatedPatientIds(floorList: Floor[]): Set<string> {
+  const ids = new Set<string>();
+  floorList.forEach((f) =>
+    f.rooms.forEach((r) =>
+      r.beds.forEach((b) => {
+        if (b.patient?.id) ids.add(String(b.patient.id));
+      })
+    )
+  );
+  return ids;
+}
+
 
 export function BedAllocationPage() {
-  // --- STATE PERSISTENCE ---
-  const [floors, setFloors] = useState<Floor[]>(() => {
-    const saved = localStorage.getItem('nexacare_bed_structure');
-    return saved ? JSON.parse(saved) : INITIAL_STRUCTURE;
-  });
-
-  const [patients, setPatients] = useState<PatientInfo[]>(() => {
-    const saved = localStorage.getItem('nexacare_patients_waiting');
-    return saved ? JSON.parse(saved) : INITIAL_PATIENTS;
-  });
-
-  const [logs, setLogs] = useState<ActivityLog[]>(() => {
-    const saved = localStorage.getItem('nexacare_bed_logs');
-    return saved ? JSON.parse(saved) : INITIAL_LOGS;
-  });
-
-  // Sync to local storage
-  useEffect(() => {
-    localStorage.setItem('nexacare_bed_structure', JSON.stringify(floors));
-  }, [floors]);
-
-  useEffect(() => {
-    localStorage.setItem('nexacare_patients_waiting', JSON.stringify(patients));
-  }, [patients]);
-
-  useEffect(() => {
-    localStorage.setItem('nexacare_bed_logs', JSON.stringify(logs));
-  }, [logs]);
+  const [floors, setFloors] = useState<Floor[]>([]);
+  const [patients, setPatients] = useState<PatientInfo[]>([]);
+  const [logs, setLogs] = useState<ActivityLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [analyticsSummary, setAnalyticsSummary] = useState<BedAnalyticsSummary | null>(null);
+  const [icuAnalytics, setIcuAnalytics] = useState<BedIcuAnalytics | null>(null);
 
   // --- FILTERS & SEARCH STATE ---
   const [searchQuery, setSearchQuery] = useState('');
@@ -297,26 +283,80 @@ export function BedAllocationPage() {
     }, 4000);
   };
 
-  const addActivityLog = (type: ActivityLog['type'], message: string) => {
-    const newLog: ActivityLog = {
-      id: `log-${Date.now()}`,
-      type,
-      message,
-      timestamp: new Date().toLocaleString('en-IN', {
-        dateStyle: 'short',
-        timeStyle: 'short'
-      })
-    };
-    setLogs(prev => [newLog, ...prev]);
-  };
-
   const toggleFloor = (id: string) => {
     setExpandedFloors(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const refreshFloors = useCallback(async (): Promise<Floor[]> => {
+    const res = await listFloorsApi();
+    const items = unwrapList<BedApiFloor>(res).map(mapApiFloorToFloor);
+    setFloors(items);
+    setExpandedFloors((prev) => {
+      const next = { ...prev };
+      items.forEach((f) => {
+        if (next[f.id] === undefined) next[f.id] = true;
+      });
+      return next;
+    });
+    return items;
+  }, []);
+
+  const refreshLogs = useCallback(async () => {
+    const res = await listBedActivityLogsApi();
+    setLogs(unwrapList<BedActivityLogApi>(res).map(mapApiLogToLog));
+  }, []);
+
+  const refreshAnalytics = useCallback(async () => {
+    const [summaryRes, icuRes] = await Promise.all([
+      getBedAnalyticsSummaryApi(),
+      getBedIcuAnalyticsApi(),
+    ]);
+    setAnalyticsSummary(unwrapObject<BedAnalyticsSummary>(summaryRes));
+    setIcuAnalytics(unwrapObject<BedIcuAnalytics>(icuRes));
+  }, []);
+
+  const refreshPatients = useCallback(async (floorList: Floor[]) => {
+    const res = await listPatientsApi({ page: 1, size: 200 });
+    const items = unwrapList<ApiPatient>(res).filter((p) => !p.is_deleted);
+    const allocated = getAllocatedPatientIds(floorList);
+    setPatients(
+      items
+        .filter((p) => !allocated.has(String(p.id)))
+        .map(mapApiPatientToInfo)
+    );
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const floorList = await refreshFloors();
+      await Promise.all([
+        refreshLogs(),
+        refreshAnalytics(),
+        refreshPatients(floorList),
+      ]);
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients]);
+
+  const refreshAfterMutation = useCallback(async () => {
+    try {
+      const floorList = await refreshFloors();
+      await Promise.all([refreshLogs(), refreshAnalytics(), refreshPatients(floorList)]);
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    }
+  }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients]);
+
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
+
   // --- KPI CALCULATIONS ---
   const kpis = useMemo(() => {
-    let totalFloors = floors.length;
     let totalRooms = 0;
     let totalBeds = 0;
     let occupied = 0;
@@ -325,11 +365,11 @@ export function BedAllocationPage() {
     let cleaning = 0;
     let maintenance = 0;
 
-    floors.forEach(f => {
+    floors.forEach((f) => {
       totalRooms += f.rooms.length;
-      f.rooms.forEach(r => {
+      f.rooms.forEach((r) => {
         totalBeds += r.beds.length;
-        r.beds.forEach(b => {
+        r.beds.forEach((b) => {
           switch (b.status) {
             case 'Occupied': occupied++; break;
             case 'Available': available++; break;
@@ -341,8 +381,17 @@ export function BedAllocationPage() {
       });
     });
 
-    return { totalFloors, totalRooms, totalBeds, occupied, available, reserved, cleaning, maintenance };
-  }, [floors]);
+    return {
+      totalFloors: analyticsSummary?.total_floors ?? floors.length,
+      totalRooms: analyticsSummary?.total_rooms ?? totalRooms,
+      totalBeds: analyticsSummary?.total_beds ?? totalBeds,
+      occupied: analyticsSummary?.occupied_beds ?? occupied,
+      available: analyticsSummary?.available_beds ?? available,
+      reserved,
+      cleaning,
+      maintenance,
+    };
+  }, [floors, analyticsSummary]);
 
   // --- MODALS CONTROL STATE ---
   const [floorModal, setFloorModal] = useState<{ open: boolean; mode: 'add' | 'edit'; floorId?: string } | null>(null);
@@ -399,67 +448,79 @@ export function BedAllocationPage() {
     setFloorRoomsDraft(prev => prev.map((room, i) => i === index ? { ...room, [field]: value } : room));
   };
 
-  const buildRoomsFromDrafts = (drafts: FloorRoomDraft[]): Room[] => {
-    const roomType = floorTypeToRoomType(floorType);
-    return drafts.map((draft, idx) => ({
-      id: `room-${Date.now()}-${idx}`,
-      number: draft.number.trim(),
-      name: draft.name.trim(),
-      type: roomType,
-      capacity: draft.bedCount,
-      description: draft.description.trim() || undefined,
-      beds: generateBedsForRoom(draft.number.trim(), draft.bedCount, roomType)
-    }));
-  };
-
   // Floor Submit
-  const handleFloorSubmit = (e: React.FormEvent) => {
+  const handleFloorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!floorName.trim()) return addToast('Floor name is required', 'error');
 
-    if (floorModal?.mode === 'add') {
-      for (let i = 0; i < floorRoomsDraft.length; i++) {
-        const draft = floorRoomsDraft[i];
-        if (!draft.number.trim() || !draft.name.trim()) {
-          return addToast(`Room ${i + 1}: number and name are required`, 'error');
+    setSubmitting(true);
+    try {
+      if (floorModal?.mode === 'add') {
+        for (let i = 0; i < floorRoomsDraft.length; i++) {
+          const draft = floorRoomsDraft[i];
+          if (!draft.number.trim() || !draft.name.trim()) {
+            return addToast(`Room ${i + 1}: number and name are required`, 'error');
+          }
+          if (draft.bedCount < 1) {
+            return addToast(`Room ${i + 1}: at least 1 bed is required`, 'error');
+          }
         }
-        if (draft.bedCount < 1) {
-          return addToast(`Room ${i + 1}: at least 1 bed is required`, 'error');
+
+        const floorRes = await createFloorApi({
+          number: Number(floorNum),
+          name: floorName.trim(),
+          type: floorType,
+          description: floorDesc.trim() || undefined,
+        });
+        const createdFloor = unwrapObject<BedApiFloor>(floorRes);
+        const floorId = createdFloor?.id;
+        if (!floorId) throw new Error('Floor created but ID missing');
+
+        const roomType = floorTypeToRoomType(floorType);
+        let totalBeds = 0;
+        for (const draft of floorRoomsDraft) {
+          const roomRes = await createRoomApi(floorId, {
+            number: Number(draft.number.trim()) || Date.now(),
+            name: draft.name.trim(),
+            type: roomType,
+            capacity: draft.bedCount,
+            description: draft.description.trim() || undefined,
+          });
+          const createdRoom = unwrapObject<BedApiRoom>(roomRes);
+          const roomId = createdRoom?.id;
+          if (!roomId) continue;
+          const beds = generateBedsForRoom(draft.number.trim(), draft.bedCount, roomType);
+          for (const bed of beds) {
+            await createBedApi(roomId, {
+              name: bed.name,
+              type: bed.type,
+              status: bed.status,
+            });
+            totalBeds++;
+          }
         }
-      }
 
-      const builtRooms = buildRoomsFromDrafts(floorRoomsDraft);
-      const totalBeds = builtRooms.reduce((sum, r) => sum + r.beds.length, 0);
-
-      const newFloor: Floor = {
-        id: `floor-${Date.now()}`,
-        number: Number(floorNum),
-        name: floorName,
-        type: floorType,
-        description: floorDesc,
-        rooms: builtRooms
-      };
-      setFloors(prev => [...prev, newFloor]);
-      setExpandedFloors(prev => ({ ...prev, [newFloor.id]: true }));
-      if (builtRooms.length > 0) {
-        addToast(`Floor ${floorNum} added with ${builtRooms.length} room(s) and ${totalBeds} bed(s)`);
-        addActivityLog('crud', `Added Floor ${floorNum} - ${floorName} with ${builtRooms.length} rooms and ${totalBeds} beds`);
-      } else {
-        addToast(`Floor "${floorName}" successfully added`);
-        addActivityLog('crud', `Added Floor ${floorNum} - ${floorName}`);
+        if (floorRoomsDraft.length > 0) {
+          addToast(`Floor ${floorNum} added with ${floorRoomsDraft.length} room(s) and ${totalBeds} bed(s)`);
+        } else {
+          addToast(`Floor "${floorName}" successfully added`);
+        }
+      } else if (floorModal?.mode === 'edit' && floorModal.floorId) {
+        const res = await updateFloorApi(floorModal.floorId, {
+          name: floorName.trim(),
+          number: Number(floorNum),
+          type: floorType,
+          description: floorDesc.trim() || undefined,
+        });
+        addToast(res?.message ?? `Floor "${floorName}" details updated`);
       }
-    } else if (floorModal?.mode === 'edit' && floorModal.floorId) {
-      setFloors(prev => prev.map(f => f.id === floorModal.floorId ? {
-        ...f,
-        name: floorName,
-        number: Number(floorNum),
-        type: floorType,
-        description: floorDesc
-      } : f));
-      addToast(`Floor "${floorName}" details updated`);
-      addActivityLog('crud', `Edited Floor ${floorNum} - ${floorName}`);
+      setFloorModal(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
     }
-    setFloorModal(null);
   };
 
   // Open Floor Modal
@@ -485,44 +546,50 @@ export function BedAllocationPage() {
   };
 
   // Room Submit
-  const handleRoomSubmit = (e: React.FormEvent) => {
+  const handleRoomSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!roomNum.trim() || !roomName.trim()) return addToast('Room number and name are required', 'error');
 
-    if (roomModal?.mode === 'add') {
-      const generatedBeds = generateBedsForRoom(roomNum, roomCapacity, roomType);
-
-      const newRoom: Room = {
-        id: `room-${Date.now()}`,
-        number: roomNum,
-        name: roomName,
-        type: roomType,
-        capacity: Number(roomCapacity),
-        description: roomDesc,
-        beds: generatedBeds
-      };
-
-      setFloors(prev => prev.map(f => f.id === roomModal.floorId ? {
-        ...f,
-        rooms: [...f.rooms, newRoom]
-      } : f));
-      addToast(`Room ${roomNum} added under Floor`);
-      addActivityLog('crud', `Added Room ${roomNum} (${roomType})`);
-    } else if (roomModal?.mode === 'edit' && roomModal.roomId) {
-      setFloors(prev => prev.map(f => f.id === roomModal.floorId ? {
-        ...f,
-        rooms: f.rooms.map(r => r.id === roomModal.roomId ? {
-          ...r,
-          number: roomNum,
-          name: roomName,
+    setSubmitting(true);
+    try {
+      if (roomModal?.mode === 'add') {
+        const roomRes = await createRoomApi(roomModal.floorId, {
+          number: Number(roomNum.trim()) || Date.now(),
+          name: roomName.trim(),
           type: roomType,
-          description: roomDesc
-        } : r)
-      } : f));
-      addToast(`Room ${roomNum} details updated`);
-      addActivityLog('crud', `Edited Room ${roomNum}`);
+          capacity: Number(roomCapacity),
+          description: roomDesc.trim() || undefined,
+        });
+        const createdRoom = unwrapObject<BedApiRoom>(roomRes);
+        const roomId = createdRoom?.id;
+        if (roomId) {
+          const generatedBeds = generateBedsForRoom(roomNum, roomCapacity, roomType);
+          for (const bed of generatedBeds) {
+            await createBedApi(roomId, {
+              name: bed.name,
+              type: bed.type,
+              status: bed.status,
+            });
+          }
+        }
+        addToast(`Room ${roomNum} added under Floor`);
+      } else if (roomModal?.mode === 'edit' && roomModal.roomId) {
+        const res = await updateRoomApi(roomModal.roomId, {
+          name: roomName.trim(),
+          capacity: Number(roomCapacity),
+          number: Number(roomNum.trim()) || undefined,
+          type: roomType,
+          description: roomDesc.trim() || undefined,
+        });
+        addToast(res?.message ?? `Room ${roomNum} details updated`);
+      }
+      setRoomModal(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
     }
-    setRoomModal(null);
   };
 
   // Open Room Modal
@@ -549,44 +616,34 @@ export function BedAllocationPage() {
   };
 
   // Bed Submit
-  const handleBedSubmit = (e: React.FormEvent) => {
+  const handleBedSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!bedName.trim()) return addToast('Bed label is required', 'error');
 
-    if (bedModal?.mode === 'add') {
-      const newBed: Bed = {
-        id: `bed-${Date.now()}`,
-        name: bedName,
-        type: bedType,
-        status: bedStatus
-      };
-
-      setFloors(prev => prev.map(f => f.id === bedModal.floorId ? {
-        ...f,
-        rooms: f.rooms.map(r => r.id === bedModal.roomId ? {
-          ...r,
-          beds: [...r.beds, newBed]
-        } : r)
-      } : f));
-      addToast(`Bed "${bedName}" successfully added`);
-      addActivityLog('crud', `Added Bed "${bedName}" under Room`);
-    } else if (bedModal?.mode === 'edit' && bedModal.bedId) {
-      setFloors(prev => prev.map(f => f.id === bedModal.floorId ? {
-        ...f,
-        rooms: f.rooms.map(r => r.id === bedModal.roomId ? {
-          ...r,
-          beds: r.beds.map(b => b.id === bedModal.bedId ? {
-            ...b,
-            name: bedName,
-            type: bedType,
-            status: bedStatus
-          } : b)
-        } : r)
-      } : f));
-      addToast(`Bed "${bedName}" details updated`);
-      addActivityLog('crud', `Edited Bed "${bedName}" details`);
+    setSubmitting(true);
+    try {
+      if (bedModal?.mode === 'add') {
+        const res = await createBedApi(bedModal.roomId, {
+          name: bedName.trim(),
+          type: bedType,
+          status: bedStatus,
+        });
+        addToast(res?.message ?? `Bed "${bedName}" successfully added`);
+      } else if (bedModal?.mode === 'edit' && bedModal.bedId) {
+        const res = await updateBedApi(bedModal.bedId, {
+          name: bedName.trim(),
+          type: bedType,
+          status: bedStatus,
+        });
+        addToast(res?.message ?? `Bed "${bedName}" details updated`);
+      }
+      setBedModal(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
     }
-    setBedModal(null);
   };
 
   // Open Bed Modal
@@ -629,24 +686,23 @@ export function BedAllocationPage() {
   };
 
   // Delete Execution
-  const executeDelete = () => {
+  const executeDelete = async () => {
     if (!deleteConfirm) return;
 
     const { type, floorId, roomId, bedId } = deleteConfirm;
 
-    // Safety checks: Prevent deleting elements containing occupied beds
     let hasOccupied = false;
     if (type === 'floor') {
-      const f = floors.find(x => x.id === floorId);
-      hasOccupied = f?.rooms.some(r => r.beds.some(b => b.status === 'Occupied')) ?? false;
+      const f = floors.find((x) => x.id === floorId);
+      hasOccupied = f?.rooms.some((r) => r.beds.some((b) => b.status === 'Occupied')) ?? false;
     } else if (type === 'room') {
-      const f = floors.find(x => x.id === floorId);
-      const r = f?.rooms.find(x => x.id === roomId);
-      hasOccupied = r?.beds.some(b => b.status === 'Occupied') ?? false;
+      const f = floors.find((x) => x.id === floorId);
+      const r = f?.rooms.find((x) => x.id === roomId);
+      hasOccupied = r?.beds.some((b) => b.status === 'Occupied') ?? false;
     } else if (type === 'bed') {
-      const f = floors.find(x => x.id === floorId);
-      const r = f?.rooms.find(x => x.id === roomId);
-      const b = r?.beds.find(x => x.id === bedId);
+      const f = floors.find((x) => x.id === floorId);
+      const r = f?.rooms.find((x) => x.id === roomId);
+      const b = r?.beds.find((x) => x.id === bedId);
       hasOccupied = b?.status === 'Occupied';
     }
 
@@ -656,94 +712,73 @@ export function BedAllocationPage() {
       return;
     }
 
-    if (type === 'floor') {
-      setFloors(prev => prev.filter(f => f.id !== floorId));
-      addToast('Floor successfully removed');
-      addActivityLog('crud', `Deleted Floor`);
-    } else if (type === 'room') {
-      setFloors(prev => prev.map(f => f.id === floorId ? {
-        ...f,
-        rooms: f.rooms.filter(r => r.id !== roomId)
-      } : f));
-      addToast('Room successfully removed');
-      addActivityLog('crud', `Deleted Room`);
-    } else if (type === 'bed') {
-      setFloors(prev => prev.map(f => f.id === floorId ? {
-        ...f,
-        rooms: f.rooms.map(r => r.id === roomId ? {
-          ...r,
-          beds: r.beds.filter(b => b.id !== bedId)
-        } : r)
-      } : f));
-      addToast('Bed successfully removed');
-      addActivityLog('crud', `Deleted Bed`);
+    setSubmitting(true);
+    try {
+      if (type === 'floor') {
+        const res = await deleteFloorApi(floorId);
+        addToast(res?.message ?? 'Floor successfully removed');
+      } else if (type === 'room' && roomId) {
+        const res = await deleteRoomApi(roomId);
+        addToast(res?.message ?? 'Room successfully removed');
+      } else if (type === 'bed' && bedId) {
+        const res = await deleteBedApi(bedId);
+        addToast(res?.message ?? 'Bed successfully removed');
+      }
+      setDeleteConfirm(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
     }
-
-    setDeleteConfirm(null);
   };
 
   // --- BED ALLOCATION LOGIC ---
 
   // Allocate Bed
-  const openAllocationModal = (floorId: string, roomId: string, bedId: string) => {
+  const openAllocationModal = async (floorId: string, roomId: string, bedId: string) => {
     setSelectedPatientId('');
     setAdmissionDate(new Date().toISOString().split('T')[0]);
     setAllocationNotes('');
     setAllocationModal({ open: true, floorId, roomId, bedId });
+    try {
+      await refreshPatients(floors);
+    } catch {
+      // waiting list falls back to last loaded patients
+    }
   };
 
-  const handleAllocationSubmit = (e: React.FormEvent) => {
+  const handleAllocationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPatientId) return addToast('Please select a patient', 'error');
     if (!allocationModal) return;
 
-    const patient = patients.find(p => p.id === selectedPatientId);
+    const patient = patients.find((p) => p.id === selectedPatientId);
     if (!patient) return;
 
-    // Check if patient is already allocated somewhere
-    let alreadyAllocated = false;
-    floors.forEach(f => {
-      f.rooms.forEach(r => {
-        r.beds.forEach(b => {
-          if (b.patient?.id === selectedPatientId) {
-            alreadyAllocated = true;
-          }
-        });
-      });
-    });
-
-    if (alreadyAllocated) {
+    const allocatedIds = getAllocatedPatientIds(floors);
+    if (allocatedIds.has(selectedPatientId)) {
       return addToast(`${patient.name} is already assigned to a bed! Transfer them instead.`, 'error');
     }
 
-    // Allocate patient
-    setFloors(prev => prev.map(f => f.id === allocationModal.floorId ? {
-      ...f,
-      rooms: f.rooms.map(r => r.id === allocationModal.roomId ? {
-        ...r,
-        beds: r.beds.map(b => b.id === allocationModal.bedId ? {
-          ...b,
-          status: 'Occupied',
-          admissionDate: admissionDate,
-          allocationTime: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-          patient: {
-            id: patient.id,
-            name: patient.name,
-            age: patient.age,
-            disease: patient.disease,
-            notes: allocationNotes,
-            admissionDate: admissionDate
-          }
-        } : b)
-      } : r)
-    } : f));
-
-    // Remove patient from waiting list
-    setPatients(prev => prev.filter(p => p.id !== selectedPatientId));
-
-    addToast(`Successfully allocated ${patient.name} to bed`);
-    addActivityLog('allocation', `Allocated ${patient.name} (${patient.id}) to ${allocationModal.bedId}`);
-    setAllocationModal(null);
+    setSubmitting(true);
+    try {
+      const admissionIso = admissionDate
+        ? new Date(`${admissionDate}T00:00:00`).toISOString()
+        : new Date().toISOString();
+      const res = await allocateBedApi(allocationModal.bedId, {
+        patientId: Number(selectedPatientId),
+        admissionDate: admissionIso,
+        notes: allocationNotes.trim() || undefined,
+      });
+      addToast(res?.message ?? `Successfully allocated ${patient.name} to bed`);
+      setAllocationModal(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // Release Bed Confirm
@@ -751,53 +786,23 @@ export function BedAllocationPage() {
     setReleaseConfirm({ floorId, roomId, bedId, patientName });
   };
 
-  const executeRelease = () => {
+  const executeRelease = async () => {
     if (!releaseConfirm) return;
-    const { floorId, roomId, bedId } = releaseConfirm;
+    const { bedId } = releaseConfirm;
 
-    // Find the patient to return to waiting list
-    let releasedPatient: PatientInfo | undefined;
-    floors.forEach(f => {
-      if (f.id === floorId) {
-        f.rooms.forEach(r => {
-          if (r.id === roomId) {
-            r.beds.forEach(b => {
-              if (b.id === bedId) {
-                releasedPatient = b.patient;
-              }
-            });
-          }
-        });
-      }
-    });
-
-    setFloors(prev => prev.map(f => f.id === floorId ? {
-      ...f,
-      rooms: f.rooms.map(r => r.id === roomId ? {
-        ...r,
-        beds: r.beds.map(b => b.id === bedId ? {
-          ...b,
-          status: 'Available',
-          patient: undefined,
-          admissionDate: undefined,
-          allocationTime: undefined
-        } : b)
-      } : r)
-    } : f));
-
-    if (releasedPatient) {
-      // Add back to waiting list
-      setPatients(prev => [...prev, {
-        id: releasedPatient!.id,
-        name: releasedPatient!.name,
-        age: releasedPatient!.age,
-        disease: releasedPatient!.disease
-      }]);
+    setSubmitting(true);
+    try {
+      const res = await releaseBedApi(bedId, {
+        dischargeNotes: 'Patient released from bed',
+      });
+      addToast(res?.message ?? 'Successfully released patient from bed');
+      setReleaseConfirm(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
     }
-
-    addToast(`Successfully released patient from bed`);
-    addActivityLog('release', `Released patient from ${bedId}`);
-    setReleaseConfirm(null);
   };
 
   // Transfer Bed
@@ -808,70 +813,29 @@ export function BedAllocationPage() {
     setTransferModal({ open: true, sourceFloorId, sourceRoomId, sourceBedId });
   };
 
-  const handleTransferSubmit = (e: React.FormEvent) => {
+  const handleTransferSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!targetFloorId || !targetRoomId || !targetBedId) {
       return addToast('Please select the complete destination location', 'error');
     }
     if (!transferModal) return;
 
-    const { sourceFloorId, sourceRoomId, sourceBedId } = transferModal;
+    const { sourceBedId } = transferModal;
 
-    // Get source patient info
-    let patientToTransfer: PatientInfo | undefined;
-    let sourceBedName = '';
-    floors.forEach(f => {
-      if (f.id === sourceFloorId) {
-        f.rooms.forEach(r => {
-          if (r.id === sourceRoomId) {
-            r.beds.forEach(b => {
-              if (b.id === sourceBedId) {
-                patientToTransfer = b.patient;
-                sourceBedName = b.name;
-              }
-            });
-          }
-        });
-      }
-    });
-
-    if (!patientToTransfer) return;
-
-    // Update state: Clear source bed, Populate target bed
-    setFloors(prev => prev.map(f => {
-      // Process source floor
-      let updatedRooms = f.rooms.map(r => {
-        let updatedBeds = r.beds.map(b => {
-          // If source bed, release it
-          if (f.id === sourceFloorId && r.id === sourceRoomId && b.id === sourceBedId) {
-            return {
-              ...b,
-              status: 'Available' as BedStatus,
-              patient: undefined,
-              admissionDate: undefined,
-              allocationTime: undefined
-            };
-          }
-          // If target bed, occupy it
-          if (f.id === targetFloorId && r.id === targetRoomId && b.id === targetBedId) {
-            return {
-              ...b,
-              status: 'Occupied' as BedStatus,
-              admissionDate: new Date().toISOString().split('T')[0],
-              allocationTime: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
-              patient: { ...patientToTransfer! }
-            };
-          }
-          return b;
-        });
-        return { ...r, beds: updatedBeds };
+    setSubmitting(true);
+    try {
+      const res = await transferBedApi({
+        sourceBedId: Number(sourceBedId),
+        targetBedId: Number(targetBedId),
       });
-      return { ...f, rooms: updatedRooms };
-    }));
-
-    addToast(`Successfully transferred ${patientToTransfer.name}`);
-    addActivityLog('transfer', `Transferred ${patientToTransfer.name} from ${sourceBedId} to ${targetBedId}`);
-    setTransferModal(null);
+      addToast(res?.message ?? 'Successfully transferred patient');
+      setTransferModal(null);
+      await refreshAfterMutation();
+    } catch (err) {
+      addToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // --- FILTERS & HIERARCHY TREE LOGIC ---
@@ -943,12 +907,18 @@ export function BedAllocationPage() {
   });
 
   const icuBedsStats = useMemo(() => {
+    if (icuAnalytics) {
+      return [
+        { name: 'ICU Beds Occupied', value: icuAnalytics.occupied_icu_beds, color: '#f43f5e' },
+        { name: 'ICU Beds Available', value: icuAnalytics.available_icu_beds, color: '#10b981' },
+      ];
+    }
     let total = 0;
     let occ = 0;
-    floors.forEach(f => {
-      f.rooms.forEach(r => {
+    floors.forEach((f) => {
+      f.rooms.forEach((r) => {
         if (r.type === 'ICU') {
-          r.beds.forEach(b => {
+          r.beds.forEach((b) => {
             total++;
             if (b.status === 'Occupied') occ++;
           });
@@ -957,9 +927,9 @@ export function BedAllocationPage() {
     });
     return [
       { name: 'ICU Beds Occupied', value: occ, color: '#f43f5e' },
-      { name: 'ICU Beds Available', value: total - occ, color: '#10b981' }
+      { name: 'ICU Beds Available', value: total - occ, color: '#10b981' },
     ];
-  }, [floors]);
+  }, [floors, icuAnalytics]);
 
   // --- EXPORT TO CSV ---
   const exportToCSV = () => {
@@ -1054,6 +1024,12 @@ export function BedAllocationPage() {
           </button>
         </div>
       </div>
+
+      {loading && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 text-center text-sm text-slate-500 font-semibold">
+          Loading floors, beds, analytics, and activity logs...
+        </div>
+      )}
 
       {/* --- KPI STAT CARDS --- */}
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
@@ -1225,7 +1201,11 @@ export function BedAllocationPage() {
             <div className="flex justify-between items-center border-t border-slate-100 pt-4 text-sm font-semibold text-slate-500">
               <span>Avg Occupancy Rate:</span>
               <span className="text-rose-600 font-bold text-base">
-                {kpis.totalBeds > 0 ? Math.round((kpis.occupied / kpis.totalBeds) * 100) : 0}%
+                {analyticsSummary?.utilization_percentage != null
+                  ? Math.round(analyticsSummary.utilization_percentage)
+                  : kpis.totalBeds > 0
+                    ? Math.round((kpis.occupied / kpis.totalBeds) * 100)
+                    : 0}%
               </span>
             </div>
           </div>
@@ -1258,9 +1238,11 @@ export function BedAllocationPage() {
               <div className="absolute text-center">
                 <span className="text-[10px] text-slate-400 font-bold block uppercase">ICU Load</span>
                 <span className="text-2xl font-black text-rose-600">
-                  {icuBedsStats[0].value + icuBedsStats[1].value > 0
-                    ? Math.round((icuBedsStats[0].value / (icuBedsStats[0].value + icuBedsStats[1].value)) * 100)
-                    : 0}%
+                  {icuAnalytics?.icu_utilization_percentage != null
+                    ? Math.round(icuAnalytics.icu_utilization_percentage)
+                    : icuBedsStats[0].value + icuBedsStats[1].value > 0
+                      ? Math.round((icuBedsStats[0].value / (icuBedsStats[0].value + icuBedsStats[1].value)) * 100)
+                      : 0}%
                 </span>
               </div>
             </div>
@@ -1690,15 +1672,17 @@ export function BedAllocationPage() {
                                                     ) : (
                                                       // If Cleaning or Maintenance, allow to mark Available
                                                       <button
-                                                        onClick={() => {
-                                                          setFloors(prev => prev.map(f => f.id === floor.id ? {
-                                                            ...f,
-                                                            rooms: f.rooms.map(r => r.id === room.id ? {
-                                                              ...r,
-                                                              beds: r.beds.map(b => b.id === bed.id ? { ...b, status: 'Available' } : b)
-                                                            } : r)
-                                                          } : f));
-                                                          addToast(`Bed "${bed.name}" marked vacant and available`);
+                                                        onClick={async () => {
+                                                          try {
+                                                            await updateBedApi(bed.id, {
+                                                              name: bed.name,
+                                                              status: 'Available',
+                                                            });
+                                                            addToast(`Bed "${bed.name}" marked vacant and available`);
+                                                            await refreshAfterMutation();
+                                                          } catch (err) {
+                                                            addToast(getApiErrorMessage(err), 'error');
+                                                          }
                                                         }}
                                                         className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[10px] transition-colors"
                                                       >
@@ -1770,15 +1754,13 @@ export function BedAllocationPage() {
               {/* Add Patient preset directly */}
               <div className="border-t border-slate-100 pt-3">
                 <button
-                  onClick={() => {
-                    const preset = [
-                      { id: `PAT-${Date.now()}`, name: 'Rohan Gupta', age: 48, disease: 'Fractured Leg' },
-                      { id: `PAT-${Date.now() + 1}`, name: 'Meera Nair', age: 52, disease: 'Asthma' },
-                      { id: `PAT-${Date.now() + 2}`, name: 'Aarav Kulkarni', age: 35, disease: 'High Fever' }
-                    ];
-                    const random = preset[Math.floor(Math.random() * preset.length)];
-                    setPatients(prev => [...prev, random]);
-                    addToast(`Added patient ${random.name} to waiting list`);
+                  onClick={async () => {
+                    try {
+                      await refreshPatients(floors);
+                      addToast('Waiting list refreshed from patient registry');
+                    } catch (err) {
+                      addToast(getApiErrorMessage(err), 'error');
+                    }
                   }}
                   className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-dashed border-slate-300 hover:border-indigo-400 hover:text-indigo-650 text-slate-500 text-xs font-bold transition-all cursor-pointer"
                 >

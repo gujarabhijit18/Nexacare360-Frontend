@@ -216,6 +216,47 @@ export declare const addDoctorScheduleApi: (
   }
 ) => Promise<ApiResponse<DoctorScheduleSlot>>;
 
+export interface Department {
+  department_id: number;
+  department_name: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PaginatedDepartments {
+  items: Department[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface CreateDepartmentPayload {
+  department_name: string;
+}
+
+export declare const listDepartmentsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedDepartments>>;
+
+export declare const getDepartmentByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<Department>>;
+
+export declare const createDepartmentApi: (
+  payload: CreateDepartmentPayload
+) => Promise<ApiResponse<Department>>;
+
+export declare const updateDepartmentApi: (
+  id: number | string,
+  payload: CreateDepartmentPayload
+) => Promise<ApiResponse<Department>>;
+
+export declare const deleteDepartmentApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export declare const listPatientsApi: (params?: {
   page?: number;
   size?: number;
@@ -441,6 +482,131 @@ export declare const getCalendarAppointmentsApi: (params?: {
   message?: string;
   data?: any[];
 }>;
+
+export interface BedApiPatient {
+  id?: number;
+  patient_id?: number;
+  name?: string;
+  patient_name?: string;
+  full_name?: string;
+  age?: number;
+  disease?: string;
+  notes?: string;
+  admission_date?: string;
+}
+
+export interface BedApiBed {
+  id: number;
+  name: string;
+  type: string;
+  status: string;
+  patient_id?: number;
+  patient?: BedApiPatient;
+  patient_name?: string;
+  allocation_time?: string;
+  admission_date?: string;
+  notes?: string;
+}
+
+export interface BedApiRoom {
+  id: number;
+  number: number | string;
+  name: string;
+  type: string;
+  capacity: number;
+  description?: string;
+  beds?: BedApiBed[];
+}
+
+export interface BedApiFloor {
+  id: number;
+  number: number;
+  name: string;
+  type: string;
+  description?: string;
+  rooms?: BedApiRoom[];
+}
+
+export interface BedActivityLogApi {
+  id: number | string;
+  type: string;
+  message: string;
+  timestamp: string;
+  floor_id?: number;
+  room_id?: number;
+  bed_id?: number;
+  patient_id?: number;
+}
+
+export interface BedAnalyticsSummary {
+  total_floors: number;
+  total_rooms: number;
+  total_beds: number;
+  occupied_beds: number;
+  available_beds: number;
+  utilization_percentage: number;
+}
+
+export interface BedIcuAnalytics {
+  total_icu_beds: number;
+  occupied_icu_beds: number;
+  available_icu_beds: number;
+  icu_utilization_percentage: number;
+}
+
+export declare const listFloorsApi: () => Promise<ApiResponse<BedApiFloor[]>>;
+export declare const createFloorApi: (payload: {
+  number: number;
+  name: string;
+  type: string;
+  description?: string;
+}) => Promise<ApiResponse<BedApiFloor>>;
+export declare const updateFloorApi: (
+  floorId: number | string,
+  payload: Partial<{ number: number; name: string; type: string; description: string }>
+) => Promise<ApiResponse<BedApiFloor>>;
+export declare const deleteFloorApi: (floorId: number | string) => Promise<ApiResponse<unknown>>;
+export declare const createRoomApi: (
+  floorId: number | string,
+  payload: {
+    number: number;
+    name: string;
+    type: string;
+    capacity: number;
+    description?: string;
+  }
+) => Promise<ApiResponse<BedApiRoom>>;
+export declare const updateRoomApi: (
+  roomId: number | string,
+  payload: Partial<{ number: number; name: string; type: string; capacity: number; description: string }>
+) => Promise<ApiResponse<BedApiRoom>>;
+export declare const deleteRoomApi: (roomId: number | string) => Promise<ApiResponse<unknown>>;
+export declare const createBedApi: (
+  roomId: number | string,
+  payload: { name: string; type: string; status: string }
+) => Promise<ApiResponse<BedApiBed>>;
+export declare const updateBedApi: (
+  bedId: number | string,
+  payload: Partial<{ name: string; type: string; status: string }>
+) => Promise<ApiResponse<BedApiBed>>;
+export declare const deleteBedApi: (bedId: number | string) => Promise<ApiResponse<unknown>>;
+export declare const allocateBedApi: (
+  bedId: number | string,
+  payload: { patientId: number; admissionDate: string; notes?: string }
+) => Promise<ApiResponse<unknown>>;
+export declare const transferBedApi: (payload: {
+  sourceBedId: number;
+  targetBedId: number;
+}) => Promise<ApiResponse<unknown>>;
+export declare const releaseBedApi: (
+  bedId: number | string,
+  payload: { dischargeNotes?: string }
+) => Promise<ApiResponse<unknown>>;
+export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) => Promise<
+  ApiResponse<BedActivityLogApi[]>
+>;
+export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
+export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
 
 declare const api: unknown;
 export default api;
