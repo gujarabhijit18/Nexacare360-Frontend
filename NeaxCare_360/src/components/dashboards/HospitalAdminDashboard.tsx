@@ -6,12 +6,11 @@ import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { cn } from '@/lib/utils';
 import { OccupancyChart } from '@/components/charts/OccupancyChart';
 import { RevenueForecastChart } from '@/components/charts/RevenueForecastChart';
-import { AIInsightCard } from '@/components/ai/AIInsightCard';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { AIReportWidget } from '@/components/ai/AIReportWidget';
 import { AIPredictionChart } from '@/components/ai/AIPredictionChart';
-import { getInsightsForRole, getRecommendationsForRole } from '@/utils/dataSelectors';
+import { getRecommendationsForRole } from '@/utils/dataSelectors';
 import { demoStaff } from '@/data/staff';
 import { queuePrediction, appointmentTrends } from '@/data/forecast';
 import { demoInventory } from '@/data/inventory';
@@ -62,7 +61,6 @@ export function HospitalAdminDashboard() {
   const { patients, appointments } = useApp();
   const { role } = useParams();
   const navigate = useNavigate();
-  const insights = getInsightsForRole('admin');
   const recommendations = getRecommendationsForRole('admin');
   const lowStock = demoInventory.filter(i => i.status !== 'In Stock').length;
 
@@ -111,11 +109,7 @@ export function HospitalAdminDashboard() {
         <BentoCell span={2}>
           <AIPredictionChart title="AI Queue Prediction" subtitle="Wait times by hour" data={queuePrediction.map(q => ({ label: q.hour, actual: q.wait, predicted: q.predicted }))} labelKey="label" />
         </BentoCell>
-        {insights.map((ins) => (
-          <BentoCell key={ins.id}>
-            <AIInsightCard title={ins.title} description={ins.description} confidence={ins.confidence} trend={ins.trend} />
-          </BentoCell>
-        ))}
+
         <BentoCell span={2}>
           <RevenueForecastChart />
         </BentoCell>
@@ -146,14 +140,7 @@ export function HospitalAdminDashboard() {
             <p className="text-xs text-slate-400">Low / out of stock</p>
           </GlassCard>
         </BentoCell>
-        <BentoCell span={2}>
-          <AISmartTable title="Staff Management" columns={[
-            { key: 'name', label: 'Name' },
-            { key: 'department', label: 'Department' },
-            { key: 'shift', label: 'Shift' },
-            { key: 'status', label: 'Status', render: (r) => <span className="capitalize">{String(r.status).replace('-', ' ')}</span> },
-          ]} data={demoStaff} />
-        </BentoCell>
+
         <BentoCell span={2}>
           <AIReportWidget title="AI Smart Reports" summary="Weekly operations report generated with 96% confidence. Revenue, occupancy, and staffing metrics included." confidence={96} />
         </BentoCell>

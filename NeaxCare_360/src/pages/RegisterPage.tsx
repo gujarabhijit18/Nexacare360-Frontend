@@ -75,7 +75,7 @@ function mapApiRoleName(roleName: string): UserRole {
 }
 
 export function RegisterPage() {
-  const { currentUser, login, loginWithApiUser } = useApp();
+  const { currentUser } = useApp();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
@@ -86,7 +86,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [roleName, setRoleName] = useState('Patient');
   const [showPassword, setShowPassword] = useState(false);
-  
+
   const [rolesList, setRolesList] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -97,18 +97,22 @@ export function RegisterPage() {
       try {
         const response = await getRolesApi();
         if (response && response.success && Array.isArray(response.data)) {
-          setRolesList(response.data);
-          if (response.data.length > 0) {
-            if (response.data.includes('Patient')) {
+          // Normalizing the roles list to always hold pure string names
+          const processedRoles = response.data.map((item: any) =>
+            typeof item === 'object' && item !== null ? (item.name || item.role_name || String(item)) : String(item)
+          );
+
+          setRolesList(processedRoles);
+          if (processedRoles.length > 0) {
+            if (processedRoles.includes('Patient')) {
               setRoleName('Patient');
             } else {
-              setRoleName(response.data[0]);
+              setRoleName(processedRoles[0]);
             }
           }
         }
       } catch (err) {
         console.error('Failed to load roles', err);
-        // Fallback roles
         setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Lab']);
       }
     };
@@ -195,7 +199,6 @@ export function RegisterPage() {
         <div
           className="absolute bottom-0 right-0 w-64 h-64 rounded-full bg-purple-100/70 translate-x-1/3 translate-y-1/3 pointer-events-none"
           aria-hidden
-          default-id="bg-accent-circle"
         />
 
         <div className="relative z-10 w-full max-w-2xl">
@@ -230,11 +233,10 @@ export function RegisterPage() {
                       key={rName}
                       type="button"
                       onClick={() => setRoleName(rName)}
-                      className={`flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-[#5B2D6E] bg-purple-50/50 text-[#5B2D6E] shadow-sm shadow-purple-100 ring-1 ring-[#5B2D6E]'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
-                      }`}
+                      className={`flex flex-col items-center justify-center p-3.5 rounded-xl border text-center transition-all cursor-pointer ${isSelected
+                        ? 'border-[#5B2D6E] bg-purple-50/50 text-[#5B2D6E] shadow-sm shadow-purple-100 ring-1 ring-[#5B2D6E]'
+                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50/50'
+                        }`}
                     >
                       <div className={`p-2 rounded-lg mb-2 transition-colors ${isSelected ? 'bg-purple-100/50 text-[#5B2D6E]' : 'bg-slate-50 text-slate-400'}`}>
                         {details.icon}

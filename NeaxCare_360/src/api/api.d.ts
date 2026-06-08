@@ -1,3 +1,4 @@
+
 export type AvailabilityStatus = 'available' | 'unavailable' | 'on_leave';
 
 export interface Doctor {
