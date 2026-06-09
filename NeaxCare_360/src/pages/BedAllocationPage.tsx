@@ -4,7 +4,7 @@ import {
   Bed, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
   ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, Wrench,
   Info, UserPlus, UserMinus, Move, X,
-  TrendingUp, Activity, BadgeCheck, Clock
+  TrendingUp, Activity, BadgeCheck, Clock, Loader2
 } from 'lucide-react';
 import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
@@ -130,6 +130,14 @@ function unwrapList<T>(res: unknown): T[] {
 function unwrapObject<T>(res: unknown): T | null {
   const r = res as { data?: T };
   return r?.data ?? (res as T) ?? null;
+}
+
+function checkResponse<T>(res: T): T {
+  const r = res as any;
+  if (r && r.success === false) {
+    throw r;
+  }
+  return res;
 }
 
 function calcAgeFromDob(dob?: string): number {
@@ -453,6 +461,14 @@ export function BedAllocationPage() {
     e.preventDefault();
     if (!floorName.trim()) return addToast('Floor name is required', 'error');
 
+    const payload = {
+      number: Number(floorNum),
+      name: floorName.trim(),
+      type: floorType,
+      description: floorDesc.trim() || undefined,
+    };
+    console.log('[BedAllocation - FloorSubmit] Request payload:', payload);
+
     setSubmitting(true);
     try {
       if (floorModal?.mode === 'add') {
@@ -466,12 +482,8 @@ export function BedAllocationPage() {
           }
         }
 
-        const floorRes = await createFloorApi({
-          number: Number(floorNum),
-          name: floorName.trim(),
-          type: floorType,
-          description: floorDesc.trim() || undefined,
-        });
+        const floorRes = checkResponse(await createFloorApi(payload));
+        console.log('[BedAllocation - CreateFloor] API response:', floorRes);
         const createdFloor = unwrapObject<BedApiFloor>(floorRes);
         const floorId = createdFloor?.id;
         if (!floorId) throw new Error('Floor created but ID missing');
@@ -479,25 +491,20 @@ export function BedAllocationPage() {
         const roomType = floorTypeToRoomType(floorType);
         let totalBeds = 0;
         for (const draft of floorRoomsDraft) {
-          const roomRes = await createRoomApi(floorId, {
+          const roomPayload = {
             number: Number(draft.number.trim()) || Date.now(),
             name: draft.name.trim(),
             type: roomType,
             capacity: draft.bedCount,
             description: draft.description.trim() || undefined,
-          });
+          };
+          console.log('[BedAllocation - CreateRoomInFloor] Request payload:', roomPayload);
+          const roomRes = checkResponse(await createRoomApi(floorId, roomPayload));
+          console.log('[BedAllocation - CreateRoomInFloor] API response:', roomRes);
           const createdRoom = unwrapObject<BedApiRoom>(roomRes);
           const roomId = createdRoom?.id;
           if (!roomId) continue;
-          const beds = generateBedsForRoom(draft.number.trim(), draft.bedCount, roomType);
-          for (const bed of beds) {
-            await createBedApi(roomId, {
-              name: bed.name,
-              type: bed.type,
-              status: bed.status,
-            });
-            totalBeds++;
-          }
+          totalBeds += createdRoom?.beds?.length ?? draft.bedCount;
         }
 
         if (floorRoomsDraft.length > 0) {
@@ -506,17 +513,15 @@ export function BedAllocationPage() {
           addToast(`Floor "${floorName}" successfully added`);
         }
       } else if (floorModal?.mode === 'edit' && floorModal.floorId) {
-        const res = await updateFloorApi(floorModal.floorId, {
-          name: floorName.trim(),
-          number: Number(floorNum),
-          type: floorType,
-          description: floorDesc.trim() || undefined,
-        });
+        console.log('[BedAllocation - UpdateFloor] Request payload:', payload);
+        const res = checkResponse(await updateFloorApi(floorModal.floorId, payload));
+        console.log('[BedAllocation - UpdateFloor] API response:', res);
         addToast(res?.message ?? `Floor "${floorName}" details updated`);
       }
       setFloorModal(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - FloorSubmit] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -553,39 +558,34 @@ export function BedAllocationPage() {
     setSubmitting(true);
     try {
       if (roomModal?.mode === 'add') {
-        const roomRes = await createRoomApi(roomModal.floorId, {
+        const payload = {
           number: Number(roomNum.trim()) || Date.now(),
           name: roomName.trim(),
           type: roomType,
           capacity: Number(roomCapacity),
           description: roomDesc.trim() || undefined,
-        });
-        const createdRoom = unwrapObject<BedApiRoom>(roomRes);
-        const roomId = createdRoom?.id;
-        if (roomId) {
-          const generatedBeds = generateBedsForRoom(roomNum, roomCapacity, roomType);
-          for (const bed of generatedBeds) {
-            await createBedApi(roomId, {
-              name: bed.name,
-              type: bed.type,
-              status: bed.status,
-            });
-          }
-        }
+        };
+        console.log('[BedAllocation - CreateRoom] Request payload:', payload);
+        const roomRes = checkResponse(await createRoomApi(roomModal.floorId, payload));
+        console.log('[BedAllocation - CreateRoom] API response:', roomRes);
         addToast(`Room ${roomNum} added under Floor`);
       } else if (roomModal?.mode === 'edit' && roomModal.roomId) {
-        const res = await updateRoomApi(roomModal.roomId, {
+        const payload = {
           name: roomName.trim(),
           capacity: Number(roomCapacity),
           number: Number(roomNum.trim()) || undefined,
           type: roomType,
           description: roomDesc.trim() || undefined,
-        });
+        };
+        console.log('[BedAllocation - UpdateRoom] Request payload:', payload);
+        const res = checkResponse(await updateRoomApi(roomModal.roomId, payload));
+        console.log('[BedAllocation - UpdateRoom] API response:', res);
         addToast(res?.message ?? `Room ${roomNum} details updated`);
       }
       setRoomModal(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - RoomSubmit] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -620,26 +620,28 @@ export function BedAllocationPage() {
     e.preventDefault();
     if (!bedName.trim()) return addToast('Bed label is required', 'error');
 
+    const payload = {
+      name: bedName.trim(),
+      type: bedType,
+      status: bedStatus,
+    };
     setSubmitting(true);
     try {
       if (bedModal?.mode === 'add') {
-        const res = await createBedApi(bedModal.roomId, {
-          name: bedName.trim(),
-          type: bedType,
-          status: bedStatus,
-        });
+        console.log('[BedAllocation - CreateBed] Request payload:', payload);
+        const res = checkResponse(await createBedApi(bedModal.roomId, payload));
+        console.log('[BedAllocation - CreateBed] API response:', res);
         addToast(res?.message ?? `Bed "${bedName}" successfully added`);
       } else if (bedModal?.mode === 'edit' && bedModal.bedId) {
-        const res = await updateBedApi(bedModal.bedId, {
-          name: bedName.trim(),
-          type: bedType,
-          status: bedStatus,
-        });
+        console.log('[BedAllocation - UpdateBed] Request payload:', payload);
+        const res = checkResponse(await updateBedApi(bedModal.bedId, payload));
+        console.log('[BedAllocation - UpdateBed] API response:', res);
         addToast(res?.message ?? `Bed "${bedName}" details updated`);
       }
       setBedModal(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - BedSubmit] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -690,6 +692,7 @@ export function BedAllocationPage() {
     if (!deleteConfirm) return;
 
     const { type, floorId, roomId, bedId } = deleteConfirm;
+    console.log('[BedAllocation - Delete] Request:', { type, floorId, roomId, bedId });
 
     let hasOccupied = false;
     if (type === 'floor') {
@@ -715,18 +718,22 @@ export function BedAllocationPage() {
     setSubmitting(true);
     try {
       if (type === 'floor') {
-        const res = await deleteFloorApi(floorId);
+        const res = checkResponse(await deleteFloorApi(floorId));
+        console.log('[BedAllocation - DeleteFloor] API response:', res);
         addToast(res?.message ?? 'Floor successfully removed');
       } else if (type === 'room' && roomId) {
-        const res = await deleteRoomApi(roomId);
+        const res = checkResponse(await deleteRoomApi(roomId));
+        console.log('[BedAllocation - DeleteRoom] API response:', res);
         addToast(res?.message ?? 'Room successfully removed');
       } else if (type === 'bed' && bedId) {
-        const res = await deleteBedApi(bedId);
+        const res = checkResponse(await deleteBedApi(bedId));
+        console.log('[BedAllocation - DeleteBed] API response:', res);
         addToast(res?.message ?? 'Bed successfully removed');
       }
       setDeleteConfirm(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - Delete] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -766,15 +773,19 @@ export function BedAllocationPage() {
       const admissionIso = admissionDate
         ? new Date(`${admissionDate}T00:00:00`).toISOString()
         : new Date().toISOString();
-      const res = await allocateBedApi(allocationModal.bedId, {
+      const payload = {
         patientId: Number(selectedPatientId),
         admissionDate: admissionIso,
         notes: allocationNotes.trim() || undefined,
-      });
+      };
+      console.log('[BedAllocation - AllocateBed] Request payload:', payload);
+      const res = checkResponse(await allocateBedApi(allocationModal.bedId, payload));
+      console.log('[BedAllocation - AllocateBed] API response:', res);
       addToast(res?.message ?? `Successfully allocated ${patient.name} to bed`);
       setAllocationModal(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - AllocateBed] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -790,15 +801,19 @@ export function BedAllocationPage() {
     if (!releaseConfirm) return;
     const { bedId } = releaseConfirm;
 
+    const payload = {
+      dischargeNotes: 'Patient released from bed',
+    };
+    console.log('[BedAllocation - ReleaseBed] Request payload:', payload);
     setSubmitting(true);
     try {
-      const res = await releaseBedApi(bedId, {
-        dischargeNotes: 'Patient released from bed',
-      });
+      const res = checkResponse(await releaseBedApi(bedId, payload));
+      console.log('[BedAllocation - ReleaseBed] API response:', res);
       addToast(res?.message ?? 'Successfully released patient from bed');
       setReleaseConfirm(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - ReleaseBed] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -822,16 +837,20 @@ export function BedAllocationPage() {
 
     const { sourceBedId } = transferModal;
 
+    const payload = {
+      sourceBedId: Number(sourceBedId),
+      targetBedId: Number(targetBedId),
+    };
+    console.log('[BedAllocation - TransferBed] Request payload:', payload);
     setSubmitting(true);
     try {
-      const res = await transferBedApi({
-        sourceBedId: Number(sourceBedId),
-        targetBedId: Number(targetBedId),
-      });
+      const res = checkResponse(await transferBedApi(payload));
+      console.log('[BedAllocation - TransferBed] API response:', res);
       addToast(res?.message ?? 'Successfully transferred patient');
       setTransferModal(null);
       await refreshAfterMutation();
     } catch (err) {
+      console.error('[BedAllocation - TransferBed] Error response:', err);
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -971,7 +990,7 @@ export function BedAllocationPage() {
   return (
     <div className="space-y-6 text-slate-800 pb-12">
       {/* Toast notifications display */}
-      <div className="fixed top-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+      <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2 max-w-sm pointer-events-none">
         <AnimatePresence>
           {toasts.map(t => (
             <motion.div
@@ -983,7 +1002,13 @@ export function BedAllocationPage() {
                 t.type === 'error' ? 'bg-rose-500' : t.type === 'info' ? 'bg-blue-500' : 'bg-emerald-500'
               }`}
             >
-              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              {t.type === 'error' ? (
+                <AlertTriangle className="h-5 w-5 shrink-0" />
+              ) : t.type === 'info' ? (
+                <Info className="h-5 w-5 shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-5 w-5 shrink-0" />
+              )}
               <span>{t.message}</span>
             </motion.div>
           ))}
@@ -1771,24 +1796,6 @@ export function BedAllocationPage() {
 
             </div>
 
-            {/* Quick guide card */}
-            <div className="bg-gradient-to-br from-indigo-900 to-indigo-950 text-white rounded-3xl p-5 shadow-lg relative overflow-hidden text-left">
-              <div className="absolute right-0 bottom-0 text-white/5 pointer-events-none">
-                <Bed className="h-32 w-32 translate-x-6 translate-y-6" />
-              </div>
-              <h3 className="text-sm font-black flex items-center gap-1.5">
-                <BadgeCheck className="h-4.5 w-4.5 text-cyan-400" />
-                Quick Allocation Guide
-              </h3>
-              <ul className="text-[10px] text-slate-300 font-semibold space-y-2 mt-3 list-disc pl-3">
-                <li>Check patient waiting registry in this panel</li>
-                <li>Find any <span className="text-emerald-400 font-bold">"Available"</span> bed from hierarchy tree</li>
-                <li>Click <span className="text-emerald-400 font-bold">"Allocate"</span> button to assign the patient</li>
-                <li>To free up a bed, click <span className="text-rose-400 font-bold">"Release"</span> button on the bed card</li>
-                <li>Use transfer <span className="text-cyan-400 font-bold">"Move"</span> button to swap beds directly</li>
-              </ul>
-            </div>
-
           </div>
 
         </div>
@@ -1928,14 +1935,17 @@ export function BedAllocationPage() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Save Floor
                 </button>
                 <button
                   type="button"
                   onClick={() => setFloorModal(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2025,14 +2035,17 @@ export function BedAllocationPage() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Save Room
                 </button>
                 <button
                   type="button"
                   onClick={() => setRoomModal(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2100,14 +2113,17 @@ export function BedAllocationPage() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Save Bed
                 </button>
                 <button
                   type="button"
                   onClick={() => setBedModal(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2176,14 +2192,17 @@ export function BedAllocationPage() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm cursor-pointer shadow-md"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Confirm Allocation
                 </button>
                 <button
                   type="button"
                   onClick={() => setAllocationModal(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2274,14 +2293,17 @@ export function BedAllocationPage() {
               <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-750 text-white font-bold text-sm cursor-pointer shadow-md"
+                  disabled={submitting}
+                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-750 text-white font-bold text-sm cursor-pointer shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
+                  {submitting && <Loader2 className="animate-spin h-4 w-4" />}
                   Confirm Transfer
                 </button>
                 <button
                   type="button"
                   onClick={() => setTransferModal(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer"
+                  disabled={submitting}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-semibold text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Cancel
                 </button>
@@ -2310,13 +2332,16 @@ export function BedAllocationPage() {
             <div className="flex gap-2">
               <button
                 onClick={executeRelease}
-                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
+                disabled={submitting}
+                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {submitting && <Loader2 className="animate-spin h-3.5 w-3.5" />}
                 Confirm Release
               </button>
               <button
                 onClick={() => setReleaseConfirm(null)}
-                className="flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer"
+                disabled={submitting}
+                className="flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -2341,13 +2366,16 @@ export function BedAllocationPage() {
             <div className="flex gap-2">
               <button
                 onClick={executeDelete}
-                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
+                disabled={submitting}
+                className="flex-1 py-2.5 bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {submitting && <Loader2 className="animate-spin h-3.5 w-3.5" />}
                 Delete Now
               </button>
               <button
                 onClick={() => setDeleteConfirm(null)}
-                className="flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer"
+                disabled={submitting}
+                className="flex-1 py-2.5 border border-slate-200 hover:bg-slate-50 text-slate-500 font-semibold text-xs rounded-xl cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
