@@ -414,4 +414,44 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+// BILLING & PAYMENTS
+export const createBillApi = async (payload) =>
+  handleApiRequest(() => api.post("/billing", payload));
+
+export const listBillsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/billing", { params }));
+
+export const getBillByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/billing/${id}`));
+
+export const updateBillApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/billing/${id}`, payload));
+
+export const deleteBillApi = async (id) =>
+  handleApiRequest(() => api.delete(`/billing/${id}`));
+
+export const collectPaymentApi = async (id, payload) =>
+  handleApiRequest(() => api.post(`/billing/${id}/payment`, payload));
+
+export const processRefundApi = async (id, payload) =>
+  handleApiRequest(() => api.post(`/billing/${id}/refund`, payload));
+
+export const getInvoicePdfApi = async (id) =>
+  api.get(`/billing/${id}/invoice`, { responseType: "blob" });
+
+export const getDailyReportApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/billing/reports/daily", { params }));
+
+export const getMonthlyReportApi = async () =>
+  handleApiRequest(() => api.get("/billing/reports/monthly"));
+
+export const getYearlyReportApi = async () =>
+  handleApiRequest(() => api.get("/billing/reports/yearly"));
+
+export const getPendingPaymentsApi = async () =>
+  handleApiRequest(() => api.get("/billing/pending-payments"));
+
+export const getRevenueSummaryApi = async () =>
+  handleApiRequest(() => api.get("/billing/revenue-summary"));
+
 export default api;

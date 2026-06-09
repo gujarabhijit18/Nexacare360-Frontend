@@ -608,5 +608,20 @@ export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) 
 export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
 export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
 
-declare const api: unknown;
+// Billing & Payments API declarations
+export declare const createBillApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const listBillsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getBillByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const updateBillApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteBillApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const collectPaymentApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const processRefundApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const getInvoicePdfApi: (id: number | string) => Promise<any>;
+export declare const getDailyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getMonthlyReportApi: () => Promise<ApiResponse<any>>;
+export declare const getYearlyReportApi: () => Promise<ApiResponse<any>>;
+export declare const getPendingPaymentsApi: () => Promise<ApiResponse<any>>;
+export declare const getRevenueSummaryApi: () => Promise<ApiResponse<any>>;
+
+declare const api: any;
 export default api;

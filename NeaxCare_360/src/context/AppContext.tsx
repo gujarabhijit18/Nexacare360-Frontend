@@ -155,7 +155,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const res = await listAppointmentsApi({ page: 1, size: 100 });
       if (res?.success && res?.data?.items) {
-        const mapped = res.data.items.map(mapApiAppointmentToFrontend);
+        const mapped = res.data.items.map((item: any) => mapApiAppointmentToFrontend(item));
         setAppointments(mapped);
       }
     } catch (error) {

@@ -217,7 +217,7 @@ export const AppointmentsPage: React.FC = () => {
         };
         const res = await listAppointmentsApi(params);
         if (res?.success && res?.data) {
-          fetched = (res.data.items || []).map(mapApiAppointmentToFrontend);
+          fetched = (res.data.items || []).map((item: any) => mapApiAppointmentToFrontend(item));
           setTotalPages(res.data.pages || 1);
           setTotalItems(res.data.total || 0);
         } else {
@@ -243,7 +243,7 @@ export const AppointmentsPage: React.FC = () => {
         });
 
         if (res?.success && res?.data) {
-          fetched = (res.data || []).map(mapApiAppointmentToFrontend);
+          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item));
         } else {
           setError(res?.message || 'Failed to fetch calendar data.');
         }
