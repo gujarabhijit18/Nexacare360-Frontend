@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, SupplierCard, StatusBadge } from '../components';
-import { pharmacySuppliers } from '../data';
+import { usePharmacy } from '../context/PharmacyContext';
 import type { Supplier } from '../types';
 
 const emptySupplier: Supplier = {
@@ -16,7 +16,7 @@ const emptySupplier: Supplier = {
 };
 
 export function PharmacySuppliersPage() {
-  const [suppliers, setSuppliers] = useState<Supplier[]>(pharmacySuppliers);
+  const { suppliers, addSupplier, updateSupplier, deleteSupplier } = usePharmacy();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [form, setForm] = useState<Supplier>(emptySupplier);
@@ -79,7 +79,7 @@ export function PharmacySuppliersPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSuppliers((prev) => prev.filter((item) => item.id !== row.id))}
+                  onClick={() => deleteSupplier(row.id)}
                   className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
                 >
                   <Trash2 size={12} />
@@ -146,11 +146,11 @@ export function PharmacySuppliersPage() {
                 type="button"
                 onClick={() => {
                   const next = { ...form, id: form.id || `SUP-${Date.now()}` };
-                  setSuppliers((prev) =>
-                    prev.some((supplier) => supplier.id === next.id)
-                      ? prev.map((supplier) => (supplier.id === next.id ? next : supplier))
-                      : [next, ...prev]
-                  );
+                  if (suppliers.some((s) => s.id === next.id)) {
+                    updateSupplier(next);
+                  } else {
+                    addSupplier(next);
+                  }
                   setOpen(false);
                 }}
                 className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold"

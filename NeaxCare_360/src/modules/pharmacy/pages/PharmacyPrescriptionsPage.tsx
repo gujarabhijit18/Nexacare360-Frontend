@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Eye, X } from 'lucide-react';
+import { Eye, X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
-import { pharmacyPrescriptions } from '../data';
+import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 
 export function PharmacyPrescriptionsPage() {
+  const { medicines, prescriptions } = usePharmacy();
+  const { role } = useParams<{ role: string }>();
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
 
-  const rows = pharmacyPrescriptions.filter((item) => {
+  const rows = prescriptions.filter((item) => {
     const matchesSearch =
       item.id.toLowerCase().includes(search.toLowerCase()) ||
       item.patientName.toLowerCase().includes(search.toLowerCase()) ||
@@ -18,6 +22,45 @@ export function PharmacyPrescriptionsPage() {
     const matchesStatus = status === 'All' || item.status === status;
     return matchesSearch && matchesStatus;
   });
+
+  const getMedicineValidation = (name: string) => {
+    const med = medicines.find((m) => m.name.toLowerCase() === name.toLowerCase());
+    if (!med) {
+      return { status: 'Not Found', text: 'Not Found in Catalog', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', valid: false };
+    }
+    if (med.status === 'Expired') {
+      return { status: 'Expired', text: `Expired (${med.expiryDate})`, color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', valid: false };
+    }
+    if (med.quantity <= 0) {
+      return { status: 'Out of Stock', text: 'Out of Stock', color: 'text-rose-400 bg-rose-500/10 border-rose-500/20', valid: false };
+    }
+    if (med.status === 'Low Stock') {
+      return { status: 'Low Stock', text: `Low Stock (${med.quantity} left)`, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20', valid: true };
+    }
+    return { status: 'Available', text: `Available (${med.quantity} left)`, color: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20', valid: true };
+  };
+
+  const handleValidateAndBill = (prescription: Prescription) => {
+    const invoiceItems = prescription.medicines.map((medName) => {
+      const med = medicines.find((m) => m.name.toLowerCase() === medName.toLowerCase());
+      return {
+        medicineId: med?.id ?? `MED-TEMP-${Date.now()}`,
+        medicineName: med?.name ?? medName,
+        unitPrice: med?.price ?? 50,
+        quantity: 1,
+      };
+    });
+
+    navigate(`/${role}/pharmacy-billing`, {
+      state: {
+        prefilledInvoice: {
+          patientName: prescription.patientName,
+          items: invoiceItems,
+          prescriptionId: prescription.id,
+        },
+      },
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -62,40 +105,66 @@ export function PharmacyPrescriptionsPage() {
         <>
           <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelected(null)} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-white">Prescription Details</h3>
               <button type="button" onClick={() => setSelected(null)} className="p-1 rounded hover:bg-white/5 text-slate-300">
                 <X size={15} />
               </button>
             </div>
-            <div className="space-y-2 text-xs">
-              <p className="text-slate-400">
-                ID: <span className="text-white font-semibold">{selected.id}</span>
-              </p>
-              <p className="text-slate-400">
-                Patient: <span className="text-white">{selected.patientName}</span>
-              </p>
-              <p className="text-slate-400">
-                Doctor: <span className="text-white">{selected.doctorName}</span>
-              </p>
-              <p className="text-slate-400">
-                Date: <span className="text-white">{selected.date}</span>
-              </p>
-              <div>
-                <p className="text-slate-400 mb-1">Medicines</p>
-                <div className="flex flex-wrap gap-2">
-                  {selected.medicines.map((medicine) => (
-                    <span key={medicine} className="text-[10px] px-2 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-300">
-                      {medicine}
-                    </span>
-                  ))}
+            <div className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3 text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
+                <p>ID: <span className="text-white font-semibold">{selected.id}</span></p>
+                <p>Date: <span className="text-white">{selected.date}</span></p>
+                <p>Patient: <span className="text-white font-semibold">{selected.patientName}</span></p>
+                <p>Doctor: <span className="text-white">{selected.doctorName}</span></p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">Prescribed Medicines & Stock Validation</p>
+                <div className="space-y-2">
+                  {selected.medicines.map((medicineName) => {
+                    const validation = getMedicineValidation(medicineName);
+                    return (
+                      <div key={medicineName} className="flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5">
+                        <div className="flex items-center gap-2">
+                          {validation.valid ? (
+                            <CheckCircle size={14} className="text-emerald-500 shrink-0" />
+                          ) : (
+                            <AlertCircle size={14} className="text-rose-500 shrink-0" />
+                          )}
+                          <span className="text-white font-medium">{medicineName}</span>
+                        </div>
+                        <span className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold ${validation.color}`}>
+                          {validation.text}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
+
               <p className="text-slate-400">
-                Notes: <span className="text-white">{selected.notes}</span>
+                Notes: <span className="text-white">{selected.notes || '—'}</span>
               </p>
-              <div className="pt-2">
-                <StatusBadge status={selected.status} />
+
+              <div className="flex items-center justify-between pt-2 border-t border-white/5">
+                <div>
+                  <span className="text-slate-450 mr-2 text-[10px] uppercase font-bold">Status:</span>
+                  <StatusBadge status={selected.status} />
+                </div>
+                {selected.status !== 'Completed' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleValidateAndBill(selected);
+                      setSelected(null);
+                    }}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white font-bold text-xs shadow-md"
+                  >
+                    <ShoppingCart size={13} />
+                    Validate & Create Bill
+                  </button>
+                )}
               </div>
             </div>
           </div>

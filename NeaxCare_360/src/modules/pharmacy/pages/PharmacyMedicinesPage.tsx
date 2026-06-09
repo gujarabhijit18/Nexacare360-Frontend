@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react';
 import { Plus, Trash2, Pencil } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
-import { pharmacyMedicines } from '../data';
+import { usePharmacy } from '../context/PharmacyContext';
 import type { Medicine } from '../types';
 
 const PAGE_SIZE = 6;
 
 export function PharmacyMedicinesPage() {
-  const [medicines, setMedicines] = useState<Medicine[]>(pharmacyMedicines);
+  const { medicines, addMedicine, updateMedicine, deleteMedicine } = usePharmacy();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [page, setPage] = useState(1);
@@ -141,11 +141,11 @@ export function PharmacyMedicinesPage() {
         initialValue={editing}
         onClose={() => setModalOpen(false)}
         onSave={(medicine) => {
-          setMedicines((prev) =>
-            prev.some((m) => m.id === medicine.id)
-              ? prev.map((m) => (m.id === medicine.id ? medicine : m))
-              : [medicine, ...prev]
-          );
+          if (medicines.some((m) => m.id === medicine.id)) {
+            updateMedicine(medicine);
+          } else {
+            addMedicine(medicine);
+          }
           setModalOpen(false);
         }}
       />
@@ -169,7 +169,7 @@ export function PharmacyMedicinesPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setMedicines((prev) => prev.filter((m) => m.id !== deleteTarget.id));
+                  deleteMedicine(deleteTarget.id);
                   setDeleteTarget(null);
                 }}
                 className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold"

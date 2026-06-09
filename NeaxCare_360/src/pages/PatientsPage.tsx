@@ -36,6 +36,7 @@ import type {
   FamilyMember,
   PatientStatus,
 } from '@/api/api';
+import { useApp } from '@/context/AppContext';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -137,6 +138,7 @@ function hasActiveFilters(filters: {
 }
 
 export function PatientsPage() {
+  const { activeRole } = useApp();
   const [patients, setPatients] = useState<PatientApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -720,12 +722,14 @@ export function PatientsPage() {
         >
           Reset
         </Button>
-        <Button
-          onClick={openAddModal}
-          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
-        >
-          <Plus size={14} className="mr-1" /> Add Patient
-        </Button>
+        {activeRole !== 'nurse' && (
+          <Button
+            onClick={openAddModal}
+            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+          >
+            <Plus size={14} className="mr-1" /> Add Patient
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -791,21 +795,25 @@ export function PatientsPage() {
                           >
                             <Eye size={14} />
                           </button>
-                          <button
-                            onClick={() => {
-                              const p = patients.find((x) => x.id === numericId);
-                              if (p) openEditModal(p);
-                            }}
-                            className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            onClick={() => requestDelete(numericId)}
-                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {activeRole !== 'nurse' && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  const p = patients.find((x) => x.id === numericId);
+                                  if (p) openEditModal(p);
+                                }}
+                                className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => requestDelete(numericId)}
+                                className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       );
                     },
@@ -869,18 +877,22 @@ export function PatientsPage() {
                     >
                       <Eye size={13} />
                     </button>
-                    <button
-                      onClick={() => openEditModal(patient)}
-                      className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      onClick={() => requestDelete(patient.id)}
-                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    {activeRole !== 'nurse' && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(patient)}
+                          className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          onClick={() => requestDelete(patient.id)}
+                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -928,19 +940,23 @@ export function PatientsPage() {
                       >
                         <Eye size={13} />
                       </button>
-                      <button
-                        onClick={() => openEditModal(patient)}
-                        className="p-1 text-slate-500 hover:text-amber-600"
-                      >
-                        <Edit2 size={13} />
-                      </button>
-                      <button
-                        onClick={() => requestDelete(patient.id)}
-                        className="p-1 text-slate-500 hover:text-rose-600"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
+                    {activeRole !== 'nurse' && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(patient)}
+                          className="p-1 text-slate-500 hover:text-amber-600"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          onClick={() => requestDelete(patient.id)}
+                          className="p-1 text-slate-500 hover:text-rose-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                   </div>
                 </div>
               ))}
@@ -995,7 +1011,7 @@ export function PatientsPage() {
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex gap-2">
-                  {selectedPatient && (
+                  {selectedPatient && activeRole !== 'nurse' && (
                     <>
                       <Button
                         size="sm"
