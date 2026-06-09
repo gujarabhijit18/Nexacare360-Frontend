@@ -307,7 +307,7 @@ function LanguageDropdown({
 
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
-  const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment } = useApp();
+  const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment, patients, addPatient } = useApp();
 
 
 
@@ -546,6 +546,33 @@ export function PatientAIAssistantPage() {
     }
     setMobileError('');
 
+    // Check if the patient already exists in the patients list
+    const existingPatient = patients.find(
+      p => p.phone === patientMobile || p.name.toLowerCase() === patientName.trim().toLowerCase()
+    );
+
+    const patientId = existingPatient ? existingPatient.id : `P-${1000 + patients.length + 1}`;
+
+    if (!existingPatient) {
+      addPatient({
+        name: patientName.trim(),
+        age: 35,
+        gender: 'Male',
+        bloodType: 'O+',
+        phone: patientMobile,
+        email: `${patientName.trim().toLowerCase().replace(/\s+/g, '.')}@example.com`,
+        address: 'Registered via Patient AI Assistant',
+        lastVisit: date,
+        status: 'Outpatient',
+        room: 'Outpatient Clinic 1',
+        primaryDoctor: doc.name,
+        vitals: { heartRate: 75, bloodPressure: '120/80', temperature: '98.6°F', oxygenLevel: 98 },
+        symptoms: symptomsText ? [symptomsText] : [],
+        allergies: [],
+        medications: []
+      });
+    }
+
     const newAppointment: PatientAppointment = {
       id: `PAPT-${Math.floor(Math.random() * 900) + 100}`,
       doctorName: doc.name,
@@ -590,7 +617,7 @@ export function PatientAIAssistantPage() {
     // Call central bookAppointment context action to update Appointments Page calendar
     const centralSpecialty = doc.name === 'Dr. Alexander Ross' ? 'Cardiology' : doc.specialty.split(' (')[0];
     bookAppointment({
-      patientId: 'P-1099',
+      patientId: patientId,
       patientName: patientName || 'Abhijeet Gujar',
       doctorName: doc.name,
       specialty: centralSpecialty,
