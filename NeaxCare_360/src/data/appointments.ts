@@ -1,6 +1,7 @@
 export interface Appointment {
   id: string;
   patientId: string;
+  doctorId?: string;
   patientName: string;
   doctorName: string;
   specialty: string;
@@ -10,6 +11,63 @@ export interface Appointment {
   type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency';
   room: string;
   notes: string;
+}
+
+export interface AppointmentNameLookups {
+  patientsById?: Record<string, { first_name?: string; last_name?: string }>;
+  doctorsById?: Record<string, { first_name?: string; last_name?: string; specialization?: string }>;
+}
+
+function formatPatientName(person: { first_name?: string; last_name?: string }): string {
+  return `${person.first_name || ''} ${person.last_name || ''}`.trim();
+}
+
+function formatDoctorName(person: { first_name?: string; last_name?: string }): string {
+  const name = formatPatientName(person);
+  return name ? `Dr. ${name}` : '';
+}
+
+export function buildAppointmentNameLookups(
+  patients: { id: number | string; first_name?: string; last_name?: string }[],
+  doctors: { id: number | string; first_name?: string; last_name?: string; specialization?: string }[]
+): AppointmentNameLookups {
+  const patientsById: Record<string, { first_name?: string; last_name?: string }> = {};
+  const doctorsById: Record<string, { first_name?: string; last_name?: string; specialization?: string }> = {};
+
+  for (const patient of patients) {
+    patientsById[String(patient.id)] = patient;
+  }
+  for (const doctor of doctors) {
+    doctorsById[String(doctor.id)] = doctor;
+  }
+
+  return { patientsById, doctorsById };
+}
+
+export function enrichAppointmentsWithNames(
+  appointments: Appointment[],
+  lookups: AppointmentNameLookups
+): Appointment[] {
+  if (!lookups.patientsById && !lookups.doctorsById) return appointments;
+
+  return appointments.map((appt) => {
+    let { patientName, doctorName, specialty } = appt;
+
+    const patient = lookups.patientsById?.[appt.patientId];
+    if (patient) {
+      const name = formatPatientName(patient);
+      if (name) patientName = name;
+    }
+
+    const doctor = appt.doctorId ? lookups.doctorsById?.[appt.doctorId] : undefined;
+    if (doctor) {
+      const name = formatDoctorName(doctor);
+      if (name) doctorName = name;
+      if (doctor.specialization) specialty = doctor.specialization;
+    }
+
+    return { ...appt, patientName, doctorName, specialty };
+  });
 }
 
 export const demoAppointments: Appointment[] = [];
@@ -22,16 +80,31 @@ export const queuePatients = [
   { id: 'Q-5', patientName: 'Clinton Barton', type: 'Consultation', doctor: 'Dr. Sarah Vance', queueNo: 'A-14', waitTime: '30 min', status: 'Waiting' }
 ];
 
-export function mapApiAppointmentToFrontend(item: any): Appointment {
-  const patientName = item.patient
-    ? `${item.patient.first_name || ''} ${item.patient.last_name || ''}`.trim()
-    : item.patient_name || `Patient #${item.patient_id}`;
+export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentNameLookups): Appointment {
+  let patientName = '';
+  if (item.patient) {
+    patientName = formatPatientName(item.patient);
+  } else if (item.patient_name) {
+    patientName = String(item.patient_name).trim();
+  } else if (lookups?.patientsById?.[String(item.patient_id)]) {
+    patientName = formatPatientName(lookups.patientsById[String(item.patient_id)]);
+  }
 
-  const doctorName = item.doctor
-    ? `Dr. ${item.doctor.first_name || ''} ${item.doctor.last_name || ''}`.trim()
-    : item.doctor_name || `Doctor #${item.doctor_id}`;
+  let doctorName = '';
+  if (item.doctor) {
+    doctorName = formatDoctorName(item.doctor);
+  } else if (item.doctor_name) {
+    const rawName = String(item.doctor_name).trim();
+    doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
+  } else if (lookups?.doctorsById?.[String(item.doctor_id)]) {
+    doctorName = formatDoctorName(lookups.doctorsById[String(item.doctor_id)]);
+  }
 
-  const specialty = item.doctor?.specialization || item.specialty || 'General Medicine';
+  const specialty =
+    item.doctor?.specialization ||
+    lookups?.doctorsById?.[String(item.doctor_id)]?.specialization ||
+    item.specialty ||
+    'General Medicine';
 
   // Map backend status to frontend status
   let status: Appointment['status'] = 'Scheduled';
@@ -56,8 +129,9 @@ export function mapApiAppointmentToFrontend(item: any): Appointment {
   return {
     id: String(item.id),
     patientId: String(item.patient_id),
+    doctorId: String(item.doctor_id),
     patientName: patientName || 'Unknown Patient',
-    doctorName: doctorName || 'Dr. Alexander Ross',
+    doctorName: doctorName || 'Unknown Doctor',
     specialty: specialty,
     date: item.appointment_date || item.date || '',
     time: timeStr,
