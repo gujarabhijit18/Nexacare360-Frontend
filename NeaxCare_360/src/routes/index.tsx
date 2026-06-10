@@ -48,6 +48,11 @@ import {
   PharmacyReportsPage,
   PharmacySuppliersPage,
 } from '@/modules/pharmacy/pages';
+import {
+  TokenQueuePage,
+  ReceptionBillingPage,
+  CheckInCheckOutPage,
+} from '@/modules/reception/pages';
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -102,6 +107,9 @@ export function AppRoutes() {
         <Route path="pharmacy-suppliers" element={<PharmacySuppliersPage />} />
         <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
         <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
+        <Route path="reception-token-queue" element={<TokenQueuePage />} />
+        <Route path="reception-billing" element={<ReceptionBillingPage />} />
+        <Route path="reception-check-in" element={<CheckInCheckOutPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
         <Route path="department-management" element={<DepartmentManagementPage />} />

@@ -623,5 +623,14 @@ export declare const getYearlyReportApi: () => Promise<ApiResponse<any>>;
 export declare const getPendingPaymentsApi: () => Promise<ApiResponse<any>>;
 export declare const getRevenueSummaryApi: () => Promise<ApiResponse<any>>;
 
+// Token / Queue Management API declarations
+export declare const listTokensApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const generateTokenApi: (payload: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const callNextPatientApi: () => Promise<ApiResponse<any>>;
+export declare const updateTokenStatusApi: (
+  id: number | string,
+  payload: Record<string, any>
+) => Promise<ApiResponse<any>>;
+
 declare const api: any;
 export default api;

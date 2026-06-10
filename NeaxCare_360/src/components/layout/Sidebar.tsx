@@ -24,6 +24,9 @@ import {
   Bed,
   Truck,
   Building,
+  ListOrdered,
+  Receipt,
+  LogIn,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
@@ -50,6 +53,9 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   profile: User,
   settings: Settings,
   'ai-assistant': Bot,
+  'reception-token-queue': ListOrdered,
+  'reception-billing': Receipt,
+  'reception-check-in': LogIn,
 };
 
 const LABELS: Record<PageId, string> = {
@@ -75,6 +81,9 @@ const LABELS: Record<PageId, string> = {
   profile: 'Profile',
   settings: 'Settings',
   'ai-assistant': 'AI Assistant',
+  'reception-token-queue': 'Token / Queue Management',
+  'reception-billing': 'Basic Billing Information',
+  'reception-check-in': 'Check-In / Check-Out',
 };
 
 interface SidebarProps {

@@ -30,7 +30,10 @@ export type PageId =
   | 'pharmacy-billing'
   | 'pharmacy-suppliers'
   | 'pharmacy-purchases'
-  | 'pharmacy-reports';
+  | 'pharmacy-reports'
+  | 'reception-token-queue'
+  | 'reception-billing'
+  | 'reception-check-in';
 
 interface AppContextType {
   // Auth state

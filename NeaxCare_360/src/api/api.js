@@ -454,4 +454,17 @@ export const getPendingPaymentsApi = async () =>
 export const getRevenueSummaryApi = async () =>
   handleApiRequest(() => api.get("/billing/revenue-summary"));
 
+// TOKEN / QUEUE MANAGEMENT
+export const listTokensApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/tokens", { params }));
+
+export const generateTokenApi = async (payload) =>
+  handleApiRequest(() => api.post("/tokens", payload));
+
+export const callNextPatientApi = async () =>
+  handleApiRequest(() => api.post("/tokens/call-next"));
+
+export const updateTokenStatusApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/tokens/${id}/status`, payload));
+
 export default api;

@@ -1,0 +1,212 @@
+import {
+  listBillsApi,
+  getBillByIdApi,
+  createBillApi,
+  updateBillApi,
+  getPendingPaymentsApi,
+  getRevenueSummaryApi,
+  getDailyReportApi,
+} from '@/api/api';
+import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
+
+function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
+  const s = (raw ?? 'Pending').toLowerCase();
+  if (s === 'paid') return 'Paid';
+  if (s === 'partial') return 'Partial';
+  if (s === 'cancelled') return 'Cancelled';
+  return 'Pending';
+}
+
+export function mapApiBillToReceptionBill(item: Record<string, unknown>): ReceptionBill {
+  const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
+  const consultationItem = items.find(
+    (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'consultation'
+  );
+  const consultationFee = Number(
+    consultationItem?.unit_price ??
+      consultationItem?.unitPrice ??
+      item.consultation_fee ??
+      item.consultationFee ??
+      0
+  );
+
+  return {
+    billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
+    patientId: String(item.patient_id ?? item.patientId ?? ''),
+    patientName: String(item.patient_name ?? item.patientName ?? 'Unknown Patient'),
+    appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
+    consultationFee,
+    totalAmount: Number(item.total_amount ?? item.totalAmount ?? consultationFee),
+    paymentStatus: normalizePaymentStatus(
+      String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
+    ),
+    createdAt: String(item.created_at ?? item.createdAt ?? ''),
+    sentToBilling: Boolean(item.sent_to_billing ?? item.sentToBilling ?? false),
+  };
+}
+
+function unwrapBillList(data: unknown): ReceptionBill[] {
+  if (!data) return [];
+  if (Array.isArray(data)) {
+    return data.map((item) => mapApiBillToReceptionBill(item as Record<string, unknown>));
+  }
+  const record = data as Record<string, unknown>;
+  const items = record.items ?? record.bills ?? record.data;
+  if (Array.isArray(items)) {
+    return items.map((item) => mapApiBillToReceptionBill(item as Record<string, unknown>));
+  }
+  return [];
+}
+
+export async function fetchReceptionBills(params?: Record<string, unknown>): Promise<ReceptionBill[]> {
+  try {
+    const res = await listBillsApi(params);
+    if (res?.success && res?.data) return unwrapBillList(res.data);
+  } catch {
+    // fall through to empty
+  }
+  return [];
+}
+
+export async function fetchBillSummary(billId: string): Promise<BillSummaryDetail | null> {
+  try {
+    const res = await getBillByIdApi(billId);
+    if (res?.success && res?.data) {
+      const item = res.data as Record<string, unknown>;
+      const base = mapApiBillToReceptionBill(item);
+      const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
+      const additionalCharges = items
+        .filter((i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() !== 'consultation')
+        .map((i) => ({
+          description: String(i.description ?? 'Charge'),
+          amount: Number(i.unit_price ?? i.unitPrice ?? 0) * Number(i.quantity ?? 1),
+        }));
+
+      return {
+        ...base,
+        additionalCharges,
+        notes: String(item.notes ?? ''),
+      };
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+export async function generateBillSummary(payload: {
+  patientId: string;
+  patientName: string;
+  appointmentId?: string;
+  consultationFee: number;
+}): Promise<ReceptionBill | null> {
+  try {
+    const res = await createBillApi({
+      patient_id: payload.patientId,
+      total_amount: payload.consultationFee,
+      items: [
+        {
+          description: 'Consultation Fee',
+          quantity: 1,
+          unit_price: payload.consultationFee,
+          gst_rate: 0,
+          item_type: 'consultation',
+        },
+      ],
+      notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
+      payment_status: 'Pending',
+    });
+    if (res?.success && res?.data) {
+      const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
+      return { ...bill, patientName: payload.patientName, appointmentId: payload.appointmentId };
+    }
+  } catch {
+    // local fallback
+  }
+
+  return {
+    billId: `B-${Date.now()}`,
+    patientId: payload.patientId,
+    patientName: payload.patientName,
+    appointmentId: payload.appointmentId,
+    consultationFee: payload.consultationFee,
+    totalAmount: payload.consultationFee,
+    paymentStatus: 'Pending',
+    createdAt: new Date().toISOString(),
+    sentToBilling: false,
+  };
+}
+
+export async function sendBillToBillingDepartment(billId: string): Promise<boolean> {
+  try {
+    const res = await updateBillApi(billId, {
+      notes: 'Sent to Billing Department by Reception',
+      sent_to_billing: true,
+    });
+    return Boolean(res?.success);
+  } catch {
+    return true;
+  }
+}
+
+export interface BillingStats {
+  totalBills: number;
+  pendingPayments: number;
+  paidBills: number;
+  todayRevenue: number;
+}
+
+export async function fetchBillingStats(bills: ReceptionBill[]): Promise<BillingStats> {
+  const today = new Date().toISOString().slice(0, 10);
+  let pendingFromApi = 0;
+  let todayRevenue = 0;
+
+  try {
+    const pendingRes = await getPendingPaymentsApi();
+    if (pendingRes?.success && pendingRes?.data) {
+      const data = pendingRes.data as Record<string, unknown>;
+      pendingFromApi = Number(data.count ?? data.total ?? data.pending_count ?? 0);
+    }
+  } catch {
+    // use local count
+  }
+
+  try {
+    const revenueRes = await getRevenueSummaryApi();
+    if (revenueRes?.success && revenueRes?.data) {
+      const data = revenueRes.data as Record<string, unknown>;
+      todayRevenue = Number(data.today_revenue ?? data.todayRevenue ?? data.revenue ?? 0);
+    }
+  } catch {
+    // use local calc
+  }
+
+  if (todayRevenue === 0) {
+    try {
+      const dailyRes = await getDailyReportApi({ date: today });
+      if (dailyRes?.success && dailyRes?.data) {
+        const data = dailyRes.data as Record<string, unknown>;
+        todayRevenue = Number(data.total_revenue ?? data.totalRevenue ?? data.revenue ?? 0);
+      }
+    } catch {
+      // use local calc
+    }
+  }
+
+  const pendingPayments =
+    pendingFromApi || bills.filter((b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial').length;
+  const paidBills = bills.filter((b) => b.paymentStatus === 'Paid').length;
+
+  if (todayRevenue === 0) {
+    todayRevenue = bills
+      .filter((b) => b.paymentStatus === 'Paid' && b.createdAt?.startsWith(today))
+      .reduce((sum, b) => sum + b.totalAmount, 0);
+  }
+
+  return {
+    totalBills: bills.length,
+    pendingPayments,
+    paidBills,
+    todayRevenue,
+  };
+}

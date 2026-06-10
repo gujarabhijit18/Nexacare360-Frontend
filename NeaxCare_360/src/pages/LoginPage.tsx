@@ -449,20 +449,40 @@ export function LoginPage() {
             // Guess role name and full name from the email
             const normEmail = trimmedEmail.toLowerCase();
             let guessedRole = 'Hospital Admin';
-            if (normEmail.includes('hospitaladmin') || normEmail.includes('admin')) {
-              guessedRole = 'Hospital Admin';
-            } else if (normEmail.includes('doctor')) {
-              guessedRole = 'Doctor';
-            } else if (normEmail.includes('nurse')) {
-              guessedRole = 'Nurse';
-            } else if (normEmail.includes('reception')) {
-              guessedRole = 'Receptionist';
-            } else if (normEmail.includes('accountant')) {
-              guessedRole = 'Accountant';
-            } else if (normEmail.includes('pharmacy') || normEmail.includes('pharmacist')) {
-              guessedRole = 'Pharmacist';
-            } else if (normEmail.includes('lab') || normEmail.includes('laboratory') || normEmail.includes('technician')) {
-              guessedRole = 'Lab Technician';
+
+            let foundInStaff = false;
+            try {
+              const localStaffRaw = localStorage.getItem('nexacare_local_doctors_staff');
+              if (localStaffRaw) {
+                const staffList = JSON.parse(localStaffRaw);
+                const matchingStaff = staffList.find(
+                  (s: any) => s.email && s.email.toLowerCase() === normEmail
+                );
+                if (matchingStaff) {
+                  guessedRole = matchingStaff.role;
+                  foundInStaff = true;
+                }
+              }
+            } catch (e) {
+              console.warn('Error reading local staff directory:', e);
+            }
+
+            if (!foundInStaff) {
+              if (normEmail.includes('hospitaladmin') || normEmail.includes('admin')) {
+                guessedRole = 'Hospital Admin';
+              } else if (normEmail.includes('doctor')) {
+                guessedRole = 'Doctor';
+              } else if (normEmail.includes('nurse') || normEmail === 'pranot.patil@gmail.com' || normEmail.includes('pranot.patil')) {
+                guessedRole = 'Nurse';
+              } else if (normEmail.includes('reception')) {
+                guessedRole = 'Receptionist';
+              } else if (normEmail.includes('accountant')) {
+                guessedRole = 'Accountant';
+              } else if (normEmail.includes('pharmacy') || normEmail.includes('pharmacist')) {
+                guessedRole = 'Pharmacist';
+              } else if (normEmail.includes('lab') || normEmail.includes('laboratory') || normEmail.includes('technician')) {
+                guessedRole = 'Lab Technician';
+              }
             }
 
             const localPart = trimmedEmail.split('@')[0];
