@@ -50,6 +50,7 @@ import {
   type PortalLang,
 } from '@/locales/patient-ai-assistant';
 import { useApp } from '../context/AppContext';
+import { listPublicDoctorsApi } from '../api/api';
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
 const PORTAL_FONT_FAMILY = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif";
@@ -147,28 +148,28 @@ const SYMPTOM_TYPE_TO_DEPARTMENT: Record<string, string> = {
   pediatrics: 'Pediatrics',
 };
 
-function getDoctorsForSymptomType(symptomKey: string): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
+function getDoctorsForSymptomType(symptomKey: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
   const department = SYMPTOM_TYPE_TO_DEPARTMENT[symptomKey];
   const mapping = department
     ? patientSymptoms.find((s) => s.department === department) ?? fallbackSymptomMapping(symptomKey)
     : fallbackSymptomMapping('general checkup');
   const doctorIds = new Set([mapping.suggestedDoctorId, mapping.alternativeDoctorId]);
-  const doctors = patientDoctors.filter(
+  const doctors = doctorsList.filter(
     (d) => doctorIds.has(d.id) || d.department === mapping.department
   );
-  return { doctors: doctors.length ? doctors : patientDoctors.slice(0, 2), mapping };
+  return { doctors: doctors.length ? doctors : doctorsList.slice(0, 2), mapping };
 }
 
-function getDoctorsForManualSymptom(symptomsText: string): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
+function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
   const match = patientSymptoms.find((s) =>
     s.keywords.some((kw) => symptomsText.toLowerCase().includes(kw))
   );
   const mapping = match ?? fallbackSymptomMapping(symptomsText);
   const doctorIds = new Set([mapping.suggestedDoctorId, mapping.alternativeDoctorId]);
-  const doctors = patientDoctors.filter(
+  const doctors = doctorsList.filter(
     (d) => doctorIds.has(d.id) || d.department === mapping.department
   );
-  return { doctors: doctors.length ? doctors : patientDoctors.slice(0, 2), mapping };
+  return { doctors: doctors.length ? doctors : doctorsList.slice(0, 2), mapping };
 }
 
 function getNextWeekdays(count = 7): string[] {
@@ -423,9 +424,13 @@ export function PatientAIAssistantPage() {
   const [simpleSelectedSlot, setSimpleSelectedSlot] = useState('');
   const [simpleRelatedDoctors, setSimpleRelatedDoctors] = useState<PatientDoctor[]>([]);
   const [simpleMapping, setSimpleMapping] = useState<SymptomMapping | null>(null);
+  const [isBooking, setIsBooking] = useState(false);
+
+  const [apiDoctors, setApiDoctors] = useState<PatientDoctor[]>([]);
+  const activeDoctors = apiDoctors.length > 0 ? apiDoctors : patientDoctors;
 
   const simpleWeekdayDates = getNextWeekdays(7);
-  const simpleSelectedDoctor = patientDoctors.find((d) => d.id === simpleSelectedDoctorId);
+  const simpleSelectedDoctor = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
   const simpleSymptomLabel = simpleSymptomManual.trim()
     ? simpleSymptomManual.trim()
     : copy.simpleBooking.symptomTypes.find((s) => s.key === simpleSymptomType)?.label ?? simpleSymptomType;
@@ -505,6 +510,65 @@ export function PatientAIAssistantPage() {
     ]);
   }, [lang]);
 
+  // Load public doctors from API on mount
+  useEffect(() => {
+    const fetchDoctors = async () => {
+      try {
+        const res = await listPublicDoctorsApi();
+        if (res?.success && Array.isArray(res.data)) {
+          const convert24hTo12h = (timeStr: string): string => {
+            const [hoursStr, minutesStr] = timeStr.split(':');
+            let hours = parseInt(hoursStr, 10);
+            const minutes = minutesStr ? parseInt(minutesStr, 10) : 0;
+            const modifier = hours >= 12 ? 'PM' : 'AM';
+            if (hours > 12) hours -= 12;
+            if (hours === 0) hours = 12;
+            const pad = (num: number) => String(num).padStart(2, '0');
+            return `${pad(hours)}:${pad(minutes)} ${modifier}`;
+          };
+
+          const avatars = [
+            'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1594824813573-246434de83fb?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1651008011612-e79a404505ec?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=60'
+          ];
+
+          const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
+            const availability = Array.isArray(doc.availability_slots) && doc.availability_slots.length > 0
+              ? doc.availability_slots.map(convert24hTo12h)
+              : ['09:00 AM', '11:00 AM', '02:00 PM', '04:30 PM'];
+
+            return {
+              id: `pdoc-${doc.id}`,
+              name: doc.name,
+              specialty: doc.specialty || 'General Physician',
+              department: doc.department || 'General Medicine',
+              experience: `${doc.experience || 5} years`,
+              rating: 4.5 + (doc.id % 5) * 0.1,
+              patientsServed: 500 + doc.id * 120,
+              availability,
+              aiRecommendation: `Top specialist for ${doc.specialty || 'General Medicine'} sets and consultation.`,
+              isAiRecommended: index < 3,
+              avatar: avatars[index % avatars.length],
+              email: `${doc.name.toLowerCase().replace(/[\s\.]+/g, '')}@nexacare.ai`,
+              phone: doc.phone || '+1 555-0101'
+            };
+          });
+          setApiDoctors(mapped);
+        } else {
+          setApiDoctors(patientDoctors);
+        }
+      } catch (err) {
+        console.error('Failed to load public doctors from API:', err);
+        setApiDoctors(patientDoctors);
+      }
+    };
+    fetchDoctors();
+  }, []);
+
   const changeLang = (next: PortalLang) => setLang(next);
 
   // --- ACTIONS ---
@@ -534,7 +598,14 @@ export function PatientAIAssistantPage() {
   };
 
   // Book Appointment Action
-  const handleBookAppointment = (doc: PatientDoctor, date: string, slot: string, symptomsText: string, urgencyLevel: 'Low' | 'Medium' | 'High' | 'Critical') => {
+  const handleBookAppointment = async (
+    doc: PatientDoctor,
+    date: string,
+    slot: string,
+    symptomsText: string,
+    urgencyLevel: 'Low' | 'Medium' | 'High' | 'Critical',
+    skipApiCall = false
+  ) => {
     if (!patientName.trim()) {
       triggerToast(copy.toasts.nameRequired);
       return;
@@ -545,6 +616,58 @@ export function PatientAIAssistantPage() {
       return;
     }
     setMobileError('');
+
+    if (!skipApiCall) {
+      setIsBooking(true);
+      const doctorId = parseInt(doc.id.replace('pdoc-', ''), 10) || 1;
+      const convertTimeTo24h = (timeStr: string): string => {
+        const match = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+        if (!match) return timeStr;
+        let [_, hoursStr, minutesStr, modifier] = match;
+        let hours = parseInt(hoursStr, 10);
+        const minutes = parseInt(minutesStr, 10);
+        if (modifier.toUpperCase() === 'PM' && hours < 12) {
+          hours += 12;
+        }
+        if (modifier.toUpperCase() === 'AM' && hours === 12) {
+          hours = 0;
+        }
+        const pad = (num: number) => String(num).padStart(2, '0');
+        return `${pad(hours)}:${pad(minutes)}:00`;
+      };
+      const timeSlot24h = convertTimeTo24h(slot);
+
+      const payload = {
+        patient_name: patientName,
+        patient_phone: patientMobile,
+        doctor_id: doctorId,
+        date: date,
+        time_slot: timeSlot24h,
+        symptoms: symptomsText || "Fever and cough"
+      };
+
+      try {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+        const response = await fetch(`${baseUrl}/public/appointments/book`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const responseData = await response.json();
+
+        if (!response.ok || !responseData.success) {
+          throw new Error(responseData.message || 'Failed to book appointment via API');
+        }
+      } catch (error: any) {
+        console.error('Error booking appointment:', error);
+        triggerToast(error.message || 'API Booking error');
+        setIsBooking(false);
+        return;
+      }
+    }
 
     // Check if the patient already exists in the patients list
     const existingPatient = patients.find(
@@ -636,6 +759,7 @@ export function PatientAIAssistantPage() {
     setFileName('');
 
     triggerToast(copy.toasts.booked(doc.name));
+    setIsBooking(false);
   };
 
   const resetSimpleWizard = () => {
@@ -668,8 +792,8 @@ export function PatientAIAssistantPage() {
       const manual = simpleSymptomManual.trim();
       if (!simpleSymptomType && !manual) return;
       const { doctors, mapping } = manual
-        ? getDoctorsForManualSymptom(manual)
-        : getDoctorsForSymptomType(simpleSymptomType);
+        ? getDoctorsForManualSymptom(manual, activeDoctors)
+        : getDoctorsForSymptomType(simpleSymptomType, activeDoctors);
       setSimpleRelatedDoctors(doctors);
       setSimpleMapping(mapping);
       setSimpleSelectedDoctorId('');
@@ -678,7 +802,7 @@ export function PatientAIAssistantPage() {
     }
     if (simpleStep === 3) {
       if (!simpleSelectedDoctorId) return;
-      const doc = patientDoctors.find((d) => d.id === simpleSelectedDoctorId);
+      const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
       if (doc) {
         const dates = getNextWeekdays(7);
         setSimpleBookingDate(dates[0] ?? '');
@@ -697,16 +821,71 @@ export function PatientAIAssistantPage() {
     if (simpleStep > 1) setSimpleStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5);
   };
 
-  const handleSimpleBook = () => {
+  const handleSimpleBook = async () => {
     if (!simpleSelectedDoctor || !simpleMapping || !simpleBookingDate || !simpleSelectedSlot) return;
-    handleBookAppointment(
-      simpleSelectedDoctor,
-      simpleBookingDate,
-      simpleSelectedSlot,
-      simpleSymptomLabel,
-      simpleMapping.urgency
-    );
-    resetSimpleWizard();
+
+    setIsBooking(true);
+
+    const doctorId = parseInt(simpleSelectedDoctor.id.replace('pdoc-', ''), 10) || 1;
+
+    const convertTimeTo24h = (timeStr: string): string => {
+      const match = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+      if (!match) return timeStr;
+      let [_, hoursStr, minutesStr, modifier] = match;
+      let hours = parseInt(hoursStr, 10);
+      const minutes = parseInt(minutesStr, 10);
+      if (modifier.toUpperCase() === 'PM' && hours < 12) {
+        hours += 12;
+      }
+      if (modifier.toUpperCase() === 'AM' && hours === 12) {
+        hours = 0;
+      }
+      const pad = (num: number) => String(num).padStart(2, '0');
+      return `${pad(hours)}:${pad(minutes)}:00`;
+    };
+
+    const timeSlot24h = convertTimeTo24h(simpleSelectedSlot);
+
+    const payload = {
+      patient_name: patientName,
+      patient_phone: patientMobile,
+      doctor_id: doctorId,
+      date: simpleBookingDate,
+      time_slot: timeSlot24h,
+      symptoms: simpleSymptomLabel || "Fever and cough"
+    };
+
+    try {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+      const response = await fetch(`${baseUrl}/public/appointments/book`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok || !responseData.success) {
+        throw new Error(responseData.message || 'Failed to book appointment via API');
+      }
+
+      handleBookAppointment(
+        simpleSelectedDoctor,
+        simpleBookingDate,
+        simpleSelectedSlot,
+        simpleSymptomLabel,
+        simpleMapping.urgency,
+        true
+      );
+      resetSimpleWizard();
+    } catch (error: any) {
+      console.error('Error booking appointment:', error);
+      triggerToast(error.message || 'API Booking error');
+    } finally {
+      setIsBooking(false);
+    }
   };
 
   const canSimpleProceed = (): boolean => {
@@ -1543,10 +1722,20 @@ export function PatientAIAssistantPage() {
               ) : (
                 <Button
                   onClick={handleSimpleBook}
-                  className="flex-1 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base"
+                  disabled={isBooking}
+                  className="flex-1 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base disabled:opacity-50 flex items-center justify-center"
                 >
-                  <CheckCircle className="h-4 w-4 mr-2" />
-                  {copy.simpleBooking.bookButton}
+                  {isBooking ? (
+                    <>
+                      <RefreshCw size={16} className="animate-spin text-white mr-2" />
+                      {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="h-4 w-4 mr-2" />
+                      {copy.simpleBooking.bookButton}
+                    </>
+                  )}
                 </Button>
               )}
             </div>
@@ -1771,7 +1960,7 @@ export function PatientAIAssistantPage() {
 
                   {/* Recommendation Doctor Card */}
                   {(() => {
-                    const matchedDoc = patientDoctors.find(d => d.id === selectedDoctorId) || patientDoctors[0];
+                    const matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId) || activeDoctors[0];
                     return (
                       <div className="space-y-4">
                         <div>
@@ -1898,9 +2087,17 @@ export function PatientAIAssistantPage() {
                         <div className="flex gap-2">
                           <Button
                             onClick={() => handleBookAppointment(matchedDoc, bookingDate, selectedSlot, symptomsInput, analysisResult.urgency)}
-                            className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer"
+                            disabled={isBooking}
+                            className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer disabled:opacity-50 flex items-center justify-center"
                           >
-                            {copy.booking.lockAppointment}
+                            {isBooking ? (
+                              <>
+                                <RefreshCw size={16} className="animate-spin text-white mr-2" />
+                                {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                              </>
+                            ) : (
+                              copy.booking.lockAppointment
+                            )}
                           </Button>
                           <Button
                             variant="ghost"

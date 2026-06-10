@@ -467,4 +467,7 @@ export const callNextPatientApi = async () =>
 export const updateTokenStatusApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/tokens/${id}/status`, payload));
 
+export const listPublicDoctorsApi = async (params = {}) =>
+  handleDoctorRequest(() => api.get("/public/doctors", { params }));
+
 export default api;
