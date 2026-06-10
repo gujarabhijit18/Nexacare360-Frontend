@@ -407,5 +407,60 @@ export const getUpcomingAppointmentsApi = async (params = {}) =>
 export const getCalendarAppointmentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/calendar", { params }));
 
+// PHARMACY - MEDICINES
+export const createMedicineApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/medicines", payload));
+
+export const listMedicinesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/medicines", { params }));
+
+export const getMedicineByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/pharmacy/medicines/${id}`));
+
+export const updateMedicineApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+
+export const deleteMedicineApi = async (id) =>
+  handleApiRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+
+// PHARMACY - SUPPLIERS
+export const createSupplierApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/suppliers", payload));
+
+export const listSuppliersApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/suppliers", { params }));
+
+// PHARMACY - PURCHASES
+export const createPurchaseApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/purchases", payload));
+
+export const listPurchasesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/purchases", { params }));
+
+// PHARMACY - PRESCRIPTIONS
+export const createPrescriptionApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/prescriptions", payload));
+
+export const listPrescriptionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/prescriptions", { params }));
+
+// PHARMACY - INVOICES
+export const createInvoiceApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/invoices", payload));
+
+export const listInvoicesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/invoices", { params }));
+
+// PHARMACY - ALERTS & REPORTS
+export const getLowStockAlertsApi = async () =>
+  handleApiRequest(() => api.get("/pharmacy/low-stock"));
+
+export const getExpiryAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/expiry-alerts", { params }));
+
+export const getSalesReportsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/sales-reports", { params }));
+
 export default api;
+
 
