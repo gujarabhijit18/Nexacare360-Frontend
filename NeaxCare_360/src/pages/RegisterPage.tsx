@@ -21,6 +21,7 @@ const ROLE_DETAILS: Record<string, { desc: string; icon: React.ReactNode }> = {
   Nurse: { desc: 'Coordinate ward care and monitor patient health', icon: <Activity className="h-5 w-5" /> },
   Reception: { desc: 'Front desk management and quick registrations', icon: <FileText className="h-5 w-5" /> },
   Accountant: { desc: 'Handle hospital invoices, billing, and statements', icon: <Landmark className="h-5 w-5" /> },
+  Pharmacy: { desc: 'Manage medicines, suppliers, and stock flow', icon: <Shield className="h-5 w-5" /> },
   Lab: { desc: 'Process lab reports and diagnostics results', icon: <Beaker className="h-5 w-5" /> },
 };
 
@@ -109,7 +110,7 @@ export function RegisterPage() {
       } catch (err) {
         console.error('Failed to load roles', err);
         // Fallback roles
-        setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Lab']);
+        setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab']);
       }
     };
     loadRoles();
@@ -219,7 +220,7 @@ export function RegisterPage() {
                 Select Your Role
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {(rolesList.length > 0 ? rolesList : ['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Lab']).map((rName) => {
+                {(rolesList.length > 0 ? rolesList : ['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab']).map((rName) => {
                   const details = ROLE_DETAILS[rName] || {
                     desc: `Register as ${rName}`,
                     icon: <Shield className="h-5 w-5" />,
