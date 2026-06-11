@@ -38,7 +38,7 @@ import {
   Compass
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { patientDoctors, PatientDoctor } from '@/data/patientDoctors';
+import { PatientDoctor } from '@/data/patientDoctors';
 import { patientSymptoms, fallbackSymptomMapping, SymptomMapping } from '@/data/patientSymptoms';
 import { initialAppointments, PatientAppointment } from '@/data/patientAppointments';
 import { initialReminderLogs, ReminderLog } from '@/data/patientReminders';
@@ -148,16 +148,38 @@ const SYMPTOM_TYPE_TO_DEPARTMENT: Record<string, string> = {
   pediatrics: 'Pediatrics',
 };
 
+function isDoctorMatch(d: PatientDoctor, department: string): boolean {
+  const dept = (d.department || '').toLowerCase();
+  const spec = (d.specialty || '').toLowerCase();
+  const target = department.toLowerCase();
+  
+  if (target.includes('neuro') || target.includes('nuer')) {
+    return dept.includes('neuro') || dept.includes('nuer') || spec.includes('neuro') || spec.includes('nuer');
+  }
+  if (target.includes('cardio')) {
+    return dept.includes('cardio') || spec.includes('cardio');
+  }
+  if (target.includes('ortho')) {
+    return dept.includes('ortho') || spec.includes('ortho');
+  }
+  if (target.includes('pedia')) {
+    return dept.includes('pedia') || spec.includes('pedia');
+  }
+  if (target.includes('derm')) {
+    return dept.includes('derm') || spec.includes('derm');
+  }
+  return dept.includes(target) || spec.includes(target) || target.includes(dept);
+}
+
 function getDoctorsForSymptomType(symptomKey: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
   const department = SYMPTOM_TYPE_TO_DEPARTMENT[symptomKey];
   const mapping = department
     ? patientSymptoms.find((s) => s.department === department) ?? fallbackSymptomMapping(symptomKey)
     : fallbackSymptomMapping('general checkup');
-  const doctorIds = new Set([mapping.suggestedDoctorId, mapping.alternativeDoctorId]);
   const doctors = doctorsList.filter(
-    (d) => doctorIds.has(d.id) || d.department === mapping.department
+    (d) => isDoctorMatch(d, mapping.department)
   );
-  return { doctors: doctors.length ? doctors : doctorsList.slice(0, 2), mapping };
+  return { doctors: doctors.length ? doctors : doctorsList, mapping };
 }
 
 function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
@@ -165,11 +187,10 @@ function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDo
     s.keywords.some((kw) => symptomsText.toLowerCase().includes(kw))
   );
   const mapping = match ?? fallbackSymptomMapping(symptomsText);
-  const doctorIds = new Set([mapping.suggestedDoctorId, mapping.alternativeDoctorId]);
   const doctors = doctorsList.filter(
-    (d) => doctorIds.has(d.id) || d.department === mapping.department
+    (d) => isDoctorMatch(d, mapping.department)
   );
-  return { doctors: doctors.length ? doctors : doctorsList.slice(0, 2), mapping };
+  return { doctors: doctors.length ? doctors : doctorsList, mapping };
 }
 
 function getNextWeekdays(count = 7): string[] {
@@ -188,6 +209,41 @@ function getNextWeekdays(count = 7): string[] {
 /** Returns the short day name (Mon,Tue,...,Sat,Sun) for an ISO date string */
 function getDayName(isoDate: string): string {
   return new Date(isoDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+function getFallbackAvailableDays(department?: string, specialty?: string, name?: string): string[] {
+  const dept = (department || '').toLowerCase();
+  const spec = (specialty || '').toLowerCase();
+  const nm = (name || '').toLowerCase();
+
+  // Explicit check for known API doctors by name
+  if (nm.includes('nikhil') || nm.includes('patwardhan')) {
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  }
+  if (nm.includes('radhika') && nm.includes('patil')) {
+    return ['Mon', 'Wed', 'Fri'];
+  }
+  if (nm.includes('radhika') && nm.includes('sawala')) {
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  }
+
+  // Fallback by department or specialty
+  if (dept.includes('cardio') || spec.includes('cardio')) {
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  }
+  if (dept.includes('neuro') || spec.includes('neuro')) {
+    return ['Mon', 'Wed', 'Fri'];
+  }
+  if (dept.includes('ortho') || spec.includes('ortho')) {
+    return ['Tue', 'Thu', 'Sat'];
+  }
+  if (dept.includes('pedia') || spec.includes('pedia')) {
+    return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+  }
+  if (dept.includes('derm') || spec.includes('derm')) {
+    return ['Mon', 'Wed', 'Thu', 'Fri'];
+  }
+  return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 }
 
 /** Returns upcoming dates (next 14 days) that match the doctor's available days */
@@ -450,7 +506,8 @@ export function PatientAIAssistantPage() {
   const [isBooking, setIsBooking] = useState(false);
 
   const [apiDoctors, setApiDoctors] = useState<PatientDoctor[]>([]);
-  const activeDoctors = apiDoctors.length > 0 ? apiDoctors : patientDoctors;
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const activeDoctors = apiDoctors;
 
   const simpleWeekdayDates = getNextWeekdays(7);
   const simpleSelectedDoctor = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
@@ -533,11 +590,16 @@ export function PatientAIAssistantPage() {
     ]);
   }, [lang]);
 
-  // Load public doctors from API on mount
+  // Load public doctors from API dynamically based on selected date & mode
   useEffect(() => {
     const fetchDoctors = async () => {
       try {
-        const res = await listPublicDoctorsApi();
+        const activeDate = bookingMode === 'quick' ? simpleBookingDate : bookingDate;
+        const params: Record<string, string> = {};
+        if (activeDate) {
+          params.date = activeDate;
+        }
+        const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
           const convert24hTo12h = (timeStr: string): string => {
             const [hoursStr, minutesStr] = timeStr.split(':');
@@ -563,9 +625,9 @@ export function PatientAIAssistantPage() {
           const DOW_TO_DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
           const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
-            const availability = Array.isArray(doc.availability_slots) && doc.availability_slots.length > 0
+            const availability = Array.isArray(doc.availability_slots)
               ? doc.availability_slots.map(convert24hTo12h)
-              : ['09:00 AM', '11:00 AM', '02:00 PM', '04:30 PM'];
+              : [];
 
             // available_days can come as day numbers [1,3,5] or day names ['Monday','Wed']
             let availableDays: string[] | undefined;
@@ -582,6 +644,10 @@ export function PatientAIAssistantPage() {
               }).filter((d: any): d is string => Boolean(d));
             } else if (Array.isArray(doc.schedule) && doc.schedule.length > 0) {
               availableDays = Array.from(new Set<string>(doc.schedule.map((s: any) => (DOW_TO_DAY[s.day_of_week] ?? '') as string).filter((d: string) => d.length > 0)));
+            }
+
+            if (!availableDays || availableDays.length === 0) {
+              availableDays = getFallbackAvailableDays(doc.department, doc.specialty, doc.name);
             }
 
             return {
@@ -603,15 +669,42 @@ export function PatientAIAssistantPage() {
           });
           setApiDoctors(mapped);
         } else {
-          setApiDoctors(patientDoctors);
+          setApiDoctors([]);
         }
       } catch (err) {
         console.error('Failed to load public doctors from API:', err);
-        setApiDoctors(patientDoctors);
+        setApiDoctors([]);
       }
     };
     fetchDoctors();
-  }, []);
+  }, [simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
+
+  // Keep selected slots in sync with the new fetched availabilities
+  useEffect(() => {
+    const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
+    if (doc) {
+      if (doc.availability.length > 0) {
+        if (!doc.availability.includes(simpleSelectedSlot)) {
+          setSimpleSelectedSlot(doc.availability[0]);
+        }
+      } else {
+        setSimpleSelectedSlot('');
+      }
+    }
+  }, [apiDoctors, simpleSelectedDoctorId]);
+
+  useEffect(() => {
+    const doc = activeDoctors.find((d) => d.id === selectedDoctorId) || activeDoctors[0];
+    if (doc) {
+      if (doc.availability.length > 0) {
+        if (!doc.availability.includes(selectedSlot)) {
+          setSelectedSlot(doc.availability[0]);
+        }
+      } else {
+        setSelectedSlot('');
+      }
+    }
+  }, [apiDoctors, selectedDoctorId]);
 
   const changeLang = (next: PortalLang) => setLang(next);
 
@@ -703,7 +796,7 @@ export function PatientAIAssistantPage() {
         const responseData = await response.json();
 
         if (!response.ok || !responseData.success) {
-          throw new Error(responseData.message || 'Failed to book appointment via API');
+          throw new Error(responseData.message || responseData.detail || 'Failed to book appointment via API');
         }
       } catch (error: any) {
         console.error('Error booking appointment:', error);
@@ -802,6 +895,7 @@ export function PatientAIAssistantPage() {
     setUploadedFile(null);
     setFileName('');
 
+    setRefreshTrigger(prev => prev + 1);
     triggerToast(copy.toasts.booked(doc.name));
     setIsBooking(false);
   };
@@ -848,7 +942,7 @@ export function PatientAIAssistantPage() {
       if (!simpleSelectedDoctorId) return;
       const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
       if (doc) {
-        const dates = getNextWeekdays(7);
+        const dates = getAvailableDatesForDoctor(doc.availableDays);
         setSimpleBookingDate(dates[0] ?? '');
         setSimpleSelectedSlot(doc.availability[0] ?? '');
       }
@@ -914,7 +1008,7 @@ export function PatientAIAssistantPage() {
       const responseData = await response.json();
 
       if (!response.ok || !responseData.success) {
-        throw new Error(responseData.message || 'Failed to book appointment via API');
+        throw new Error(responseData.message || responseData.detail || 'Failed to book appointment via API');
       }
 
       handleBookAppointment(
@@ -1612,38 +1706,32 @@ export function PatientAIAssistantPage() {
               {/* Day & Time — shown only after doctor selected */}
               {simpleSelectedDoctor && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
-                  {/* Available Days (day name only, no date number) */}
+                  {/* Available Days (Interactive Calendar) */}
                   <div className="space-y-2">
                     <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
                       {copy.simpleBooking.selectDate}
                     </label>
+                    <input
+                      type="date"
+                      value={simpleBookingDate}
+                      onChange={(e) => setSimpleBookingDate(e.target.value)}
+                      min={new Date().toISOString().split('T')[0]}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-extrabold text-slate-800 focus:outline-none focus:bg-white focus:border-emerald-500 font-mono shadow-sm transition-all"
+                    />
                     {(() => {
-                      const availDates = getAvailableDatesForDoctor(simpleSelectedDoctor.availableDays);
-                      if (availDates.length === 0) {
-                        return <p className="text-sm text-rose-500 font-semibold">No available days set by admin.</p>;
+                      if (!simpleBookingDate) return null;
+                      const selectedDayName = getDayName(simpleBookingDate);
+                      const isAvailable = !simpleSelectedDoctor.availableDays || 
+                                          simpleSelectedDoctor.availableDays.length === 0 || 
+                                          simpleSelectedDoctor.availableDays.includes(selectedDayName);
+                      if (!isAvailable) {
+                        return (
+                          <p className="text-xs text-rose-500 font-bold mt-1">
+                            Doctor is not available on this day. Available days: {simpleSelectedDoctor.availableDays?.join(', ')}
+                          </p>
+                        );
                       }
-                      return (
-                        <div className="flex flex-wrap gap-2">
-                          {availDates.map((date) => {
-                            const dayLabel = getDayName(date);
-                            const isSelected = simpleBookingDate === date;
-                            return (
-                              <button
-                                key={date}
-                                type="button"
-                                onClick={() => setSimpleBookingDate(date)}
-                                className={`px-4 py-2.5 rounded-xl border text-sm font-extrabold transition-all ${
-                                  isSelected
-                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm'
-                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/30'
-                                }`}
-                              >
-                                {dayLabel}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
+                      return null;
                     })()}
                   </div>
 
@@ -1686,7 +1774,11 @@ export function PatientAIAssistantPage() {
                     !(simpleSymptomType || simpleSymptomManual.trim()) ||
                     !simpleSelectedDoctorId ||
                     !simpleBookingDate ||
-                    !simpleSelectedSlot
+                    !simpleSelectedSlot ||
+                    (simpleSelectedDoctor && 
+                     simpleSelectedDoctor.availableDays && 
+                     simpleSelectedDoctor.availableDays.length > 0 && 
+                     !simpleSelectedDoctor.availableDays.includes(getDayName(simpleBookingDate)))
                   }
                   className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base disabled:opacity-50 flex items-center justify-center gap-2"
                 >
@@ -1966,21 +2058,46 @@ export function PatientAIAssistantPage() {
                               type="date"
                               value={bookingDate}
                               onChange={(e) => setBookingDate(e.target.value)}
+                              min={new Date().toISOString().split('T')[0]}
                               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
                             />
+                            {(() => {
+                              if (!bookingDate) return null;
+                              const selectedDayName = getDayName(bookingDate);
+                              const isAvailable = !matchedDoc.availableDays || 
+                                                  matchedDoc.availableDays.length === 0 || 
+                                                  matchedDoc.availableDays.includes(selectedDayName);
+                              if (!isAvailable) {
+                                return (
+                                  <p className="text-xxs text-rose-500 font-bold mt-1">
+                                    Not available. Available: {matchedDoc.availableDays?.join(', ')}
+                                  </p>
+                                );
+                              }
+                              return null;
+                            })()}
                           </div>
 
                           <div>
                             <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectSlot}</span>
-                            <select
-                              value={selectedSlot}
-                              onChange={(e) => setSelectedSlot(e.target.value)}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
-                            >
-                              {analysisResult.slots.map(s => (
-                                <option key={s} value={s}>{s}</option>
-                              ))}
-                            </select>
+                            {matchedDoc.availability.length === 0 ? (
+                              <select
+                                disabled
+                                className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                              >
+                                <option>No slots available</option>
+                              </select>
+                            ) : (
+                              <select
+                                value={selectedSlot}
+                                onChange={(e) => setSelectedSlot(e.target.value)}
+                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                              >
+                                {matchedDoc.availability.map(s => (
+                                  <option key={s} value={s}>{s}</option>
+                                ))}
+                              </select>
+                            )}
                           </div>
                         </div>
 
@@ -2053,7 +2170,15 @@ export function PatientAIAssistantPage() {
                         <div className="flex gap-2">
                           <Button
                             onClick={() => handleBookAppointment(matchedDoc, bookingDate, selectedSlot, symptomsInput, analysisResult.urgency)}
-                            disabled={isBooking}
+                            disabled={
+                              isBooking ||
+                              !bookingDate ||
+                              !selectedSlot ||
+                              (matchedDoc && 
+                               matchedDoc.availableDays && 
+                               matchedDoc.availableDays.length > 0 && 
+                               !matchedDoc.availableDays.includes(getDayName(bookingDate)))
+                            }
                             className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer disabled:opacity-50 flex items-center justify-center"
                           >
                             {isBooking ? (
