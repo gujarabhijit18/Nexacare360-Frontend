@@ -5,7 +5,7 @@
 # Proxy all API calls server-side via Serverless Function → bypasses Netlify CDN non-standard port block
 [[redirects]]
   from = "/api/v1/*"
-  to = "/.netlify/functions/proxy/:splat"
+  to = "/.netlify/functions/proxy"
   status = 200
   force = true
 

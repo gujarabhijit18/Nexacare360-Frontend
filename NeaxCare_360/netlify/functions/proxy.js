@@ -2,8 +2,12 @@
 
 exports.handler = async function (event, context) {
   // Extract the relative subpath after the function route prefix
-  const pathParts = event.path.split('/.netlify/functions/proxy/');
-  const subpath = pathParts[1] || '';
+  let subpath = '';
+  if (event.path.includes('/.netlify/functions/proxy/')) {
+    subpath = event.path.split('/.netlify/functions/proxy/')[1] || '';
+  } else if (event.path.includes('/api/v1/')) {
+    subpath = event.path.split('/api/v1/')[1] || '';
+  }
   
   // Reconstruct query parameters if they exist
   let queryStr = '';
