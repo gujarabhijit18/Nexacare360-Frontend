@@ -345,6 +345,103 @@ export declare const addFamilyMemberApi: (
   }
 ) => Promise<ApiResponse<FamilyMember>>;
 
+export interface PharmacyMedicine {
+  id: number | string;
+  name?: string;
+  medicine_name?: string;
+  category?: string;
+  batch_number?: string;
+  batchNumber?: string;
+  expiry_date?: string;
+  expiryDate?: string;
+  price?: number | string;
+  unit_price?: number | string;
+  quantity?: number | string;
+  stock_quantity?: number | string;
+  supplier?: string;
+  supplier_name?: string;
+  status?: string;
+  image_url?: string;
+  imageUrl?: string;
+}
+
+export interface PharmacySupplier {
+  id: number | string;
+  name?: string;
+  supplier_name?: string;
+  contact?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  total_orders?: number | string;
+  totalOrders?: number | string;
+  status?: string;
+}
+
+export interface PaginatedPharmacyMedicines {
+  items: PharmacyMedicine[];
+  total?: number;
+  page?: number;
+  size?: number;
+  pages?: number;
+}
+
+export interface PaginatedPharmacySuppliers {
+  items: PharmacySupplier[];
+  total?: number;
+  page?: number;
+  size?: number;
+  pages?: number;
+}
+
+export declare const listPharmacyMedicinesApi: (params?: {
+  page?: number;
+  size?: number;
+  search?: string;
+  q?: string;
+}) => Promise<ApiResponse<PaginatedPharmacyMedicines | PharmacyMedicine[]>>;
+
+export declare const getPharmacyMedicineByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const createPharmacyMedicineApi: (
+  payload: Partial<PharmacyMedicine>
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const updatePharmacyMedicineApi: (
+  id: number | string,
+  payload: Partial<PharmacyMedicine>
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const deletePharmacyMedicineApi: (
+  id: number | string
+) => Promise<ApiResponse<void>>;
+
+export declare const listPharmacySuppliersApi: (params?: {
+  page?: number;
+  size?: number;
+  search?: string;
+  q?: string;
+}) => Promise<ApiResponse<PaginatedPharmacySuppliers | PharmacySupplier[]>>;
+
+export declare const getPharmacySupplierByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacySupplier>>;
+
+export declare const createPharmacySupplierApi: (
+  payload: Partial<PharmacySupplier>
+) => Promise<ApiResponse<PharmacySupplier>>;
+
+export declare const updatePharmacySupplierApi: (
+  id: number | string,
+  payload: Partial<PharmacySupplier>
+) => Promise<ApiResponse<PharmacySupplier>>;
+
+export declare const deletePharmacySupplierApi: (
+  id: number | string
+) => Promise<ApiResponse<void>>;
+
 export declare const getRolesApi: () => Promise<{
   success?: boolean;
   message?: string;

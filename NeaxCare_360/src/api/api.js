@@ -11,6 +11,8 @@ const api = axios.create({
   },
 });
 
+export const hasApiAccessToken = () => Boolean(localStorage.getItem("access_token"));
+
 api.interceptors.request.use((config) => {
   const isPublicUrl =
     config.url?.includes("/auth/login") ||
@@ -81,6 +83,11 @@ api.interceptors.response.use(
 
 export const getApiErrorMessage = (error) => {
   const data = error?.response?.data ?? error;
+  const status = error?.response?.status ?? error?.status;
+  if (status === 403) {
+    const detail = typeof data?.detail === "string" ? data.detail : data?.message;
+    return detail || "Access denied. Please sign in with a role that has permission for this pharmacy module.";
+  }
   if (typeof data?.detail === "string") return data.detail;
   if (Array.isArray(data?.detail)) {
     return data.detail
@@ -102,12 +109,14 @@ const handleApiRequest = async (requestFn) => {
     const response = await requestFn();
     return response.data;
   } catch (error) {
-    throw error.response?.data ?? { message: getApiErrorMessage(error) };
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
   }
 };
 
 const handleDoctorRequest = handleApiRequest;
 const handlePatientRequest = handleApiRequest;
+const handlePharmacyRequest = handleApiRequest;
 
 // LIST ROLES
 export const getRolesApi = async () => {
