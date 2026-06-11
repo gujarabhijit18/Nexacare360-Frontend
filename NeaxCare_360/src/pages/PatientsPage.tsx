@@ -6,7 +6,6 @@ import {
   MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound,
 } from 'lucide-react';
-import type { Patient as ChartPatient } from '@/data/patients';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -14,16 +13,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
-import { ChartCardShell } from '@/components/charts/ChartCardShell';
-import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
-import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
-import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
-import {
-  getPatientGrowthSeries,
-  getGenderDistribution,
-  getAgeGroupDistribution,
-  getPatientCategoryBreakdown,
-} from '@/utils/chartData';
 import {
   listPatientsApi,
   searchPatientsApi,
@@ -47,6 +36,7 @@ import type {
   FamilyMember,
   PatientStatus,
 } from '@/api/api';
+import { useApp } from '@/context/AppContext';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -109,33 +99,6 @@ function mapPatientToTableRow(p: PatientApi) {
   };
 }
 
-function mapPatientToChartShape(p: PatientApi): ChartPatient {
-  return {
-    id: String(p.id),
-    name: displayName(p),
-    age: ageFromDob(p.dob),
-    gender: p.gender,
-    bloodType: p.blood_group || 'O+',
-    phone: p.phone,
-    email: p.email || '',
-    address: p.address || '',
-    lastVisit: p.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
-    status: 'Inpatient',
-    room: p.city || '—',
-    primaryDoctor: '—',
-    vitals: {
-      heartRate: 72,
-      bloodPressure: '120/80',
-      temperature: '98.6°F',
-      oxygenLevel: 98,
-    },
-    symptoms: [],
-    allergies: p.allergies ? [p.allergies] : [],
-    medications: [],
-    aiRiskLevel: 'low',
-  };
-}
-
 function getPhoneError(number: string): string | undefined {
   if (!number.trim()) return 'Mobile number is required.';
   if (!/^\d{10}$/.test(number)) return 'Enter exactly 10 digits.';
@@ -175,6 +138,7 @@ function hasActiveFilters(filters: {
 }
 
 export function PatientsPage() {
+  const { activeRole } = useApp();
   const [patients, setPatients] = useState<PatientApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -264,34 +228,6 @@ export function PatientsPage() {
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [debouncedSearch, filters]);
-
-  const chartPatients = useMemo(
-    () => patients.map(mapPatientToChartShape),
-    [patients]
-  );
-
-  const patientGrowthData = useMemo(
-    () => getPatientGrowthSeries(chartPatients),
-    [chartPatients]
-  );
-  const genderData = useMemo(() => getGenderDistribution(chartPatients), [chartPatients]);
-  const ageGroupData = useMemo(() => getAgeGroupDistribution(chartPatients), [chartPatients]);
-  const categoryData = useMemo(
-    () =>
-      patients.length
-        ? [
-            {
-              name: 'active',
-              value: patients.filter((p) => p.status === 'active').length,
-            },
-            {
-              name: 'inactive',
-              value: patients.filter((p) => p.status !== 'active').length,
-            },
-          ].filter((d) => d.value > 0)
-        : [],
-    [patients]
-  );
 
   const tableData = useMemo(() => patients.map(mapPatientToTableRow), [patients]);
 
@@ -654,11 +590,10 @@ export function PatientsPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveView(tab.id as typeof activeView)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  active
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
                     ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
                     : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
-                }`}
+                  }`}
               >
                 <Icon size={14} />
                 {tab.label}
@@ -723,60 +658,6 @@ export function PatientsPage() {
         </BentoCell>
       </BentoGrid>
 
-      <BentoGrid>
-        <BentoCell span={2}>
-          <ChartCardShell
-            title="Patient Growth"
-            subtitle="Registrations by month"
-            variant="light"
-            isEmpty={patientGrowthData.length === 0}
-          >
-            <LineAnalyticsChart
-              data={patientGrowthData}
-              xKey="month"
-              lines={[{ dataKey: 'patients', name: 'Patients', color: '#0891b2' }]}
-              variant="light"
-              showLegend={false}
-            />
-          </ChartCardShell>
-        </BentoCell>
-        <BentoCell>
-          <ChartCardShell
-            title="Gender Distribution"
-            subtitle="Patient demographics"
-            variant="light"
-            isEmpty={genderData.length === 0}
-          >
-            <PieAnalyticsChart data={genderData} variant="light" donut />
-          </ChartCardShell>
-        </BentoCell>
-        <BentoCell>
-          <ChartCardShell
-            title="Age Groups"
-            subtitle="Population by age bracket"
-            variant="light"
-            isEmpty={ageGroupData.every((d) => d.count === 0)}
-          >
-            <BarAnalyticsChart
-              data={ageGroupData}
-              xKey="group"
-              bars={[{ dataKey: 'count', name: 'Patients', color: '#3b82f6' }]}
-              variant="light"
-              showLegend={false}
-            />
-          </ChartCardShell>
-        </BentoCell>
-        <BentoCell>
-          <ChartCardShell
-            title="Status Breakdown"
-            subtitle="Active vs inactive"
-            variant="light"
-            isEmpty={categoryData.length === 0}
-          >
-            <PieAnalyticsChart data={categoryData} variant="light" donut />
-          </ChartCardShell>
-        </BentoCell>
-      </BentoGrid>
 
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
@@ -841,12 +722,14 @@ export function PatientsPage() {
         >
           Reset
         </Button>
-        <Button
-          onClick={openAddModal}
-          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
-        >
-          <Plus size={14} className="mr-1" /> Add Patient
-        </Button>
+        {activeRole !== 'nurse' && (
+          <Button
+            onClick={openAddModal}
+            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+          >
+            <Plus size={14} className="mr-1" /> Add Patient
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -912,21 +795,25 @@ export function PatientsPage() {
                           >
                             <Eye size={14} />
                           </button>
-                          <button
-                            onClick={() => {
-                              const p = patients.find((x) => x.id === numericId);
-                              if (p) openEditModal(p);
-                            }}
-                            className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            onClick={() => requestDelete(numericId)}
-                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {activeRole !== 'nurse' && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  const p = patients.find((x) => x.id === numericId);
+                                  if (p) openEditModal(p);
+                                }}
+                                className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => requestDelete(numericId)}
+                                className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       );
                     },
@@ -990,18 +877,22 @@ export function PatientsPage() {
                     >
                       <Eye size={13} />
                     </button>
-                    <button
-                      onClick={() => openEditModal(patient)}
-                      className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      onClick={() => requestDelete(patient.id)}
-                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    {activeRole !== 'nurse' && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(patient)}
+                          className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          onClick={() => requestDelete(patient.id)}
+                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -1049,19 +940,23 @@ export function PatientsPage() {
                       >
                         <Eye size={13} />
                       </button>
-                      <button
-                        onClick={() => openEditModal(patient)}
-                        className="p-1 text-slate-500 hover:text-amber-600"
-                      >
-                        <Edit2 size={13} />
-                      </button>
-                      <button
-                        onClick={() => requestDelete(patient.id)}
-                        className="p-1 text-slate-500 hover:text-rose-600"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
+                    {activeRole !== 'nurse' && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(patient)}
+                          className="p-1 text-slate-500 hover:text-amber-600"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          onClick={() => requestDelete(patient.id)}
+                          className="p-1 text-slate-500 hover:text-rose-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                   </div>
                 </div>
               ))}
@@ -1116,7 +1011,7 @@ export function PatientsPage() {
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex gap-2">
-                  {selectedPatient && (
+                  {selectedPatient && activeRole !== 'nurse' && (
                     <>
                       <Button
                         size="sm"
@@ -1687,11 +1582,10 @@ export function PatientsPage() {
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
           <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${
-              toast.type === 'success'
+            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
+              }`}
           >
             {toast.message}
           </div>

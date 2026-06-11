@@ -11,8 +11,13 @@ import {
 } from '@/api/api';
 import type { PharmacyMedicine } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
+<<<<<<< HEAD
 import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
+=======
+import { usePharmacy } from '../context/PharmacyContext';
+import type { Medicine } from '../types';
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
 
 const PAGE_SIZE = 6;
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
@@ -79,9 +84,13 @@ function toMedicinePayload(medicine: Medicine): Partial<PharmacyMedicine> {
 }
 
 export function PharmacyMedicinesPage() {
+<<<<<<< HEAD
   const [medicines, setMedicines] = useState<Medicine[]>(pharmacyMedicines);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+=======
+  const { medicines, addMedicine, updateMedicine, deleteMedicine } = usePharmacy();
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [page, setPage] = useState(1);
@@ -321,8 +330,19 @@ export function PharmacyMedicinesPage() {
         open={modalOpen}
         initialValue={editing}
         onClose={() => setModalOpen(false)}
+<<<<<<< HEAD
         onSave={saveMedicine}
         saving={saving}
+=======
+        onSave={(medicine) => {
+          if (medicines.some((m) => m.id === medicine.id)) {
+            updateMedicine(medicine);
+          } else {
+            addMedicine(medicine);
+          }
+          setModalOpen(false);
+        }}
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
       />
 
       {deleteTarget && (
@@ -343,9 +363,17 @@ export function PharmacyMedicinesPage() {
               </button>
               <button
                 type="button"
+<<<<<<< HEAD
                 disabled={deleting}
                 onClick={deleteMedicine}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
+=======
+                onClick={() => {
+                  deleteMedicine(deleteTarget.id);
+                  setDeleteTarget(null);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold"
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
               >
                 {deleting && <Loader2 size={12} className="animate-spin" />}
                 {deleting ? 'Deleting' : 'Delete'}

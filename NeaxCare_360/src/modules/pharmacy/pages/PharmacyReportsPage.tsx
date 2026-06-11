@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { ReportChart } from '../components';
+import { ReportChart, DataTable, StatusBadge } from '../components';
+import { usePharmacy } from '../context/PharmacyContext';
 import {
   dailySalesReport,
   inventoryReport,
@@ -10,6 +11,13 @@ import {
 } from '../data';
 
 export function PharmacyReportsPage() {
+  const { medicines, invoices } = usePharmacy();
+
+  // Dynamic profit calculation (simulated based YTD baseline + dynamic invoices sales)
+  const dynamicSales = invoices.reduce((sum, inv) => sum + inv.totalAmount, 0);
+  const baseProfit = 241210;
+  const netProfit = baseProfit + Math.round(dynamicSales * 0.18); // 18% margin on sales
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -35,10 +43,25 @@ export function PharmacyReportsPage() {
         <ReportChart title="Yearly Revenue" type="line" data={yearlySalesReport} xKey="year" yKey="revenue" />
       </div>
 
+      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-3">
+        <h3 className="text-sm font-bold text-white">Expiry Reports</h3>
+        <DataTable
+          rows={medicines.filter((m) => m.status === 'Expired' || m.status === 'Expiring Soon')}
+          columns={[
+            { key: 'name', header: 'Medicine', render: (row) => <span className="font-semibold text-white">{row.name}</span> },
+            { key: 'batch', header: 'Batch Number', render: (row) => row.batchNumber },
+            { key: 'expiry', header: 'Expiry Date', render: (row) => row.expiryDate },
+            { key: 'qty', header: 'Quantity', render: (row) => row.quantity },
+            { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+          ]}
+          emptyText="No expired or expiring soon medicines found."
+        />
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-4">
           <p className="text-[10px] uppercase text-emerald-300 font-bold">Profit (YTD)</p>
-          <h3 className="text-xl text-emerald-200 font-bold mt-1">Rs. 2,41,210</h3>
+          <h3 className="text-xl text-emerald-200 font-bold mt-1">Rs. {netProfit.toLocaleString()}</h3>
         </div>
         <div className="rounded-2xl border border-rose-500/20 bg-rose-500/10 p-4">
           <p className="text-[10px] uppercase text-rose-300 font-bold">Loss/Wastage</p>

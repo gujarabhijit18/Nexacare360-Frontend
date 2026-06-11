@@ -11,8 +11,13 @@ import {
 } from '@/api/api';
 import type { PharmacySupplier } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard, StatusBadge } from '../components';
+<<<<<<< HEAD
 import { pharmacySuppliers } from '../data';
 import type { Supplier, SupplierStatus } from '../types';
+=======
+import { usePharmacy } from '../context/PharmacyContext';
+import type { Supplier } from '../types';
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
 
 const emptySupplier: Supplier = {
   id: '',
@@ -74,9 +79,13 @@ function toSupplierPayload(supplier: Supplier): Partial<PharmacySupplier> {
 }
 
 export function PharmacySuppliersPage() {
+<<<<<<< HEAD
   const [suppliers, setSuppliers] = useState<Supplier[]>(pharmacySuppliers);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+=======
+  const { suppliers, addSupplier, updateSupplier, deleteSupplier } = usePharmacy();
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [form, setForm] = useState<Supplier>(emptySupplier);
@@ -255,9 +264,14 @@ export function PharmacySuppliersPage() {
                 </button>
                 <button
                   type="button"
+<<<<<<< HEAD
                   disabled={deletingId === row.id}
                   onClick={() => deleteSupplier(row)}
                   className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+=======
+                  onClick={() => deleteSupplier(row.id)}
+                  className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
                 >
                   {deletingId === row.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 </button>
@@ -321,9 +335,22 @@ export function PharmacySuppliersPage() {
               </button>
               <button
                 type="button"
+<<<<<<< HEAD
                 disabled={saving}
                 onClick={saveSupplier}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60"
+=======
+                onClick={() => {
+                  const next = { ...form, id: form.id || `SUP-${Date.now()}` };
+                  if (suppliers.some((s) => s.id === next.id)) {
+                    updateSupplier(next);
+                  } else {
+                    addSupplier(next);
+                  }
+                  setOpen(false);
+                }}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold"
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
               >
                 {saving && <Loader2 size={12} className="animate-spin" />}
                 {saving ? 'Saving' : 'Save'}

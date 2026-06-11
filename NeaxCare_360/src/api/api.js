@@ -1,6 +1,8 @@
 import axios from "axios";
 
-const BASE_URL = "http://13.51.235.51:8000/api/v1";
+const BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.DEV ? "/api/v1" : "http://13.51.235.51:8000/api/v1");
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -12,7 +14,7 @@ const api = axios.create({
 export const hasApiAccessToken = () => Boolean(localStorage.getItem("access_token"));
 
 api.interceptors.request.use((config) => {
-  const isPublicUrl = 
+  const isPublicUrl =
     config.url?.includes("/auth/login") ||
     config.url?.includes("/auth/register") ||
     config.url?.includes("/auth/roles") ||
@@ -35,8 +37,8 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
-    
-    const isPublicUrl = 
+
+    const isPublicUrl =
       originalRequest.url?.includes("/auth/login") ||
       originalRequest.url?.includes("/auth/register") ||
       originalRequest.url?.includes("/auth/roles") ||
@@ -176,7 +178,7 @@ export const activateAccountApi = async (payload) => {
   }
 };
 
-// CURRENT USER PROFILE
+// CURRENT USER PROFILE //
 export const getMeApi = async (token) => {
   try {
     const response = await api.get("/auth/me", {
@@ -190,7 +192,7 @@ export const getMeApi = async (token) => {
   }
 };
 
-// FORGOT PASSWORD
+// FORGOT PASSWORD //
 export const forgotPasswordApi = async (payload) => {
   try {
     const response = await api.post(
@@ -203,7 +205,7 @@ export const forgotPasswordApi = async (payload) => {
   }
 };
 
-// RESET PASSWORD
+// RESET PASSWORD //
 export const resetPasswordApi = async (payload) => {
   try {
     const response = await api.post(
@@ -216,7 +218,7 @@ export const resetPasswordApi = async (payload) => {
   }
 };
 
-// CHANGE PASSWORD
+// CHANGE PASSWORD //
 export const changePasswordApi = async (payload, token) => {
   try {
     const response = await api.post(
@@ -235,7 +237,7 @@ export const changePasswordApi = async (payload, token) => {
   }
 };
 
-// REFRESH TOKEN
+// REFRESH TOKEN //
 export const refreshTokenApi = async (payload) => {
   try {
     const response = await api.post(
@@ -248,6 +250,7 @@ export const refreshTokenApi = async (payload) => {
     throw error.response?.data ?? { message: error.message };
   }
 };
+
 
 // DOCTORS
 export const listDoctorsApi = async (params = {}) =>
@@ -380,6 +383,7 @@ export const listFamilyMembersApi = async (id) =>
 export const addFamilyMemberApi = async (id, payload) =>
   handlePatientRequest(() => api.post(`/patients/${id}/family-members`, payload));
 
+<<<<<<< HEAD
 // PHARMACY - MEDICINES
 export const listPharmacyMedicinesApi = async (params = {}) =>
   handlePharmacyRequest(() => api.get("/pharmacy/medicines", { params }));
@@ -411,5 +415,96 @@ export const updatePharmacySupplierApi = async (id, payload) =>
 
 export const deletePharmacySupplierApi = async (id) =>
   handlePharmacyRequest(() => api.delete(`/pharmacy/suppliers/${id}`));
+=======
+// APPOINTMENTS
+export const createAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments", payload));
+
+export const listAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments", { params }));
+
+export const getAppointmentByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/appointments/${id}`));
+
+export const updateAppointmentApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/appointments/${id}`, payload));
+
+export const deleteAppointmentApi = async (id) =>
+  handleApiRequest(() => api.delete(`/appointments/${id}`));
+
+export const confirmAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments/confirm", payload));
+
+export const cancelAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments/cancel", payload));
+
+export const rescheduleAppointmentApi = async (payload) =>
+  handleApiRequest(() => api.post("/appointments/reschedule", payload));
+
+export const getTodayAppointmentsApi = async () =>
+  handleApiRequest(() => api.get("/appointments/today"));
+
+export const getUpcomingAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/upcoming", { params }));
+
+export const getCalendarAppointmentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/calendar", { params }));
+
+// PHARMACY - MEDICINES
+export const createMedicineApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/medicines", payload));
+
+export const listMedicinesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/medicines", { params }));
+
+export const getMedicineByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/pharmacy/medicines/${id}`));
+
+export const updateMedicineApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+
+export const deleteMedicineApi = async (id) =>
+  handleApiRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+
+// PHARMACY - SUPPLIERS
+export const createSupplierApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/suppliers", payload));
+
+export const listSuppliersApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/suppliers", { params }));
+
+// PHARMACY - PURCHASES
+export const createPurchaseApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/purchases", payload));
+
+export const listPurchasesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/purchases", { params }));
+
+// PHARMACY - PRESCRIPTIONS
+export const createPrescriptionApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/prescriptions", payload));
+
+export const listPrescriptionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/prescriptions", { params }));
+
+// PHARMACY - INVOICES
+export const createInvoiceApi = async (payload) =>
+  handleApiRequest(() => api.post("/pharmacy/invoices", payload));
+
+export const listInvoicesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/invoices", { params }));
+
+// PHARMACY - ALERTS & REPORTS
+export const getLowStockAlertsApi = async () =>
+  handleApiRequest(() => api.get("/pharmacy/low-stock"));
+
+export const getExpiryAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/expiry-alerts", { params }));
+
+export const getSalesReportsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/pharmacy/sales-reports", { params }));
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
 
 export default api;
+
+

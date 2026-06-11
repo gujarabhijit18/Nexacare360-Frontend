@@ -23,6 +23,12 @@ import {
   UserCheck,
   Bed,
   Truck,
+  Activity,
+  Pill,
+  ClipboardList,
+  FlaskConical,
+  MessageSquare,
+  Clock,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
@@ -48,6 +54,12 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   profile: User,
   settings: Settings,
   'ai-assistant': Bot,
+  'nurse-vitals': Activity,
+  'nurse-medications': Pill,
+  'nurse-tasks': ClipboardList,
+  'nurse-lab': FlaskConical,
+  'nurse-communication': MessageSquare,
+  'nurse-shifts': Clock,
 };
 
 const LABELS: Record<PageId, string> = {
@@ -72,6 +84,12 @@ const LABELS: Record<PageId, string> = {
   profile: 'Profile',
   settings: 'Settings',
   'ai-assistant': 'AI Assistant',
+  'nurse-vitals': 'Vitals Monitoring',
+  'nurse-medications': 'Medications',
+  'nurse-tasks': 'Tasks',
+  'nurse-lab': 'Lab & Reports',
+  'nurse-communication': 'Communication',
+  'nurse-shifts': 'Shift Management',
 };
 
 interface SidebarProps {
