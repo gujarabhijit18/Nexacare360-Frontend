@@ -1,7 +1,8 @@
 import axios from "axios";
 
 const BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.DEV ? "/api/v1" : "http://13.51.235.51:8000/api/v1");
 
 const api = axios.create({
   baseURL: BASE_URL,
