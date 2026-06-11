@@ -579,9 +579,9 @@ export function PatientAIAssistantPage() {
                   return idx >= 0 ? DOW_TO_DAY[idx] : d.slice(0,3);
                 }
                 return '';
-              }).filter((d): d is string => Boolean(d));
+              }).filter((d: any): d is string => Boolean(d));
             } else if (Array.isArray(doc.schedule) && doc.schedule.length > 0) {
-              availableDays = Array.from(new Set<string>(doc.schedule.map((s: any) => (DOW_TO_DAY[s.day_of_week] ?? '') as string).filter((d) => d.length > 0)));
+              availableDays = Array.from(new Set<string>(doc.schedule.map((s: any) => (DOW_TO_DAY[s.day_of_week] ?? '') as string).filter((d: string) => d.length > 0)));
             }
 
             return {
