@@ -114,12 +114,8 @@ export function RegisterPage() {
         }
       } catch (err) {
         console.error('Failed to load roles', err);
-<<<<<<< HEAD
         // Fallback roles
         setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab']);
-=======
-        setRolesList(['Patient', 'Doctor', 'Nurse', 'Reception', 'Accountant', 'Lab']);
->>>>>>> 7d93da11478b086abb810321002256048324dae8
       }
     };
     loadRoles();

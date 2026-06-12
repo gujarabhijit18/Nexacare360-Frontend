@@ -1,30 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Loader2, Plus, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import {
-  createPharmacySupplierApi,
-  deletePharmacySupplierApi,
-  getApiErrorMessage,
-  hasApiAccessToken,
-  listPharmacySuppliersApi,
-  updatePharmacySupplierApi,
-} from '@/api/api';
-import type { PharmacySupplier } from '@/api/api';
+import { getApiErrorMessage } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard, StatusBadge } from '../components';
-<<<<<<< HEAD
 import { pharmacySuppliers } from '../data';
 import type { Supplier, SupplierStatus } from '../types';
-=======
 import { usePharmacy } from '../context/PharmacyContext';
-import type { Supplier } from '../types';
->>>>>>> 7d93da11478b086abb810321002256048324dae8
 
 const emptySupplier: Supplier = {
   id: '',
   name: '',
   contact: '',
+  contactPerson: '',
   email: '',
   address: '',
+  gstNumber: '',
   totalOrders: 0,
   status: 'Active',
 };
@@ -38,137 +28,68 @@ function toNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(numberValue) ? numberValue : fallback;
 }
 
-function unwrapSupplierItems(response: Awaited<ReturnType<typeof listPharmacySuppliersApi>>): PharmacySupplier[] {
-  const data = response?.data ?? response;
-  if (Array.isArray(data)) return data;
-  const record = data as Record<string, unknown>;
-  if (Array.isArray(record.items)) return record.items as PharmacySupplier[];
-  if (Array.isArray(record.data)) return record.data as PharmacySupplier[];
-  return [];
-}
-
-function unwrapSupplier(response: Awaited<ReturnType<typeof createPharmacySupplierApi>>): PharmacySupplier | null {
-  const data = response?.data ?? response;
-  if (data && typeof data === 'object') return data as PharmacySupplier;
-  return null;
-}
-
-function mapSupplier(item: PharmacySupplier): Supplier {
+function mapSupplier(item: any): Supplier {
   return {
     id: String(item.id),
     name: item.name ?? item.supplier_name ?? 'Unnamed supplier',
-    contact: item.contact ?? item.phone ?? '-',
+    contact: item.phone ?? item.contact ?? '-',
+    contactPerson: item.contact_person ?? item.contactPerson ?? '-',
     email: item.email ?? '-',
     address: item.address ?? '-',
+    gstNumber: item.gst_number ?? item.gstNumber ?? '-',
     totalOrders: toNumber(item.totalOrders ?? item.total_orders),
-    status: normalizeSupplierStatus(item.status),
+    status: item.is_active === false ? 'Inactive' : 'Active',
   };
 }
 
-function toSupplierPayload(supplier: Supplier): Partial<PharmacySupplier> {
+function toSupplierPayload(supplier: Supplier): Partial<any> {
   return {
-    supplier_name: supplier.name,
     name: supplier.name,
-    phone: supplier.contact,
-    contact: supplier.contact,
-    email: supplier.email,
-    address: supplier.address,
-    total_orders: supplier.totalOrders,
-    status: supplier.status,
+    contact_person: supplier.contactPerson || 'Rohan Patil',
+    phone: supplier.contact || '9876543210',
+    email: supplier.email || 'medipharma@gmail.com',
+    address: supplier.address || 'Pune',
+    gst_number: supplier.gstNumber || '27ABCDE1234F1Z5',
   };
 }
 
 export function PharmacySuppliersPage() {
-<<<<<<< HEAD
-  const [suppliers, setSuppliers] = useState<Supplier[]>(pharmacySuppliers);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-=======
-  const { suppliers, addSupplier, updateSupplier, deleteSupplier } = usePharmacy();
->>>>>>> 7d93da11478b086abb810321002256048324dae8
+  const { suppliers, loading, error, addSupplier, updateSupplier, deleteSupplier, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [form, setForm] = useState<Supplier>(emptySupplier);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const fetchSuppliers = async () => {
-    if (!hasApiAccessToken()) {
-      setError('API login required for live pharmacy integration. Demo login shows local data only.');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await listPharmacySuppliersApi({ page: 1, size: 100 });
-      setSuppliers(unwrapSupplierItems(response).map(mapSupplier));
-    } catch (err) {
-      setError(getApiErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchSuppliers();
-  }, []);
+  const [pageError, setPageError] = useState<string | null>(null);
 
   const saveSupplier = async () => {
     const next = { ...form, id: form.id || `SUP-${Date.now()}` };
-
-    if (!hasApiAccessToken()) {
-      setError('API login required for live pharmacy integration. Demo login saved this supplier locally only.');
-      setSuppliers((prev) =>
-        prev.some((supplier) => supplier.id === next.id)
-          ? prev.map((supplier) => (supplier.id === next.id ? next : supplier))
-          : [next, ...prev]
-      );
-      setOpen(false);
-      setEditing(null);
-      setForm(emptySupplier);
-      return;
-    }
-
     setSaving(true);
-    setError(null);
+    setPageError(null);
     try {
-      const response = editing
-        ? await updatePharmacySupplierApi(next.id, toSupplierPayload(next))
-        : await createPharmacySupplierApi(toSupplierPayload(next));
-      const apiSupplier = unwrapSupplier(response);
-      const saved = apiSupplier ? mapSupplier(apiSupplier) : next;
-
-      setSuppliers((prev) =>
-        prev.some((supplier) => supplier.id === saved.id || supplier.id === next.id)
-          ? prev.map((supplier) => (supplier.id === saved.id || supplier.id === next.id ? saved : supplier))
-          : [saved, ...prev]
-      );
+      if (editing) {
+        await updateSupplier(next);
+      } else {
+        await addSupplier(next);
+      }
       setOpen(false);
       setEditing(null);
       setForm(emptySupplier);
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setPageError(getApiErrorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
-  const deleteSupplier = async (supplier: Supplier) => {
-    if (!hasApiAccessToken()) {
-      setError('API login required for live pharmacy integration. Demo login deleted this supplier locally only.');
-      setSuppliers((prev) => prev.filter((item) => item.id !== supplier.id));
-      return;
-    }
-
+  const handleDeleteSupplier = async (supplier: Supplier) => {
     setDeletingId(supplier.id);
-    setError(null);
+    setPageError(null);
     try {
-      await deletePharmacySupplierApi(supplier.id);
-      setSuppliers((prev) => prev.filter((item) => item.id !== supplier.id));
+      await deleteSupplier(supplier.id);
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setPageError(getApiErrorMessage(err));
     } finally {
       setDeletingId(null);
     }
@@ -187,7 +108,7 @@ export function PharmacySuppliersPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={fetchSuppliers}
+            onClick={loadAllData}
             disabled={loading}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-slate-200 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -209,12 +130,12 @@ export function PharmacySuppliersPage() {
         </div>
       </div>
 
-      {error && (
+      {(error || pageError) && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-          <span>Could not fetch suppliers from API: {error}. Showing local data.</span>
+          <span>Could not sync suppliers with API: {error || pageError}. Showing local/cached data.</span>
           <button
             type="button"
-            onClick={fetchSuppliers}
+            onClick={loadAllData}
             className="inline-flex items-center gap-2 self-start sm:self-auto rounded-lg border border-amber-300/20 px-3 py-1.5 font-bold"
           >
             <RefreshCw size={12} />
@@ -264,14 +185,9 @@ export function PharmacySuppliersPage() {
                 </button>
                 <button
                   type="button"
-<<<<<<< HEAD
                   disabled={deletingId === row.id}
-                  onClick={() => deleteSupplier(row)}
+                  onClick={() => handleDeleteSupplier(row)}
                   className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 disabled:cursor-not-allowed disabled:opacity-60"
-=======
-                  onClick={() => deleteSupplier(row.id)}
-                  className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
->>>>>>> 7d93da11478b086abb810321002256048324dae8
                 >
                   {deletingId === row.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 </button>
@@ -295,9 +211,11 @@ export function PharmacySuppliersPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 ['name', 'Supplier Name'],
-                ['contact', 'Contact'],
+                ['contactPerson', 'Contact Person'],
+                ['contact', 'Contact Phone'],
                 ['email', 'Email'],
                 ['address', 'Address'],
+                ['gstNumber', 'GST Number'],
               ].map(([key, label]) => (
                 <label key={key} className="text-[10px] text-slate-400 font-bold uppercase">
                   {label}
@@ -335,22 +253,9 @@ export function PharmacySuppliersPage() {
               </button>
               <button
                 type="button"
-<<<<<<< HEAD
                 disabled={saving}
                 onClick={saveSupplier}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60"
-=======
-                onClick={() => {
-                  const next = { ...form, id: form.id || `SUP-${Date.now()}` };
-                  if (suppliers.some((s) => s.id === next.id)) {
-                    updateSupplier(next);
-                  } else {
-                    addSupplier(next);
-                  }
-                  setOpen(false);
-                }}
-                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold"
->>>>>>> 7d93da11478b086abb810321002256048324dae8
               >
                 {saving && <Loader2 size={12} className="animate-spin" />}
                 {saving ? 'Saving' : 'Save'}

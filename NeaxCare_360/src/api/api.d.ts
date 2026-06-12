@@ -164,7 +164,6 @@ export interface CreatePatientPayload {
 
 export declare const getApiErrorMessage: (error: unknown) => string;
 
-<<<<<<< HEAD
 export interface PublicDoctor {
   id: number;
   name: string;
@@ -179,9 +178,8 @@ export declare const listPublicDoctorsApi: (params?: {
   specialty?: string;
   date?: string;
 }) => Promise<ApiResponse<PublicDoctor[]>>;
-=======
+
 export declare const hasApiAccessToken: () => boolean;
->>>>>>> d4eff873f168d8d6d30e27e7e29d18b249aa9009
 
 export declare const listDoctorsApi: (params?: {
   page?: number;

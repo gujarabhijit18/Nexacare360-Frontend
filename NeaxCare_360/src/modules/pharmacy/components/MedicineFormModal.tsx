@@ -13,13 +13,18 @@ interface MedicineFormModalProps {
 const emptyMedicine: Medicine = {
   id: '',
   name: '',
+  genericName: '',
+  barcode: '',
   category: 'General',
+  unit: 'Strip',
   batchNumber: '',
   expiryDate: '',
   price: 0,
   quantity: 0,
+  reorderLevel: 20,
   supplier: '',
   status: 'In Stock',
+  description: '',
 };
 
 export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
@@ -55,12 +60,17 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
         >
           {[
             { key: 'name', label: 'Medicine Name', type: 'text' },
+            { key: 'genericName', label: 'Generic Name', type: 'text' },
+            { key: 'barcode', label: 'Barcode', type: 'text' },
             { key: 'category', label: 'Category', type: 'text' },
+            { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
             { key: 'batchNumber', label: 'Batch Number', type: 'text' },
             { key: 'expiryDate', label: 'Expiry Date', type: 'date' },
-            { key: 'price', label: 'Price', type: 'number' },
-            { key: 'quantity', label: 'Quantity', type: 'number' },
-            { key: 'supplier', label: 'Supplier', type: 'text' },
+            { key: 'price', label: 'Price (unit price)', type: 'number' },
+            { key: 'quantity', label: 'Quantity (stock quantity)', type: 'number' },
+            { key: 'reorderLevel', label: 'Reorder Level', type: 'number' },
+            { key: 'supplier', label: 'Supplier / Manufacturer', type: 'text' },
+            { key: 'description', label: 'Description', type: 'text' },
           ].map((field) => (
             <label key={field.key} className="text-[10px] font-bold uppercase text-slate-400">
               {field.label}
