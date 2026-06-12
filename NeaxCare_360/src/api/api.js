@@ -291,6 +291,24 @@ export const getDoctorScheduleApi = async (id) =>
 export const addDoctorScheduleApi = async (id, payload) =>
   handleDoctorRequest(() => api.post(`/doctors/${id}/schedule`, payload));
 
+// DEPARTMENTS
+const handleDepartmentRequest = handleApiRequest;
+
+export const listDepartmentsApi = async (params = {}) =>
+  handleDepartmentRequest(() => api.get("/departments", { params }));
+
+export const getDepartmentByIdApi = async (id) =>
+  handleDepartmentRequest(() => api.get(`/departments/${id}`));
+
+export const createDepartmentApi = async (payload) =>
+  handleDepartmentRequest(() => api.post("/departments", payload));
+
+export const updateDepartmentApi = async (id, payload) =>
+  handleDepartmentRequest(() => api.put(`/departments/${id}`, payload));
+
+export const deleteDepartmentApi = async (id) =>
+  handleDepartmentRequest(() => api.delete(`/departments/${id}`));
+
 // PATIENTS
 export const listPatientsApi = async (params = {}) =>
   handlePatientRequest(() => api.get("/patients", { params }));
@@ -406,6 +424,132 @@ export const getUpcomingAppointmentsApi = async (params = {}) =>
 
 export const getCalendarAppointmentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/calendar", { params }));
+
+// BED ALLOCATION (base /api — not /api/v1)
+const BED_API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1"
+).replace(/\/v1\/?$/, "");
+
+const bedApi = axios.create({
+  baseURL: BED_API_BASE_URL,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+bedApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+const handleBedRequest = handleApiRequest;
+
+export const listFloorsApi = async () =>
+  handleBedRequest(() => bedApi.get("/floors"));
+
+export const createFloorApi = async (payload) =>
+  handleBedRequest(() => bedApi.post("/floors", payload));
+
+export const updateFloorApi = async (floorId, payload) =>
+  handleBedRequest(() => bedApi.put(`/floors/${floorId}`, payload));
+
+export const deleteFloorApi = async (floorId) =>
+  handleBedRequest(() => bedApi.delete(`/floors/${floorId}`));
+
+export const createRoomApi = async (floorId, payload) =>
+  handleBedRequest(() => bedApi.post(`/floors/${floorId}/rooms`, payload));
+
+export const updateRoomApi = async (roomId, payload) =>
+  handleBedRequest(() => bedApi.put(`/rooms/${roomId}`, payload));
+
+export const deleteRoomApi = async (roomId) =>
+  handleBedRequest(() => bedApi.delete(`/rooms/${roomId}`));
+
+export const createBedApi = async (roomId, payload) =>
+  handleBedRequest(() => bedApi.post(`/rooms/${roomId}/beds`, payload));
+
+export const updateBedApi = async (bedId, payload) =>
+  handleBedRequest(() => bedApi.put(`/beds/${bedId}`, payload));
+
+export const deleteBedApi = async (bedId) =>
+  handleBedRequest(() => bedApi.delete(`/beds/${bedId}`));
+
+export const allocateBedApi = async (bedId, payload) =>
+  handleBedRequest(() => bedApi.post(`/beds/${bedId}/allocate`, payload));
+
+export const transferBedApi = async (payload) =>
+  handleBedRequest(() => bedApi.post("/beds/transfer", payload));
+
+export const releaseBedApi = async (bedId, payload) =>
+  handleBedRequest(() => bedApi.post(`/beds/${bedId}/release`, payload));
+
+export const listBedActivityLogsApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/activity-logs", { params }));
+
+export const getBedAnalyticsSummaryApi = async () =>
+  handleBedRequest(() => bedApi.get("/bed-analytics/summary"));
+
+export const getBedIcuAnalyticsApi = async () =>
+  handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
+
+// BILLING & PAYMENTS
+export const createBillApi = async (payload) =>
+  handleApiRequest(() => api.post("/billing", payload));
+
+export const listBillsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/billing", { params }));
+
+export const getBillByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/billing/${id}`));
+
+export const updateBillApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/billing/${id}`, payload));
+
+export const deleteBillApi = async (id) =>
+  handleApiRequest(() => api.delete(`/billing/${id}`));
+
+export const collectPaymentApi = async (id, payload) =>
+  handleApiRequest(() => api.post(`/billing/${id}/payment`, payload));
+
+export const processRefundApi = async (id, payload) =>
+  handleApiRequest(() => api.post(`/billing/${id}/refund`, payload));
+
+export const getInvoicePdfApi = async (id) =>
+  api.get(`/billing/${id}/invoice`, { responseType: "blob" });
+
+export const getDailyReportApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/billing/reports/daily", { params }));
+
+export const getMonthlyReportApi = async () =>
+  handleApiRequest(() => api.get("/billing/reports/monthly"));
+
+export const getYearlyReportApi = async () =>
+  handleApiRequest(() => api.get("/billing/reports/yearly"));
+
+export const getPendingPaymentsApi = async () =>
+  handleApiRequest(() => api.get("/billing/pending-payments"));
+
+export const getRevenueSummaryApi = async () =>
+  handleApiRequest(() => api.get("/billing/revenue-summary"));
+
+// TOKEN / QUEUE MANAGEMENT
+export const listTokensApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/tokens", { params }));
+
+export const generateTokenApi = async (payload) =>
+  handleApiRequest(() => api.post("/tokens", payload));
+
+export const callNextPatientApi = async () =>
+  handleApiRequest(() => api.post("/tokens/call-next"));
+
+export const updateTokenStatusApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/tokens/${id}/status`, payload));
+
+export const listPublicDoctorsApi = async (params = {}) =>
+  handleDoctorRequest(() => api.get("/public/doctors", { params }));
 
 export default api;
 

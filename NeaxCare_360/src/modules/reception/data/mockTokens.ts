@@ -1,0 +1,65 @@
+import type { QueueToken } from '../types';
+
+const now = new Date();
+
+function minutesAgo(mins: number): string {
+  const d = new Date(now.getTime() - mins * 60_000);
+  return d.toISOString();
+}
+
+export const initialMockTokens: QueueToken[] = [
+  {
+    tokenId: 'TK-001',
+    appointmentId: 'APT-101',
+    tokenNumber: 'A-12',
+    patientName: 'Steve Rogers',
+    status: 'Waiting',
+    createdAt: minutesAgo(25),
+  },
+  {
+    tokenId: 'TK-002',
+    appointmentId: 'APT-102',
+    tokenNumber: 'A-13',
+    patientName: 'Natasha Romanoff',
+    status: 'Waiting',
+    createdAt: minutesAgo(18),
+  },
+  {
+    tokenId: 'TK-003',
+    appointmentId: 'APT-103',
+    tokenNumber: 'A-11',
+    patientName: 'Tony Stark',
+    status: 'Called',
+    createdAt: minutesAgo(35),
+  },
+  {
+    tokenId: 'TK-004',
+    appointmentId: 'APT-104',
+    tokenNumber: 'A-10',
+    patientName: 'Wanda Maximoff',
+    status: 'In Consultation',
+    createdAt: minutesAgo(50),
+  },
+  {
+    tokenId: 'TK-005',
+    appointmentId: 'APT-105',
+    tokenNumber: 'A-09',
+    patientName: 'Clinton Barton',
+    status: 'Completed',
+    createdAt: minutesAgo(90),
+  },
+];
+
+let mockTokenStore: QueueToken[] = [...initialMockTokens];
+
+export function getMockTokens(): QueueToken[] {
+  return [...mockTokenStore];
+}
+
+export function setMockTokens(tokens: QueueToken[]): void {
+  mockTokenStore = [...tokens];
+}
+
+export function resetMockTokens(): void {
+  mockTokenStore = [...initialMockTokens];
+}

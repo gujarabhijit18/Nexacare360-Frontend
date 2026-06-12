@@ -14,6 +14,7 @@ import { LabDashboard } from '@/components/dashboards/LabDashboard';
 import { PatientsPage } from '@/pages/PatientsPage';
 import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
 import { StaffManagementPage } from '@/pages/StaffManagementPage';
+import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { BillingPage } from '@/pages/BillingPage';
@@ -49,6 +50,7 @@ import {
   PharmacySuppliersPage,
 } from '@/modules/pharmacy/pages';
 import {
+<<<<<<< HEAD
   NurseVitalsPage,
   NurseMedicationsPage,
   NurseTasksPage,
@@ -56,6 +58,12 @@ import {
   NurseCommunicationPage,
   NurseShiftsPage,
 } from '@/modules/nurse/pages';
+=======
+  TokenQueuePage,
+  ReceptionBillingPage,
+  CheckInCheckOutPage,
+} from '@/modules/reception/pages';
+>>>>>>> 7c3fa681276138b0ad81d7cb8fc2e5c73f70ee66
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -111,14 +119,21 @@ export function AppRoutes() {
         <Route path="pharmacy-suppliers" element={<PharmacySuppliersPage />} />
         <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
         <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
+<<<<<<< HEAD
         <Route path="nurse-vitals" element={<NurseVitalsPage />} />
         <Route path="nurse-medications" element={<NurseMedicationsPage />} />
         <Route path="nurse-tasks" element={<NurseTasksPage />} />
         <Route path="nurse-lab" element={<NurseLabPage />} />
         <Route path="nurse-communication" element={<NurseCommunicationPage />} />
         <Route path="nurse-shifts" element={<NurseShiftsPage />} />
+=======
+        <Route path="reception-token-queue" element={<TokenQueuePage />} />
+        <Route path="reception-billing" element={<ReceptionBillingPage />} />
+        <Route path="reception-check-in" element={<CheckInCheckOutPage />} />
+>>>>>>> 7c3fa681276138b0ad81d7cb8fc2e5c73f70ee66
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
+        <Route path="department-management" element={<DepartmentManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />

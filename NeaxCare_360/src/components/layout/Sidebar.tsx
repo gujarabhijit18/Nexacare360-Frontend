@@ -23,12 +23,19 @@ import {
   UserCheck,
   Bed,
   Truck,
+<<<<<<< HEAD
   Activity,
   Pill,
   ClipboardList,
   FlaskConical,
   MessageSquare,
   Clock,
+=======
+  Building,
+  ListOrdered,
+  Receipt,
+  LogIn,
+>>>>>>> 7c3fa681276138b0ad81d7cb8fc2e5c73f70ee66
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
@@ -44,6 +51,7 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'pharmacy-reports': BarChart3,
   patients: Users,
   'doctor-management': User,
+  'department-management': Building,
   'staff-management': UserCheck,
   'bed-allocation': Bed,
   appointments: Calendar,
@@ -54,12 +62,18 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   profile: User,
   settings: Settings,
   'ai-assistant': Bot,
+<<<<<<< HEAD
   'nurse-vitals': Activity,
   'nurse-medications': Pill,
   'nurse-tasks': ClipboardList,
   'nurse-lab': FlaskConical,
   'nurse-communication': MessageSquare,
   'nurse-shifts': Clock,
+=======
+  'reception-token-queue': ListOrdered,
+  'reception-billing': Receipt,
+  'reception-check-in': LogIn,
+>>>>>>> 7c3fa681276138b0ad81d7cb8fc2e5c73f70ee66
 };
 
 const LABELS: Record<PageId, string> = {
@@ -74,6 +88,7 @@ const LABELS: Record<PageId, string> = {
   'pharmacy-reports': 'Reports',
   patients: 'Patients',
   'doctor-management': 'Doctors',
+  'department-management': 'Departments',
   'staff-management': 'Staff',
   'bed-allocation': 'Bed Allocation',
   appointments: 'Appointments',
@@ -84,12 +99,18 @@ const LABELS: Record<PageId, string> = {
   profile: 'Profile',
   settings: 'Settings',
   'ai-assistant': 'AI Assistant',
+<<<<<<< HEAD
   'nurse-vitals': 'Vitals Monitoring',
   'nurse-medications': 'Medications',
   'nurse-tasks': 'Tasks',
   'nurse-lab': 'Lab & Reports',
   'nurse-communication': 'Communication',
   'nurse-shifts': 'Shift Management',
+=======
+  'reception-token-queue': 'Token / Queue Management',
+  'reception-billing': 'Basic Billing Information',
+  'reception-check-in': 'Check-In / Check-Out',
+>>>>>>> 7c3fa681276138b0ad81d7cb8fc2e5c73f70ee66
 };
 
 interface SidebarProps {

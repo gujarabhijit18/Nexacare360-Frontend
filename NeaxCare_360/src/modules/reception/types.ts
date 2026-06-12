@@ -1,0 +1,55 @@
+export type TokenStatus = 'Waiting' | 'Called' | 'In Consultation' | 'Completed' | 'Cancelled';
+
+export interface QueueToken {
+  tokenId: string;
+  appointmentId: string;
+  tokenNumber: string;
+  patientName: string;
+  status: TokenStatus;
+  createdAt: string;
+}
+
+export type VisitStatus =
+  | 'Scheduled'
+  | 'Arrived'
+  | 'Checked In'
+  | 'Assigned'
+  | 'In Consultation'
+  | 'Completed'
+  | 'Checked Out';
+
+export interface VisitAppointment {
+  appointmentId: string;
+  patientId: string;
+  patientName: string;
+  doctorId?: string;
+  doctorName: string;
+  appointmentTime: string;
+  appointmentDate: string;
+  visitStatus: VisitStatus;
+}
+
+export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled';
+
+export interface ReceptionBill {
+  billId: string;
+  patientId: string;
+  patientName: string;
+  appointmentId?: string;
+  consultationFee: number;
+  totalAmount: number;
+  paymentStatus: ReceptionPaymentStatus;
+  createdAt?: string;
+  sentToBilling?: boolean;
+}
+
+export interface BillSummaryDetail extends ReceptionBill {
+  additionalCharges?: { description: string; amount: number }[];
+  notes?: string;
+}
+
+export interface DoctorOption {
+  id: string;
+  name: string;
+  specialization?: string;
+}

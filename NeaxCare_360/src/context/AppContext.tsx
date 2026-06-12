@@ -40,6 +40,7 @@ export type PageId =
   | 'ai-assistant'
   | 'doctor-management'
   | 'staff-management'
+  | 'department-management'
   | 'bed-allocation'
   | 'pharmacy-dashboard'
   | 'pharmacy-medicines'
@@ -48,13 +49,7 @@ export type PageId =
   | 'pharmacy-billing'
   | 'pharmacy-suppliers'
   | 'pharmacy-purchases'
-  | 'pharmacy-reports'
-  | 'nurse-vitals'
-  | 'nurse-medications'
-  | 'nurse-tasks'
-  | 'nurse-lab'
-  | 'nurse-communication'
-  | 'nurse-shifts';
+  | 'pharmacy-reports';
 
 interface AppContextType {
   // Auth state
@@ -208,6 +203,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(initial);
     return initial;
   });
+
+  const refreshAppointments = async () => {
+    try {
+      const res = await listAppointmentsApi({ page: 1, size: 100 });
+      if (res?.success && res?.data?.items) {
+        const mapped = res.data.items.map(mapApiAppointmentToFrontend);
+        setAppointments(mapped);
+      }
+    } catch (error) {
+      console.error('Failed to refresh appointments in context:', error);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser) {
+      refreshAppointments();
+    } else {
+      setAppointments([]);
+    }
+  }, [currentUser]);
 
   // Sync simulated role if currentUser changes
   useEffect(() => {

@@ -13,7 +13,7 @@ import {
   ChevronRight,
   RefreshCw
 } from 'lucide-react';
-import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
+import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
   listAppointmentsApi,
@@ -217,7 +217,7 @@ export const AppointmentsPage: React.FC = () => {
         };
         const res = await listAppointmentsApi(params);
         if (res?.success && res?.data) {
-          fetched = (res.data.items || []).map(mapApiAppointmentToFrontend);
+          fetched = (res.data.items || []).map((item: any) => mapApiAppointmentToFrontend(item));
           setTotalPages(res.data.pages || 1);
           setTotalItems(res.data.total || 0);
         } else {
@@ -243,7 +243,7 @@ export const AppointmentsPage: React.FC = () => {
         });
 
         if (res?.success && res?.data) {
-          fetched = (res.data || []).map(mapApiAppointmentToFrontend);
+          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item));
         } else {
           setError(res?.message || 'Failed to fetch calendar data.');
         }
@@ -507,8 +507,18 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
+  const nameLookups = useMemo(
+    () => buildAppointmentNameLookups(dbPatients, dbDoctors),
+    [dbPatients, dbDoctors]
+  );
+
+  const enrichedAppointments = useMemo(
+    () => enrichAppointmentsWithNames(appointmentsList, nameLookups),
+    [appointmentsList, nameLookups]
+  );
+
   const filteredAppts = useMemo(() => {
-    return appointmentsList.filter(a => {
+    return enrichedAppointments.filter(a => {
       const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
                             a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
                             a.specialty.toLowerCase().includes(search.toLowerCase()) ||
@@ -516,7 +526,7 @@ export const AppointmentsPage: React.FC = () => {
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
       return matchesSearch && matchesFilter;
     });
-  }, [appointmentsList, search, statusFilter]);
+  }, [enrichedAppointments, search, statusFilter]);
 
   return (
     <div className="space-y-6 text-left relative font-sans">
@@ -962,10 +972,7 @@ export const AppointmentsPage: React.FC = () => {
                     <tr key={appt.id} className="hover:bg-slate-50/40 transition-colors">
                       <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
                       <td className="py-4 px-4 font-bold text-slate-900">
-                        <div>
-                          {appt.patientName}
-                          <span className="text-[9px] text-slate-500 block font-mono">ID: {appt.patientId}</span>
-                        </div>
+                        {appt.patientName}
                       </td>
                       <td className="py-4 px-4">
                         <div>
@@ -1180,7 +1187,6 @@ export const AppointmentsPage: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <span className="text-[9px] text-slate-500 font-mono">ID: {selectedApptDetails.patientId}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
