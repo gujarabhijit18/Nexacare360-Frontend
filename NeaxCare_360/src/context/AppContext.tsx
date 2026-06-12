@@ -258,6 +258,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem(SESSION_KEY);
   };
 
+  const clearApiTokens = () => {
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+  };
+
   const login = (email: string, password: string): boolean => {
     const lowerEmail = email.toLowerCase();
     const expectedPassword = ROLE_CREDENTIALS[lowerEmail];
@@ -278,6 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (role) matchingUser = demoUsers.find(u => u.role === role);
       }
       if (matchingUser) {
+        clearApiTokens();
         setCurrentUser(matchingUser);
         setActiveRole(matchingUser.role);
         setCurrentPage('dashboard');

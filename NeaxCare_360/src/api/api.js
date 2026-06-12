@@ -11,6 +11,8 @@ const api = axios.create({
   },
 });
 
+export const hasApiAccessToken = () => Boolean(localStorage.getItem("access_token"));
+
 api.interceptors.request.use((config) => {
   const isPublicUrl =
     config.url?.includes("/auth/login") ||
@@ -81,6 +83,11 @@ api.interceptors.response.use(
 
 export const getApiErrorMessage = (error) => {
   const data = error?.response?.data ?? error;
+  const status = error?.response?.status ?? error?.status;
+  if (status === 403) {
+    const detail = typeof data?.detail === "string" ? data.detail : data?.message;
+    return detail || "Access denied. Please sign in with a role that has permission for this pharmacy module.";
+  }
   if (typeof data?.detail === "string") return data.detail;
   if (Array.isArray(data?.detail)) {
     return data.detail
@@ -102,12 +109,14 @@ const handleApiRequest = async (requestFn) => {
     const response = await requestFn();
     return response.data;
   } catch (error) {
-    throw error.response?.data ?? { message: getApiErrorMessage(error) };
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
   }
 };
 
 const handleDoctorRequest = handleApiRequest;
 const handlePatientRequest = handleApiRequest;
+const handlePharmacyRequest = handleApiRequest;
 
 // LIST ROLES
 export const getRolesApi = async () => {
@@ -392,6 +401,39 @@ export const listFamilyMembersApi = async (id) =>
 export const addFamilyMemberApi = async (id, payload) =>
   handlePatientRequest(() => api.post(`/patients/${id}/family-members`, payload));
 
+<<<<<<< HEAD
+// PHARMACY - MEDICINES
+export const listPharmacyMedicinesApi = async (params = {}) =>
+  handlePharmacyRequest(() => api.get("/pharmacy/medicines", { params }));
+
+export const getPharmacyMedicineByIdApi = async (id) =>
+  handlePharmacyRequest(() => api.get(`/pharmacy/medicines/${id}`));
+
+export const createPharmacyMedicineApi = async (payload) =>
+  handlePharmacyRequest(() => api.post("/pharmacy/medicines", payload));
+
+export const updatePharmacyMedicineApi = async (id, payload) =>
+  handlePharmacyRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+
+export const deletePharmacyMedicineApi = async (id) =>
+  handlePharmacyRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+
+// PHARMACY - SUPPLIERS
+export const listPharmacySuppliersApi = async (params = {}) =>
+  handlePharmacyRequest(() => api.get("/pharmacy/suppliers", { params }));
+
+export const getPharmacySupplierByIdApi = async (id) =>
+  handlePharmacyRequest(() => api.get(`/pharmacy/suppliers/${id}`));
+
+export const createPharmacySupplierApi = async (payload) =>
+  handlePharmacyRequest(() => api.post("/pharmacy/suppliers", payload));
+
+export const updatePharmacySupplierApi = async (id, payload) =>
+  handlePharmacyRequest(() => api.put(`/pharmacy/suppliers/${id}`, payload));
+
+export const deletePharmacySupplierApi = async (id) =>
+  handlePharmacyRequest(() => api.delete(`/pharmacy/suppliers/${id}`));
+=======
 // APPOINTMENTS
 export const createAppointmentApi = async (payload) =>
   handleApiRequest(() => api.post("/appointments", payload));
@@ -603,6 +645,7 @@ export const getExpiryAlertsApi = async (params = {}) =>
 
 export const getSalesReportsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/sales-reports", { params }));
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
 
 export default api;
 

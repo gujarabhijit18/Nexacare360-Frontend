@@ -7,6 +7,7 @@ interface MedicineFormModalProps {
   initialValue?: Medicine | null;
   onClose: () => void;
   onSave: (medicine: Medicine) => void;
+  saving?: boolean;
 }
 
 const emptyMedicine: Medicine = {
@@ -21,7 +22,7 @@ const emptyMedicine: Medicine = {
   status: 'In Stock',
 };
 
-export function MedicineFormModal({ open, initialValue, onClose, onSave }: MedicineFormModalProps) {
+export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
   const [form, setForm] = useState<Medicine>(emptyMedicine);
 
   useEffect(() => {
@@ -96,9 +97,10 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave }: Medic
           </label>
           <button
             type="submit"
-            className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 py-2.5 text-xs font-bold text-white"
+            disabled={saving}
+            className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Save Medicine
+            {saving ? 'Saving Medicine' : 'Save Medicine'}
           </button>
         </form>
       </div>

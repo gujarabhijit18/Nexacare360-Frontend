@@ -134,6 +134,10 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setLiveLogs(prev => [`[${new Date().toLocaleTimeString()}] ${msg}`, ...prev.slice(0, 49)]);
   }, []);
 
+  const runAfterStateUpdate = useCallback((callback: () => void) => {
+    window.setTimeout(callback, 0);
+  }, []);
+
   // Initial Seed Data for Reminders
   const [reminders, setReminders] = useState<AIReminder[]>(() => {
     return [
@@ -445,7 +449,9 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 const newRetry = r.retryCount + 1;
                 addLiveReminderLog(`Warning: Failed sending ${r.channel} to ${r.patientName}. Attempt #${newRetry}`);
                 if (newRetry >= 3) {
-                  createEscalation(r.patientName, `Failed to deliver ${r.channel} after 3 attempts.`, 'high');
+                  runAfterStateUpdate(() => {
+                    createEscalation(r.patientName, `Failed to deliver ${r.channel} after 3 attempts.`, 'high');
+                  });
                   return { ...r, status: 'Escalated', retryCount: newRetry, lastAttempt: new Date().toLocaleTimeString() };
                 }
                 return { ...r, status: 'Failed', retryCount: newRetry, lastAttempt: new Date().toLocaleTimeString() };
@@ -458,8 +464,15 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   let patientName = '';
                   setReminders(last => last.map(lastRem => {
                     if (lastRem.id === reminderId) {
+<<<<<<< HEAD
+                      addLiveReminderLog(`Patient ${lastRem.patientName} replied: CONFIRMED`);
+                      runAfterStateUpdate(() => {
+                        updateAppointmentStatus(lastRem.appointmentId, 'In-Progress'); // Sim check in or mark active
+                      });
+=======
                       patientName = lastRem.patientName;
                       apptIdToUpdate = lastRem.appointmentId;
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
                       return { ...lastRem, status: 'Confirmed', sentiment: 'satisfied' };
                     }
                     return lastRem;
@@ -494,7 +507,7 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }
       return rem;
     }));
-  }, [addLiveReminderLog, createEscalation, updateAppointmentStatus]);
+  }, [addLiveReminderLog, createEscalation, updateAppointmentStatus, runAfterStateUpdate]);
 
   // Retry sending a failed reminder
   const retryReminder = useCallback((reminderId: string) => {
@@ -515,12 +528,14 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const escalateReminder = useCallback((reminderId: string, reason: string) => {
     setReminders(prev => prev.map(rem => {
       if (rem.id === reminderId) {
-        createEscalation(rem.patientName, reason, 'high');
+        runAfterStateUpdate(() => {
+          createEscalation(rem.patientName, reason, 'high');
+        });
         return { ...rem, status: 'Escalated' };
       }
       return rem;
     }));
-  }, [createEscalation]);
+  }, [createEscalation, runAfterStateUpdate]);
 
   // WhatsApp click handler simulations
   const triggerWhatsAppResponse = useCallback((reminderId: string, action: 'confirm' | 'reschedule' | 'cancel') => {
@@ -543,7 +558,13 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           sentimentLabel = 'satisfied';
           sentimentScore = 0.95;
           responseMsg = 'Thank you! Your appointment is confirmed.';
+<<<<<<< HEAD
+          runAfterStateUpdate(() => {
+            updateAppointmentStatus(rem.appointmentId, 'Scheduled');
+          });
+=======
           apptIdToUpdate = rem.appointmentId;
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
         } else if (action === 'reschedule') {
           targetStatus = 'Pending'; // needs reschedule
           sentimentLabel = 'neutral';
@@ -554,13 +575,23 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           sentimentLabel = 'frustrated';
           sentimentScore = 0.3;
           responseMsg = 'Appointment cancellation request received.';
+<<<<<<< HEAD
+          runAfterStateUpdate(() => {
+            updateAppointmentStatus(rem.appointmentId, 'Cancelled');
+            createEscalation(rem.patientName, `Patient cancelled appointment via WhatsApp. Manual slot release needed.`, 'medium');
+          });
+=======
           apptIdToUpdate = rem.appointmentId;
           needsEscalation = true;
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
         }
         return { ...rem, status: targetStatus, sentiment: sentimentLabel };
       }
       return rem;
     }));
+<<<<<<< HEAD
+  }, [addLiveReminderLog, updateAppointmentStatus, createEscalation, runAfterStateUpdate]);
+=======
 
     if (patientName) {
       addLiveReminderLog(`WhatsApp click event caught: ${patientName} selected [${action.toUpperCase()}]`);
@@ -602,6 +633,7 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }, 1000);
     }
   }, [addLiveReminderLog, updateAppointmentStatus, createEscalation]);
+>>>>>>> 7d93da11478b086abb810321002256048324dae8
 
   // Live Calling Simulation Functions
   const initiateCall = useCallback((reminderId: string) => {
