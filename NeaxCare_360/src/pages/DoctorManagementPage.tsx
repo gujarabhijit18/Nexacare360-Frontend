@@ -22,6 +22,7 @@ import {
   getDoctorAppointmentsApi,
   getDoctorScheduleApi,
   addDoctorScheduleApi,
+  listDepartmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
 import type {
@@ -30,6 +31,8 @@ import type {
   DoctorAppointment,
   DoctorScheduleSlot,
   PaginatedDoctors,
+  Department,
+  PaginatedDepartments,
 } from '@/api/api';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -85,6 +88,17 @@ function formatTime(iso?: string) {
   } catch {
     return iso;
   }
+}
+
+function unwrapDepartmentsPaginated(res: { data?: PaginatedDepartments }): PaginatedDepartments {
+  const data = res?.data;
+  return {
+    items: data?.items ?? [],
+    total: data?.total ?? 0,
+    page: data?.page ?? 1,
+    size: data?.size ?? 20,
+    pages: data?.pages ?? 1,
+  };
 }
 
 function unwrapPaginated(res: { data?: PaginatedDoctors }): PaginatedDoctors {
@@ -212,7 +226,8 @@ export function DoctorManagementPage() {
     pages: 1,
   });
 
-  const [activeTab, setActiveTab] = useState<'staff' | 'departments' | 'schedule'>('staff');
+  const [activeTab, setActiveTab] = useState<'staff' | 'schedule'>('staff');
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
@@ -298,19 +313,27 @@ export function DoctorManagementPage() {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [debouncedSearch, statusFilter, deptFilter]);
 
-  const derivedDepartments = useMemo(() => {
+  const filterDepartments = useMemo(() => {
     const names = new Set(doctors.map((d) => d.department).filter(Boolean));
-    return Array.from(names).map((name) => ({
-      department_id: name,
-      department_name: name,
-    }));
+    return Array.from(names) as string[];
   }, [doctors]);
 
   const departmentOptions = useMemo(() => {
-    const set = new Set(derivedDepartments.map((d) => d.department_name));
-    if (department && !set.has(department)) set.add(department);
-    return Array.from(set);
-  }, [derivedDepartments, department]);
+    const names = departments.map((d) => d.department_name);
+    if (department && !names.includes(department)) return [...names, department];
+    return names;
+  }, [departments, department]);
+
+  const fetchDepartments = useCallback(async (): Promise<Department[]> => {
+    try {
+      const res = await listDepartmentsApi({ page: 1, size: 100 });
+      const paginated = unwrapDepartmentsPaginated(res);
+      setDepartments(paginated.items);
+      return paginated.items;
+    } catch {
+      return [];
+    }
+  }, []);
 
   const fetchDoctors = useCallback(async () => {
     setLoading(true);
@@ -466,7 +489,7 @@ export function DoctorManagementPage() {
     setExperience('');
     setStaffPhone('');
     setStaffEmail('');
-    setDepartment(departmentOptions[0] ?? '');
+    setDepartment('');
     setConsultationFee('');
     setLicenseNumber('');
     setAvailabilityStatus('available');
@@ -504,16 +527,18 @@ export function DoctorManagementPage() {
 
   const buildUpdatePayload = () => buildDoctorFields();
 
-  const openAddStaffModal = () => {
+  const openAddStaffModal = async () => {
+    const depts = await fetchDepartments();
     setStaffModalMode('add');
     setEditingDoctorId(null);
     resetStaffForm();
-    setDepartment(departmentOptions[0] ?? '');
+    setDepartment(depts[0]?.department_name ?? '');
     setShowStaffModal(true);
   };
 
-  const openEditStaffModal = (doctor: Doctor, e?: React.MouseEvent) => {
+  const openEditStaffModal = async (doctor: Doctor, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    await fetchDepartments();
     setStaffModalMode('edit');
     setEditingDoctorId(doctor.id);
     setFirstName(doctor.first_name);
@@ -624,6 +649,7 @@ export function DoctorManagementPage() {
         getDoctorByIdApi(id),
         getDoctorAppointmentsApi(id),
         getDoctorScheduleApi(id),
+        fetchDepartments(),
       ]);
       if (detailRes?.data) setDoctorDetail(detailRes.data);
       const appts = apptRes?.data;
@@ -701,8 +727,6 @@ export function DoctorManagementPage() {
 
   const availableCount = doctors.filter((d) => d.availability_status === 'available').length;
   const onLeaveCount = doctors.filter((d) => d.availability_status === 'on_leave').length;
-  const departmentCount = derivedDepartments.length;
-
   const selectedDoctor =
     doctorDetail ?? doctors.find((d) => d.id === selectedDoctorId) ?? null;
 
@@ -720,7 +744,6 @@ export function DoctorManagementPage() {
         <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
           {[
             { id: 'staff', label: 'Doctor Directory', icon: UserCheck },
-            { id: 'departments', label: 'Departments', icon: Building },
             { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -784,19 +807,6 @@ export function DoctorManagementPage() {
             </div>
           </div>
         </BentoCell>
-        <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl">
-              <Building size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                Active Departments
-              </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{departmentCount}</h3>
-            </div>
-          </div>
-        </BentoCell>
       </BentoGrid>
 
       {/* TAB 1: STAFF Doctor */}
@@ -819,9 +829,9 @@ export function DoctorManagementPage() {
               onChange={(e) => setDeptFilter(e.target.value)}
             >
               <option value="All">All Departments</option>
-              {derivedDepartments.map((d) => (
-                <option key={d.department_id} value={d.department_id}>
-                  {d.department_name}
+              {filterDepartments.map((name) => (
+                <option key={name} value={name}>
+                  {name}
                 </option>
               ))}
             </select>
@@ -1006,100 +1016,7 @@ export function DoctorManagementPage() {
         </div>
       )}
 
-      {/* TAB 2: DEPARTMENTS (read-only, derived) */}
-      {activeTab === 'departments' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-lg text-slate-900">Active Departments</h3>
-              <p className="text-[10px] text-slate-400">Derived from doctor records</p>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                    <th className="p-4">Department</th>
-                    <th className="p-4">Clinician Count</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                  {derivedDepartments.length === 0 ? (
-                    <tr>
-                      <td colSpan={2} className="p-8 text-center text-slate-400 italic">
-                        No departments yet. Add doctors with department assignments.
-                      </td>
-                    </tr>
-                  ) : (
-                    derivedDepartments.map((dept) => {
-                      const staffCount = doctors.filter(
-                        (s) => s.department === dept.department_id
-                      ).length;
-                      return (
-                        <tr
-                          key={dept.department_id}
-                          className="hover:bg-slate-50/50 transition-colors"
-                        >
-                          <td className="p-4 font-semibold text-slate-900">
-                            {dept.department_name}
-                          </td>
-                          <td className="p-4">
-                            <Badge variant="secondary" className="px-2 py-0.5">
-                              {staffCount} Clinicians
-                            </Badge>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="space-y-6">
-            <div className="bg-gradient-to-br from-[#5B2D6E]/10 to-cyan-500/10 border border-[#5B2D6E]/20 p-5 rounded-2xl">
-              <h4 className="font-bold text-sm text-[#5B2D6E] flex items-center gap-1.5">
-                <Shield size={16} /> Department Overview
-              </h4>
-              <p className="text-xs text-slate-600 leading-relaxed mt-2">
-                Departments are automatically grouped from live doctor records. Manage
-                department names when adding or editing doctors.
-              </p>
-            </div>
-
-            <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-              <h4 className="font-bold text-sm text-slate-900 mb-3">Doctor Distribution</h4>
-              <div className="space-y-3">
-                {derivedDepartments.map((d) => {
-                  const count = doctors.filter((s) => s.department === d.department_id).length;
-                  const percent = doctors.length
-                    ? Math.round((count / doctors.length) * 100)
-                    : 0;
-                  return (
-                    <div key={d.department_id} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold">
-                        <span className="text-slate-700">{d.department_name}</span>
-                        <span className="text-slate-400">
-                          {count} ({percent}%)
-                        </span>
-                      </div>
-                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-cyan-500 h-full rounded-full"
-                          style={{ width: `${percent}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: SCHEDULE */}
+      {/* TAB 2: SCHEDULE */}
       {activeTab === 'schedule' && (
         <div className="space-y-6">
           <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
@@ -1609,19 +1526,21 @@ export function DoctorManagementPage() {
                   </div>
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Department</label>
-                    <Input
-                      list="dept-options"
-                      placeholder="Cardiology"
+                    <select
                       value={department}
                       onChange={(e) => setDepartment(e.target.value)}
-                      className={`bg-slate-50 ${staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'}`}
+                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${
+                        staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'
+                      }`}
                       required
-                    />
-                    <datalist id="dept-options">
-                      {departmentOptions.map((d) => (
-                        <option key={d} value={d} />
+                    >
+                      <option value="">Select department</option>
+                      {departmentOptions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
                       ))}
-                    </datalist>
+                    </select>
                     {staffFormErrors.department && (
                       <p className="text-[10px] text-rose-600">{staffFormErrors.department}</p>
                     )}

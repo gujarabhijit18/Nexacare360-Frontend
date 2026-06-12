@@ -24,6 +24,57 @@ export interface PatientAIAssistantTranslations {
     clinicalAgentDesc: string;
     chatWithBot: string;
   };
+  simpleBooking: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    quickBadge: string;
+    steps: {
+      details: string;
+      symptom: string;
+      doctor: string;
+      schedule: string;
+      confirm: string;
+    };
+    symptomTypeLabel: string;
+    symptomTypeHint: string;
+    manualSymptomLabel: string;
+    manualSymptomPlaceholder: string;
+    orSelectType: string;
+    symptomTypes: Array<{ key: string; label: string }>;
+    selectDoctor: string;
+    selectDoctorHint: string;
+    selectDate: string;
+    selectTime: string;
+    noSlots: string;
+    summaryTitle: string;
+    summaryPatient: string;
+    summarySymptom: string;
+    summaryDoctor: string;
+    summaryDateTime: string;
+    bookButton: string;
+    back: string;
+    next: string;
+  };
+  advancedBooking: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+  };
+  bookingToggle: {
+    selectPrompt: string;
+    quickButton: string;
+    advancedButton: string;
+  };
+  appointments: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    upcoming: string;
+    completed: string;
+    cancelled: string;
+    reschedule: string;
+    cancel: string;
+    noAppointments: string;
+    withDoctor: string;
+  };
   booking: {
     sectionTitle: string;
     nlpBadge: string;

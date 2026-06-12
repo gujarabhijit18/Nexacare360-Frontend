@@ -24,7 +24,6 @@ import {
   Plus,
   ChevronRight,
   ChevronDown,
-  History,
   Languages,
   Bell,
   Stethoscope,
@@ -51,6 +50,7 @@ import {
   type PortalLang,
 } from '@/locales/patient-ai-assistant';
 import { useApp } from '../context/AppContext';
+import { listPublicDoctorsApi } from '../api/api';
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
 const PORTAL_FONT_FAMILY = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif";
@@ -137,6 +137,88 @@ const LOCAL_ADDRESS_TEXTS = {
 function readStoredLang(): PortalLang {
   const saved = localStorage.getItem(PORTAL_LANG_KEY);
   return saved === 'hi' || saved === 'mr' ? saved : 'en';
+}
+
+const SYMPTOM_TYPE_TO_DEPARTMENT: Record<string, string> = {
+  cardiology: 'Cardiology',
+  general: 'General Medicine',
+  neurology: 'Neurology',
+  orthopedics: 'Orthopedics',
+  dermatology: 'Dermatology',
+  pediatrics: 'Pediatrics',
+};
+
+function getDoctorsForSymptomType(symptomKey: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
+  const department = SYMPTOM_TYPE_TO_DEPARTMENT[symptomKey];
+  const mapping = department
+    ? patientSymptoms.find((s) => s.department === department) ?? fallbackSymptomMapping(symptomKey)
+    : fallbackSymptomMapping('general checkup');
+  const doctorIds = new Set([mapping.suggestedDoctorId, mapping.alternativeDoctorId]);
+  const doctors = doctorsList.filter(
+    (d) => doctorIds.has(d.id) || d.department === mapping.department
+  );
+  return { doctors: doctors.length ? doctors : doctorsList.slice(0, 2), mapping };
+}
+
+function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
+  const match = patientSymptoms.find((s) =>
+    s.keywords.some((kw) => symptomsText.toLowerCase().includes(kw))
+  );
+  const mapping = match ?? fallbackSymptomMapping(symptomsText);
+  const doctorIds = new Set([mapping.suggestedDoctorId, mapping.alternativeDoctorId]);
+  const doctors = doctorsList.filter(
+    (d) => doctorIds.has(d.id) || d.department === mapping.department
+  );
+  return { doctors: doctors.length ? doctors : doctorsList.slice(0, 2), mapping };
+}
+
+function getNextWeekdays(count = 7): string[] {
+  const dates: string[] = [];
+  const cursor = new Date();
+  cursor.setDate(cursor.getDate() + 1);
+  while (dates.length < count) {
+    if (cursor.getDay() !== 0) {
+      dates.push(cursor.toISOString().split('T')[0]);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return dates;
+}
+
+/** Returns the short day name (Mon,Tue,...,Sat,Sun) for an ISO date string */
+function getDayName(isoDate: string): string {
+  return new Date(isoDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
+}
+
+/** Returns upcoming dates (next 14 days) that match the doctor's available days */
+function getAvailableDatesForDoctor(availableDays?: string[]): string[] {
+  if (!availableDays || availableDays.length === 0) return getNextWeekdays(7);
+  const results: string[] = [];
+  const cursor = new Date();
+  cursor.setDate(cursor.getDate() + 1);
+  let tries = 0;
+  while (results.length < 7 && tries < 60) {
+    const dayName = cursor.toLocaleDateString('en-US', { weekday: 'short' });
+    if (availableDays.includes(dayName)) {
+      results.push(cursor.toISOString().split('T')[0]);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+    tries++;
+  }
+  return results;
+}
+
+function validatePatientDetails(name: string, mobile: string): boolean {
+  return Boolean(name.trim()) && mobile.length === 10 && /^[6-9]\d{9}$/.test(mobile);
+}
+
+function formatBookingDate(isoDate: string, lang: PortalLang): string {
+  const locale = lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-IN';
+  return new Date(isoDate + 'T12:00:00').toLocaleDateString(locale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 function LanguageDropdown({
@@ -249,7 +331,7 @@ function LanguageDropdown({
 
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
-  const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment } = useApp();
+  const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment, patients, addPatient } = useApp();
 
 
 
@@ -353,6 +435,29 @@ export function PatientAIAssistantPage() {
   // Fallback for broken avatar images
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
+  // Booking mode toggle: quick wizard vs advanced AI form
+  const [bookingMode, setBookingMode] = useState<'quick' | 'advanced' | null>(null);
+
+  // Simple Booking wizard state (isolated from advanced AI flow)
+  const [simpleStep, setSimpleStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [simpleSymptomType, setSimpleSymptomType] = useState('');
+  const [simpleSymptomManual, setSimpleSymptomManual] = useState('');
+  const [simpleSelectedDoctorId, setSimpleSelectedDoctorId] = useState('');
+  const [simpleBookingDate, setSimpleBookingDate] = useState('');
+  const [simpleSelectedSlot, setSimpleSelectedSlot] = useState('');
+  const [simpleRelatedDoctors, setSimpleRelatedDoctors] = useState<PatientDoctor[]>([]);
+  const [simpleMapping, setSimpleMapping] = useState<SymptomMapping | null>(null);
+  const [isBooking, setIsBooking] = useState(false);
+
+  const [apiDoctors, setApiDoctors] = useState<PatientDoctor[]>([]);
+  const activeDoctors = apiDoctors.length > 0 ? apiDoctors : patientDoctors;
+
+  const simpleWeekdayDates = getNextWeekdays(7);
+  const simpleSelectedDoctor = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
+  const simpleSymptomLabel = simpleSymptomManual.trim()
+    ? simpleSymptomManual.trim()
+    : copy.simpleBooking.symptomTypes.find((s) => s.key === simpleSymptomType)?.label ?? simpleSymptomType;
+
   // --- TIMERS & ANIME EFFECT ---
   // Voice call timer & waveform
   useEffect(() => {
@@ -428,6 +533,86 @@ export function PatientAIAssistantPage() {
     ]);
   }, [lang]);
 
+  // Load public doctors from API on mount
+  useEffect(() => {
+    const fetchDoctors = async () => {
+      try {
+        const res = await listPublicDoctorsApi();
+        if (res?.success && Array.isArray(res.data)) {
+          const convert24hTo12h = (timeStr: string): string => {
+            const [hoursStr, minutesStr] = timeStr.split(':');
+            let hours = parseInt(hoursStr, 10);
+            const minutes = minutesStr ? parseInt(minutesStr, 10) : 0;
+            const modifier = hours >= 12 ? 'PM' : 'AM';
+            if (hours > 12) hours -= 12;
+            if (hours === 0) hours = 12;
+            const pad = (num: number) => String(num).padStart(2, '0');
+            return `${pad(hours)}:${pad(minutes)} ${modifier}`;
+          };
+
+          const avatars = [
+            'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1594824813573-246434de83fb?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1651008011612-e79a404505ec?w=150&auto=format&fit=crop&q=60',
+            'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=60'
+          ];
+
+          // day_of_week: 0=Sun,1=Mon,...,6=Sat  → short names
+          const DOW_TO_DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+          const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
+            const availability = Array.isArray(doc.availability_slots) && doc.availability_slots.length > 0
+              ? doc.availability_slots.map(convert24hTo12h)
+              : ['09:00 AM', '11:00 AM', '02:00 PM', '04:30 PM'];
+
+            // available_days can come as day numbers [1,3,5] or day names ['Monday','Wed']
+            let availableDays: string[] | undefined;
+            if (Array.isArray(doc.available_days) && doc.available_days.length > 0) {
+              availableDays = doc.available_days.map((d: any) => {
+                if (typeof d === 'number') return DOW_TO_DAY[d] ?? '';
+                if (typeof d === 'string') {
+                  // convert full names to short
+                  const full = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+                  const idx = full.findIndex(f => d.toLowerCase().startsWith(f.toLowerCase().slice(0,3)));
+                  return idx >= 0 ? DOW_TO_DAY[idx] : d.slice(0,3);
+                }
+                return '';
+              }).filter((d: any): d is string => Boolean(d));
+            } else if (Array.isArray(doc.schedule) && doc.schedule.length > 0) {
+              availableDays = Array.from(new Set<string>(doc.schedule.map((s: any) => (DOW_TO_DAY[s.day_of_week] ?? '') as string).filter((d: string) => d.length > 0)));
+            }
+
+            return {
+              id: `pdoc-${doc.id}`,
+              name: doc.name,
+              specialty: doc.specialty || 'General Physician',
+              department: doc.department || 'General Medicine',
+              experience: `${doc.experience || 5} years`,
+              rating: 4.5 + (doc.id % 5) * 0.1,
+              patientsServed: 500 + doc.id * 120,
+              availability,
+              availableDays,
+              aiRecommendation: `Top specialist for ${doc.specialty || 'General Medicine'} sets and consultation.`,
+              isAiRecommended: index < 3,
+              avatar: avatars[index % avatars.length],
+              email: `${doc.name.toLowerCase().replace(/[\s\.]+/g, '')}@nexacare.ai`,
+              phone: doc.phone || '+1 555-0101'
+            };
+          });
+          setApiDoctors(mapped);
+        } else {
+          setApiDoctors(patientDoctors);
+        }
+      } catch (err) {
+        console.error('Failed to load public doctors from API:', err);
+        setApiDoctors(patientDoctors);
+      }
+    };
+    fetchDoctors();
+  }, []);
+
   const changeLang = (next: PortalLang) => setLang(next);
 
   // --- ACTIONS ---
@@ -457,7 +642,14 @@ export function PatientAIAssistantPage() {
   };
 
   // Book Appointment Action
-  const handleBookAppointment = (doc: PatientDoctor, date: string, slot: string, symptomsText: string, urgencyLevel: 'Low' | 'Medium' | 'High' | 'Critical') => {
+  const handleBookAppointment = async (
+    doc: PatientDoctor,
+    date: string,
+    slot: string,
+    symptomsText: string,
+    urgencyLevel: 'Low' | 'Medium' | 'High' | 'Critical',
+    skipApiCall = false
+  ) => {
     if (!patientName.trim()) {
       triggerToast(copy.toasts.nameRequired);
       return;
@@ -468,6 +660,85 @@ export function PatientAIAssistantPage() {
       return;
     }
     setMobileError('');
+
+    if (!skipApiCall) {
+      setIsBooking(true);
+      const doctorId = parseInt(doc.id.replace('pdoc-', ''), 10) || 1;
+      const convertTimeTo24h = (timeStr: string): string => {
+        const match = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+        if (!match) return timeStr;
+        let [_, hoursStr, minutesStr, modifier] = match;
+        let hours = parseInt(hoursStr, 10);
+        const minutes = parseInt(minutesStr, 10);
+        if (modifier.toUpperCase() === 'PM' && hours < 12) {
+          hours += 12;
+        }
+        if (modifier.toUpperCase() === 'AM' && hours === 12) {
+          hours = 0;
+        }
+        const pad = (num: number) => String(num).padStart(2, '0');
+        return `${pad(hours)}:${pad(minutes)}:00`;
+      };
+      const timeSlot24h = convertTimeTo24h(slot);
+
+      const payload = {
+        patient_name: patientName,
+        patient_phone: patientMobile,
+        doctor_id: doctorId,
+        date: date,
+        time_slot: timeSlot24h,
+        symptoms: symptomsText || "Fever and cough"
+      };
+
+      try {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+        const response = await fetch(`${baseUrl}/public/appointments/book`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const responseData = await response.json();
+
+        if (!response.ok || !responseData.success) {
+          throw new Error(responseData.message || 'Failed to book appointment via API');
+        }
+      } catch (error: any) {
+        console.error('Error booking appointment:', error);
+        triggerToast(error.message || 'API Booking error');
+        setIsBooking(false);
+        return;
+      }
+    }
+
+    // Check if the patient already exists in the patients list
+    const existingPatient = patients.find(
+      p => p.phone === patientMobile || p.name.toLowerCase() === patientName.trim().toLowerCase()
+    );
+
+    const patientId = existingPatient ? existingPatient.id : `P-${1000 + patients.length + 1}`;
+
+    if (!existingPatient) {
+      addPatient({
+        name: patientName.trim(),
+        age: 35,
+        gender: 'Male',
+        bloodType: 'O+',
+        phone: patientMobile,
+        email: `${patientName.trim().toLowerCase().replace(/\s+/g, '.')}@example.com`,
+        address: 'Registered via Patient AI Assistant',
+        lastVisit: date,
+        status: 'Outpatient',
+        room: 'Outpatient Clinic 1',
+        primaryDoctor: doc.name,
+        vitals: { heartRate: 75, bloodPressure: '120/80', temperature: '98.6°F', oxygenLevel: 98 },
+        symptoms: symptomsText ? [symptomsText] : [],
+        allergies: [],
+        medications: []
+      });
+    }
 
     const newAppointment: PatientAppointment = {
       id: `PAPT-${Math.floor(Math.random() * 900) + 100}`,
@@ -513,7 +784,7 @@ export function PatientAIAssistantPage() {
     // Call central bookAppointment context action to update Appointments Page calendar
     const centralSpecialty = doc.name === 'Dr. Alexander Ross' ? 'Cardiology' : doc.specialty.split(' (')[0];
     bookAppointment({
-      patientId: 'P-1099',
+      patientId: patientId,
       patientName: patientName || 'Abhijeet Gujar',
       doctorName: doc.name,
       specialty: centralSpecialty,
@@ -532,6 +803,143 @@ export function PatientAIAssistantPage() {
     setFileName('');
 
     triggerToast(copy.toasts.booked(doc.name));
+    setIsBooking(false);
+  };
+
+  const resetSimpleWizard = () => {
+    setSimpleStep(1);
+    setSimpleSymptomType('');
+    setSimpleSymptomManual('');
+    setSimpleSelectedDoctorId('');
+    setSimpleBookingDate('');
+    setSimpleSelectedSlot('');
+    setSimpleRelatedDoctors([]);
+    setSimpleMapping(null);
+  };
+
+  const handleSimpleNext = () => {
+    if (simpleStep === 1) {
+      if (!patientName.trim()) {
+        triggerToast(copy.toasts.nameRequired);
+        return;
+      }
+      if (!validatePatientDetails(patientName, patientMobile)) {
+        setMobileError(copy.booking.mobileErrorStart);
+        triggerToast(copy.toasts.mobileInvalid);
+        return;
+      }
+      setMobileError('');
+      setSimpleStep(2);
+      return;
+    }
+    if (simpleStep === 2) {
+      const manual = simpleSymptomManual.trim();
+      if (!simpleSymptomType && !manual) return;
+      const { doctors, mapping } = manual
+        ? getDoctorsForManualSymptom(manual, activeDoctors)
+        : getDoctorsForSymptomType(simpleSymptomType, activeDoctors);
+      setSimpleRelatedDoctors(doctors);
+      setSimpleMapping(mapping);
+      setSimpleSelectedDoctorId('');
+      setSimpleStep(3);
+      return;
+    }
+    if (simpleStep === 3) {
+      if (!simpleSelectedDoctorId) return;
+      const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
+      if (doc) {
+        const dates = getNextWeekdays(7);
+        setSimpleBookingDate(dates[0] ?? '');
+        setSimpleSelectedSlot(doc.availability[0] ?? '');
+      }
+      setSimpleStep(4);
+      return;
+    }
+    if (simpleStep === 4) {
+      if (!simpleBookingDate || !simpleSelectedSlot) return;
+      setSimpleStep(5);
+    }
+  };
+
+  const handleSimpleBack = () => {
+    if (simpleStep > 1) setSimpleStep((prev) => (prev - 1) as 1 | 2 | 3 | 4 | 5);
+  };
+
+  const handleSimpleBook = async () => {
+    if (!simpleSelectedDoctor || !simpleBookingDate || !simpleSelectedSlot) return;
+    const symptomText = simpleSymptomManual.trim() || simpleSymptomType;
+    const urgency: 'Low' | 'Medium' | 'High' | 'Critical' = simpleMapping?.urgency ?? 'Low';
+
+    setIsBooking(true);
+
+    const doctorId = parseInt(simpleSelectedDoctor.id.replace('pdoc-', ''), 10) || 1;
+
+    const convertTimeTo24h = (timeStr: string): string => {
+      const match = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+      if (!match) return timeStr;
+      let [_, hoursStr, minutesStr, modifier] = match;
+      let hours = parseInt(hoursStr, 10);
+      const minutes = parseInt(minutesStr, 10);
+      if (modifier.toUpperCase() === 'PM' && hours < 12) {
+        hours += 12;
+      }
+      if (modifier.toUpperCase() === 'AM' && hours === 12) {
+        hours = 0;
+      }
+      const pad = (num: number) => String(num).padStart(2, '0');
+      return `${pad(hours)}:${pad(minutes)}:00`;
+    };
+
+    const timeSlot24h = convertTimeTo24h(simpleSelectedSlot);
+
+    const payload = {
+      patient_name: patientName,
+      patient_phone: patientMobile,
+      doctor_id: doctorId,
+      date: simpleBookingDate,
+      time_slot: timeSlot24h,
+      symptoms: simpleSymptomLabel || "Fever and cough"
+    };
+
+    try {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+      const response = await fetch(`${baseUrl}/public/appointments/book`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok || !responseData.success) {
+        throw new Error(responseData.message || 'Failed to book appointment via API');
+      }
+
+      handleBookAppointment(
+        simpleSelectedDoctor,
+        simpleBookingDate,
+        simpleSelectedSlot,
+        simpleSymptomLabel,
+        urgency,
+        true
+      );
+      resetSimpleWizard();
+    } catch (error: any) {
+      console.error('Error booking appointment:', error);
+      triggerToast(error.message || 'API Booking error');
+    } finally {
+      setIsBooking(false);
+    }
+  };
+
+  const canSimpleProceed = (): boolean => {
+    if (simpleStep === 1) return validatePatientDetails(patientName, patientMobile);
+    if (simpleStep === 2) return Boolean(simpleSymptomType || simpleSymptomManual.trim());
+    if (simpleStep === 3) return Boolean(simpleSelectedDoctorId);
+    if (simpleStep === 4) return Boolean(simpleBookingDate && simpleSelectedSlot);
+    return true;
   };
 
   // Cancel Appointment Action
@@ -983,21 +1391,350 @@ export function PatientAIAssistantPage() {
           </div>
         </section>
 
-        {/* --- BOOKING WORKFLOW: AI SYMPTOM CHECKER --- */}
-        <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+        {/* --- APPOINTMENT BOOKING TOGGLE + FORMS --- */}
+        <section className="w-full flex flex-col gap-6 text-left" aria-label="Appointment booking">
 
-          {/* Left Block: Interactive Input Form (7 cols) */}
-          <div className="lg:col-span-7 space-y-5">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-md">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-6">
-                <h3 className="text-lg font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
-                  <Stethoscope className="h-5 w-5 text-indigo-500" />
-                  {copy.booking.sectionTitle}
+          {/* Mode selector buttons */}
+          <div className="w-full rounded-2xl border border-slate-200 bg-white p-5 md:p-6 shadow-md space-y-4">
+            <p className="text-base font-semibold text-slate-600 text-center sm:text-left">
+              {copy.bookingToggle.selectPrompt}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                type="button"
+                onClick={() => setBookingMode('quick')}
+                aria-pressed={bookingMode === 'quick'}
+                className={`flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all ${
+                  bookingMode === 'quick'
+                    ? 'border-emerald-500 bg-emerald-50 shadow-md shadow-emerald-100/50'
+                    : 'border-slate-200 bg-slate-50/50 hover:border-emerald-300 hover:bg-emerald-50/30'
+                }`}
+              >
+                <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${
+                  bookingMode === 'quick' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-700'
+                }`}>
+                  <Calendar className="h-6 w-6" />
+                </div>
+                <div className="min-w-0">
+                  <span className={`block text-lg font-extrabold ${bookingMode === 'quick' ? 'text-emerald-800' : 'text-slate-900'}`}>
+                    {copy.bookingToggle.quickButton}
+                  </span>
+                  <span className="block text-sm text-slate-500 font-medium mt-0.5">
+                    {copy.simpleBooking.sectionSubtitle}
+                  </span>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBookingMode('advanced')}
+                aria-pressed={bookingMode === 'advanced'}
+                className={`flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all ${
+                  bookingMode === 'advanced'
+                    ? 'border-indigo-500 bg-indigo-50 shadow-md shadow-indigo-100/50'
+                    : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-indigo-50/30'
+                }`}
+              >
+                <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${
+                  bookingMode === 'advanced' ? 'bg-indigo-600 text-white' : 'bg-indigo-100 text-indigo-700'
+                }`}>
+                  <Sparkles className="h-6 w-6" />
+                </div>
+                <div className="min-w-0">
+                  <span className={`block text-lg font-extrabold ${bookingMode === 'advanced' ? 'text-indigo-800' : 'text-slate-900'}`}>
+                    {copy.bookingToggle.advancedButton}
+                  </span>
+                  <span className="block text-sm text-slate-500 font-medium mt-0.5">
+                    {copy.advancedBooking.sectionSubtitle}
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <AnimatePresence mode="wait">
+        {bookingMode === 'quick' && (
+          <motion.div
+            key="quick-booking"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25 }}
+          >
+        {/* --- QUICK BOOKING --- */}
+          <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
+              <div>
+                <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
+                  {copy.simpleBooking.sectionTitle}
                 </h3>
-                <span className="text-base font-bold py-0.5 px-2 rounded bg-indigo-50 text-indigo-600 border border-indigo-200">{copy.booking.nlpBadge}</span>
+                <p className="text-base text-slate-500 font-medium mt-1">{copy.simpleBooking.sectionSubtitle}</p>
+              </div>
+              <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                {copy.simpleBooking.quickBadge}
+              </span>
+            </div>
+
+            <div className="space-y-6 pt-6">
+              {/* Patient Details */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                    {copy.booking.patientName}
+                  </label>
+                  <input
+                    type="text"
+                    value={patientName}
+                    onChange={(e) => setPatientName(e.target.value)}
+                    placeholder={copy.booking.patientNamePlaceholder}
+                    className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                    {copy.booking.mobile}
+                  </label>
+                  <input
+                    type="tel"
+                    value={patientMobile}
+                    onChange={(e) => {
+                      let value = e.target.value.replace(/\D/g, '');
+                      while (value.length > 0 && !['6', '7', '8', '9'].includes(value.charAt(0))) {
+                        value = value.substring(1);
+                      }
+                      const finalValue = value.slice(0, 10);
+                      setPatientMobile(finalValue);
+                      if (finalValue.length > 0 && finalValue.length < 10) {
+                        setMobileError(copy.booking.mobileError10);
+                      } else {
+                        setMobileError('');
+                      }
+                    }}
+                    placeholder={copy.booking.mobilePlaceholder}
+                    className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500' : 'border-slate-200 focus:border-emerald-500'} rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder-slate-400`}
+                  />
+                  {mobileError && <p className="text-sm text-rose-500 font-bold">{mobileError}</p>}
+                </div>
               </div>
 
-              <div className="space-y-5 text-left">
+              {/* Symptoms */}
+              <div className="space-y-2">
+                <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                  {copy.simpleBooking.symptomTypeLabel}
+                </label>
+                <textarea
+                  rows={2}
+                  value={simpleSymptomManual}
+                  onChange={(e) => {
+                    setSimpleSymptomManual(e.target.value);
+                    if (e.target.value.trim()) setSimpleSymptomType('');
+                  }}
+                  placeholder={copy.simpleBooking.manualSymptomPlaceholder}
+                  className="w-full bg-slate-50/50 border border-slate-200 rounded-xl p-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400 leading-relaxed"
+                />
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {copy.simpleBooking.symptomTypes.map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => { setSimpleSymptomType(opt.key); setSimpleSymptomManual(''); }}
+                      className={`px-3 py-1.5 rounded-lg border text-sm font-semibold transition-all ${
+                        simpleSymptomType === opt.key
+                          ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Doctor Selection */}
+              <div className="space-y-2">
+                <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                  {copy.simpleBooking.selectDoctor}
+                </label>
+                {(() => {
+                  const symptomText = simpleSymptomManual.trim();
+                  const docList = symptomText
+                    ? getDoctorsForManualSymptom(symptomText, activeDoctors).doctors
+                    : simpleSymptomType
+                      ? getDoctorsForSymptomType(simpleSymptomType, activeDoctors).doctors
+                      : activeDoctors.slice(0, 4);
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {docList.map((doc) => (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          onClick={() => {
+                            setSimpleSelectedDoctorId(doc.id);
+                            const dates = getAvailableDatesForDoctor(doc.availableDays);
+                            setSimpleBookingDate(dates[0] ?? '');
+                            setSimpleSelectedSlot(doc.availability[0] ?? '');
+                          }}
+                          className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${
+                            simpleSelectedDoctorId === doc.id
+                              ? 'border-emerald-500 bg-emerald-50 shadow-sm'
+                              : 'border-slate-200 bg-white hover:border-emerald-300'
+                          }`}
+                        >
+                          {brokenImages[doc.id] ? (
+                            <div className="h-10 w-10 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                              <span className="text-emerald-700 font-bold text-sm">
+                                {doc.name.split(' ').map((n) => n[0]).join('')}
+                              </span>
+                            </div>
+                          ) : (
+                            <img
+                              src={doc.avatar}
+                              alt={doc.name}
+                              onError={() => setBrokenImages((prev) => ({ ...prev, [doc.id]: true }))}
+                              className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <span className="block text-sm font-bold text-slate-900 truncate">{doc.name}</span>
+                            <span className="block text-xs text-emerald-700 font-semibold truncate">{doc.specialty}</span>
+                            {doc.availableDays && doc.availableDays.length > 0 && (
+                              <span className="block text-xs text-slate-400 mt-0.5">
+                                {doc.availableDays.join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Day & Time — shown only after doctor selected */}
+              {simpleSelectedDoctor && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
+                  {/* Available Days (day name only, no date number) */}
+                  <div className="space-y-2">
+                    <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                      {copy.simpleBooking.selectDate}
+                    </label>
+                    {(() => {
+                      const availDates = getAvailableDatesForDoctor(simpleSelectedDoctor.availableDays);
+                      if (availDates.length === 0) {
+                        return <p className="text-sm text-rose-500 font-semibold">No available days set by admin.</p>;
+                      }
+                      return (
+                        <div className="flex flex-wrap gap-2">
+                          {availDates.map((date) => {
+                            const dayLabel = getDayName(date);
+                            const isSelected = simpleBookingDate === date;
+                            return (
+                              <button
+                                key={date}
+                                type="button"
+                                onClick={() => setSimpleBookingDate(date)}
+                                className={`px-4 py-2.5 rounded-xl border text-sm font-extrabold transition-all ${
+                                  isSelected
+                                    ? 'border-emerald-500 bg-emerald-50 text-emerald-800 shadow-sm'
+                                    : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/30'
+                                }`}
+                              >
+                                {dayLabel}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
+                  </div>
+
+                  {/* Time Slots */}
+                  <div className="space-y-2">
+                    <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                      {copy.simpleBooking.selectTime}
+                    </label>
+                    {simpleSelectedDoctor.availability.length === 0 ? (
+                      <p className="text-sm text-rose-500 font-semibold">{copy.simpleBooking.noSlots}</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {simpleSelectedDoctor.availability.map((slot) => (
+                          <button
+                            key={slot}
+                            type="button"
+                            onClick={() => setSimpleSelectedSlot(slot)}
+                            className={`px-3 py-2 rounded-xl border text-sm font-bold font-mono transition-all ${
+                              simpleSelectedSlot === slot
+                                ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300'
+                            }`}
+                          >
+                            {slot}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Book Button */}
+              <div className="pt-2 border-t border-slate-100">
+                <Button
+                  onClick={handleSimpleBook}
+                  disabled={
+                    isBooking ||
+                    !validatePatientDetails(patientName, patientMobile) ||
+                    !(simpleSymptomType || simpleSymptomManual.trim()) ||
+                    !simpleSelectedDoctorId ||
+                    !simpleBookingDate ||
+                    !simpleSelectedSlot
+                  }
+                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {isBooking ? (
+                    <>
+                      <RefreshCw size={16} className="animate-spin text-white" />
+                      {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle className="h-4 w-4" />
+                      {copy.simpleBooking.bookButton}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </article>
+          </motion.div>
+        )}
+
+
+        {bookingMode === 'advanced' && (
+          <motion.div
+            key="advanced-booking"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25 }}
+          >
+        {/* --- ADVANCED AI BOOKING --- */}
+          <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
+              <div>
+                <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
+                  {copy.advancedBooking.sectionTitle}
+                </h3>
+                <p className="text-base text-slate-500 font-medium mt-1">{copy.advancedBooking.sectionSubtitle}</p>
+              </div>
+              <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">
+                {copy.booking.nlpBadge}
+              </span>
+            </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 w-full pt-6">
+          {/* Left: symptom form */}
+          <div className="lg:col-span-7">
+              <div className="space-y-5 text-left h-full">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
@@ -1094,37 +1831,6 @@ export function PatientAIAssistantPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block mb-2">
-                      {copy.booking.alertChannel}
-                    </label>
-                    <select
-                      value={selectedReminderChannel}
-                      onChange={(e) => setSelectedReminderChannel(e.target.value as any)}
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold"
-                    >
-                      <option value="WhatsApp">{copy.booking.channelWhatsApp}</option>
-                      <option value="SMS">{copy.booking.channelSms}</option>
-                      <option value="Voice Call">{copy.booking.channelVoice}</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block mb-2">
-                      {copy.booking.alertSchedule}
-                    </label>
-                    <select
-                      value={selectedReminderSchedule}
-                      onChange={(e) => setSelectedReminderSchedule(e.target.value)}
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold"
-                    >
-                      {copy.schedules.map(s => (
-                        <option key={s.value} value={s.value}>{s.label}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
                 <div className="pt-2">
                   <Button
                     onClick={handleSymptomAnalyze}
@@ -1145,18 +1851,17 @@ export function PatientAIAssistantPage() {
                   </Button>
                 </div>
               </div>
-            </div>
           </div>
 
-          {/* Right Block: Real-time Diagnostic Analysis Panel (5 cols) */}
+          {/* Right: diagnostic console */}
           <div className="lg:col-span-5">
             <AnimatePresence mode="wait">
               {!analysisResult ? (
                 <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
+                  initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.95 }}
-                  className="h-full rounded-3xl border border-slate-200 border-dashed bg-white p-8 flex flex-col items-center justify-center text-center space-y-4 min-h-[340px] shadow-sm"
+                  exit={{ opacity: 0, scale: 0.98 }}
+                  className="h-full min-h-[420px] lg:min-h-full rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-8 flex flex-col items-center justify-center text-center space-y-4"
                 >
                   <div className="h-16 w-16 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 shadow-inner">
                     <Activity className="h-6 w-6" />
@@ -1221,7 +1926,7 @@ export function PatientAIAssistantPage() {
 
                   {/* Recommendation Doctor Card */}
                   {(() => {
-                    const matchedDoc = patientDoctors.find(d => d.id === selectedDoctorId) || patientDoctors[0];
+                    const matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId) || activeDoctors[0];
                     return (
                       <div className="space-y-4">
                         <div>
@@ -1348,9 +2053,17 @@ export function PatientAIAssistantPage() {
                         <div className="flex gap-2">
                           <Button
                             onClick={() => handleBookAppointment(matchedDoc, bookingDate, selectedSlot, symptomsInput, analysisResult.urgency)}
-                            className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer"
+                            disabled={isBooking}
+                            className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer disabled:opacity-50 flex items-center justify-center"
                           >
-                            {copy.booking.lockAppointment}
+                            {isBooking ? (
+                              <>
+                                <RefreshCw size={16} className="animate-spin text-white mr-2" />
+                                {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                              </>
+                            ) : (
+                              copy.booking.lockAppointment
+                            )}
                           </Button>
                           <Button
                             variant="ghost"
@@ -1367,6 +2080,11 @@ export function PatientAIAssistantPage() {
               )}
             </AnimatePresence>
           </div>
+          </div>
+          </article>
+          </motion.div>
+        )}
+          </AnimatePresence>
 
         </section>
 

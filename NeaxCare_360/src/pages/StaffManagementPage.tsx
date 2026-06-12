@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2, 
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -11,12 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
-
-// Department Interface
-interface Department {
-  department_id: string; // PK
-  department_name: string;
-}
+import {
+  listDepartmentsApi,
+  getApiErrorMessage,
+} from '@/api/api';
+import type { Department, PaginatedDepartments } from '@/api/api';
 
 // Doctor/Staff Interface
 interface DoctorStaff {
@@ -34,6 +33,17 @@ interface DoctorStaff {
 
 const STAFF_ROLES: DoctorStaff['role'][] = ['Nurse', 'Reception', 'Accountant', 'Pharmacy', 'Lab'];
 
+function unwrapDepartmentsPaginated(res: { data?: PaginatedDepartments }): PaginatedDepartments {
+  const data = res?.data;
+  return {
+    items: data?.items ?? [],
+    total: data?.total ?? 0,
+    page: data?.page ?? 1,
+    size: data?.size ?? 20,
+    pages: data?.pages ?? 1,
+  };
+}
+
 export function StaffManagementPage() {
   const isDoctorPage = false;
   const pageBg = 'bg-emerald-50';
@@ -44,16 +54,6 @@ export function StaffManagementPage() {
   // ----------------------------------------------------
   // Initial Demo Data
   // ----------------------------------------------------
-  const initialDepartments: Department[] = [
-    { department_id: 'DEP-101', department_name: 'Cardiology' },
-    { department_id: 'DEP-102', department_name: 'ICU & Critical Care' },
-    { department_id: 'DEP-103', department_name: 'Emergency' },
-    { department_id: 'DEP-104', department_name: 'Pediatrics' },
-    { department_id: 'DEP-105', department_name: 'Neurology' },
-    { department_id: 'DEP-106', department_name: 'General Ward' },
-    { department_id: 'DEP-107', department_name: 'Front Desk & Admin' }
-  ];
-
   const initialDoctorsStaff: DoctorStaff[] = [
     {
       doctor_id: 'DOC-001',
@@ -132,19 +132,44 @@ export function StaffManagementPage() {
   // ----------------------------------------------------
   // Persistent States
   // ----------------------------------------------------
-  const [departments, setDepartments] = useState<Department[]>(() => {
-    const local = localStorage.getItem('nexacare_local_departments');
-    return local ? JSON.parse(local) : initialDepartments;
-  });
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: 'success' | 'error';
+  } | null>(null);
 
   const [doctorsAndStaff, setDoctorsAndStaff] = useState<DoctorStaff[]>(() => {
     const local = localStorage.getItem('nexacare_local_doctors_staff');
     return local ? JSON.parse(local) : initialDoctorsStaff;
   });
 
+  const showToast = useCallback((message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+  }, []);
+
   useEffect(() => {
-    localStorage.setItem('nexacare_local_departments', JSON.stringify(departments));
-  }, [departments]);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const fetchDepartments = useCallback(async (): Promise<Department[]> => {
+    try {
+      const res = await listDepartmentsApi({ page: 1, size: 100 });
+      const paginated = unwrapDepartmentsPaginated(res);
+      setDepartments(paginated.items);
+      return paginated.items;
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      showToast(
+        msg.toLowerCase().includes('authenticated')
+          ? 'Please log in to load departments.'
+          : msg,
+        'error'
+      );
+      return [];
+    }
+  }, [showToast]);
 
   useEffect(() => {
     localStorage.setItem('nexacare_local_doctors_staff', JSON.stringify(doctorsAndStaff));
@@ -152,7 +177,7 @@ export function StaffManagementPage() {
 
 
   // Tab selections
-  const [activeTab, setActiveTab] = useState<'staff' | 'departments' | 'schedule'>('staff');
+  const [activeTab, setActiveTab] = useState<'staff' | 'schedule'>('staff');
   
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -168,10 +193,6 @@ export function StaffManagementPage() {
   const [staffModalMode, setStaffModalMode] = useState<'add' | 'edit'>('add');
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
 
-  const [showDeptModal, setShowDeptModal] = useState(false);
-  const [deptModalMode, setDeptModalMode] = useState<'add' | 'edit'>('add');
-  const [editingDeptId, setEditingDeptId] = useState<string | null>(null);
-
   // Staff Form fields
   const [staffIdInput, setStaffIdInput] = useState('');
   const [staffName, setStaffName] = useState('');
@@ -184,12 +205,7 @@ export function StaffManagementPage() {
   const [staffStatus, setStaffStatus] = useState<'on-duty' | 'off-duty' | 'break'>('on-duty');
   const [staffAvailability, setStaffAvailability] = useState<string[]>(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
 
-  // Department Form fields
-  const [deptIdInput, setDeptIdInput] = useState('');
-  const [deptNameInput, setDeptNameInput] = useState('');
-
   const [deleteConfirm, setDeleteConfirm] = useState<{
-    type: 'staff' | 'dept';
     id: string;
     label: string;
   } | null>(null);
@@ -239,7 +255,8 @@ export function StaffManagementPage() {
   // ----------------------------------------------------
   // Staff CRUD Handlers
   // ----------------------------------------------------
-  const openAddStaffModal = () => {
+  const openAddStaffModal = async () => {
+    const depts = await fetchDepartments();
     setStaffModalMode('add');
     setEditingStaffId(null);
     const defaultRole: DoctorStaff['role'] = isDoctorPage ? 'Doctor' : 'Nurse';
@@ -250,7 +267,7 @@ export function StaffManagementPage() {
     setStaffSpecialization('');
     setStaffPhone('');
     setStaffEmail('');
-    setStaffDeptId(departments[0]?.department_id || '');
+    setStaffDeptId(depts[0] ? String(depts[0].department_id) : '');
     setStaffShift('07:00 - 15:00');
     setStaffStatus('on-duty');
     setStaffAvailability(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
@@ -258,8 +275,9 @@ export function StaffManagementPage() {
     setShowStaffModal(true);
   };
 
-  const openEditStaffModal = (staff: DoctorStaff, e?: React.MouseEvent) => {
+  const openEditStaffModal = async (staff: DoctorStaff, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    await fetchDepartments();
     setStaffModalMode('edit');
     setEditingStaffId(staff.doctor_id);
     setStaffIdInput(staff.doctor_id);
@@ -345,7 +363,6 @@ export function StaffManagementPage() {
     if (e) e.stopPropagation();
     const staff = doctorsAndStaff.find(s => s.doctor_id === id);
     setDeleteConfirm({
-      type: 'staff',
       id,
       label: staff?.name ?? id,
     });
@@ -353,17 +370,16 @@ export function StaffManagementPage() {
 
   const executeConfirmedDelete = () => {
     if (!deleteConfirm) return;
-
-    if (deleteConfirm.type === 'staff') {
-      setDoctorsAndStaff(prev => prev.filter(s => s.doctor_id !== deleteConfirm.id));
-      if (selectedStaff?.doctor_id === deleteConfirm.id) {
-        setSelectedStaff(null);
-      }
-    } else {
-      setDepartments(prev => prev.filter(d => d.department_id !== deleteConfirm.id));
+    setDoctorsAndStaff(prev => prev.filter(s => s.doctor_id !== deleteConfirm.id));
+    if (selectedStaff?.doctor_id === deleteConfirm.id) {
+      setSelectedStaff(null);
     }
-
     setDeleteConfirm(null);
+  };
+
+  const handleSelectStaff = async (staff: DoctorStaff) => {
+    await fetchDepartments();
+    setSelectedStaff(staff);
   };
 
   // Toggle availability days helper
@@ -371,59 +387,6 @@ export function StaffManagementPage() {
     setStaffAvailability(prev => 
       prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
     );
-  };
-
-  // ----------------------------------------------------
-  // Department CRUD Handlers
-  // ----------------------------------------------------
-  const openAddDeptModal = () => {
-    setDeptModalMode('add');
-    setEditingDeptId(null);
-    setDeptIdInput(`DEP-${101 + departments.length}`);
-    setDeptNameInput('');
-    setShowDeptModal(true);
-  };
-
-  const openEditDeptModal = (dept: Department) => {
-    setDeptModalMode('edit');
-    setEditingDeptId(dept.department_id);
-    setDeptIdInput(dept.department_id);
-    setDeptNameInput(dept.department_name);
-    setShowDeptModal(true);
-  };
-
-  const handleDeptSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!deptNameInput || !deptIdInput) return;
-
-    if (deptModalMode === 'add') {
-      if (departments.some(d => d.department_id.toLowerCase() === deptIdInput.toLowerCase())) {
-        alert('Department ID already exists. Please use a unique ID.');
-        return;
-      }
-      const newDept: Department = {
-        department_id: deptIdInput,
-        department_name: deptNameInput
-      };
-      setDepartments(prev => [...prev, newDept]);
-    } else {
-      setDepartments(prev => prev.map(d => d.department_id === editingDeptId ? { ...d, department_name: deptNameInput } : d));
-    }
-    setShowDeptModal(false);
-  };
-
-  const requestDeptDelete = (id: string) => {
-    const staffCount = doctorsAndStaff.filter(s => s.department_id === id).length;
-    if (staffCount > 0) {
-      alert(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
-      return;
-    }
-    const dept = departments.find(d => d.department_id === id);
-    setDeleteConfirm({
-      type: 'dept',
-      id,
-      label: dept?.department_name ?? id,
-    });
   };
 
   // ----------------------------------------------------
@@ -443,7 +406,7 @@ export function StaffManagementPage() {
       staff.email.toLowerCase().includes(query);
 
     const matchesRole = roleFilter === 'All' || staff.role === roleFilter;
-    const matchesDept = deptFilter === 'All' || staff.department_id === deptFilter;
+    const matchesDept = deptFilter === 'All' || staff.department_id === String(deptFilter);
     const matchesStatus = statusFilter === 'All' || staff.status === statusFilter;
 
     return matchesSearch && matchesRole && matchesDept && matchesStatus;
@@ -470,7 +433,6 @@ export function StaffManagementPage() {
         <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
           {[
             { id: 'staff', label: 'Roster Directory', icon: UserCheck },
-            { id: 'departments', label: 'Departments', icon: Building },
             { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -522,15 +484,6 @@ export function StaffManagementPage() {
             </div>
           </div>
         </BentoCell>
-        <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-purple-50 text-purple-600 rounded-xl"><Building size={20} /></div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Active Departments</p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{departments.length}</h3>
-            </div>
-          </div>
-        </BentoCell>
       </BentoGrid>
 
       {/* ======================================================================
@@ -567,7 +520,7 @@ export function StaffManagementPage() {
               onChange={e => setDeptFilter(e.target.value)}
             >
               <option value="All">All Departments</option>
-              {departments.map(d => <option key={d.department_id} value={d.department_id}>{d.department_name}</option>)}
+              {departments.map(d => <option key={d.department_id} value={String(d.department_id)}>{d.department_name}</option>)}
             </select>
 
             <select 
@@ -589,11 +542,11 @@ export function StaffManagementPage() {
           {/* Grid Cards of Staff */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredDoctorsStaff.map(staff => {
-              const dept = departments.find(d => d.department_id === staff.department_id);
+              const dept = departments.find(d => String(d.department_id) === staff.department_id);
               return (
                 <div 
                   key={staff.doctor_id} 
-                  onClick={() => setSelectedStaff(staff)}
+                  onClick={() => handleSelectStaff(staff)}
                   className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-cyan-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
                 >
                   <div className="flex justify-between items-start">
@@ -666,106 +619,7 @@ export function StaffManagementPage() {
       )}
 
       {/* ======================================================================
-          TAB 2: DEPARTMENTS MANAGEMENT
-          ====================================================================== */}
-      {activeTab === 'departments' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          {/* Departments List */}
-          <div className="lg:col-span-2 space-y-4">
-            <div className="flex justify-between items-center">
-              <h3 className="font-bold text-lg text-slate-900">Active Departments</h3>
-              <Button onClick={openAddDeptModal} className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-1.5 px-3">
-                <Plus size={14} className="mr-1" /> Add Department
-              </Button>
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                    <th className="p-4">Dept ID (PK)</th>
-                    <th className="p-4">Department Name</th>
-                    <th className="p-4">Clinician Count</th>
-                    <th className="p-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                  {departments.map(dept => {
-                    const staffCount = doctorsAndStaff.filter(s => s.department_id === dept.department_id).length;
-                    return (
-                      <tr key={dept.department_id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="p-4 font-mono text-cyan-600 font-bold">{dept.department_id}</td>
-                        <td className="p-4 font-semibold text-slate-900">{dept.department_name}</td>
-                        <td className="p-4">
-                          <Badge variant="secondary" className="px-2 py-0.5">
-                            {staffCount} Clinicians
-                          </Badge>
-                        </td>
-                        <td className="p-4 text-right">
-                          <div className="flex justify-end gap-1.5">
-                            <button 
-                              onClick={() => openEditDeptModal(dept)}
-                              className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
-                              title="Edit Department"
-                            >
-                              <Edit2 size={13} />
-                            </button>
-                            <button 
-                              onClick={() => requestDeptDelete(dept.department_id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition"
-                              title="Delete Department"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          {/* Quick Help & Analytics */}
-          <div className="space-y-6">
-            <div className="bg-gradient-to-br from-[#5B2D6E]/10 to-cyan-500/10 border border-[#5B2D6E]/20 p-5 rounded-2xl">
-              <h4 className="font-bold text-sm text-[#5B2D6E] flex items-center gap-1.5"><Shield size={16} /> Relational Integrity Safeguard</h4>
-              <p className="text-xs text-slate-600 leading-relaxed mt-2">
-                NexaCare 360 enforces active relational mapping. You cannot delete an active clinical department if staff roster members are currently linked as foreign keys (FK) to it. 
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Badge variant="secondary">PK: department_id</Badge>
-                <Badge variant="secondary">FK: doctor_id &rarr; department_id</Badge>
-              </div>
-            </div>
-
-            <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-              <h4 className="font-bold text-sm text-slate-900 mb-3">Roster Distribution</h4>
-              <div className="space-y-3">
-                {departments.map(d => {
-                  const count = doctorsAndStaff.filter(s => s.department_id === d.department_id).length;
-                  const percent = doctorsAndStaff.length ? Math.round((count / doctorsAndStaff.length) * 100) : 0;
-                  return (
-                    <div key={d.department_id} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold">
-                        <span className="text-slate-700">{d.department_name}</span>
-                        <span className="text-slate-400">{count} ({percent}%)</span>
-                      </div>
-                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                        <div className="bg-cyan-500 h-full rounded-full" style={{ width: `${percent}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================================
-          TAB 3: DUTY SCHEDULES & AVAILABILITY CALENDAR
+          TAB 2: DUTY SCHEDULES & AVAILABILITY CALENDAR
           ====================================================================== */}
       {activeTab === 'schedule' && (
         <div className="space-y-6">
@@ -900,7 +754,7 @@ export function StaffManagementPage() {
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-500">Department Name:</span>
                     <span className="font-semibold text-slate-800">
-                      {departments.find(d => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
+                      {departments.find(d => String(d.department_id) === selectedStaff.department_id)?.department_name || 'None Assigned'}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
@@ -1077,7 +931,7 @@ export function StaffManagementPage() {
                       onChange={e => setStaffDeptId(e.target.value)}
                     >
                       {departments.map(dept => (
-                        <option key={dept.department_id} value={dept.department_id}>
+                        <option key={dept.department_id} value={String(dept.department_id)}>
                           {dept.department_name} ({dept.department_id})
                         </option>
                       ))}
@@ -1155,74 +1009,29 @@ export function StaffManagementPage() {
         )}
       </AnimatePresence>
 
-      {/* ======================================================================
-          MODAL: ADD & EDIT DEPARTMENT
-          ====================================================================== */}
       <AnimatePresence>
-        {showDeptModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-            <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl p-6">
-              
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-950">
-                  {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
-                </h3>
-                <button onClick={() => setShowDeptModal(false)} className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleDeptSubmit} className="space-y-4 pt-4 text-xs">
-                
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Department ID (department_id PK)</label>
-                  <Input
-                    placeholder="e.g. DEP-108"
-                    value={deptIdInput}
-                    onChange={e => setDeptIdInput(e.target.value)}
-                    disabled={deptModalMode === 'edit'}
-                    className="bg-slate-50 border-slate-200 font-mono"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Department Name</label>
-                  <Input
-                    placeholder="e.g. Oncology, Nephrology..."
-                    value={deptNameInput}
-                    onChange={e => setDeptNameInput(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
-                    required
-                  />
-                </div>
-
-                {/* Submit footer */}
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-                  <Button type="button" variant="outline" onClick={() => setShowDeptModal(false)} className="border-slate-200 text-slate-700">
-                    Cancel
-                  </Button>
-                  <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold">
-                    {deptModalMode === 'add' ? 'Create' : 'Save Changes'}
-                  </Button>
-                </div>
-
-              </form>
-            </motion.div>
+        {toast && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
+              toast.type === 'success'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-rose-50 text-rose-800 border-rose-200'
+            }`}
+          >
+            {toast.message}
           </motion.div>
         )}
       </AnimatePresence>
 
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
-        title={deleteConfirm?.type === 'dept' ? 'Delete department?' : 'Remove roster member?'}
-        description={
-          deleteConfirm?.type === 'dept'
-            ? 'This will permanently remove the department from your hospital directory. This action cannot be undone.'
-            : 'This will permanently remove this doctor or staff member from the roster. This action cannot be undone.'
-        }
+        title="Remove roster member?"
+        description="This will permanently remove this doctor or staff member from the roster. This action cannot be undone."
         itemLabel={deleteConfirm?.label}
-        confirmLabel={deleteConfirm?.type === 'dept' ? 'Delete department' : 'Remove member'}
+        confirmLabel="Remove member"
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />

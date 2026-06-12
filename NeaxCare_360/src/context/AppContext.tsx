@@ -40,6 +40,7 @@ export type PageId =
   | 'ai-assistant'
   | 'doctor-management'
   | 'staff-management'
+  | 'department-management'
   | 'bed-allocation'
   | 'pharmacy-dashboard'
   | 'pharmacy-medicines'
@@ -54,7 +55,10 @@ export type PageId =
   | 'nurse-tasks'
   | 'nurse-lab'
   | 'nurse-communication'
-  | 'nurse-shifts';
+  | 'nurse-shifts'
+  | 'reception-token-queue'
+  | 'reception-billing'
+  | 'reception-check-in';
 
 interface AppContextType {
   // Auth state
@@ -208,6 +212,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     applyThemeClass(initial);
     return initial;
   });
+
+  const refreshAppointments = async () => {
+    try {
+      const res = await listAppointmentsApi({ page: 1, size: 100 });
+      if (res?.success && res?.data?.items) {
+        const mapped = res.data.items.map((item: any) => mapApiAppointmentToFrontend(item));
+        setAppointments(mapped);
+      }
+    } catch (error) {
+      console.error('Failed to refresh appointments in context:', error);
+    }
+  };
+
+  useEffect(() => {
+    if (currentUser) {
+      refreshAppointments();
+    } else {
+      setAppointments([]);
+    }
+  }, [currentUser]);
 
   // Sync simulated role if currentUser changes
   useEffect(() => {
@@ -567,16 +591,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
-  const refreshAppointments = async () => {
-    try {
-      const res = await listAppointmentsApi({ page: 1, size: 100 });
-      if (res?.success && res?.data?.items) {
-        setAppointments(res.data.items.map(mapApiAppointmentToFrontend));
-      }
-    } catch (err) {
-      console.error('Failed to refresh appointments in context:', err);
-    }
-  };
 
   return (
     <AppContext.Provider value={{

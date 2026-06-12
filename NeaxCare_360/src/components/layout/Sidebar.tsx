@@ -29,6 +29,10 @@ import {
   FlaskConical,
   MessageSquare,
   Clock,
+  Building,
+  ListOrdered,
+  Receipt,
+  LogIn,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
@@ -44,6 +48,7 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'pharmacy-reports': BarChart3,
   patients: Users,
   'doctor-management': User,
+  'department-management': Building,
   'staff-management': UserCheck,
   'bed-allocation': Bed,
   appointments: Calendar,
@@ -60,6 +65,9 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'nurse-lab': FlaskConical,
   'nurse-communication': MessageSquare,
   'nurse-shifts': Clock,
+  'reception-token-queue': ListOrdered,
+  'reception-billing': Receipt,
+  'reception-check-in': LogIn,
 };
 
 const LABELS: Record<PageId, string> = {
@@ -74,6 +82,7 @@ const LABELS: Record<PageId, string> = {
   'pharmacy-reports': 'Reports',
   patients: 'Patients',
   'doctor-management': 'Doctors',
+  'department-management': 'Departments',
   'staff-management': 'Staff',
   'bed-allocation': 'Bed Allocation',
   appointments: 'Appointments',
@@ -90,6 +99,9 @@ const LABELS: Record<PageId, string> = {
   'nurse-lab': 'Lab & Reports',
   'nurse-communication': 'Communication',
   'nurse-shifts': 'Shift Management',
+  'reception-token-queue': 'Token / Queue Management',
+  'reception-billing': 'Basic Billing Information',
+  'reception-check-in': 'Check-In / Check-Out',
 };
 
 interface SidebarProps {

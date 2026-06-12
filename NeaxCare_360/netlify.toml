@@ -2,6 +2,13 @@
   command = "npm run build"
   publish = "dist"
 
+# Proxy all API calls server-side via Serverless Function → bypasses Netlify CDN non-standard port block
+[[redirects]]
+  from = "/api/v1/*"
+  to = "/.netlify/functions/proxy/:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

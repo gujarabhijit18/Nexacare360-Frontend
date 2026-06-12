@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, FileText, IndianRupee, Loader2, Receipt, RefreshCw, Send, Wallet } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
+import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
+import { useRoleNav } from '@/hooks/useRoleNav';
+import { getApiErrorMessage } from '@/api/api';
+import type { BillSummaryDetail, ReceptionBill } from '../types';
+import { BillSummaryModal } from '../components';
+import {
+  fetchBillSummary,
+  fetchBillingStats,
+  fetchReceptionBills,
+  generateBillSummary,
+  sendBillToBillingDepartment,
+} from '../services/receptionBillingService';
+
+const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled'];
+
+export function ReceptionBillingPage() {
+  const { role } = useRoleNav();
+  const [bills, setBills] = useState<ReceptionBill[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [stats, setStats] = useState({ totalBills: 0, pendingPayments: 0, paidBills: 0, todayRevenue: 0 });
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryBill, setSummaryBill] = useState<BillSummaryDetail | null>(null);
+  const [generateOpen, setGenerateOpen] = useState(false);
+  const [genPatientName, setGenPatientName] = useState('');
+  const [genPatientId, setGenPatientId] = useState('');
+  const [genAppointmentId, setGenAppointmentId] = useState('');
+  const [genFee, setGenFee] = useState('500');
+
+  const loadBills = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchReceptionBills({ page: 1, size: 100 });
+      setBills(data);
+      const billingStats = await fetchBillingStats(data);
+      setStats(billingStats);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBills();
+  }, [loadBills]);
+
+  const filtered = useMemo(() => {
+    return bills.filter((b) => {
+      const matchesSearch =
+        !search.trim() ||
+        b.billId.toLowerCase().includes(search.toLowerCase()) ||
+        b.patientName.toLowerCase().includes(search.toLowerCase()) ||
+        (b.appointmentId ?? '').toLowerCase().includes(search.toLowerCase());
+      const matchesStatus = statusFilter === 'All' || b.paymentStatus === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [bills, search, statusFilter]);
+
+  const showSuccess = (msg: string) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(null), 3000);
+  };
+
+  const handleViewSummary = async (billId: string) => {
+    setSummaryOpen(true);
+    setSummaryLoading(true);
+    setSummaryBill(null);
+    try {
+      const detail = await fetchBillSummary(billId);
+      if (detail) {
+        setSummaryBill(detail);
+      } else {
+        const local = bills.find((b) => b.billId === billId);
+        if (local) setSummaryBill({ ...local, additionalCharges: [] });
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+      setSummaryOpen(false);
+    } finally {
+      setSummaryLoading(false);
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!genPatientName.trim() || !genPatientId.trim() || !genFee.trim()) {
+      setError('Patient name, patient ID, and consultation fee are required.');
+      return;
+    }
+    const fee = Number(genFee);
+    if (Number.isNaN(fee) || fee <= 0) {
+      setError('Consultation fee must be a positive number.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const created = await generateBillSummary({
+        patientId: genPatientId.trim(),
+        patientName: genPatientName.trim(),
+        appointmentId: genAppointmentId.trim() || undefined,
+        consultationFee: fee,
+      });
+      if (created) {
+        showSuccess(`Bill summary generated for ${created.patientName}`);
+        setGenerateOpen(false);
+        setGenPatientName('');
+        setGenPatientId('');
+        setGenAppointmentId('');
+        setGenFee('500');
+        await loadBills();
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleSendToBilling = async (billId: string) => {
+    setActionLoading(true);
+    try {
+      await sendBillToBillingDepartment(billId);
+      setBills((prev) =>
+        prev.map((b) => (b.billId === billId ? { ...b, sentToBilling: true } : b))
+      );
+      showSuccess('Bill sent to Billing Department');
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  if (role !== 'reception') {
+    return <Navigate to={`/${role}/dashboard`} replace />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Basic Billing Information"
+        subtitle="View consultation charges and forward bill information to the Billing Department"
+      />
+
+      {successMsg && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
+          <CheckCircle2 size={14} />
+          {successMsg}
+        </div>
+      )}
+
+      {error && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={14} />
+            {error}
+          </div>
+          <button type="button" onClick={() => setError(null)} className="text-rose-200 hover:text-white">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <StatCard title="Total Bills" value={`${stats.totalBills}`} hint="All bills on record" icon={Receipt} />
+        <StatCard title="Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment" icon={Wallet} />
+        <StatCard title="Paid Bills" value={`${stats.paidBills}`} hint="Fully paid" icon={FileText} />
+        <StatCard
+          title="Today's Revenue"
+          value={`Rs. ${stats.todayRevenue.toLocaleString()}`}
+          hint="Paid revenue today"
+          icon={IndianRupee}
+        />
+      </div>
+
+      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <SearchFilterBar
+            searchValue={search}
+            onSearchChange={setSearch}
+            placeholder="Search bills, patients, appointments..."
+            filterLabel="Payment"
+            filterValue={statusFilter}
+            filterOptions={PAYMENT_FILTERS}
+            onFilterChange={setStatusFilter}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={loadBills}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setGenerateOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300"
+            >
+              <FileText size={14} />
+              Generate Bill Summary
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+          </div>
+        ) : (
+          <DataTable
+            rows={filtered}
+            emptyText="No bills found. Generate a bill summary to get started."
+            columns={[
+              { key: 'id', header: 'Bill ID', render: (row) => <span className="font-bold text-white">{row.billId}</span> },
+              { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
+              { key: 'appt', header: 'Appointment ID', render: (row) => row.appointmentId ?? '—' },
+              {
+                key: 'fee',
+                header: 'Consultation Fee',
+                render: (row) => `Rs. ${row.consultationFee.toLocaleString()}`,
+              },
+              {
+                key: 'total',
+                header: 'Total Amount',
+                render: (row) => `Rs. ${row.totalAmount.toLocaleString()}`,
+              },
+              { key: 'status', header: 'Payment Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
+              {
+                key: 'actions',
+                header: 'Actions',
+                render: (row) => (
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleViewSummary(row.billId)}
+                      className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[10px] font-semibold text-indigo-300"
+                    >
+                      View Summary
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionLoading || row.sentToBilling}
+                      onClick={() => handleSendToBilling(row.billId)}
+                      className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-300 disabled:opacity-50"
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <Send size={10} />
+                        {row.sentToBilling ? 'Sent' : 'Send to Billing'}
+                      </span>
+                    </button>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
+
+      <BillSummaryModal
+        open={summaryOpen}
+        loading={summaryLoading}
+        bill={summaryBill}
+        onClose={() => {
+          setSummaryOpen(false);
+          setSummaryBill(null);
+        }}
+      />
+
+      {generateOpen && (
+        <>
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setGenerateOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">Generate Bill Summary</h3>
+            <div className="space-y-3 text-xs text-slate-300">
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient Name *</label>
+                <input
+                  value={genPatientName}
+                  onChange={(e) => setGenPatientName(e.target.value)}
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient ID *</label>
+                <input
+                  value={genPatientId}
+                  onChange={(e) => setGenPatientId(e.target.value)}
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment ID</label>
+                <input
+                  value={genAppointmentId}
+                  onChange={(e) => setGenAppointmentId(e.target.value)}
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Consultation Fee (Rs.) *</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={genFee}
+                  onChange={(e) => setGenFee(e.target.value)}
+                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setGenerateOpen(false)}
+                  className="flex-1 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={handleGenerate}
+                  className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                >
+                  {actionLoading ? 'Generating...' : 'Generate'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

@@ -14,6 +14,7 @@ import { LabDashboard } from '@/components/dashboards/LabDashboard';
 import { PatientsPage } from '@/pages/PatientsPage';
 import { DoctorManagementPage } from '@/pages/DoctorManagementPage';
 import { StaffManagementPage } from '@/pages/StaffManagementPage';
+import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { BillingPage } from '@/pages/BillingPage';
@@ -56,6 +57,11 @@ import {
   NurseCommunicationPage,
   NurseShiftsPage,
 } from '@/modules/nurse/pages';
+import {
+  TokenQueuePage,
+  ReceptionBillingPage,
+  CheckInCheckOutPage,
+} from '@/modules/reception/pages';
 import type { UserRole } from '@/data/roles';
 
 function RoleDashboard() {
@@ -117,8 +123,12 @@ export function AppRoutes() {
         <Route path="nurse-lab" element={<NurseLabPage />} />
         <Route path="nurse-communication" element={<NurseCommunicationPage />} />
         <Route path="nurse-shifts" element={<NurseShiftsPage />} />
+        <Route path="reception-token-queue" element={<TokenQueuePage />} />
+        <Route path="reception-billing" element={<ReceptionBillingPage />} />
+        <Route path="reception-check-in" element={<CheckInCheckOutPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
+        <Route path="department-management" element={<DepartmentManagementPage />} />
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
