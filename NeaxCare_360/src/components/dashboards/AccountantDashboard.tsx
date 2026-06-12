@@ -38,6 +38,14 @@ export function AccountantDashboard() {
             { key: 'status', label: 'Status' },
           ]} data={insuranceClaims} />
         </BentoCell>
+        <BentoCell span={2}>
+          <AISmartTable title="Daily Transactions Summary" columns={[
+            { key: 'department', label: 'Type' },
+            { key: 'amount', label: 'Amount', render: (r) => `$${r.amount.toFixed(2)}` },
+            { key: 'status', label: 'Status' },
+            { key: 'date', label: 'Date/Time' },
+          ]} data={transactions} />
+        </BentoCell>
         <BentoCell span={2}><AIRecommendationPanel recommendations={recs} /></BentoCell>
         <BentoCell span={2}>
           <GlassCard>

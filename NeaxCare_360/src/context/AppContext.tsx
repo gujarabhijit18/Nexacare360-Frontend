@@ -8,15 +8,17 @@ import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
 import { listAppointmentsApi } from '../api/api';
 
-export type PageId = 
-  | 'dashboard' 
-  | 'patients' 
-  | 'appointments' 
-  | 'billing' 
-  | 'inventory' 
-  | 'reports' 
-  | 'notifications' 
-  | 'profile' 
+export type PageId =
+  | 'dashboard'
+  | 'patients'
+  | 'appointments'
+  | 'billing'
+  | 'inventory'
+  | 'reports'
+  | 'expenses'
+  | 'insurance'
+  | 'notifications'
+  | 'profile'
   | 'settings'
   | 'ai-assistant'
   | 'doctor-management'
@@ -33,7 +35,8 @@ export type PageId =
   | 'pharmacy-reports'
   | 'reception-token-queue'
   | 'reception-billing'
-  | 'reception-check-in';
+  | 'reception-check-in'
+  | 'transaction-history';
 
 interface AppContextType {
   // Auth state
