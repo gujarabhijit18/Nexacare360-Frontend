@@ -162,7 +162,7 @@ export function LoginPage() {
     if (otpSent) {
       document.getElementById('otp')?.focus();
     }
-  }, [useOtpMode]);
+  }, [otpSent]);
 
   useEffect(() => {
     const loadRoles = async () => {
