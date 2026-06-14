@@ -118,9 +118,11 @@ export function LoginPage() {
   const [forgotStep, setForgotStep] = useState<1 | 2>(1);
 
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
-  const [useOtpMode, setUseOtpMode] = useState(false);
+  const [loginMethod, setLoginMethod] = useState<'email-password' | 'email-otp' | 'phone-otp'>('email-password');
+  const [otpSent, setOtpSent] = useState(false);
 
   const [forgotOtp, setForgotOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -157,7 +159,7 @@ export function LoginPage() {
   }, [location.state]);
 
   useEffect(() => {
-    if (useOtpMode) {
+    if (otpSent) {
       document.getElementById('otp')?.focus();
     }
   }, [useOtpMode]);
@@ -266,7 +268,7 @@ export function LoginPage() {
   const openForgotPassword = () => {
     setAuthView('forgot');
     setForgotStep(1);
-    setUseOtpMode(false);
+    setOtpSent(false);
     setForgotOtp('');
     setNewPassword('');
     setConfirmPassword('');
@@ -282,64 +284,48 @@ export function LoginPage() {
     clearMessages();
   };
 
-  const sendLoginOtp = async () => {
+  const sendLoginOtpEmail = async () => {
     const response = (await sendOtpApi({ email: email.trim() })) as {
       success?: boolean;
       message?: string;
       data?: { message?: string };
     };
     if (response?.success) {
-      setSuccessMessage(
-        response?.message ||
-          response?.data?.message ||
-          'OTP sent to your email and/or mobile number'
-      );
       return true;
     }
     setError(response?.message || 'Failed to send OTP');
     return false;
   };
 
-  const handleLoginWithOtp = async () => {
-    if (!email.trim()) {
-      setError('Please enter your email first.');
-      return;
+  const sendLoginOtpPhone = async () => {
+    const response = (await sendOtpApi({ phone: phone.trim() })) as {
+      success?: boolean;
+      message?: string;
+      data?: { message?: string };
+    };
+    if (response?.success) {
+      return true;
     }
-
-    setUseOtpMode(true);
-    setOtp('');
-    clearMessages();
-
-    try {
-      setLoading(true);
-      await sendLoginOtp();
-    } catch (err) {
-      setError(getApiErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
+    setError(response?.message || 'Failed to send OTP');
+    return false;
   };
 
   const handleResendOtp = async () => {
-    if (!email.trim()) {
-      setError('Please enter your email first.');
-      return;
-    }
+    clearMessages();
+    setLoading(true);
     try {
-      setLoading(true);
-      clearMessages();
-      await sendLoginOtp();
+      if (loginMethod === 'email-otp') {
+        const sent = await sendLoginOtpEmail();
+        if (sent) setSuccessMessage('OTP resent to your email.');
+      } else if (loginMethod === 'phone-otp') {
+        const sent = await sendLoginOtpPhone();
+        if (sent) setSuccessMessage('OTP resent to your mobile number.');
+      }
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleUsePassword = () => {
-    setUseOtpMode(false);
-    setOtp('');
-    clearMessages();
   };
 
   const handleForgotSendOtp = async (e?: React.FormEvent) => {
@@ -360,8 +346,8 @@ export function LoginPage() {
         setForgotStep(2);
         setSuccessMessage(
           response?.message ||
-            response?.data?.message ||
-            'If the email exists, an OTP has been sent'
+          response?.data?.message ||
+          'If the email exists, an OTP has been sent'
         );
       } else {
         setError(response?.message || 'Failed to send reset OTP');
@@ -416,7 +402,6 @@ export function LoginPage() {
       };
       if (response?.success) {
         setPassword(newPassword);
-        setUseOtpMode(false);
         setOtp('');
         setForgotOtp('');
         setNewPassword('');
@@ -425,8 +410,8 @@ export function LoginPage() {
         setForgotStep(1);
         setSuccessMessage(
           response?.message ||
-            response?.data?.message ||
-            'Password reset successful. You can sign in now.'
+          response?.data?.message ||
+          'Password reset successful. You can sign in now.'
         );
       } else {
         setError(response?.message || 'Password reset failed');
@@ -439,20 +424,40 @@ export function LoginPage() {
   };
 
   const performLogin = async () => {
-    const payload = buildLoginPayload(email, password, otp, useOtpMode);
+    let payload: any = {};
+    if (loginMethod === 'email-password') {
+      payload = {
+        email: email.trim(),
+        password: password,
+      };
+    } else if (loginMethod === 'email-otp') {
+      payload = {
+        email: email.trim(),
+        otp: otp.trim(),
+      };
+    } else if (loginMethod === 'phone-otp') {
+      payload = {
+        phone: phone.trim(),
+        otp: otp.trim(),
+      };
+    }
     return await loginApi(payload);
   };
 
   const activateAccount = async () => {
     if (!otp.trim()) {
-      setError('Please enter the OTP sent to your email to activate your account.');
-      setUseOtpMode(true);
+      setError('Please enter the OTP to activate your account.');
       return false;
     }
-    const response = (await activateAccountApi({
-      email: email.trim(),
+    const payload: any = {
       otp: otp.trim(),
-    })) as { success?: boolean; message?: string };
+    };
+    if (loginMethod === 'phone-otp') {
+      payload.phone = phone.trim();
+    } else {
+      payload.email = email.trim();
+    }
+    const response = (await activateAccountApi(payload)) as { success?: boolean; message?: string };
     if (response?.success) {
       return true;
     }
@@ -465,50 +470,91 @@ export function LoginPage() {
     setLoading(true);
     clearMessages();
 
-    if (!email.trim()) {
-      setError('Please enter your email.');
-      setLoading(false);
-      return;
-    }
-
-    if (!useOtpMode && !password.trim()) {
-      setError('Please enter your password.');
-      setLoading(false);
-      return;
-    }
-
-    if (useOtpMode && !password.trim()) {
-      setError('Please use "Use password instead", enter your password, then try Login with OTP again.');
-      setLoading(false);
-      return;
-    }
-
-    if (useOtpMode && !otp.trim()) {
-      setError('Please enter the OTP sent to your email.');
-      setLoading(false);
-      return;
-    }
-
     const trimmedEmail = email.trim();
-    
-    try {
-      if (useOtpMode) {
-        const activated = await activateAccount();
-        if (!activated) {
-          setLoading(false);
-          return;
-        }
-      }
+    const trimmedPhone = phone.trim();
 
+    if (loginMethod === 'email-password') {
+      if (!trimmedEmail) {
+        setError('Please enter your email.');
+        setLoading(false);
+        return;
+      }
+      if (!password.trim()) {
+        setError('Please enter your password.');
+        setLoading(false);
+        return;
+      }
+    } else if (loginMethod === 'email-otp') {
+      if (!trimmedEmail) {
+        setError('Please enter your email.');
+        setLoading(false);
+        return;
+      }
+      if (!otpSent) {
+        try {
+          const sent = await sendLoginOtpEmail();
+          if (sent) {
+            setOtpSent(true);
+            setSuccessMessage('OTP sent to your email.');
+          }
+        } catch (err) {
+          setError(getApiErrorMessage(err));
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+      if (!otp.trim()) {
+        setError('Please enter the OTP.');
+        setLoading(false);
+        return;
+      }
+    } else if (loginMethod === 'phone-otp') {
+      if (!trimmedPhone) {
+        setError('Please enter your mobile number.');
+        setLoading(false);
+        return;
+      }
+      if (!otpSent) {
+        try {
+          const sent = await sendLoginOtpPhone();
+          if (sent) {
+            setOtpSent(true);
+            setSuccessMessage('OTP sent to your mobile number.');
+          }
+        } catch (err) {
+          setError(getApiErrorMessage(err));
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+      if (!otp.trim()) {
+        setError('Please enter the OTP.');
+        setLoading(false);
+        return;
+      }
+    }
+
+    try {
       let response;
       try {
         response = await performLogin();
       } catch (loginErr) {
         if (isNotActivatedError(loginErr)) {
-          if (!useOtpMode && !otp.trim()) {
+          if (!otpSent && !otp.trim()) {
             setError(
-              'Account not activated. Click "Login with OTP", enter the code from your email, then sign in.'
+              'Account not activated. Please use OTP verification.'
             );
+            setOtpSent(true);
+            if (loginMethod === 'email-password') {
+              setLoginMethod('email-otp');
+            }
+            if (loginMethod === 'email-password' || loginMethod === 'email-otp') {
+              await sendLoginOtpEmail();
+            } else {
+              await sendLoginOtpPhone();
+            }
             setLoading(false);
             return;
           }
@@ -538,7 +584,6 @@ export function LoginPage() {
             profileResponse = await getMeApi(accessToken);
           } catch (profileErr) {
             console.warn('Failed to retrieve profile from API, using fallback:', profileErr);
-            // Decode JWT to get user ID
             let userId = 'api-user';
             try {
               const base64Url = accessToken.split('.')[1];
@@ -558,7 +603,6 @@ export function LoginPage() {
               console.error('Error decoding JWT token:', jwtErr);
             }
 
-            // Guess role name and full name from the email
             const normEmail = trimmedEmail.toLowerCase();
             let guessedRole = 'Hospital Admin';
 
@@ -568,7 +612,9 @@ export function LoginPage() {
               if (localStaffRaw) {
                 const staffList = JSON.parse(localStaffRaw);
                 const matchingStaff = staffList.find(
-                  (s: any) => s.email && s.email.toLowerCase() === normEmail
+                  (s: any) =>
+                    (s.email && s.email.toLowerCase() === normEmail) ||
+                    (s.phone && s.phone.replace(/\D/g, '') === trimmedPhone.replace(/\D/g, ''))
                 );
                 if (matchingStaff) {
                   guessedRole = matchingStaff.role;
@@ -597,17 +643,19 @@ export function LoginPage() {
               }
             }
 
-            const localPart = trimmedEmail.split('@')[0];
-            const guessedName = localPart
-              .split(/[\._\-]+/)
-              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-              .join(' ');
+            const localPart = trimmedEmail ? trimmedEmail.split('@')[0] : (trimmedPhone || 'User');
+            const guessedName = trimmedEmail
+              ? localPart
+                .split(/[\._\-]+/)
+                .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+                .join(' ')
+              : `User ${trimmedPhone}`;
 
             profileResponse = {
               success: true,
               data: {
                 id: userId,
-                email: trimmedEmail,
+                email: trimmedEmail || `${trimmedPhone}@example.com`,
                 full_name: guessedName,
                 role_name: guessedRole,
                 profile_image: null,
@@ -618,7 +666,7 @@ export function LoginPage() {
           if (profileResponse?.success && profileResponse?.data) {
             const sessionOk = loginWithApiUser(profileResponse.data);
             if (sessionOk) {
-              if (rememberMe) {
+              if (rememberMe && trimmedEmail) {
                 localStorage.setItem('nexacare_remember_email', trimmedEmail);
               }
               const role = mapApiRoleName(profileResponse.data.role_name);
@@ -665,45 +713,105 @@ export function LoginPage() {
               <h1 className="text-3xl font-bold text-slate-900">Sign In</h1>
               <p className="mt-2 text-sm text-slate-500 leading-relaxed">
                 Welcome to <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>.
-                Enter your credentials to access your role-based dashboard successfully.
+                Choose your preferred login method to access your dashboard.
               </p>
 
+              {/* Login Method Tabs */}
+              <div className="mt-6 flex p-1 bg-slate-100 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMethod('email-password');
+                    clearMessages();
+                    setOtpSent(false);
+                    setOtp('');
+                  }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${loginMethod === 'email-password'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                >
+                  Email & Password
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMethod('email-otp');
+                    clearMessages();
+                    setOtpSent(false);
+                    setOtp('');
+                  }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${loginMethod === 'email-otp'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                >
+                  Email & OTP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginMethod('phone-otp');
+                    clearMessages();
+                    setOtpSent(false);
+                    setOtp('');
+                  }}
+                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${loginMethod === 'phone-otp'
+                      ? 'bg-white text-slate-800 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                >
+                  Mobile & OTP
+                </button>
+              </div>
 
-
-              <form onSubmit={handleLogin} className="mt-6 space-y-4">
-                <div>
-                  <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                    Email
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="email"
-                      type="email"
-                      className={inputClass}
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      required
-                      autoComplete="email"
-                    />
-                    <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+              <form onSubmit={handleLogin} className="mt-4 space-y-4">
+                {loginMethod !== 'phone-otp' ? (
+                  <div>
+                    <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Email
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="email"
+                        type="email"
+                        className={inputClass}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        required
+                        autoComplete="email"
+                      />
+                      <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <label htmlFor="phone" className="text-sm font-medium text-slate-700 mb-1.5 block">
+                      Mobile Number
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="phone"
+                        type="tel"
+                        className={inputClass}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 15))}
+                        placeholder="Enter mobile number"
+                        required
+                        autoComplete="tel"
+                      />
+                      <Phone className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                    </div>
+                  </div>
+                )}
 
-                {!useOtpMode ? (
+                {loginMethod === 'email-password' && (
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label htmlFor="password" className="text-sm font-medium text-slate-700">
                         Password
                       </label>
-                      <button
-                        type="button"
-                        onClick={handleLoginWithOtp}
-                        disabled={loading}
-                        className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
-                      >
-                        Login with OTP
-                      </button>
                     </div>
                     <div className="relative">
                       <input
@@ -726,7 +834,9 @@ export function LoginPage() {
                       </button>
                     </div>
                   </div>
-                ) : (
+                )}
+
+                {loginMethod !== 'email-password' && otpSent && (
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label htmlFor="otp" className="text-sm font-medium text-slate-700">
@@ -740,14 +850,6 @@ export function LoginPage() {
                           className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
                         >
                           Resend OTP
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleUsePassword}
-                          disabled={loading}
-                          className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
-                        >
-                          Use password instead
                         </button>
                       </div>
                     </div>
@@ -764,29 +866,31 @@ export function LoginPage() {
                       autoComplete="one-time-code"
                     />
                     <p className="mt-1.5 text-xs text-slate-500">
-                      Enter the OTP from your email. Use &quot;Use password instead&quot; if you prefer password sign in.
+                      Enter the OTP sent to your {loginMethod === 'email-otp' ? 'email' : 'mobile number'}.
                     </p>
                   </div>
                 )}
 
-                <div className="flex items-center justify-between text-sm pt-1">
-                  <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
-                    />
-                    Keep me signed in
-                  </label>
-                  <button
-                    type="button"
-                    onClick={openForgotPassword}
-                    className="text-[#5B2D6E] hover:text-[#4A2458] font-medium"
-                  >
-                    Forget Password?
-                  </button>
-                </div>
+                {loginMethod === 'email-password' && (
+                  <div className="flex items-center justify-between text-sm pt-1">
+                    <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
+                      />
+                      Keep me signed in
+                    </label>
+                    <button
+                      type="button"
+                      onClick={openForgotPassword}
+                      className="text-[#5B2D6E] hover:text-[#4A2458] font-medium"
+                    >
+                      Forget Password?
+                    </button>
+                  </div>
+                )}
 
                 {successMessage && (
                   <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
@@ -805,7 +909,13 @@ export function LoginPage() {
                   disabled={loading}
                   className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
                 >
-                  {loading ? 'Signing in…' : 'Sign In'}
+                  {loading
+                    ? 'Loading...'
+                    : loginMethod === 'email-password'
+                      ? 'Sign In'
+                      : otpSent
+                        ? 'Sign In'
+                        : 'Send OTP'}
                 </button>
               </form>
             </>

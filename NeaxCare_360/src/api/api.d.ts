@@ -369,18 +369,20 @@ export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   };
 }>;
 
-export declare const sendOtpApi: (payload: { email: string }) => Promise<{
+export declare const sendOtpApi: (payload: { email?: string; phone?: string }) => Promise<{
   success?: boolean;
   message?: string;
 }>;
 
 export declare const verifyOtpApi: (payload: {
-  email: string;
+  email?: string;
+  phone?: string;
   otp: string;
 }) => Promise<{ success?: boolean; message?: string }>;
 
 export declare const activateAccountApi: (payload: {
-  email: string;
+  email?: string;
+  phone?: string;
   otp: string;
 }) => Promise<{ success?: boolean; message?: string }>;
 

@@ -211,6 +211,23 @@ function getDayName(isoDate: string): string {
   return new Date(isoDate + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
 }
 
+/** Normalizes a time string to HH:MM format for reliable comparisons */
+function normalizeTime(timeStr: string): string {
+  if (!timeStr) return '';
+  const match = timeStr.trim().match(/^(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?$/i);
+  if (!match) return timeStr.trim().toLowerCase();
+  let [_, hoursStr, minutesStr, secondsStr, modifier] = match;
+  let hours = parseInt(hoursStr, 10);
+  const minutes = parseInt(minutesStr, 10);
+  if (modifier && modifier.toUpperCase() === 'PM' && hours < 12) {
+    hours += 12;
+  }
+  if (modifier && modifier.toUpperCase() === 'AM' && hours === 12) {
+    hours = 0;
+  }
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
 function getFallbackAvailableDays(department?: string, specialty?: string, name?: string): string[] {
   const dept = (department || '').toLowerCase();
   const spec = (specialty || '').toLowerCase();
@@ -430,10 +447,13 @@ export function PatientAIAssistantPage() {
   const [patientName, setPatientName] = useState('');
   const [patientMobile, setPatientMobile] = useState('');
   const [mobileError, setMobileError] = useState('');
+  const [patientGender, setPatientGender] = useState<'Male' | 'Female' | 'Other'>('Male');
+  const [patientDob, setPatientDob] = useState('1995-01-01');
+  const [patientEmail, setPatientEmail] = useState('');
   const [uploadedFile, setUploadedFile] = useState<any>(null);
   const [fileName, setFileName] = useState<string>('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState<SymptomMapping | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<any | null>(null);
   const [selectedSlot, setSelectedSlot] = useState('');
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [bookingDate, setBookingDate] = useState(() => {
@@ -683,28 +703,67 @@ export function PatientAIAssistantPage() {
   useEffect(() => {
     const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
     if (doc) {
-      if (doc.availability.length > 0) {
-        if (!doc.availability.includes(simpleSelectedSlot)) {
-          setSimpleSelectedSlot(doc.availability[0]);
+      const availableSlots = doc.availability.filter((time: string) => {
+        const isBooked = appointments.some(app => 
+          app.doctorName === doc.name &&
+          app.date === simpleBookingDate &&
+          normalizeTime(app.time) === normalizeTime(time) &&
+          app.status !== 'Cancelled'
+        );
+        return !isBooked;
+      });
+      if (availableSlots.length > 0) {
+        if (!availableSlots.includes(simpleSelectedSlot)) {
+          setSimpleSelectedSlot(availableSlots[0]);
         }
       } else {
         setSimpleSelectedSlot('');
       }
     }
-  }, [apiDoctors, simpleSelectedDoctorId]);
+  }, [apiDoctors, simpleSelectedDoctorId, simpleBookingDate, appointments]);
 
   useEffect(() => {
-    const doc = activeDoctors.find((d) => d.id === selectedDoctorId) || activeDoctors[0];
+    let doc = activeDoctors.find((d) => d.id === selectedDoctorId);
+    if (!doc && analysisResult && analysisResult.suggestedDoctorId) {
+      doc = activeDoctors.find(d => d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase()));
+    }
+    if (!doc) doc = activeDoctors[0];
     if (doc) {
-      if (doc.availability.length > 0) {
-        if (!doc.availability.includes(selectedSlot)) {
-          setSelectedSlot(doc.availability[0]);
+      let availableSlots: string[] = [];
+      if (analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0) {
+        availableSlots = analysisResult.available_slots
+          .filter((s: any) => s.appointment_date === bookingDate)
+          .map((s: any) => s.appointment_time)
+          .filter((time: string) => {
+            const isBooked = appointments.some(app => 
+              app.doctorName === doc.name &&
+              app.date === bookingDate &&
+              normalizeTime(app.time) === normalizeTime(time) &&
+              app.status !== 'Cancelled'
+            );
+            return !isBooked;
+          });
+      } else {
+        availableSlots = doc.availability.filter((time: string) => {
+          const isBooked = appointments.some(app => 
+            app.doctorName === doc.name &&
+            app.date === bookingDate &&
+            normalizeTime(app.time) === normalizeTime(time) &&
+            app.status !== 'Cancelled'
+          );
+          return !isBooked;
+        });
+      }
+
+      if (availableSlots.length > 0) {
+        if (!availableSlots.includes(selectedSlot)) {
+          setSelectedSlot(availableSlots[0]);
         }
       } else {
         setSelectedSlot('');
       }
     }
-  }, [apiDoctors, selectedDoctorId]);
+  }, [apiDoctors, selectedDoctorId, bookingDate, appointments, analysisResult]);
 
   const changeLang = (next: PortalLang) => setLang(next);
 
@@ -715,23 +774,89 @@ export function PatientAIAssistantPage() {
   };
 
   // Symptom Analysis Action
-  const handleSymptomAnalyze = () => {
+  const handleSymptomAnalyze = async () => {
     if (!symptomsInput.trim()) return;
+    if (!patientName.trim()) {
+      triggerToast(copy.toasts.nameRequired);
+      return;
+    }
+    if (!patientMobile || patientMobile.length !== 10 || !/^[6-9]\d{9}$/.test(patientMobile)) {
+      setMobileError(copy.booking.mobileErrorStart);
+      triggerToast(copy.toasts.mobileInvalid);
+      return;
+    }
+    setMobileError('');
     setIsAnalyzing(true);
     setAnalysisResult(null);
 
-    setTimeout(() => {
-      const match = patientSymptoms.find(s =>
-        s.keywords.some(kw => symptomsInput.toLowerCase().includes(kw))
-      );
+    try {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+      const payload = {
+        symptoms: symptomsInput,
+        patient_name: patientName,
+        patient_phone: patientMobile,
+        gender: patientGender,
+        dob: patientDob
+      };
 
-      const result = match ? match : fallbackSymptomMapping(symptomsInput);
-      setAnalysisResult(result);
-      setSelectedDoctorId(result.suggestedDoctorId);
-      setSelectedSlot(result.slots[0] || '10:00 AM');
-      setIsAnalyzing(false);
+      const response = await fetch(`${baseUrl}/public/ai/analyze-symptoms`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const resData = await response.json();
+      if (!response.ok || !resData.success) {
+        throw new Error(resData.message || 'Failed to analyze symptoms');
+      }
+
+      const data = resData.data;
+
+      const mapUrgency = (level: string): 'Low' | 'Medium' | 'High' | 'Critical' => {
+        const l = (level || '').toLowerCase();
+        if (l === 'critical') return 'Critical';
+        if (l === 'high') return 'High';
+        if (l === 'medium') return 'Medium';
+        return 'Low';
+      };
+
+      // Map API response to our UI analysisResult structure
+      const mappedResult = {
+        urgency: mapUrgency(data.urgency_level),
+        confidenceScore: Math.round((data.confidence_score || 0.85) * 100),
+        specialty: data.specialty || 'General Practitioner',
+        department: data.department || 'General Medicine',
+        suggestedDoctorId: `pdoc-${data.suggested_doctor_id}`,
+        suggestedDoctorName: data.suggested_doctor_name || 'Dr. Radhika Sawala',
+        explanation: data.insights || 'Symptom analysis completed successfully.',
+        insights: Array.isArray(data.insights) ? data.insights : (typeof data.insights === 'string' ? [data.insights] : []),
+        available_slots: data.available_slots || []
+      };
+
+      setAnalysisResult(mappedResult);
+      setSelectedDoctorId(mappedResult.suggestedDoctorId);
+
+      // Default the date and slot
+      if (mappedResult.available_slots.length > 0) {
+        const firstSlot = mappedResult.available_slots[0];
+        setBookingDate(firstSlot.appointment_date);
+        setSelectedSlot(firstSlot.appointment_time);
+      } else {
+        const tomorrow = new Date();
+        tomorrow.setDate(tomorrow.getDate() + 1);
+        setBookingDate(tomorrow.toISOString().split('T')[0]);
+        setSelectedSlot('10:00 AM');
+      }
+
       triggerToast(copy.toasts.symptomDone);
-    }, 1500);
+    } catch (error: any) {
+      console.error('Error analyzing symptoms:', error);
+      triggerToast(error.message || 'Failed to analyze symptoms');
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   // Book Appointment Action
@@ -758,40 +883,105 @@ export function PatientAIAssistantPage() {
       setIsBooking(true);
       const doctorId = parseInt(doc.id.replace('pdoc-', ''), 10) || 1;
       const convertTimeTo24h = (timeStr: string): string => {
-        const match = timeStr.match(/^(\d+):(\d+)\s*(AM|PM)$/i);
+        const match = timeStr.match(/^(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?$/i);
         if (!match) return timeStr;
-        let [_, hoursStr, minutesStr, modifier] = match;
+        let [_, hoursStr, minutesStr, secondsStr, modifier] = match;
         let hours = parseInt(hoursStr, 10);
         const minutes = parseInt(minutesStr, 10);
-        if (modifier.toUpperCase() === 'PM' && hours < 12) {
+        const seconds = secondsStr ? parseInt(secondsStr, 10) : 0;
+        if (modifier && modifier.toUpperCase() === 'PM' && hours < 12) {
           hours += 12;
         }
-        if (modifier.toUpperCase() === 'AM' && hours === 12) {
+        if (modifier && modifier.toUpperCase() === 'AM' && hours === 12) {
           hours = 0;
         }
         const pad = (num: number) => String(num).padStart(2, '0');
-        return `${pad(hours)}:${pad(minutes)}:00`;
+        return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
       };
       const timeSlot24h = convertTimeTo24h(slot);
 
-      const payload = {
-        patient_name: patientName,
-        patient_phone: patientMobile,
-        doctor_id: doctorId,
-        date: date,
-        time_slot: timeSlot24h,
-        symptoms: symptomsText || "Fever and cough"
-      };
-
       try {
         const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
-        const response = await fetch(`${baseUrl}/public/appointments/book`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(payload)
-        });
+        let response;
+        let documentId = 0;
+
+        if (bookingMode === 'advanced') {
+          if (uploadedFile) {
+            try {
+              const formData = new FormData();
+              formData.append('file', uploadedFile);
+              formData.append('patient_phone', patientMobile);
+              if (patientName) {
+                formData.append('patient_name', patientName);
+              }
+
+              const uploadRes = await fetch(`${baseUrl}/public/appointments/upload-report`, {
+                method: 'POST',
+                body: formData,
+              });
+
+              const uploadData = await uploadRes.json();
+              if (uploadRes.ok && uploadData.success) {
+                documentId = uploadData.data?.document_id || 0;
+              } else {
+                throw new Error(uploadData.message || 'Failed to upload report');
+              }
+            } catch (uploadErr: any) {
+              console.error('Error uploading report:', uploadErr);
+              triggerToast(uploadErr.message || 'Report upload error');
+              setIsBooking(false);
+              return;
+            }
+          }
+
+          let bookingTimeISO;
+          try {
+            bookingTimeISO = new Date(`${date}T${timeSlot24h}`).toISOString();
+          } catch (e) {
+            bookingTimeISO = new Date().toISOString();
+          }
+
+          const payload = {
+            patient_name: patientName,
+            patient_phone: patientMobile,
+            gender: patientGender,
+            dob: patientDob,
+            email: patientEmail || `${patientName.toLowerCase().replace(/\s+/g, '')}@example.com`,
+            urgency_level: (urgencyLevel || 'low').toLowerCase(),
+            specialty: doc.specialty || 'General Practitioner',
+            confidence_score: analysisResult && analysisResult.confidenceScore ? (analysisResult.confidenceScore / 100) : 0.85,
+            insights: analysisResult && analysisResult.explanation ? analysisResult.explanation : 'Symptom analysis completed',
+            doctor_id: doctorId,
+            booking_date: date,
+            booking_time: timeSlot24h,
+            document_id: documentId
+          };
+
+          response = await fetch(`${baseUrl}/public/appointments/book-ai`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+        } else {
+          const payload = {
+            patient_name: patientName,
+            patient_phone: patientMobile,
+            doctor_id: doctorId,
+            date: date,
+            time_slot: timeSlot24h,
+            symptoms: symptomsText || "Fever and cough"
+          };
+
+          response = await fetch(`${baseUrl}/public/appointments/book`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+        }
 
         const responseData = await response.json();
 
@@ -817,10 +1007,10 @@ export function PatientAIAssistantPage() {
       addPatient({
         name: patientName.trim(),
         age: 35,
-        gender: 'Male',
+        gender: patientGender,
         bloodType: 'O+',
         phone: patientMobile,
-        email: `${patientName.trim().toLowerCase().replace(/\s+/g, '.')}@example.com`,
+        email: patientEmail || `${patientName.trim().toLowerCase().replace(/\s+/g, '.')}@example.com`,
         address: 'Registered via Patient AI Assistant',
         lastVisit: date,
         status: 'Outpatient',
@@ -889,11 +1079,28 @@ export function PatientAIAssistantPage() {
       notes: symptomsText || 'Standard medical checkup mapped by AI assistant.'
     });
 
-    // Reset symptom state
+    // Reset symptom and patient details state
+    setPatientName('');
+    setPatientMobile('');
+    setPatientGender('Male');
+    setPatientDob('1995-01-01');
+    setPatientEmail('');
     setSymptomsInput('');
     setAnalysisResult(null);
     setUploadedFile(null);
     setFileName('');
+    setBookingDate('');
+    setSelectedSlot('');
+
+    // Reset simple booking wizard states
+    setSimpleStep(1);
+    setSimpleSymptomType('');
+    setSimpleSymptomManual('');
+    setSimpleSelectedDoctorId('');
+    setSimpleBookingDate('');
+    setSimpleSelectedSlot('');
+    setSimpleRelatedDoctors([]);
+    setSimpleMapping(null);
 
     setRefreshTrigger(prev => prev + 1);
     triggerToast(copy.toasts.booked(doc.name));
@@ -1744,20 +1951,34 @@ export function PatientAIAssistantPage() {
                       <p className="text-sm text-rose-500 font-semibold">{copy.simpleBooking.noSlots}</p>
                     ) : (
                       <div className="flex flex-wrap gap-2">
-                        {simpleSelectedDoctor.availability.map((slot) => (
-                          <button
-                            key={slot}
-                            type="button"
-                            onClick={() => setSimpleSelectedSlot(slot)}
-                            className={`px-3 py-2 rounded-xl border text-sm font-bold font-mono transition-all ${
-                              simpleSelectedSlot === slot
-                                ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300'
-                            }`}
-                          >
-                            {slot}
-                          </button>
-                        ))}
+                        {(() => {
+                          const availableSlots = simpleSelectedDoctor.availability.filter((slot) => {
+                            const isBooked = appointments.some(app => 
+                              app.doctorName === simpleSelectedDoctor.name &&
+                              app.date === simpleBookingDate &&
+                              normalizeTime(app.time) === normalizeTime(slot) &&
+                              app.status !== 'Cancelled'
+                            );
+                            return !isBooked;
+                          });
+                          if (availableSlots.length === 0) {
+                            return <p className="text-sm text-rose-500 font-semibold">No slots available for this day</p>;
+                          }
+                          return availableSlots.map((slot) => (
+                            <button
+                              key={slot}
+                              type="button"
+                              onClick={() => setSimpleSelectedSlot(slot)}
+                              className={`px-3 py-2 rounded-xl border text-sm font-bold font-mono transition-all ${
+                                simpleSelectedSlot === slot
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300'
+                              }`}
+                            >
+                              {slot}
+                            </button>
+                          ));
+                        })()}
                       </div>
                     )}
                   </div>
@@ -1871,6 +2092,49 @@ export function PatientAIAssistantPage() {
                     {mobileError && (
                       <p className="text-base text-rose-500 font-bold block mt-1">{mobileError}</p>
                     )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                      Gender
+                    </label>
+                    <select
+                      value={patientGender}
+                      onChange={(e: any) => setPatientGender(e.target.value)}
+                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
+                    >
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                      Date of Birth
+                    </label>
+                    <input
+                      type="date"
+                      value={patientDob}
+                      onChange={(e) => setPatientDob(e.target.value)}
+                      max={new Date().toISOString().split('T')[0]}
+                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm transition-all"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      value={patientEmail}
+                      onChange={(e) => setPatientEmail(e.target.value)}
+                      placeholder="patient@example.com"
+                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 shadow-sm transition-all"
+                    />
                   </div>
                 </div>
 
@@ -1993,7 +2257,7 @@ export function PatientAIAssistantPage() {
                         <span className={`h-1.5 w-1.5 rounded-full ${analysisResult.urgency === 'Critical' ? 'bg-rose-500 animate-ping' :
                           analysisResult.urgency === 'High' ? 'bg-amber-500' : 'bg-cyan-500'
                           }`} />
-                        {copy.status.urgency[analysisResult.urgency]}
+                        {copy.status.urgency[analysisResult.urgency as 'Low' | 'Medium' | 'High' | 'Critical']}
                       </span>
                     </div>
 
@@ -2018,11 +2282,67 @@ export function PatientAIAssistantPage() {
 
                   {/* Recommendation Doctor Card */}
                   {(() => {
-                    const matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId) || activeDoctors[0];
+                    let matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId);
+                    if (!matchedDoc && analysisResult && analysisResult.suggestedDoctorId) {
+                      matchedDoc = activeDoctors.find(d => d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase()));
+                    }
+                    if (!matchedDoc && analysisResult) {
+                      matchedDoc = {
+                        id: analysisResult.suggestedDoctorId,
+                        name: analysisResult.suggestedDoctorName,
+                        specialty: analysisResult.specialty,
+                        department: analysisResult.department,
+                        experience: '8 years',
+                        rating: 4.8,
+                        patientsServed: 1200,
+                        availability: (analysisResult.available_slots || []).map((s: any) => s.appointment_time),
+                        availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+                        aiRecommendation: `Top specialist recommended by AI.`,
+                        isAiRecommended: true,
+                        avatar: 'https://images.unsplash.com/photo-1594824813573-246434de83fb?w=150&auto=format&fit=crop&q=60',
+                        email: `${analysisResult.suggestedDoctorName.toLowerCase().replace(/[\s\.]+/g, '')}@nexacare.ai`,
+                        phone: '+1 555-0101'
+                      };
+                    }
+                    if (!matchedDoc) {
+                      matchedDoc = activeDoctors[0];
+                    }
+
+                    // Related Doctors List
+                    let relatedDoctorsList = activeDoctors.filter(d => 
+                      analysisResult && (
+                        d.specialty.toLowerCase().includes(analysisResult.specialty.toLowerCase()) ||
+                        analysisResult.specialty.toLowerCase().includes(d.specialty.toLowerCase()) ||
+                        d.department.toLowerCase().includes(analysisResult.department.toLowerCase()) ||
+                        analysisResult.department.toLowerCase().includes(d.department.toLowerCase())
+                      )
+                    );
+                    if (relatedDoctorsList.length === 0) {
+                      relatedDoctorsList = matchedDoc ? [matchedDoc] : activeDoctors;
+                    }
+                    if (matchedDoc && !relatedDoctorsList.some(d => d.id === matchedDoc.id)) {
+                      relatedDoctorsList.unshift(matchedDoc);
+                    }
+
                     return (
                       <div className="space-y-4">
                         <div>
-                          <span className="text-base uppercase font-bold text-slate-400 tracking-wider block mb-2">{copy.booking.recommendedSpecialist}</span>
+                          <label className="text-sm uppercase font-bold text-slate-400 block mb-1.5">
+                            {copy.booking.recommendedSpecialist} / Choose Doctor
+                          </label>
+                          <select
+                            value={selectedDoctorId}
+                            onChange={(e) => {
+                              setSelectedDoctorId(e.target.value);
+                            }}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold mb-3 shadow-sm transition-all"
+                          >
+                            {relatedDoctorsList.map(d => (
+                              <option key={d.id} value={d.id}>
+                                {d.name} ({d.specialty})
+                              </option>
+                            ))}
+                          </select>
 
                           <div className="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/50 flex items-center gap-3.5 shadow-sm">
                             {brokenImages[matchedDoc.id] ? (
@@ -2050,17 +2370,44 @@ export function PatientAIAssistantPage() {
                           </div>
                         </div>
 
-                        {/* Date Picker */}
+                        {/* Date & Time Pickers */}
                         <div className="grid grid-cols-2 gap-3">
                           <div>
                             <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectDate}</span>
-                            <input
-                              type="date"
-                              value={bookingDate}
-                              onChange={(e) => setBookingDate(e.target.value)}
-                              min={new Date().toISOString().split('T')[0]}
-                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
-                            />
+                            {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
+                              <select
+                                value={bookingDate}
+                                onChange={(e) => {
+                                  setBookingDate(e.target.value);
+                                  const slotsForDate = analysisResult.available_slots.filter((s: any) => {
+                                    if (s.appointment_date !== e.target.value) return false;
+                                    const isBooked = appointments.some(app => 
+                                      app.doctorName === matchedDoc.name &&
+                                      app.date === e.target.value &&
+                                      normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
+                                      app.status !== 'Cancelled'
+                                    );
+                                    return !isBooked;
+                                  });
+                                  if (slotsForDate.length > 0) {
+                                    setSelectedSlot(slotsForDate[0].appointment_time);
+                                  }
+                                }}
+                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                              >
+                                {Array.from(new Set(analysisResult.available_slots.map((s: any) => s.appointment_date))).map((date: any) => (
+                                  <option key={date} value={date}>{formatBookingDate(date, lang)}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                type="date"
+                                value={bookingDate}
+                                onChange={(e) => setBookingDate(e.target.value)}
+                                min={new Date().toISOString().split('T')[0]}
+                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
+                              />
+                            )}
                             {(() => {
                               if (!bookingDate) return null;
                               const selectedDayName = getDayName(bookingDate);
@@ -2069,8 +2416,8 @@ export function PatientAIAssistantPage() {
                                                   matchedDoc.availableDays.includes(selectedDayName);
                               if (!isAvailable) {
                                 return (
-                                  <p className="text-xxs text-rose-500 font-bold mt-1">
-                                    Not available. Available: {matchedDoc.availableDays?.join(', ')}
+                                  <p className="text-xs text-rose-500 font-bold mt-1">
+                                    Doctor is not available on this day. Available days: {matchedDoc.availableDays?.join(', ')}
                                   </p>
                                 );
                               }
@@ -2080,23 +2427,78 @@ export function PatientAIAssistantPage() {
 
                           <div>
                             <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectSlot}</span>
-                            {matchedDoc.availability.length === 0 ? (
-                              <select
-                                disabled
-                                className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
-                              >
-                                <option>No slots available</option>
-                              </select>
+                            {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
+                              (() => {
+                                const slotsForDate = analysisResult.available_slots.filter((s: any) => {
+                                  if (s.appointment_date !== bookingDate) return false;
+                                  const isBooked = appointments.some(app => 
+                                    app.doctorName === matchedDoc.name &&
+                                    app.date === bookingDate &&
+                                    normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
+                                    app.status !== 'Cancelled'
+                                  );
+                                  return !isBooked;
+                                });
+                                return slotsForDate.length === 0 ? (
+                                  <select
+                                    disabled
+                                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                  >
+                                    <option>No slots available</option>
+                                  </select>
+                                ) : (
+                                  <select
+                                    value={selectedSlot}
+                                    onChange={(e) => setSelectedSlot(e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                  >
+                                    {slotsForDate.map((s: any) => (
+                                      <option key={s.appointment_time} value={s.appointment_time}>
+                                        {(() => {
+                                          const [hoursStr, minutesStr] = s.appointment_time.split(':');
+                                          let hours = parseInt(hoursStr, 10);
+                                          const minutes = minutesStr ? parseInt(minutesStr, 10) : 0;
+                                          const modifier = hours >= 12 ? 'PM' : 'AM';
+                                          if (hours > 12) hours -= 12;
+                                          if (hours === 0) hours = 12;
+                                          const pad = (num: number) => String(num).padStart(2, '0');
+                                          return `${pad(hours)}:${pad(minutes)} ${modifier}`;
+                                        })()}
+                                      </option>
+                                    ))}
+                                  </select>
+                                );
+                              })()
                             ) : (
-                              <select
-                                value={selectedSlot}
-                                onChange={(e) => setSelectedSlot(e.target.value)}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
-                              >
-                                {matchedDoc.availability.map(s => (
-                                  <option key={s} value={s}>{s}</option>
-                                ))}
-                              </select>
+                              (() => {
+                                const availableSlots = matchedDoc.availability.filter(slot => {
+                                  const isBooked = appointments.some(app => 
+                                    app.doctorName === matchedDoc.name &&
+                                    app.date === bookingDate &&
+                                    normalizeTime(app.time) === normalizeTime(slot) &&
+                                    app.status !== 'Cancelled'
+                                  );
+                                  return !isBooked;
+                                });
+                                return availableSlots.length === 0 ? (
+                                  <select
+                                    disabled
+                                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                  >
+                                    <option>No slots available</option>
+                                  </select>
+                                ) : (
+                                  <select
+                                    value={selectedSlot}
+                                    onChange={(e) => setSelectedSlot(e.target.value)}
+                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                  >
+                                    {availableSlots.map(s => (
+                                      <option key={s} value={s}>{s}</option>
+                                    ))}
+                                  </select>
+                                );
+                              })()
                             )}
                           </div>
                         </div>
@@ -2158,7 +2560,7 @@ export function PatientAIAssistantPage() {
                             {copy.booking.insightsTitle}
                           </span>
                           <ul className="space-y-1.5">
-                            {analysisResult.insights.map((ins, idx) => (
+                            {analysisResult.insights.map((ins: any, idx: number) => (
                               <li key={idx} className="text-base text-slate-600 leading-relaxed flex items-start gap-1.5">
                                 <ChevronRight className="h-3 w-3 text-indigo-500 shrink-0 mt-0.5" />
                                 {ins}
@@ -2193,7 +2595,7 @@ export function PatientAIAssistantPage() {
                           <Button
                             variant="ghost"
                             onClick={() => setAnalysisResult(null)}
-                            className="py-3 px-4 rounded-xl border border-slate-200 text-slate-505 hover:bg-slate-50 text-base cursor-pointer"
+                            className="py-3 px-4 rounded-xl border border-slate-200 text-slate-555 hover:bg-slate-50 text-base cursor-pointer"
                           >
                             {copy.booking.reset}
                           </Button>
