@@ -42,7 +42,13 @@ const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const
 const GENDERS = ['Male', 'Female', 'Other'] as const;
 
 function displayName(p: PatientApi) {
-  return `${p.first_name} ${p.last_name}`.trim();
+  const rawName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+  if (!rawName) return '';
+  return rawName
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
 }
 
 function ageFromDob(dob?: string): number {
