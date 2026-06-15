@@ -11,6 +11,12 @@ export interface Appointment {
   type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency';
   room: string;
   notes: string;
+  documentId?: number | null;
+  document?: {
+    id?: number;
+    file_name?: string;
+    file_url?: string;
+  } | null;
 }
 
 export interface AppointmentNameLookups {
@@ -139,5 +145,7 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     type: item.appointment_type || item.type || 'Consultation',
     room: item.room || 'Room 102',
     notes: item.notes || '',
+    documentId: item.document_id || item.document?.id || null,
+    document: item.document || (item.file_url ? { id: item.document_id, file_name: item.file_name, file_url: item.file_url } : null),
   };
 }

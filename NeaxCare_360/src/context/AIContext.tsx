@@ -94,31 +94,31 @@ interface AIContextType {
   sentimentLogs: AISentimentLog[];
   escalationLogs: AIEscalationLog[];
   liveCall: LiveCallState;
-  
+
   // Quick actions & services
   scheduleReminder: (appt: Appointment, channel: AIReminder['channel'], trigger: AIReminder['timeTrigger']) => void;
   sendReminder: (reminderId: string) => void;
   retryReminder: (reminderId: string) => void;
   escalateReminder: (reminderId: string, reason: string) => void;
-  
+
   // Live Calling Simulation
   initiateCall: (reminderId: string) => void;
   submitDTMF: (digit: string) => void;
   speakToBot: (text: string) => void;
   hangUpCall: () => void;
-  
+
   // WhatsApp / SMS actions
   sendWhatsAppMessage: (reminderId: string, template: string) => void;
   sendSMSMessage: (reminderId: string, template: string) => void;
   triggerWhatsAppResponse: (reminderId: string, action: 'confirm' | 'reschedule' | 'cancel') => void;
-  
+
   // Appointment AI
   analyzeSymptoms: (symptoms: string) => Promise<SymptomAnalysisResult>;
-  
+
   // Escalations
   createEscalation: (patientName: string, reason: string, severity: AIEscalationLog['severity']) => void;
   resolveEscalation: (id: string) => void;
-  
+
   // Trigger system resets or updates
   addLiveReminderLog: (msg: string) => void;
   liveLogs: string[];
@@ -129,9 +129,9 @@ const AIContext = createContext<AIContextType | undefined>(undefined);
 export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { appointments, bookAppointment, updateAppointmentStatus, triggerEmergencyAlert } = useApp();
   const [liveLogs, setLiveLogs] = useState<string[]>(['AI Appointment reminder subsystem initialized.']);
-  
+
   const addLiveReminderLog = useCallback((msg: string) => {
-    setLiveLogs(prev => [ `[${new Date().toLocaleTimeString()}] ${msg}`, ...prev.slice(0, 49) ]);
+    setLiveLogs(prev => [`[${new Date().toLocaleTimeString()}] ${msg}`, ...prev.slice(0, 49)]);
   }, []);
 
   // Initial Seed Data for Reminders
@@ -417,16 +417,16 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setReminders(prev => prev.map(rem => {
       if (rem.id === reminderId) {
         addLiveReminderLog(`Processing outgoing ${rem.channel} reminder for ${rem.patientName}`);
-        
+
         // Simulating immediate API dispatch
         setTimeout(() => {
           setReminders(curr => curr.map(r => {
             if (r.id === reminderId) {
               const success = Math.random() > 0.15; // 85% success rate
               const newStatus = success ? 'Delivered' : 'Failed';
-              
+
               addLiveReminderLog(`${r.channel} reminder dispatched for ${r.patientName}. Status: ${newStatus}`);
-              
+
               // Log the message dispatch
               const newMsgLog: AIMessageLog = {
                 id: `MSG-${Date.now().toString().slice(-3)}`,
@@ -454,24 +454,33 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // Simulating a random patient confirming
               if (Math.random() > 0.4) {
                 setTimeout(() => {
+                  let apptIdToUpdate = null;
+                  let patientName = '';
                   setReminders(last => last.map(lastRem => {
                     if (lastRem.id === reminderId) {
-                      addLiveReminderLog(`Patient ${lastRem.patientName} replied: CONFIRMED`);
-                      updateAppointmentStatus(lastRem.appointmentId, 'In-Progress'); // Sim check in or mark active
+                      patientName = lastRem.patientName;
+                      apptIdToUpdate = lastRem.appointmentId;
                       return { ...lastRem, status: 'Confirmed', sentiment: 'satisfied' };
                     }
                     return lastRem;
                   }));
-                  // Log sentiment
-                  const newSnt: AISentimentLog = {
-                    id: `SNT-${Date.now().toString().slice(-3)}`,
-                    patientName: r.patientName,
-                    score: 0.9,
-                    label: 'satisfied',
-                    text: 'Confirmed via automated message channel.',
-                    timestamp: new Date().toLocaleTimeString()
-                  };
-                  setSentimentLogs(s => [newSnt, ...s]);
+
+                  if (patientName) {
+                    addLiveReminderLog(`Patient ${patientName} replied: CONFIRMED`);
+                    if (apptIdToUpdate) {
+                      updateAppointmentStatus(apptIdToUpdate, 'In-Progress'); // Sim check in or mark active
+                    }
+                    // Log sentiment
+                    const newSnt: AISentimentLog = {
+                      id: `SNT-${Date.now().toString().slice(-3)}`,
+                      patientName: patientName,
+                      score: 0.9,
+                      label: 'satisfied',
+                      text: 'Confirmed via automated message channel.',
+                      timestamp: new Date().toLocaleTimeString()
+                    };
+                    setSentimentLogs(s => [newSnt, ...s]);
+                  }
                 }, 4000);
               }
 
@@ -515,65 +524,83 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   // WhatsApp click handler simulations
   const triggerWhatsAppResponse = useCallback((reminderId: string, action: 'confirm' | 'reschedule' | 'cancel') => {
+    let targetStatus: AIReminder['status'] = 'Delivered';
+    let sentimentLabel: AIReminder['sentiment'] = 'neutral';
+    let sentimentScore = 0.5;
+    let responseMsg = '';
+    let apptIdToUpdate: string | undefined;
+    let needsEscalation = false;
+    let patientName = '';
+    let patientPhone = '';
+
     setReminders(prev => prev.map(rem => {
       if (rem.id === reminderId) {
-        addLiveReminderLog(`WhatsApp click event caught: ${rem.patientName} selected [${action.toUpperCase()}]`);
-        
-        let targetStatus: AIReminder['status'] = 'Delivered';
-        let sentimentLabel: AIReminder['sentiment'] = 'neutral';
-        let sentimentScore = 0.5;
-        let responseMsg = '';
+        patientName = rem.patientName;
+        patientPhone = rem.patientPhone;
 
         if (action === 'confirm') {
           targetStatus = 'Confirmed';
           sentimentLabel = 'satisfied';
           sentimentScore = 0.95;
           responseMsg = 'Thank you! Your appointment is confirmed.';
-          updateAppointmentStatus(rem.appointmentId, 'Scheduled');
+          apptIdToUpdate = rem.appointmentId;
         } else if (action === 'reschedule') {
           targetStatus = 'Pending'; // needs reschedule
           sentimentLabel = 'neutral';
           sentimentScore = 0.6;
           responseMsg = 'Reschedule requested. Our AI bot will provide suggestions.';
-          // Move to general booking recommender
         } else if (action === 'cancel') {
           targetStatus = 'Failed';
           sentimentLabel = 'frustrated';
           sentimentScore = 0.3;
           responseMsg = 'Appointment cancellation request received.';
-          updateAppointmentStatus(rem.appointmentId, 'Cancelled');
-          createEscalation(rem.patientName, `Patient cancelled appointment via WhatsApp. Manual slot release needed.`, 'medium');
+          apptIdToUpdate = rem.appointmentId;
+          needsEscalation = true;
         }
-
-        // Send a WhatsApp reply log
-        setTimeout(() => {
-          const replyLog: AIMessageLog = {
-            id: `MSG-${Date.now().toString().slice(-3)}`,
-            reminderId: rem.id,
-            type: 'WhatsApp',
-            patientName: 'NexaCare Bot',
-            recipient: rem.patientPhone,
-            content: responseMsg,
-            status: 'Sent',
-            timestamp: new Date().toLocaleTimeString()
-          };
-          setMessageLogs(m => [replyLog, ...m]);
-
-          const sntLog: AISentimentLog = {
-            id: `SNT-${Date.now().toString().slice(-3)}`,
-            patientName: rem.patientName,
-            score: sentimentScore,
-            label: sentimentLabel,
-            text: `Selected ${action} on interactive WhatsApp notification.`,
-            timestamp: new Date().toLocaleTimeString()
-          };
-          setSentimentLogs(s => [sntLog, ...s]);
-        }, 1000);
-
         return { ...rem, status: targetStatus, sentiment: sentimentLabel };
       }
       return rem;
     }));
+
+    if (patientName) {
+      addLiveReminderLog(`WhatsApp click event caught: ${patientName} selected [${action.toUpperCase()}]`);
+
+      if (action === 'confirm' && apptIdToUpdate) {
+        updateAppointmentStatus(apptIdToUpdate, 'Scheduled');
+      } else if (action === 'cancel') {
+        if (apptIdToUpdate) {
+          updateAppointmentStatus(apptIdToUpdate, 'Cancelled');
+        }
+        if (needsEscalation) {
+          createEscalation(patientName, `Patient cancelled appointment via WhatsApp. Manual slot release needed.`, 'medium');
+        }
+      }
+
+      // Send a WhatsApp reply log
+      setTimeout(() => {
+        const replyLog: AIMessageLog = {
+          id: `MSG-${Date.now().toString().slice(-3)}`,
+          reminderId: reminderId,
+          type: 'WhatsApp',
+          patientName: 'NexaCare Bot',
+          recipient: patientPhone,
+          content: responseMsg,
+          status: 'Sent',
+          timestamp: new Date().toLocaleTimeString()
+        };
+        setMessageLogs(m => [replyLog, ...m]);
+
+        const sntLog: AISentimentLog = {
+          id: `SNT-${Date.now().toString().slice(-3)}`,
+          patientName: patientName,
+          score: sentimentScore,
+          label: sentimentLabel,
+          text: `Selected ${action} on interactive WhatsApp notification.`,
+          timestamp: new Date().toLocaleTimeString()
+        };
+        setSentimentLogs(s => [sntLog, ...s]);
+      }, 1000);
+    }
   }, [addLiveReminderLog, updateAppointmentStatus, createEscalation]);
 
   // Live Calling Simulation Functions
@@ -582,7 +609,7 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (!rem) return;
 
     addLiveReminderLog(`Initiating active AI Outbound Call to ${rem.patientName} (${rem.patientPhone})`);
-    
+
     setLiveCall({
       active: true,
       reminderId,
@@ -599,9 +626,9 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     setTimeout(() => {
       setLiveCall(prev => {
         if (!prev.active || prev.reminderId !== reminderId) return prev;
-        
+
         const welcomeText = `Hello ${rem.patientName}, this is the NexaCare AI Clinical Assistant. Calling to confirm your appointment with ${rem.doctorName} at ${rem.time} today. Please press 1 to confirm, 2 to request a reschedule, 3 to cancel, or 4 to speak with reception.`;
-        
+
         return {
           ...prev,
           status: 'Connected',
@@ -617,124 +644,130 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   const submitDTMF = useCallback((digit: string) => {
     if (!liveCall.active) return;
-    
+
     addLiveReminderLog(`DTMF digit received: [${digit}]`);
-    
-    setLiveCall(prev => {
-      const logs = [...prev.dtmfLogs, digit];
-      let reply = '';
-      let nextStatus = prev.status;
 
-      if (digit === '1') {
-        reply = 'Thank you for confirming your appointment. We look forward to seeing you. Goodbye!';
-        nextStatus = 'Completed';
-        
-        // Update reminder and appointment status in DB
-        setTimeout(() => {
-          if (prev.reminderId) {
-            setReminders(r => r.map(rem => rem.id === prev.reminderId ? { ...rem, status: 'Confirmed', sentiment: 'satisfied' } : rem));
-            const activeRem = reminders.find(r => r.id === prev.reminderId);
-            if (activeRem) {
-              updateAppointmentStatus(activeRem.appointmentId, 'Scheduled');
-            }
-          }
-        }, 1500);
+    const logs = [...liveCall.dtmfLogs, digit];
+    let reply = '';
+    let nextStatus = liveCall.status;
+    let triggerConfirmTimeout = false;
+    let triggerEscalationTimeout = false;
 
-      } else if (digit === '2') {
-        reply = 'I understand you need to reschedule. Please tell me what day or time works best for you, or press 4 to speak to our front desk.';
-        nextStatus = 'Keypad';
-      } else if (digit === '3') {
-        reply = 'You have selected to cancel. Are you sure? Press 3 again to confirm cancellation, or press 1 to keep your appointment.';
-        nextStatus = 'Keypad';
-      } else if (digit === '4') {
-        reply = 'Transferring you to the reception desk. Please hold for the next available staff member...';
-        nextStatus = 'Completed';
-        
-        // Create escalation immediately for staff
-        setTimeout(() => {
-          createEscalation(prev.patientName, 'Patient requested live receptionist transfer during AI reminder call.', 'medium');
-          if (prev.reminderId) {
-            setReminders(r => r.map(rem => rem.id === prev.reminderId ? { ...rem, status: 'Escalated' } : rem));
-          }
-        }, 1000);
-      } else {
-        reply = 'Invalid input. Please press 1 to confirm, 2 to reschedule, 3 to cancel, or 4 to talk to reception.';
-      }
+    if (digit === '1') {
+      reply = 'Thank you for confirming your appointment. We look forward to seeing you. Goodbye!';
+      nextStatus = 'Completed';
+      triggerConfirmTimeout = true;
+    } else if (digit === '2') {
+      reply = 'I understand you need to reschedule. Please tell me what day or time works best for you, or press 4 to speak to our front desk.';
+      nextStatus = 'Keypad';
+    } else if (digit === '3') {
+      reply = 'You have selected to cancel. Are you sure? Press 3 again to confirm cancellation, or press 1 to keep your appointment.';
+      nextStatus = 'Keypad';
+    } else if (digit === '4') {
+      reply = 'Transferring you to the reception desk. Please hold for the next available staff member...';
+      nextStatus = 'Completed';
+      triggerEscalationTimeout = true;
+    } else {
+      reply = 'Invalid input. Please press 1 to confirm, 2 to reschedule, 3 to cancel, or 4 to talk to reception.';
+    }
 
-      const updatedConv = [
-        ...prev.conversation,
-        { sender: 'patient' as const, text: `[DTMF Pressed: Key ${digit}]`, time: new Date().toLocaleTimeString() },
-        { sender: 'bot' as const, text: reply, time: new Date().toLocaleTimeString() }
-      ];
+    const updatedConv = [
+      ...liveCall.conversation,
+      { sender: 'patient' as const, text: `[DTMF Pressed: Key ${digit}]`, time: new Date().toLocaleTimeString() },
+      { sender: 'bot' as const, text: reply, time: new Date().toLocaleTimeString() }
+    ];
 
-      return {
-        ...prev,
-        status: nextStatus,
-        dtmfLogs: logs,
-        transcription: reply,
-        conversation: updatedConv
-      };
+    setLiveCall({
+      ...liveCall,
+      status: nextStatus,
+      dtmfLogs: logs,
+      transcription: reply,
+      conversation: updatedConv
     });
+
+    const reminderId = liveCall.reminderId;
+    const patientName = liveCall.patientName;
+
+    if (triggerConfirmTimeout && reminderId) {
+      setTimeout(() => {
+        setReminders(r => r.map(rem => rem.id === reminderId ? { ...rem, status: 'Confirmed', sentiment: 'satisfied' } : rem));
+        const activeRem = reminders.find(r => r.id === reminderId);
+        if (activeRem) {
+          updateAppointmentStatus(activeRem.appointmentId, 'Scheduled');
+        }
+      }, 1500);
+    }
+
+    if (triggerEscalationTimeout && reminderId) {
+      setTimeout(() => {
+        createEscalation(patientName, 'Patient requested live receptionist transfer during AI reminder call.', 'medium');
+        setReminders(r => r.map(rem => rem.id === reminderId ? { ...rem, status: 'Escalated' } : rem));
+      }, 1000);
+    }
   }, [liveCall, reminders, updateAppointmentStatus, createEscalation, addLiveReminderLog]);
 
   const speakToBot = useCallback((text: string) => {
     if (!liveCall.active) return;
-    
+
     addLiveReminderLog(`Patient voice response transcripted: "${text}"`);
-    
-    setLiveCall(prev => {
-      let botResponse = '';
-      let nextStatus = prev.status;
-      const lower = text.toLowerCase();
-      
-      if (lower.includes('confirm') || lower.includes('yes') || lower.includes('fine') || lower.includes('okay') || lower.includes('be there')) {
-        botResponse = 'Excellent! I have confirmed your appointment. We have sent a confirmation details card to your phone. Have a wonderful day!';
-        nextStatus = 'Completed';
-        
-        setTimeout(() => {
-          if (prev.reminderId) {
-            setReminders(r => r.map(rem => rem.id === prev.reminderId ? { ...rem, status: 'Confirmed', sentiment: 'satisfied' } : rem));
-          }
-        }, 1500);
 
-      } else if (lower.includes('reschedule') || lower.includes('change') || lower.includes('other time') || lower.includes('later')) {
-        botResponse = 'Rescheduling slots: I see openings with your doctor at 2:00 PM and 3:30 PM tomorrow. Would either of those work for you?';
-      } else if (lower.includes('cancel') || lower.includes('cannot make') || lower.includes('not coming')) {
-        botResponse = 'I can assist with cancellation. Would you like me to cancel this slot and queue you for a future date?';
-      } else if (lower.includes('operator') || lower.includes('reception') || lower.includes('human') || lower.includes('speak to') || lower.includes('help')) {
-        botResponse = 'Hold on while I connect you with a live receptionist. One moment please...';
-        nextStatus = 'Completed';
-        
-        setTimeout(() => {
-          createEscalation(prev.patientName, 'Patient requested live agent transfer via voice bot command.', 'medium');
-          if (prev.reminderId) {
-            setReminders(r => r.map(rem => rem.id === prev.reminderId ? { ...rem, status: 'Escalated' } : rem));
-          }
-        }, 1000);
-      } else {
-        botResponse = 'I heard you, but I did not catch a booking command. Could you please say "confirm", "reschedule", or "cancel"?';
-      }
+    let botResponse = '';
+    let nextStatus = liveCall.status;
+    const lower = text.toLowerCase();
+    let triggerConfirmTimeout = false;
+    let triggerEscalationTimeout = false;
 
-      const updatedConv = [
-        ...prev.conversation,
-        { sender: 'patient' as const, text, time: new Date().toLocaleTimeString() },
-        { sender: 'bot' as const, text: botResponse, time: new Date().toLocaleTimeString() }
-      ];
+    if (lower.includes('confirm') || lower.includes('yes') || lower.includes('fine') || lower.includes('okay') || lower.includes('be there')) {
+      botResponse = 'Excellent! I have confirmed your appointment. We have sent a confirmation details card to your phone. Have a wonderful day!';
+      nextStatus = 'Completed';
+      triggerConfirmTimeout = true;
+    } else if (lower.includes('reschedule') || lower.includes('change') || lower.includes('other time') || lower.includes('later')) {
+      botResponse = 'Rescheduling slots: I see openings with your doctor at 2:00 PM and 3:30 PM tomorrow. Would either of those work for you?';
+    } else if (lower.includes('cancel') || lower.includes('cannot make') || lower.includes('not coming')) {
+      botResponse = 'I can assist with cancellation. Would you like me to cancel this slot and queue you for a future date?';
+    } else if (lower.includes('operator') || lower.includes('reception') || lower.includes('human') || lower.includes('speak to') || lower.includes('help')) {
+      botResponse = 'Hold on while I connect you with a live receptionist. One moment please...';
+      nextStatus = 'Completed';
+      triggerEscalationTimeout = true;
+    } else {
+      botResponse = 'I heard you, but I did not catch a booking command. Could you please say "confirm", "reschedule", or "cancel"?';
+    }
 
-      return {
-        ...prev,
-        status: nextStatus,
-        transcription: botResponse,
-        conversation: updatedConv
-      };
+    const updatedConv = [
+      ...liveCall.conversation,
+      { sender: 'patient' as const, text, time: new Date().toLocaleTimeString() },
+      { sender: 'bot' as const, text: botResponse, time: new Date().toLocaleTimeString() }
+    ];
+
+    setLiveCall({
+      ...liveCall,
+      status: nextStatus,
+      transcription: botResponse,
+      conversation: updatedConv
     });
+
+    const reminderId = liveCall.reminderId;
+    const patientName = liveCall.patientName;
+
+    if (triggerConfirmTimeout && reminderId) {
+      setTimeout(() => {
+        setReminders(r => r.map(rem => rem.id === reminderId ? { ...rem, status: 'Confirmed', sentiment: 'satisfied' } : rem));
+      }, 1500);
+    }
+
+    if (triggerEscalationTimeout && reminderId) {
+      setTimeout(() => {
+        createEscalation(patientName, 'Patient requested live agent transfer via voice bot command.', 'medium');
+        setReminders(r => r.map(rem => rem.id === reminderId ? { ...rem, status: 'Escalated' } : rem));
+      }, 1000);
+    }
   }, [liveCall, createEscalation, addLiveReminderLog]);
 
   const hangUpCall = useCallback(() => {
     if (!liveCall.active) return;
-    
+
     addLiveReminderLog(`Voice Call with ${liveCall.patientName} ended.`);
-    
+
     // Save to historical call logs
     const newLog: AICallLog = {
       id: `CAL-${Date.now().toString().slice(-3)}`,
@@ -754,53 +787,53 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   // WhatsApp Dispatch Helper
   const sendWhatsAppMessage = useCallback((reminderId: string, template: string) => {
+    const rem = reminders.find(r => r.id === reminderId);
+    if (!rem) return;
+
     addLiveReminderLog(`WhatsApp API dispatched for reminder ${reminderId} using template "${template}"`);
-    setReminders(prev => prev.map(rem => {
-      if (rem.id === reminderId) {
-        setTimeout(() => {
-          setReminders(curr => curr.map(c => c.id === reminderId ? { ...c, status: 'Delivered' } : c));
-          const msgLog: AIMessageLog = {
-            id: `MSG-${Date.now().toString().slice(-3)}`,
-            reminderId: rem.id,
-            type: 'WhatsApp',
-            patientName: rem.patientName,
-            recipient: rem.patientPhone,
-            content: `[Template: ${template}] Hello ${rem.patientName}, your appointment with ${rem.doctorName} is scheduled.`,
-            status: 'Delivered',
-            timestamp: new Date().toLocaleTimeString()
-          };
-          setMessageLogs(m => [msgLog, ...m]);
-        }, 1000);
-        return { ...rem, status: 'Processing' };
-      }
-      return rem;
-    }));
-  }, [addLiveReminderLog]);
+
+    setReminders(prev => prev.map(r => r.id === reminderId ? { ...r, status: 'Processing' } : r));
+
+    setTimeout(() => {
+      setReminders(curr => curr.map(c => c.id === reminderId ? { ...c, status: 'Delivered' } : c));
+      const msgLog: AIMessageLog = {
+        id: `MSG-${Date.now().toString().slice(-3)}`,
+        reminderId: rem.id,
+        type: 'WhatsApp',
+        patientName: rem.patientName,
+        recipient: rem.patientPhone,
+        content: `[Template: ${template}] Hello ${rem.patientName}, your appointment with ${rem.doctorName} is scheduled.`,
+        status: 'Delivered',
+        timestamp: new Date().toLocaleTimeString()
+      };
+      setMessageLogs(m => [msgLog, ...m]);
+    }, 1000);
+  }, [reminders, addLiveReminderLog]);
 
   // SMS Dispatch Helper
   const sendSMSMessage = useCallback((reminderId: string, template: string) => {
+    const rem = reminders.find(r => r.id === reminderId);
+    if (!rem) return;
+
     addLiveReminderLog(`SMS Gateway dispatched for reminder ${reminderId} using template "${template}"`);
-    setReminders(prev => prev.map(rem => {
-      if (rem.id === reminderId) {
-        setTimeout(() => {
-          setReminders(curr => curr.map(c => c.id === reminderId ? { ...c, status: 'Delivered' } : c));
-          const msgLog: AIMessageLog = {
-            id: `MSG-${Date.now().toString().slice(-3)}`,
-            reminderId: rem.id,
-            type: 'SMS',
-            patientName: rem.patientName,
-            recipient: rem.patientPhone,
-            content: `[Template: ${template}] Hello ${rem.patientName}, your appointment details are...`,
-            status: 'Delivered',
-            timestamp: new Date().toLocaleTimeString()
-          };
-          setMessageLogs(m => [msgLog, ...m]);
-        }, 1000);
-        return { ...rem, status: 'Processing' };
-      }
-      return rem;
-    }));
-  }, [addLiveReminderLog]);
+
+    setReminders(prev => prev.map(r => r.id === reminderId ? { ...r, status: 'Processing' } : r));
+
+    setTimeout(() => {
+      setReminders(curr => curr.map(c => c.id === reminderId ? { ...c, status: 'Delivered' } : c));
+      const msgLog: AIMessageLog = {
+        id: `MSG-${Date.now().toString().slice(-3)}`,
+        reminderId: rem.id,
+        type: 'SMS',
+        patientName: rem.patientName,
+        recipient: rem.patientPhone,
+        content: `[Template: ${template}] Hello ${rem.patientName}, your appointment details are...`,
+        status: 'Delivered',
+        timestamp: new Date().toLocaleTimeString()
+      };
+      setMessageLogs(m => [msgLog, ...m]);
+    }, 1000);
+  }, [reminders, addLiveReminderLog]);
 
   // Symptom Analysis Service
   const analyzeSymptoms = async (symptoms: string): Promise<SymptomAnalysisResult> => {

@@ -36,6 +36,7 @@ import type {
   FamilyMember,
   PatientStatus,
 } from '@/api/api';
+import { useApp } from '@/context/AppContext';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -137,6 +138,7 @@ function hasActiveFilters(filters: {
 }
 
 export function PatientsPage() {
+  const { activeRole } = useApp();
   const [patients, setPatients] = useState<PatientApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -226,7 +228,6 @@ export function PatientsPage() {
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [debouncedSearch, filters]);
-
 
   const tableData = useMemo(() => patients.map(mapPatientToTableRow), [patients]);
 
@@ -589,11 +590,10 @@ export function PatientsPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveView(tab.id as typeof activeView)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  active
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
                     ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
                     : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
-                }`}
+                  }`}
               >
                 <Icon size={14} />
                 {tab.label}
@@ -722,12 +722,14 @@ export function PatientsPage() {
         >
           Reset
         </Button>
-        <Button
-          onClick={openAddModal}
-          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
-        >
-          <Plus size={14} className="mr-1" /> Add Patient
-        </Button>
+        {activeRole !== 'nurse' && (
+          <Button
+            onClick={openAddModal}
+            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+          >
+            <Plus size={14} className="mr-1" /> Add Patient
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -793,21 +795,25 @@ export function PatientsPage() {
                           >
                             <Eye size={14} />
                           </button>
-                          <button
-                            onClick={() => {
-                              const p = patients.find((x) => x.id === numericId);
-                              if (p) openEditModal(p);
-                            }}
-                            className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          <button
-                            onClick={() => requestDelete(numericId)}
-                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {activeRole !== 'nurse' && (
+                            <>
+                              <button
+                                onClick={() => {
+                                  const p = patients.find((x) => x.id === numericId);
+                                  if (p) openEditModal(p);
+                                }}
+                                className="p-1 text-slate-500 hover:text-amber-600 hover:bg-slate-100 rounded-md"
+                              >
+                                <Edit2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => requestDelete(numericId)}
+                                className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       );
                     },
@@ -871,18 +877,22 @@ export function PatientsPage() {
                     >
                       <Eye size={13} />
                     </button>
-                    <button
-                      onClick={() => openEditModal(patient)}
-                      className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Edit2 size={13} />
-                    </button>
-                    <button
-                      onClick={() => requestDelete(patient.id)}
-                      className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
-                    >
-                      <Trash2 size={13} />
-                    </button>
+                    {activeRole !== 'nurse' && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(patient)}
+                          className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          onClick={() => requestDelete(patient.id)}
+                          className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-50 rounded-lg"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}
@@ -930,19 +940,23 @@ export function PatientsPage() {
                       >
                         <Eye size={13} />
                       </button>
-                      <button
-                        onClick={() => openEditModal(patient)}
-                        className="p-1 text-slate-500 hover:text-amber-600"
-                      >
-                        <Edit2 size={13} />
-                      </button>
-                      <button
-                        onClick={() => requestDelete(patient.id)}
-                        className="p-1 text-slate-500 hover:text-rose-600"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
+                    {activeRole !== 'nurse' && (
+                      <>
+                        <button
+                          onClick={() => openEditModal(patient)}
+                          className="p-1 text-slate-500 hover:text-amber-600"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          onClick={() => requestDelete(patient.id)}
+                          className="p-1 text-slate-500 hover:text-rose-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                   </div>
                 </div>
               ))}
@@ -997,7 +1011,7 @@ export function PatientsPage() {
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div className="flex gap-2">
-                  {selectedPatient && (
+                  {selectedPatient && activeRole !== 'nurse' && (
                     <>
                       <Button
                         size="sm"
@@ -1576,11 +1590,10 @@ export function PatientsPage() {
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
           <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${
-              toast.type === 'success'
+            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
+              }`}
           >
             {toast.message}
           </div>

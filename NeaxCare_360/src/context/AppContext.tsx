@@ -6,6 +6,25 @@ import { Appointment, demoAppointments, mapApiAppointmentToFrontend } from '../d
 import { Transaction, recentTransactions, InsuranceClaim, demoInsuranceClaims } from '../data/revenue';
 import { InventoryItem, demoInventory } from '../data/inventory';
 import { SystemNotification, demoNotifications } from '../data/notifications';
+import {
+  NurseTask,
+  MedicationSchedule,
+  DoctorInstruction,
+  ChatMessage,
+  ShiftEntry,
+  AttendanceRecord,
+  HandoverNote,
+  TaskStatus,
+  nurseTasks as initialNurseTasks,
+  nurseMedicationSchedule as initialNurseMeds,
+  doctorInstructions as initialDoctorInstructions,
+  doctorChatMessages as initialDoctorChatMessages,
+  nurseShiftSchedule as initialNurseShifts,
+  nurseAttendance as initialNurseAttendance,
+  handoverNotes as initialHandoverNotes
+} from '../modules/nurse/data';
+import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
+import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
 import { listAppointmentsApi } from '../api/api';
 
 export type PageId =
@@ -33,6 +52,12 @@ export type PageId =
   | 'pharmacy-suppliers'
   | 'pharmacy-purchases'
   | 'pharmacy-reports'
+  | 'nurse-vitals'
+  | 'nurse-medications'
+  | 'nurse-tasks'
+  | 'nurse-lab'
+  | 'nurse-communication'
+  | 'nurse-shifts'
   | 'reception-token-queue'
   | 'reception-billing'
   | 'reception-check-in'
@@ -65,6 +90,17 @@ interface AppContextType {
   inventory: InventoryItem[];
   notifications: SystemNotification[];
 
+  // Nurse Station state
+  nurseTasks: NurseTask[];
+  nurseMeds: MedicationSchedule[];
+  doctorInstructions: DoctorInstruction[];
+  doctorChatMessages: ChatMessage[];
+  nurseShifts: ShiftEntry[];
+  nurseAttendance: AttendanceRecord[];
+  handoverNotes: HandoverNote[];
+  vitalsReadings: Record<string, VitalsReading[]>;
+  labOrders: TestOrder[];
+
   // Interactivity Actions
   addPatient: (patient: Omit<Patient, 'id'>) => void;
   bookAppointment: (appointment: Omit<Appointment, 'id'>) => void;
@@ -75,6 +111,17 @@ interface AppContextType {
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
   triggerEmergencyAlert: (message: string) => void;
+
+  // Nurse Dashboard Actions
+  updateNurseTaskStatus: (id: string, status: TaskStatus) => void;
+  markMedicationGiven: (id: string) => void;
+  acknowledgeDoctorInstruction: (id: string) => void;
+  sendDoctorChatMessage: (message: string) => void;
+  sendPatientStatusUpdate: (patientId: string, updateText: string) => void;
+  markAttendance: () => void;
+  addHandoverNote: (summary: string, criticalPatients: string) => void;
+  addVitalsReading: (patientId: string, reading: VitalsReading) => void;
+  toggleLabSample: (id: string) => void;
 
   // Theme
   theme: 'light' | 'dark';
@@ -151,6 +198,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [insuranceClaims, setInsuranceClaims] = useState<InsuranceClaim[]>(demoInsuranceClaims);
   const [inventory, setInventory] = useState<InventoryItem[]>(demoInventory);
   const [notifications, setNotifications] = useState<SystemNotification[]>(demoNotifications);
+
+  // Nurse Station states
+  const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
+  const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMeds);
+  const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
+  const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
+  const [nurseShifts, setNurseShifts] = useState<ShiftEntry[]>(initialNurseShifts);
+  const [nurseAttendance, setNurseAttendance] = useState<AttendanceRecord[]>(initialNurseAttendance);
+  const [handoverNotes, setHandoverNotes] = useState<HandoverNote[]>(initialHandoverNotes);
+  const [vitalsReadings, setVitalsReadings] = useState<Record<string, VitalsReading[]>>(initialVitalsReadings);
+  const [labOrders, setLabOrders] = useState<TestOrder[]>(initialLabOrders);
+
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const initial = loadTheme();
     applyThemeClass(initial);
@@ -265,7 +324,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logout = () => {
-    // Clear all auth-related storage first
     clearSession();
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
@@ -317,7 +375,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
     setAppointments(prev => [appt, ...prev]);
 
-    // Register transaction if it's a new paid/insurance consult
     const newTx: Transaction = {
       id: `TXN-${90800 + transactions.length + 1}`,
       patientName: appt.patientName,
@@ -417,6 +474,127 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications(prev => [newNtf, ...prev]);
   };
 
+  const updateNurseTaskStatus = (id: string, status: TaskStatus) => {
+    setNurseTasks(prev => prev.map(t => t.id === id ? { ...t, status } : t));
+  };
+
+  const markMedicationGiven = (id: string) => {
+    setNurseMeds(prev => prev.map(m => m.id === id ? { ...m, administered: true, missed: false } : m));
+
+    // Auto-complete corresponding nurse task of type 'Medication'
+    const med = nurseMeds.find(m => m.id === id);
+    if (med) {
+      setNurseTasks(prev => prev.map(t =>
+        t.patientName === med.patientName && t.type === 'Medication' && t.status === 'Pending'
+          ? { ...t, status: 'Completed' }
+          : t
+      ));
+    }
+  };
+
+  const acknowledgeDoctorInstruction = (id: string) => {
+    setDoctorInstructions(prev => prev.map(i => i.id === id ? { ...i, acknowledged: true } : i));
+  };
+
+  const sendDoctorChatMessage = (message: string) => {
+    setDoctorChatMessages(prev => [...prev, {
+      id: `CH-${Date.now()}`,
+      from: currentUser?.name || 'Nurse',
+      role: 'nurse',
+      message,
+      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    }]);
+  };
+
+  const sendPatientStatusUpdate = (patientId: string, updateText: string) => {
+    const patientObj = patients.find(p => p.id === patientId);
+    setDoctorChatMessages(prev => [...prev, {
+      id: `CH-${Date.now()}`,
+      from: currentUser?.name || 'Nurse',
+      role: 'nurse',
+      message: `[Update — ${patientObj?.name || 'Patient'}] ${updateText}`,
+      time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+    }]);
+  };
+
+  const markAttendance = () => {
+    const today = new Date().toISOString().split('T')[0];
+    const timeNow = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+    setNurseAttendance(prev => {
+      const existingToday = prev.find(a => a.date === today);
+      if (existingToday) {
+        return prev.map(a => a.date === today ? { ...a, checkOut: timeNow } : a);
+      } else {
+        return [...prev, {
+          id: `AT-${Date.now()}`,
+          date: today,
+          checkIn: timeNow,
+          status: 'Present' as const
+        }];
+      }
+    });
+  };
+
+  const addHandoverNote = (summary: string, criticalPatients: string) => {
+    setHandoverNotes(prev => [{
+      id: `HN-${Date.now()}`,
+      date: new Date().toISOString().split('T')[0],
+      fromNurse: currentUser?.name || 'Nurse',
+      toNurse: 'Next Shift Nurse',
+      ward: 'ICU & General',
+      summary,
+      criticalPatients: criticalPatients.split(',').map(s => s.trim()).filter(Boolean),
+    }, ...prev]);
+  };
+
+  const addVitalsReading = (patientId: string, reading: VitalsReading) => {
+    setVitalsReadings(prev => ({
+      ...prev,
+      [patientId]: [...(prev[patientId] || []), reading],
+    }));
+
+    setPatients(prev => prev.map(p => {
+      if (p.id === patientId) {
+        return {
+          ...p,
+          vitals: {
+            heartRate: reading.heartRate,
+            bloodPressure: reading.bloodPressure,
+            temperature: `${reading.temperature}°F`,
+            oxygenLevel: reading.oxygenLevel,
+          }
+        };
+      }
+      return p;
+    }));
+  };
+
+  const toggleLabSample = (id: string) => {
+    let targetOrder: TestOrder | undefined;
+    setLabOrders(prev => prev.map(o => {
+      if (o.id === id) {
+        targetOrder = { ...o, sampleCollected: !o.sampleCollected };
+        return targetOrder;
+      }
+      return o;
+    }));
+
+    if (targetOrder) {
+      const orderVal = targetOrder;
+      setNurseTasks(prev => prev.map(t => {
+        if (t.patientName === orderVal.patientName && t.type === 'Lab Sample Collection') {
+          return {
+            ...t,
+            status: orderVal.sampleCollected ? 'Completed' : 'Pending'
+          };
+        }
+        return t;
+      }));
+    }
+  };
+
+
   return (
     <AppContext.Provider value={{
       currentUser,
@@ -433,6 +611,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       insuranceClaims,
       inventory,
       notifications,
+      nurseTasks,
+      nurseMeds,
+      doctorInstructions,
+      doctorChatMessages,
+      nurseShifts,
+      nurseAttendance,
+      handoverNotes,
+      vitalsReadings,
+      labOrders,
       addPatient,
       bookAppointment,
       updateAppointmentStatus,
@@ -442,6 +629,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       markNotificationRead,
       markAllNotificationsRead,
       triggerEmergencyAlert,
+      updateNurseTaskStatus,
+      markMedicationGiven,
+      acknowledgeDoctorInstruction,
+      sendDoctorChatMessage,
+      sendPatientStatusUpdate,
+      markAttendance,
+      addHandoverNote,
+      addVitalsReading,
+      toggleLabSample,
       theme,
       toggleTheme,
       refreshAppointments
@@ -458,3 +654,4 @@ export const useApp = () => {
   }
   return context;
 };
+

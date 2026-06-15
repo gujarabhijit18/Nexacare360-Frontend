@@ -1,25 +1,38 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, AlertCircle } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
-import { pharmacyInvoices, pharmacyMedicines } from '../data';
-import type { Invoice, InvoiceItem } from '../types';
+import { usePharmacy } from '../context/PharmacyContext';
+import type { InvoiceItem } from '../types';
 
 export function PharmacyBillingPage() {
-  const [invoices, setInvoices] = useState<Invoice[]>(pharmacyInvoices);
-  const [patientName, setPatientName] = useState('Walk-in Patient');
+  const { medicines, invoices, addInvoice, completePrescription } = usePharmacy();
+  const location = useLocation();
+
+  const prefilled = location.state?.prefilledInvoice;
+  const [patientName, setPatientName] = useState(prefilled?.patientName ?? 'Walk-in Patient');
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
-  const [items, setItems] = useState<InvoiceItem[]>([
-    {
-      medicineId: pharmacyMedicines[0].id,
-      medicineName: pharmacyMedicines[0].name,
-      unitPrice: pharmacyMedicines[0].price,
-      quantity: 1,
-    },
-  ]);
+  const [items, setItems] = useState<InvoiceItem[]>(() => {
+    if (prefilled?.items && prefilled.items.length > 0) {
+      return prefilled.items;
+    }
+    if (medicines.length > 0) {
+      return [
+        {
+          medicineId: medicines[0].id,
+          medicineName: medicines[0].name,
+          unitPrice: medicines[0].price,
+          quantity: 1,
+        },
+      ];
+    }
+    return [];
+  });
   const [taxPercent, setTaxPercent] = useState(5);
   const [discountPercent, setDiscountPercent] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -33,6 +46,20 @@ export function PharmacyBillingPage() {
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
         <h3 className="text-sm font-bold text-white">Create Invoice</h3>
+        
+        {validationError && (
+          <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-300">
+            <AlertCircle size={14} className="shrink-0" />
+            <span>{validationError}</span>
+          </div>
+        )}
+
+        {prefilled?.prescriptionId && (
+          <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-300">
+            Prefilled from Prescription: <span className="font-bold text-white">{prefilled.prescriptionId}</span>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <input
             value={patientName}
@@ -51,18 +78,21 @@ export function PharmacyBillingPage() {
           </select>
           <button
             type="button"
-            onClick={() =>
-              setItems((prev) => [
-                ...prev,
-                {
-                  medicineId: pharmacyMedicines[0].id,
-                  medicineName: pharmacyMedicines[0].name,
-                  unitPrice: pharmacyMedicines[0].price,
-                  quantity: 1,
-                },
-              ])
-            }
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 text-xs font-bold px-3 py-2"
+            disabled={medicines.length === 0}
+            onClick={() => {
+              if (medicines.length > 0) {
+                setItems((prev) => [
+                  ...prev,
+                  {
+                    medicineId: medicines[0].id,
+                    medicineName: medicines[0].name,
+                    unitPrice: medicines[0].price,
+                    quantity: 1,
+                  },
+                ]);
+              }
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 text-xs font-bold px-3 py-2 disabled:opacity-40"
           >
             <Plus size={13} />
             Add Medicine
@@ -75,7 +105,7 @@ export function PharmacyBillingPage() {
               <select
                 value={item.medicineId}
                 onChange={(e) => {
-                  const med = pharmacyMedicines.find((m) => m.id === e.target.value);
+                  const med = medicines.find((m) => m.id === e.target.value);
                   if (!med) return;
                   setItems((prev) =>
                     prev.map((row, rowIndex) =>
@@ -87,9 +117,9 @@ export function PharmacyBillingPage() {
                 }}
                 className="md:col-span-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
               >
-                {pharmacyMedicines.map((medicine) => (
+                {medicines.map((medicine) => (
                   <option key={medicine.id} value={medicine.id}>
-                    {medicine.name}
+                    {medicine.name} (Available: {medicine.quantity})
                   </option>
                 ))}
               </select>
@@ -147,16 +177,51 @@ export function PharmacyBillingPage() {
           <button
             type="button"
             onClick={() => {
-              const created: Invoice = {
-                id: `INV-${Date.now()}`,
-                patientName,
-                medicines: items.map((item) => item.medicineName).join(', '),
-                totalAmount: Number(total.toFixed(2)),
-                paymentMethod,
-                paymentStatus: 'Paid',
-                date: new Date().toISOString().split('T')[0],
-              };
-              setInvoices((prev) => [created, ...prev]);
+              setValidationError(null);
+              
+              if (items.length === 0) {
+                setValidationError('Please add at least one medicine to the invoice.');
+                return;
+              }
+
+              // Validate stock levels
+              let hasStockError = false;
+              for (const item of items) {
+                const med = medicines.find((m) => m.id === item.medicineId);
+                if (!med) {
+                  setValidationError(`Medicine "${item.medicineName}" not found in catalog.`);
+                  hasStockError = true;
+                  break;
+                }
+                if (med.quantity < item.quantity) {
+                  setValidationError(`Insufficient stock for "${item.medicineName}". Available: ${med.quantity}.`);
+                  hasStockError = true;
+                  break;
+                }
+                if (med.status === 'Expired') {
+                  setValidationError(`Medicine "${item.medicineName}" is expired and cannot be sold.`);
+                  hasStockError = true;
+                  break;
+                }
+              }
+              if (hasStockError) return;
+
+              // Generate invoice in context
+              addInvoice(
+                {
+                  patientName,
+                  medicines: items.map((item) => item.medicineName).join(', '),
+                  totalAmount: Number(total.toFixed(2)),
+                  paymentMethod,
+                },
+                items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity }))
+              );
+
+              // Mark prescription completed if prefilled
+              if (prefilled?.prescriptionId) {
+                completePrescription(prefilled.prescriptionId);
+              }
+
               setShowPreview(true);
             }}
             className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-bold"

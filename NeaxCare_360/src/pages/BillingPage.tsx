@@ -469,7 +469,6 @@ export const BillingPage: React.FC = () => {
       setNewBillDiscount(0);
       setNewBillInsurance('');
       setNewBillItems([{ description: '', quantity: 1, unit_price: 0, gst_rate: 18, item_type: 'Consultation' }]);
-
       // Refresh data
       fetchBills();
       fetchRevenueSummary();
@@ -1708,6 +1707,7 @@ export const BillingPage: React.FC = () => {
                   >
                     <CreditCard size={14} /> Collect Payment
                   </button>
+
                   <button
                     onClick={() => setShowRefundModal(true)}
                     disabled={Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0) <= 0}

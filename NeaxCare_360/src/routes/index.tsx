@@ -4,6 +4,7 @@ import { ProtectedRoute } from './ProtectedRoute';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { LoginPage } from '@/pages/LoginPage';
+import { RegisterPage } from '@/pages/RegisterPage';
 import { HospitalAdminDashboard } from '@/components/dashboards/HospitalAdminDashboard';
 import { DoctorDashboard } from '@/components/dashboards/DoctorDashboard';
 import { NurseDashboard } from '@/components/dashboards/NurseDashboard';
@@ -52,6 +53,14 @@ import {
   PharmacySuppliersPage,
 } from '@/modules/pharmacy/pages';
 import {
+  NurseVitalsPage,
+  NurseMedicationsPage,
+  NurseTasksPage,
+  NurseLabPage,
+  NurseCommunicationPage,
+  NurseShiftsPage,
+} from '@/modules/nurse/pages';
+import {
   TokenQueuePage,
   ReceptionBillingPage,
   CheckInCheckOutPage,
@@ -89,6 +98,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
+      <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
       <Route path="/ai-assistant" element={<AiAssistantRedirect />} />
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/" element={<RootRedirect />} />
@@ -110,6 +120,12 @@ export function AppRoutes() {
         <Route path="pharmacy-suppliers" element={<PharmacySuppliersPage />} />
         <Route path="pharmacy-purchases" element={<PharmacyPurchasesPage />} />
         <Route path="pharmacy-reports" element={<PharmacyReportsPage />} />
+        <Route path="nurse-vitals" element={<NurseVitalsPage />} />
+        <Route path="nurse-medications" element={<NurseMedicationsPage />} />
+        <Route path="nurse-tasks" element={<NurseTasksPage />} />
+        <Route path="nurse-lab" element={<NurseLabPage />} />
+        <Route path="nurse-communication" element={<NurseCommunicationPage />} />
+        <Route path="nurse-shifts" element={<NurseShiftsPage />} />
         <Route path="reception-token-queue" element={<TokenQueuePage />} />
         <Route path="reception-billing" element={<ReceptionBillingPage />} />
         <Route path="reception-check-in" element={<CheckInCheckOutPage />} />

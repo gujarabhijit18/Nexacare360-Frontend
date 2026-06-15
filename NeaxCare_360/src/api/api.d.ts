@@ -1,3 +1,4 @@
+
 export type AvailabilityStatus = 'available' | 'unavailable' | 'on_leave';
 
 export interface Doctor {
@@ -344,6 +345,19 @@ export declare const addFamilyMemberApi: (
   }
 ) => Promise<ApiResponse<FamilyMember>>;
 
+export declare const getRolesApi: () => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: string[];
+}>;
+
+export declare const registerApi: (payload: Record<string, unknown>) => Promise<{
+  success?: boolean;
+  message?: string;
+  id?: number | string;
+  email?: string;
+}>;
+
 export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   success?: boolean;
   message?: string;
@@ -355,18 +369,20 @@ export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   };
 }>;
 
-export declare const sendOtpApi: (payload: { email: string }) => Promise<{
+export declare const sendOtpApi: (payload: { email?: string; phone?: string }) => Promise<{
   success?: boolean;
   message?: string;
 }>;
 
 export declare const verifyOtpApi: (payload: {
-  email: string;
+  email?: string;
+  phone?: string;
   otp: string;
 }) => Promise<{ success?: boolean; message?: string }>;
 
 export declare const activateAccountApi: (payload: {
-  email: string;
+  email?: string;
+  phone?: string;
   otp: string;
 }) => Promise<{ success?: boolean; message?: string }>;
 
@@ -497,6 +513,240 @@ export declare const getCalendarAppointmentsApi: (params?: {
   message?: string;
   data?: any[];
 }>;
+
+export interface PharmacyMedicine {
+  id: number;
+  name: string;
+  generic_name: string;
+  barcode: string;
+  category: string;
+  unit: string;
+  unit_price: number;
+  stock_quantity: number;
+  reorder_level: number;
+  expiry_date: string;
+  manufacturer: string;
+  description: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+  is_deleted?: boolean;
+}
+
+export interface CreatePharmacyMedicinePayload {
+  name: string;
+  generic_name: string;
+  barcode: string;
+  category: string;
+  unit: string;
+  unit_price: number;
+  stock_quantity: number;
+  reorder_level: number;
+  expiry_date: string;
+  manufacturer: string;
+  description: string;
+}
+
+export interface PaginatedPharmacyMedicines {
+  items: PharmacyMedicine[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface PharmacySupplier {
+  id: number;
+  name: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+  address: string;
+  gst_number: string;
+  is_active?: boolean;
+  created_at?: string;
+}
+
+export interface CreatePharmacySupplierPayload {
+  name: string;
+  contact_person: string;
+  phone: string;
+  email: string;
+  address: string;
+  gst_number: string;
+}
+
+export interface PaginatedPharmacySuppliers {
+  items: PharmacySupplier[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface PharmacyPurchaseItem {
+  medicine_id: number;
+  quantity: number;
+  unit_price: number;
+  expiry_date: string;
+}
+
+export interface PharmacyPurchase {
+  id: number;
+  supplier_id: number;
+  notes?: string;
+  items: PharmacyPurchaseItem[];
+  created_at?: string;
+}
+
+export interface CreatePharmacyPurchasePayload {
+  supplier_id: number;
+  notes?: string;
+  items: PharmacyPurchaseItem[];
+}
+
+export interface PaginatedPharmacyPurchases {
+  items: PharmacyPurchase[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface PharmacyPrescriptionItem {
+  medicine_id: number;
+  dosage: string;
+  frequency: string;
+  duration_days: number;
+  quantity: number;
+  instructions?: string;
+}
+
+export interface PharmacyPrescription {
+  id: number;
+  patient_id: number;
+  doctor_id: number;
+  appointment_id: number;
+  instructions?: string;
+  items: PharmacyPrescriptionItem[];
+  created_at?: string;
+}
+
+export interface CreatePharmacyPrescriptionPayload {
+  patient_id: number;
+  doctor_id: number;
+  appointment_id: number;
+  instructions?: string;
+  items: PharmacyPrescriptionItem[];
+}
+
+export interface PaginatedPharmacyPrescriptions {
+  items: PharmacyPrescription[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface PharmacyInvoiceItem {
+  medicine_id: number;
+  quantity: number;
+  unit_price: number;
+}
+
+export interface PharmacyInvoice {
+  id: number;
+  patient_id: number;
+  prescription_id?: number;
+  discount_amount?: number;
+  items: PharmacyInvoiceItem[];
+  created_at?: string;
+}
+
+export interface CreatePharmacyInvoicePayload {
+  patient_id: number;
+  prescription_id?: number;
+  discount_amount?: number;
+  items: PharmacyInvoiceItem[];
+}
+
+export interface PaginatedPharmacyInvoices {
+  items: PharmacyInvoice[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const createMedicineApi: (
+  payload: CreatePharmacyMedicinePayload
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const listMedicinesApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+}) => Promise<ApiResponse<PaginatedPharmacyMedicines>>;
+
+export declare const getMedicineByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const updateMedicineApi: (
+  id: number | string,
+  payload: Partial<CreatePharmacyMedicinePayload> & { is_active?: boolean }
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const deleteMedicineApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export declare const createSupplierApi: (
+  payload: CreatePharmacySupplierPayload
+) => Promise<ApiResponse<PharmacySupplier>>;
+
+export declare const listSuppliersApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedPharmacySuppliers>>;
+
+export declare const createPurchaseApi: (
+  payload: CreatePharmacyPurchasePayload
+) => Promise<ApiResponse<PharmacyPurchase>>;
+
+export declare const listPurchasesApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedPharmacyPurchases>>;
+
+export declare const createPrescriptionApi: (
+  payload: CreatePharmacyPrescriptionPayload
+) => Promise<ApiResponse<PharmacyPrescription>>;
+
+export declare const listPrescriptionsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedPharmacyPrescriptions>>;
+
+export declare const createInvoiceApi: (
+  payload: CreatePharmacyInvoicePayload
+) => Promise<ApiResponse<PharmacyInvoice>>;
+
+export declare const listInvoicesApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedPharmacyInvoices>>;
+
+export declare const getLowStockAlertsApi: () => Promise<ApiResponse<PharmacyMedicine[]>>;
+
+export declare const getExpiryAlertsApi: (params?: {
+  days?: number | string;
+}) => Promise<ApiResponse<PharmacyMedicine[]>>;
+
+export declare const getSalesReportsApi: (params?: {
+  period?: string;
+}) => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;

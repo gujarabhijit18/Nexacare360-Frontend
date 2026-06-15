@@ -154,8 +154,8 @@ export const ReportsPage: React.FC = () => {
             id={`reports-period-${p}`}
             onClick={() => setPeriod(p)}
             className={`flex-1 md:flex-initial px-5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${period === p
-                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
               }`}
           >
             {p === 'daily' ? 'Daily' : p === 'monthly' ? 'Monthly' : 'Yearly'}
@@ -366,8 +366,8 @@ export const ReportsPage: React.FC = () => {
                       <td className="py-3.5 px-4 text-right">
                         <span
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold border ${isPositive
-                              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-                              : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
+                            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+                            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
                             }`}
                         >
                           {isPositive ? <TrendingUp size={9} /> : <TrendingDown size={9} />}

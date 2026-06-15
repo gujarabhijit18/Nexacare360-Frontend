@@ -80,6 +80,40 @@
     font-family: var(--font-sans);
     overflow-x: hidden;
     scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Improve text readability and contrast in default dark mode */
+  .text-slate-500 {
+    color: #94a3b8; /* Raised from #64748b */
+  }
+  .text-slate-400 {
+    color: #cbd5e1; /* Raised from #94a3b8 */
+  }
+  .text-slate-300 {
+    color: #e2e8f0; /* Raised from #cbd5e1 */
+  }
+  .text-slate-200 {
+    color: #f1f5f9; /* Raised from #e2e8f0 */
+  }
+
+  /* Scale up extremely tiny font-size classes for better visibility */
+  .text-\[8px\] {
+    font-size: 10px !important;
+    font-weight: 500 !important;
+  }
+  .text-\[9px\] {
+    font-size: 11px !important;
+    font-weight: 500 !important;
+  }
+  .text-\[9\.5px\] {
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+  }
+  .text-\[10px\] {
+    font-size: 12px !important;
   }
 
   html:not(.dark) body {
