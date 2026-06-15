@@ -164,7 +164,6 @@ export function PharmacyMedicinesPage() {
       <DataTable
         rows={paginated}
         emptyText={loading ? 'Loading medicines...' : 'No medicines found.'}
-        emptyText={loading ? 'Loading medicines...' : 'No medicines found.'}
         columns={[
           {
             key: 'medicine',
@@ -222,12 +221,6 @@ export function PharmacyMedicinesPage() {
             Fetching medicines
           </span>
         )}
-        {loading && (
-          <span className="mr-auto inline-flex items-center gap-2 text-slate-400">
-            <Loader2 size={13} className="animate-spin" />
-            Fetching medicines
-          </span>
-        )}
         <button
           type="button"
           disabled={page === 1}
@@ -255,8 +248,6 @@ export function PharmacyMedicinesPage() {
         onClose={() => setModalOpen(false)}
         onSave={saveMedicine}
         saving={saving}
-        onSave={saveMedicine}
-        saving={saving}
       />
 
       {deleteTarget && (
@@ -281,8 +272,6 @@ export function PharmacyMedicinesPage() {
                 onClick={handleDeleteMedicine}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {deleting && <Loader2 size={12} className="animate-spin" />}
-                {deleting ? 'Deleting' : 'Delete'}
                 {deleting && <Loader2 size={12} className="animate-spin" />}
                 {deleting ? 'Deleting' : 'Delete'}
               </button>
