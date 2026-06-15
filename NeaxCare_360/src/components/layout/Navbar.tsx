@@ -66,11 +66,17 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
     if (q.length > 1) go('patients');
   };
 
+  const userRole = role || currentUser?.role;
   const quickActions = [
     { id: 'patients', label: 'Patients', icon: User },
     { id: 'reports', label: 'AI Reports', icon: Zap },
     { id: 'notifications', label: 'Alerts', icon: Bell },
-  ];
+  ].filter((action) => {
+    if (userRole?.toLowerCase() === 'accountant') {
+      return action.id !== 'patients' && action.id !== 'reports';
+    }
+    return true;
+  });
 
   return (
     <header
