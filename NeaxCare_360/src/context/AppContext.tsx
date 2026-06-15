@@ -34,6 +34,8 @@ export type PageId =
   | 'billing'
   | 'inventory'
   | 'reports'
+  | 'expenses'
+  | 'insurance'
   | 'notifications'
   | 'profile'
   | 'settings'
@@ -58,7 +60,8 @@ export type PageId =
   | 'nurse-shifts'
   | 'reception-token-queue'
   | 'reception-billing'
-  | 'reception-check-in';
+  | 'reception-check-in'
+  | 'transaction-history';
 
 interface AppContextType {
   // Auth state

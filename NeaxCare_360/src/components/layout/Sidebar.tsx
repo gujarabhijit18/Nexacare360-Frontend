@@ -32,7 +32,10 @@ import {
   Building,
   ListOrdered,
   Receipt,
+  Wallet,
+  ShieldCheck,
   LogIn,
+  ClipboardList as ClipboardListIcon,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
 
@@ -53,6 +56,9 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'bed-allocation': Bed,
   appointments: Calendar,
   billing: CreditCard,
+  expenses: Wallet,
+  insurance: ShieldCheck,
+  'transaction-history': ClipboardListIcon,
   inventory: Package,
   reports: BarChart3,
   notifications: Bell,
@@ -87,6 +93,9 @@ const LABELS: Record<PageId, string> = {
   'bed-allocation': 'Bed Allocation',
   appointments: 'Appointments',
   billing: 'Billing & Payments',
+  expenses: 'Expense Management',
+  insurance: 'Insurance Management',
+  'transaction-history': 'Transaction History',
   inventory: 'Inventory',
   reports: 'Analytics & Reports',
   notifications: 'Notifications',
@@ -152,17 +161,15 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
   return (
     <aside
-      className={`h-screen flex flex-col z-30 ${width} ${mobile ? '' : 'sticky top-0'} ${
-        theme === 'dark'
-          ? 'bg-[#0b0f19] border-r border-white/5'
-          : 'bg-white border-r border-slate-200 shadow-sm'
-      }`}
+      className={`h-screen flex flex-col z-30 ${width} ${mobile ? '' : 'sticky top-0'} ${theme === 'dark'
+        ? 'bg-[#0b0f19] border-r border-white/5'
+        : 'bg-white border-r border-slate-200 shadow-sm'
+        }`}
     >
       {/* Header — fixed */}
       <div
-        className={`shrink-0 p-4 flex items-center justify-between border-b ${
-          theme === 'dark' ? 'border-white/5' : 'border-slate-200'
-        }`}
+        className={`shrink-0 p-4 flex items-center justify-between border-b ${theme === 'dark' ? 'border-white/5' : 'border-slate-200'
+          }`}
       >
         <div className="flex items-center gap-3 overflow-hidden min-w-0">
           <div className="h-10 w-10 rounded-xl bg-[#5B2D6E] flex items-center justify-center shrink-0">
@@ -178,11 +185,10 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
           <button
             type="button"
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className={`shrink-0 p-1.5 rounded-lg border ${
-              theme === 'dark'
-                ? 'border-white/10 bg-white/5 text-slate-300'
-                : 'border-slate-200 bg-slate-50 text-slate-600'
-            }`}
+            className={`shrink-0 p-1.5 rounded-lg border ${theme === 'dark'
+              ? 'border-white/10 bg-white/5 text-slate-300'
+              : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
           >
             {isCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
@@ -221,9 +227,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               type="button"
               onClick={() => setAiModulesExpanded(!aiModulesExpanded)}
               title="AI Healthcare Modules"
-              className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -272,9 +277,8 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       <div className={`shrink-0 p-3 border-t ${theme === 'dark' ? 'border-white/5' : 'border-slate-200'}`}>
         {(!isCollapsed || mobile) ? (
           <div
-            className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
-              theme === 'dark' ? 'border-white/5 bg-white/5' : 'border-slate-200 bg-slate-50'
-            }`}
+            className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${theme === 'dark' ? 'border-white/5 bg-white/5' : 'border-slate-200 bg-slate-50'
+              }`}
           >
             <div className="flex items-center gap-3 min-w-0">
               <img

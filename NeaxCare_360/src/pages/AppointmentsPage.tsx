@@ -528,6 +528,37 @@ export const AppointmentsPage: React.FC = () => {
     });
   }, [enrichedAppointments, search, statusFilter]);
 
+  const reportInfo = useMemo(() => {
+    if (!selectedApptDetails) return null;
+
+    if (selectedApptDetails.notes) {
+      const match = selectedApptDetails.notes.match(/\s*-\s*Attached Report:\s*(.*?)\s*\((.*?)\)/i);
+      if (match) {
+        const fileName = match[1].trim();
+        let fileUrl = match[2].trim();
+        if (fileUrl.startsWith('/')) {
+          fileUrl = `http://13.51.235.51:8000${fileUrl}`;
+        }
+        const cleanNotes = selectedApptDetails.notes.replace(match[0], '').trim();
+        return { fileName, fileUrl, cleanNotes };
+      }
+    }
+
+    if (selectedApptDetails.document && selectedApptDetails.document.file_url) {
+      let fileUrl = selectedApptDetails.document.file_url;
+      if (fileUrl.startsWith('/')) {
+        fileUrl = `http://13.51.235.51:8000${fileUrl}`;
+      }
+      return {
+        fileName: selectedApptDetails.document.file_name || 'Clinical Report',
+        fileUrl,
+        cleanNotes: selectedApptDetails.notes
+      };
+    }
+
+    return null;
+  }, [selectedApptDetails]);
+
   return (
     <div className="space-y-6 text-left relative font-sans">
       
@@ -1282,8 +1313,40 @@ export const AppointmentsPage: React.FC = () => {
 
               <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                 <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
-                <p className="text-[10px] leading-relaxed font-sans text-slate-600">{selectedApptDetails.notes || "No notes available."}</p>
+                <p className="text-[10px] leading-relaxed font-sans text-slate-600">
+                  {reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")}
+                </p>
               </div>
+
+              {reportInfo && (
+                <div className="p-3 rounded-xl border bg-indigo-50/30 border-indigo-100 flex flex-col gap-2">
+                  <span className="text-[9px] uppercase font-bold text-indigo-500 block">Uploaded Report</span>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-slate-700 truncate max-w-[200px]" title={reportInfo.fileName}>
+                      📄 {reportInfo.fileName}
+                    </span>
+                    <div className="flex gap-1.5 shrink-0">
+                      <a
+                        href={reportInfo.fileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[9px] cursor-pointer transition-colors"
+                      >
+                        View
+                      </a>
+                      <a
+                        href={reportInfo.fileUrl}
+                        download={reportInfo.fileName}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1 rounded border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50 font-bold text-[9px] cursor-pointer transition-colors"
+                      >
+                        Download
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2 pt-1">
                 {selectedApptDetails.status === 'Scheduled' && (

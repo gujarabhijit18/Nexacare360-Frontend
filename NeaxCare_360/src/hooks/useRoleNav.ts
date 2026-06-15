@@ -32,8 +32,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'profile',
     'settings',
   ],
-  reception: ['dashboard', 'patients', 'bed-allocation', 'appointments', 'billing', 'notifications', 'profile', 'settings', 'ai-assistant'],
-  accountant: ['dashboard', 'billing', 'reports', 'notifications', 'profile', 'settings'],
+  accountant: ['dashboard', 'billing', 'expenses', 'insurance', 'transaction-history', 'reports', 'notifications', 'profile', 'settings'],
   pharmacy: [
     'pharmacy-dashboard',
     'pharmacy-medicines',

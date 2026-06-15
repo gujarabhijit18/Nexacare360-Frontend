@@ -18,11 +18,14 @@ import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
 import { BillingPage } from '@/pages/BillingPage';
+import { ExpensesPage } from '@/pages/ExpensesPage';
+import { InsurancePage } from '@/pages/InsurancePage';
 import { InventoryPage } from '@/pages/InventoryPage';
 import { ReportsPage } from '@/pages/ReportsPage';
 import { NotificationsPage } from '@/pages/NotificationsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { TransactionHistoryPage } from '@/pages/TransactionHistoryPage';
 import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
@@ -132,6 +135,9 @@ export function AppRoutes() {
         <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="billing" element={<BillingPage />} />
+        <Route path="expenses" element={<ExpensesPage />} />
+        <Route path="insurance" element={<InsurancePage />} />
+        <Route path="transaction-history" element={<TransactionHistoryPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />

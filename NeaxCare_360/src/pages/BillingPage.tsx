@@ -159,6 +159,7 @@ export const BillingPage: React.FC = () => {
   const [newBillNotes, setNewBillNotes] = useState('');
   const [newBillGstRate, setNewBillGstRate] = useState(18);
   const [newBillDiscount, setNewBillDiscount] = useState(0);
+  const [newBillDiscountType, setNewBillDiscountType] = useState<'percentage' | 'amount'>('percentage');
   const [newBillInsurance, setNewBillInsurance] = useState('');
   const [newBillItems, setNewBillItems] = useState<BillItem[]>([
     { description: '', quantity: 1, unit_price: 0, gst_rate: 18, item_type: 'Consultation' },
@@ -382,15 +383,17 @@ export const BillingPage: React.FC = () => {
   // Calculations for creating bill
   const newBillCalculations = useMemo(() => {
     const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-    const discountAmount = subtotal * (Number(newBillDiscount) / 100);
-    const gstAmount = newBillItems.reduce((sum, item) => {
-      const itemSub = Number(item.quantity) * Number(item.unit_price);
-      const itemDiscounted = itemSub * (1 - Number(newBillDiscount) / 100);
-      return sum + (itemDiscounted * (Number(item.gst_rate) / 100));
-    }, 0);
-    const grandTotal = subtotal - discountAmount + gstAmount;
-    return { subtotal, discountAmount, gstAmount, grandTotal };
-  }, [newBillItems, newBillDiscount]);
+    const discountAmount = newBillDiscountType === 'percentage'
+      ? subtotal * (Number(newBillDiscount) / 100)
+      : Number(newBillDiscount);
+    const postDiscountSubtotal = Math.max(0, subtotal - discountAmount);
+
+    let computedGstAmount = 0;
+    computedGstAmount = postDiscountSubtotal * (Number(newBillGstRate) / 100);
+
+    const grandTotal = postDiscountSubtotal + computedGstAmount;
+    return { subtotal, discountAmount, gstAmount: computedGstAmount, grandTotal };
+  }, [newBillItems, newBillDiscount, newBillDiscountType, newBillGstRate]);
 
   // Handle adding new items in billing form
   const handleAddItem = () => {
@@ -457,7 +460,7 @@ export const BillingPage: React.FC = () => {
       await createBillApi(payload);
       triggerToast('Bill generated successfully!', 'success');
       setShowCreateModal(false);
-      
+
       // Reset form
       setNewBillPatientId('');
       setNewBillDueDate('');
@@ -495,7 +498,7 @@ export const BillingPage: React.FC = () => {
       await updateBillApi(selectedBillId, payload);
       triggerToast('Bill updated successfully!', 'success');
       setShowEditModal(false);
-      
+
       // Refresh current detail & tables
       fetchBillDetail(selectedBillId);
       fetchBills();
@@ -681,7 +684,7 @@ export const BillingPage: React.FC = () => {
 
   return (
     <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
-      
+
       {/* Title & Top Navigation */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
         <PageHeader
@@ -717,11 +720,10 @@ export const BillingPage: React.FC = () => {
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${
-              activeTab === tab
-                ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
-                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
-            }`}
+            className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
+              ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
+              : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
+              }`}
           >
             {tab === 'ledger' ? 'Invoices Ledger' : tab === 'reports' ? 'Financial Reports' : 'Dashboard'}
           </button>
@@ -730,7 +732,7 @@ export const BillingPage: React.FC = () => {
 
       {/* Main Content Area */}
       <AnimatePresence mode="wait">
-        
+
         {/* DASHBOARD TAB */}
         {activeTab === 'dashboard' && (
           <motion.div
@@ -750,7 +752,7 @@ export const BillingPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
-                
+
                 {/* Total Revenue */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
@@ -834,7 +836,7 @@ export const BillingPage: React.FC = () => {
 
             {/* Dashboard Graphs & Recents */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              
+
               {/* Revenue Trends Chart */}
               <div className="lg:col-span-2 p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex flex-col justify-between">
                 <div className="mb-4">
@@ -944,7 +946,7 @@ export const BillingPage: React.FC = () => {
           >
             {/* Filters Bar */}
             <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
-              
+
               {/* Search */}
               <div className="relative flex-1 min-w-[200px]">
                 <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
@@ -1025,7 +1027,7 @@ export const BillingPage: React.FC = () => {
 
             {/* Invoices List Table */}
             <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
-              
+
               {loadingBills ? (
                 <div className="space-y-3 py-6">
                   {Array.from({ length: 6 }).map((_, i) => (
@@ -1204,9 +1206,8 @@ export const BillingPage: React.FC = () => {
                 <button
                   key={subTab.id}
                   onClick={() => setReportsTab(subTab.id as any)}
-                  className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${
-                    reportsTab === subTab.id ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-900'
-                  }`}
+                  className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-900'
+                    }`}
                 >
                   {subTab.label}
                   {reportsTab === subTab.id && (
@@ -1221,7 +1222,7 @@ export const BillingPage: React.FC = () => {
 
             {/* Sub Tab Content */}
             <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm min-h-[300px] flex flex-col justify-start">
-              
+
               {loadingReports ? (
                 <div className="flex-1 flex flex-col items-center justify-center space-y-3 py-16">
                   <Loader2 className="animate-spin text-indigo-500" size={32} />
@@ -1270,7 +1271,7 @@ export const BillingPage: React.FC = () => {
                           <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Method Share</h5>
                           <div className="space-y-2">
                             {Object.entries(dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {
-                                Cash: 0, Card: 0, UPI: 0, 'Bank Transfer': 0
+                              Cash: 0, Card: 0, UPI: 0, 'Bank Transfer': 0
                             }).map(([method, val]: [string, any]) => {
                               const amt = Number(val || 0);
                               const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
@@ -1458,7 +1459,7 @@ export const BillingPage: React.FC = () => {
                                 const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
                                 const balance = item.balance_amount ?? item.balanceAmount ?? 0;
                                 const status = item.status ?? item.payment_status ?? item.paymentStatus ?? 'Pending';
-                                
+
                                 return (
                                   <tr key={idx} className="hover:bg-slate-50/50">
                                     <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
@@ -1550,7 +1551,7 @@ export const BillingPage: React.FC = () => {
                   </div>
                 ) : selectedBillDetail ? (
                   <div className="space-y-6">
-                    
+
                     {/* Status Box */}
                     <div className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
                       <div className="space-y-0.5">
@@ -1629,7 +1630,7 @@ export const BillingPage: React.FC = () => {
                     {/* Financial Summary */}
                     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
                       <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
-                      
+
                       {(() => {
                         const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
                         const discountRate = selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
@@ -1774,7 +1775,7 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleCreateBill} className="space-y-4">
-                  
+
                   {/* Select Patient & Meta */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-1">
@@ -1809,13 +1810,34 @@ export const BillingPage: React.FC = () => {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Discount %</label>
+                      <label className="text-[9px] uppercase font-bold text-slate-400">Discount</label>
+                      <div className="flex gap-2">
+                        <select
+                          value={newBillDiscountType}
+                          onChange={(e) => setNewBillDiscountType(e.target.value as any)}
+                          className="w-1/3 bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                        >
+                          <option value="percentage">%</option>
+                          <option value="amount">$</option>
+                        </select>
+                        <input
+                          type="number"
+                          min="0"
+                          value={newBillDiscount}
+                          onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
+                          className="w-2/3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[9px] uppercase font-bold text-slate-400">Tax (%)</label>
                       <input
                         type="number"
                         min="0"
                         max="100"
-                        value={newBillDiscount}
-                        onChange={(e) => setNewBillDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
+                        value={newBillGstRate}
+                        onChange={(e) => setNewBillGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -1860,7 +1882,7 @@ export const BillingPage: React.FC = () => {
                     <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
                       {newBillItems.map((item, idx) => (
                         <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
-                          
+
                           {/* Description */}
                           <div className="flex-1 min-w-[120px]">
                             <input
@@ -1881,8 +1903,8 @@ export const BillingPage: React.FC = () => {
                               className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
                             >
                               <option value="Consultation">Consultation</option>
-                              <option value="Lab Test">Lab Test</option>
-                              <option value="Medicine">Medicine</option>
+                              <option value="Laboratory">Laboratory</option>
+                              <option value="Pharmacy">Pharmacy</option>
                               <option value="Room Rent">Room Rent</option>
                               <option value="Surgery">Surgery</option>
                               <option value="Other">Other</option>
@@ -1916,19 +1938,6 @@ export const BillingPage: React.FC = () => {
                             />
                           </div>
 
-                          {/* GST */}
-                          <div className="w-16 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="0"
-                              placeholder="GST%"
-                              value={item.gst_rate}
-                              onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Number(e.target.value)))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
                           {/* Remove */}
                           <button
                             type="button"
@@ -1946,7 +1955,7 @@ export const BillingPage: React.FC = () => {
                   {/* Calculations Preview */}
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
                     <div className="flex justify-between">
-                      <span>Subtotal</span>
+                      <span>Service Total</span>
                       <span className="text-slate-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
                     </div>
                     <div className="flex justify-between text-rose-600">
@@ -1954,11 +1963,11 @@ export const BillingPage: React.FC = () => {
                       <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>Estimated GST</span>
+                      <span>Tax Amount</span>
                       <span className="text-slate-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
                     </div>
                     <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
-                      <span>Grand Total</span>
+                      <span>Final Payable Amount</span>
                       <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
                     </div>
                   </div>
@@ -2304,11 +2313,10 @@ export const BillingPage: React.FC = () => {
             initial={{ opacity: 0, y: 50, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className={`fixed bottom-6 left-6 px-4.5 py-3.5 rounded-xl border shadow-xl z-50 flex items-center gap-2.5 max-w-[320px] font-bold text-xs ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-emerald-500/5'
-                : 'bg-rose-50 border-rose-200 text-rose-700 shadow-rose-500/5'
-            }`}
+            className={`fixed bottom-6 left-6 px-4.5 py-3.5 rounded-xl border shadow-xl z-50 flex items-center gap-2.5 max-w-[320px] font-bold text-xs ${toast.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-emerald-500/5'
+              : 'bg-rose-50 border-rose-200 text-rose-700 shadow-rose-500/5'
+              }`}
           >
             {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
             <span>{toast.message}</span>
