@@ -157,16 +157,8 @@ export function PharmacySuppliersPage() {
         </div>
       )}
 
-      {loading && (
-        <div className="inline-flex items-center gap-2 text-xs text-slate-400">
-          <Loader2 size={13} className="animate-spin" />
-          Fetching suppliers
-        </div>
-      )}
-
       <DataTable
         rows={filtered}
-        emptyText={loading ? 'Loading suppliers...' : 'No suppliers found.'}
         emptyText={loading ? 'Loading suppliers...' : 'No suppliers found.'}
         columns={[
           { key: 'name', header: 'Supplier', render: (row) => <span className="font-semibold text-white">{row.name}</span> },
@@ -197,7 +189,6 @@ export function PharmacySuppliersPage() {
                   onClick={() => handleDeleteSupplier(row)}
                   className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {deletingId === row.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                   {deletingId === row.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
                 </button>
               </div>
@@ -265,12 +256,7 @@ export function PharmacySuppliersPage() {
                 disabled={saving}
                 onClick={saveSupplier}
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={saving}
-                onClick={saveSupplier}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-600 text-xs text-white font-bold disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {saving && <Loader2 size={12} className="animate-spin" />}
-                {saving ? 'Saving' : 'Save'}
                 {saving && <Loader2 size={12} className="animate-spin" />}
                 {saving ? 'Saving' : 'Save'}
               </button>
