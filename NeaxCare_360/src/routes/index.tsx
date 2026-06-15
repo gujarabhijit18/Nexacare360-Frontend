@@ -60,11 +60,9 @@ import {
   NurseCommunicationPage,
   NurseShiftsPage,
 } from '@/modules/nurse/pages';
-import {
-  TokenQueuePage,
-  ReceptionBillingPage,
-  CheckInCheckOutPage,
-} from '@/modules/reception/pages';
+import { TokenQueuePage } from '@/modules/reception/pages/TokenQueuePage';
+import { ReceptionBillingPage } from '@/modules/reception/pages/ReceptionBillingPage';
+import { CheckInCheckOutPage } from '@/modules/reception/pages/CheckInCheckOutPage';
 
 function RoleDashboard() {
   const { activeRole } = useApp();
