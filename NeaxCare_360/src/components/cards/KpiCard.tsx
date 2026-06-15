@@ -20,15 +20,24 @@ const colorMap = {
   amber: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-500/10 dark:border-amber-500/20',
 };
 
+const valueColorMap = {
+  blue: 'text-blue-600 dark:text-blue-400',
+  cyan: 'text-cyan-600 dark:text-cyan-400',
+  emerald: 'text-emerald-600 dark:text-emerald-400',
+  purple: 'text-purple-600 dark:text-purple-400',
+  rose: 'text-rose-600 dark:text-rose-400',
+  amber: 'text-amber-600 dark:text-amber-400',
+};
+
 export function KpiCard({ title, value, change, icon: Icon, color = 'blue' }: KpiCardProps) {
   return (
     <GlassCard className="relative h-full" hover={false}>
       <div className="flex justify-between items-start">
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
-          <h3 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{value}</h3>
+          <h3 className={cn("text-2xl font-bold tracking-tight", valueColorMap[color])}>{value}</h3>
           {change && (
-            <span className="text-[10px] text-cyan-600 dark:text-cyan-400 font-semibold block">{change}</span>
+            <span className="text-[10px] text-slate-550 dark:text-slate-400 font-semibold block">{change}</span>
           )}
         </div>
         <div className={cn('p-3 rounded-xl border', colorMap[color])}>
