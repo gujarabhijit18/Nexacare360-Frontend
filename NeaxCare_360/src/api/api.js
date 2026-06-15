@@ -401,6 +401,38 @@ export const listFamilyMembersApi = async (id) =>
 export const addFamilyMemberApi = async (id, payload) =>
   handlePatientRequest(() => api.post(`/patients/${id}/family-members`, payload));
 
+// PHARMACY - MEDICINES (custom wrapper)
+export const listPharmacyMedicinesApi = async (params = {}) =>
+  handlePharmacyRequest(() => api.get("/pharmacy/medicines", { params }));
+
+export const getPharmacyMedicineByIdApi = async (id) =>
+  handlePharmacyRequest(() => api.get(`/pharmacy/medicines/${id}`));
+
+export const createPharmacyMedicineApi = async (payload) =>
+  handlePharmacyRequest(() => api.post("/pharmacy/medicines", payload));
+
+export const updatePharmacyMedicineApi = async (id, payload) =>
+  handlePharmacyRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+
+export const deletePharmacyMedicineApi = async (id) =>
+  handlePharmacyRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+
+// PHARMACY - SUPPLIERS (custom wrapper)
+export const listPharmacySuppliersApi = async (params = {}) =>
+  handlePharmacyRequest(() => api.get("/pharmacy/suppliers", { params }));
+
+export const getPharmacySupplierByIdApi = async (id) =>
+  handlePharmacyRequest(() => api.get(`/pharmacy/suppliers/${id}`));
+
+export const createPharmacySupplierApi = async (payload) =>
+  handlePharmacyRequest(() => api.post("/pharmacy/suppliers", payload));
+
+export const updatePharmacySupplierApi = async (id, payload) =>
+  handlePharmacyRequest(() => api.put(`/pharmacy/suppliers/${id}`, payload));
+
+export const deletePharmacySupplierApi = async (id) =>
+  handlePharmacyRequest(() => api.delete(`/pharmacy/suppliers/${id}`));
+
 // APPOINTMENTS
 export const createAppointmentApi = async (payload) =>
   handleApiRequest(() => api.post("/appointments", payload));

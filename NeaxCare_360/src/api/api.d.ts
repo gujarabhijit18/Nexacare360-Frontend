@@ -179,6 +179,8 @@ export declare const listPublicDoctorsApi: (params?: {
   date?: string;
 }) => Promise<ApiResponse<PublicDoctor[]>>;
 
+export declare const hasApiAccessToken: () => boolean;
+
 export declare const listDoctorsApi: (params?: {
   page?: number;
   size?: number;

@@ -7,13 +7,18 @@ export type PurchaseStatus = 'Pending' | 'In Transit' | 'Delivered';
 export interface Medicine {
   id: string;
   name: string;
+  genericName?: string;
+  barcode?: string;
   category: string;
+  unit?: string;
   batchNumber: string;
   expiryDate: string;
   price: number;
   quantity: number;
+  reorderLevel?: number;
   supplier: string;
   status: MedicineStatus;
+  description?: string;
   imageUrl?: string;
 }
 
@@ -58,8 +63,10 @@ export interface Supplier {
   id: string;
   name: string;
   contact: string;
+  contactPerson?: string;
   email: string;
   address: string;
+  gstNumber?: string;
   totalOrders: number;
   status: SupplierStatus;
 }
