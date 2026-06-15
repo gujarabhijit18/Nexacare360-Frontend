@@ -597,8 +597,8 @@ export function PatientsPage() {
                 key={tab.id}
                 onClick={() => setActiveView(tab.id as typeof activeView)}
                 className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                    ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
+                  ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
                   }`}
               >
                 <Icon size={14} />
@@ -946,23 +946,23 @@ export function PatientsPage() {
                       >
                         <Eye size={13} />
                       </button>
-                    {activeRole !== 'nurse' && (
-                      <>
-                        <button
-                          onClick={() => openEditModal(patient)}
-                          className="p-1 text-slate-500 hover:text-amber-600"
-                        >
-                          <Edit2 size={13} />
-                        </button>
-                        <button
-                          onClick={() => requestDelete(patient.id)}
-                          className="p-1 text-slate-500 hover:text-rose-600"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                      {activeRole !== 'nurse' && (
+                        <>
+                          <button
+                            onClick={() => openEditModal(patient)}
+                            className="p-1 text-slate-500 hover:text-amber-600"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            onClick={() => requestDelete(patient.id)}
+                            className="p-1 text-slate-500 hover:text-rose-600"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1597,8 +1597,8 @@ export function PatientsPage() {
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
           <div
             className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
               }`}
           >
             {toast.message}
