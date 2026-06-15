@@ -646,7 +646,7 @@ export function PatientAIAssistantPage() {
 
           const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
             const availability = Array.isArray(doc.availability_slots)
-              ? doc.availability_slots.map(convert24hTo12h)
+              ? Array.from(new Set<string>(doc.availability_slots.map(convert24hTo12h)))
               : [];
 
             // available_days can come as day numbers [1,3,5] or day names ['Monday','Wed']
@@ -721,6 +721,12 @@ export function PatientAIAssistantPage() {
       }
     }
   }, [apiDoctors, simpleSelectedDoctorId, simpleBookingDate, appointments]);
+
+  useEffect(() => {
+    if (!simpleSymptomManual.trim() && !simpleSymptomType) {
+      setSimpleSelectedDoctorId('');
+    }
+  }, [simpleSymptomManual, simpleSymptomType]);
 
   useEffect(() => {
     let doc = activeDoctors.find((d) => d.id === selectedDoctorId);
@@ -1851,18 +1857,19 @@ export function PatientAIAssistantPage() {
               </div>
 
               {/* Doctor Selection */}
-              <div className="space-y-2">
-                <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                  {copy.simpleBooking.selectDoctor}
-                </label>
-                {(() => {
-                  const symptomText = simpleSymptomManual.trim();
-                  const docList = symptomText
-                    ? getDoctorsForManualSymptom(symptomText, activeDoctors).doctors
-                    : simpleSymptomType
-                      ? getDoctorsForSymptomType(simpleSymptomType, activeDoctors).doctors
-                      : activeDoctors.slice(0, 4);
-                  return (
+              {(() => {
+                const symptomText = simpleSymptomManual.trim();
+                if (!symptomText && !simpleSymptomType) {
+                  return null;
+                }
+                const docList = symptomText
+                  ? getDoctorsForManualSymptom(symptomText, activeDoctors).doctors
+                  : getDoctorsForSymptomType(simpleSymptomType, activeDoctors).doctors;
+                return (
+                  <div className="space-y-2">
+                    <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                      {copy.simpleBooking.selectDoctor}
+                    </label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {docList.map((doc) => (
                         <button
@@ -1906,9 +1913,9 @@ export function PatientAIAssistantPage() {
                         </button>
                       ))}
                     </div>
-                  );
-                })()}
-              </div>
+                  </div>
+                );
+              })()}
 
               {/* Day & Time — shown only after doctor selected */}
               {simpleSelectedDoctor && (
