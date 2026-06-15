@@ -217,6 +217,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const refreshAppointments = async () => {
+    const allowedRoles = ['admin', 'doctor', 'reception'];
+    if (!currentUser || !allowedRoles.includes(currentUser.role)) {
+      return;
+    }
     try {
       const res = await listAppointmentsApi({ page: 1, size: 100 });
       if (res?.success && res?.data?.items) {
@@ -229,7 +233,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   useEffect(() => {
-    if (currentUser) {
+    const allowedRoles = ['admin', 'doctor', 'reception'];
+    if (currentUser && allowedRoles.includes(currentUser.role)) {
       refreshAppointments();
     } else {
       setAppointments([]);
