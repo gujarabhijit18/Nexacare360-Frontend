@@ -460,19 +460,12 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // Simulating a random patient confirming
               if (Math.random() > 0.4) {
                 setTimeout(() => {
-                  let apptIdToUpdate = null;
+                  let apptIdToUpdate: string | null = null;
                   let patientName = '';
                   setReminders(last => last.map(lastRem => {
                     if (lastRem.id === reminderId) {
-<<<<<<< HEAD
-                      addLiveReminderLog(`Patient ${lastRem.patientName} replied: CONFIRMED`);
-                      runAfterStateUpdate(() => {
-                        updateAppointmentStatus(lastRem.appointmentId, 'In-Progress'); // Sim check in or mark active
-                      });
-=======
                       patientName = lastRem.patientName;
                       apptIdToUpdate = lastRem.appointmentId;
->>>>>>> 7d93da11478b086abb810321002256048324dae8
                       return { ...lastRem, status: 'Confirmed', sentiment: 'satisfied' };
                     }
                     return lastRem;
@@ -558,13 +551,7 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           sentimentLabel = 'satisfied';
           sentimentScore = 0.95;
           responseMsg = 'Thank you! Your appointment is confirmed.';
-<<<<<<< HEAD
-          runAfterStateUpdate(() => {
-            updateAppointmentStatus(rem.appointmentId, 'Scheduled');
-          });
-=======
           apptIdToUpdate = rem.appointmentId;
->>>>>>> 7d93da11478b086abb810321002256048324dae8
         } else if (action === 'reschedule') {
           targetStatus = 'Pending'; // needs reschedule
           sentimentLabel = 'neutral';
@@ -575,23 +562,13 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           sentimentLabel = 'frustrated';
           sentimentScore = 0.3;
           responseMsg = 'Appointment cancellation request received.';
-<<<<<<< HEAD
-          runAfterStateUpdate(() => {
-            updateAppointmentStatus(rem.appointmentId, 'Cancelled');
-            createEscalation(rem.patientName, `Patient cancelled appointment via WhatsApp. Manual slot release needed.`, 'medium');
-          });
-=======
           apptIdToUpdate = rem.appointmentId;
           needsEscalation = true;
->>>>>>> 7d93da11478b086abb810321002256048324dae8
         }
         return { ...rem, status: targetStatus, sentiment: sentimentLabel };
       }
       return rem;
     }));
-<<<<<<< HEAD
-  }, [addLiveReminderLog, updateAppointmentStatus, createEscalation, runAfterStateUpdate]);
-=======
 
     if (patientName) {
       addLiveReminderLog(`WhatsApp click event caught: ${patientName} selected [${action.toUpperCase()}]`);
@@ -607,19 +584,19 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
       }
 
-        // Send a WhatsApp reply log
-        setTimeout(() => {
-          const replyLog: AIMessageLog = {
-            id: `MSG-${Date.now().toString().slice(-3)}`,
-            reminderId: reminderId,
-            type: 'WhatsApp',
-            patientName: 'NexaCare Bot',
-            recipient: patientPhone,
-            content: responseMsg,
-            status: 'Sent',
-            timestamp: new Date().toLocaleTimeString()
-          };
-          setMessageLogs(m => [replyLog, ...m]);
+      // Send a WhatsApp reply log
+      setTimeout(() => {
+        const replyLog: AIMessageLog = {
+          id: `MSG-${Date.now().toString().slice(-3)}`,
+          reminderId: reminderId,
+          type: 'WhatsApp',
+          patientName: 'NexaCare Bot',
+          recipient: patientPhone,
+          content: responseMsg,
+          status: 'Sent',
+          timestamp: new Date().toLocaleTimeString()
+        };
+        setMessageLogs(m => [replyLog, ...m]);
 
         const sntLog: AISentimentLog = {
           id: `SNT-${Date.now().toString().slice(-3)}`,
@@ -633,7 +610,6 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       }, 1000);
     }
   }, [addLiveReminderLog, updateAppointmentStatus, createEscalation]);
->>>>>>> 7d93da11478b086abb810321002256048324dae8
 
   // Live Calling Simulation Functions
   const initiateCall = useCallback((reminderId: string) => {
