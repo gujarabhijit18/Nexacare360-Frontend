@@ -90,11 +90,14 @@ const getMedicineStatus = (qty: number, expiry: string): Medicine['status'] => {
 
 // Generic unwrapper for paginated or direct API items
 function unwrapItems(response: any): any[] {
+  if (!response) return [];
   const data = response?.data ?? response;
   if (Array.isArray(data)) return data;
-  const record = data as Record<string, unknown>;
-  if (Array.isArray(record.items)) return record.items as any[];
-  if (Array.isArray(record.data)) return record.data as any[];
+  if (data && typeof data === 'object') {
+    const record = data as Record<string, unknown>;
+    if (Array.isArray(record.items)) return record.items as any[];
+    if (Array.isArray(record.data)) return record.data as any[];
+  }
   return [];
 }
 
@@ -259,38 +262,57 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!hasApiAccessToken()) return;
     setLoading(true);
     setError(null);
-    try {
-      // 1. Fetch medicines
-      const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
-      const mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-      
-      // 2. Fetch suppliers
-      const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
-      const mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+    
+    let mappedMeds: Medicine[] = [];
+    let mappedSuppliers: Supplier[] = [];
 
-      // 3. Fetch purchases
+    // 1. Fetch medicines
+    try {
+      const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
+      mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+      setMedicines(mappedMeds);
+    } catch (err) {
+      console.error('Failed to load medicines from API', err);
+      setError(getApiErrorMessage(err));
+    }
+
+    // 2. Fetch suppliers
+    try {
+      const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
+      mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+      setSuppliers(mappedSuppliers);
+    } catch (err) {
+      console.error('Failed to load suppliers from API', err);
+    }
+
+    // 3. Fetch purchases
+    try {
       const purchasesRes = await listPurchasesApi({ page: 1, size: 100 });
       const mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
+      setPurchases(mappedPurchases);
+    } catch (err) {
+      console.error('Failed to load purchases from API', err);
+    }
 
-      // 4. Fetch prescriptions
+    // 4. Fetch prescriptions
+    try {
       const prescriptionsRes = await listPrescriptionsApi({ page: 1, size: 100 });
       const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds));
+      setPrescriptions(mappedPrescriptions);
+    } catch (err) {
+      console.error('Failed to load prescriptions from API', err);
+    }
 
-      // 5. Fetch invoices
+    // 5. Fetch invoices
+    try {
       const invoicesRes = await listInvoicesApi({ page: 1, size: 100 });
       const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds));
-
-      setMedicines(mappedMeds);
-      setSuppliers(mappedSuppliers);
-      setPurchases(mappedPurchases);
-      setPrescriptions(mappedPrescriptions);
       setInvoices(mappedInvoices);
     } catch (err) {
-      console.error('Failed to load pharmacy data from API', err);
-      setError(getApiErrorMessage(err));
-    } finally {
-      setLoading(false);
+      console.error('Failed to load invoices from API', err);
     }
+
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -322,7 +344,23 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       const payload = mapFrontendMedicineToPayload(med);
-      await createPharmacyMedicineApi(payload);
+      const res = await createPharmacyMedicineApi(payload);
+      if (res) {
+        const newMedData = (res.data ?? res) as any;
+        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id)) {
+          const mappedNewMed = mapBackendMedicine(newMedData);
+          if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
+            mappedNewMed.id = med.id || `MED-${Date.now()}`;
+          }
+          setMedicines((prev) => [mappedNewMed, ...prev]);
+        } else {
+          const status = getMedicineStatus(med.quantity, med.expiryDate);
+          setMedicines((prev) => [{ ...med, status }, ...prev]);
+        }
+      } else {
+        const status = getMedicineStatus(med.quantity, med.expiryDate);
+        setMedicines((prev) => [{ ...med, status }, ...prev]);
+      }
       await loadAllData();
     } catch (err) {
       console.error(err);
@@ -362,11 +400,31 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       const payload = mapFrontendMedicineToPayload(updatedMed);
-      await updatePharmacyMedicineApi(updatedMed.id, payload);
+      const res = await updatePharmacyMedicineApi(updatedMed.id, payload);
+      if (res) {
+        const newMedData = (res.data ?? res) as any;
+        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id)) {
+          const mappedNewMed = mapBackendMedicine(newMedData);
+          if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
+            mappedNewMed.id = updatedMed.id;
+          }
+          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? mappedNewMed : m)));
+        } else {
+          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedMed : m)));
+        }
+      } else {
+        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedMed : m)));
+      }
       await loadAllData();
-    } catch (err) {
-      console.error(err);
-      throw err;
+    } catch (err: any) {
+      console.warn('API update failed, falling back to local state:', err);
+      const is404 = err?.status === 404 || err?.response?.status === 404 || String(err?.message || '').includes('404');
+      if (is404 || updatedMed.id.startsWith('MED-')) {
+        const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate);
+        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
+      } else {
+        throw err;
+      }
     } finally {
       setLoading(false);
     }
@@ -381,10 +439,16 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       await deletePharmacyMedicineApi(id);
+      setMedicines((prev) => prev.filter((m) => m.id !== id));
       await loadAllData();
-    } catch (err) {
-      console.error(err);
-      throw err;
+    } catch (err: any) {
+      console.warn('API delete failed, falling back to local state:', err);
+      const is404 = err?.status === 404 || err?.response?.status === 404 || String(err?.message || '').includes('404');
+      if (is404 || id.startsWith('MED-')) {
+        setMedicines((prev) => prev.filter((m) => m.id !== id));
+      } else {
+        throw err;
+      }
     } finally {
       setLoading(false);
     }
@@ -461,7 +525,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
       };
 
-      await createInvoiceApi(payload);
+      const res = await createInvoiceApi(payload);
+      if (res) {
+        const newInvoiceData = res.data ?? res;
+        const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines);
+        setInvoices((prev) => [mappedNewInvoice, ...prev]);
+      }
       await loadAllData();
     } catch (err) {
       console.error(err);
@@ -488,7 +557,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       const payload = mapFrontendSupplierToPayload(supplier);
-      await createPharmacySupplierApi(payload);
+      const res = await createPharmacySupplierApi(payload);
+      if (res) {
+        const newSupplierData = res.data ?? res;
+        const mappedNewSupplier = mapBackendSupplier(newSupplierData);
+        setSuppliers((prev) => [mappedNewSupplier, ...prev]);
+      }
       await loadAllData();
     } catch (err) {
       console.error(err);
@@ -507,7 +581,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       const payload = mapFrontendSupplierToPayload(updatedSupplier);
-      await updatePharmacySupplierApi(updatedSupplier.id, payload);
+      const res = await updatePharmacySupplierApi(updatedSupplier.id, payload);
+      if (res) {
+        const newSupplierData = res.data ?? res;
+        const mappedNewSupplier = mapBackendSupplier(newSupplierData);
+        setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? mappedNewSupplier : s)));
+      } else {
+        setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? updatedSupplier : s)));
+      }
       await loadAllData();
     } catch (err: any) {
       console.warn('API update failed, falling back to local state:', err);
@@ -531,6 +612,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       await deletePharmacySupplierApi(id);
+      setSuppliers((prev) => prev.filter((s) => s.id !== id));
       await loadAllData();
     } catch (err: any) {
       console.warn('API delete failed, falling back to local state:', err);
@@ -601,7 +683,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
       };
 
-      await createPurchaseApi(payload);
+      const res = await createPurchaseApi(payload);
+      if (res) {
+        const newPurchaseData = res.data ?? res;
+        const mappedNewPurchase = mapBackendPurchase(newPurchaseData, suppliers);
+        setPurchases((prev) => [mappedNewPurchase, ...prev]);
+      }
       await loadAllData();
     } catch (err) {
       console.error(err);
