@@ -406,9 +406,11 @@ export const ProfilePage: React.FC = () => {
     );
   }
 
-  const avatarSrc = customAvatar || (profileData?.profile_image && profileData.profile_image !== 'string'
-    ? profileData.profile_image
-    : (currentUser?.avatar || ''));
+  const cleanCustom = customAvatar && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
+  const cleanProfile = profileData?.profile_image && profileData.profile_image !== 'string' && profileData.profile_image !== 'null' && !profileData.profile_image.includes('/media/null') ? profileData.profile_image : '';
+  const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
+  
+  const avatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
 
   return (
     <div className="space-y-8 text-left max-w-4xl">

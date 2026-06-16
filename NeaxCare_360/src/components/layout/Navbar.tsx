@@ -44,6 +44,16 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
 
   const userKey = currentUser ? `profile_override_${currentUser.email}` : 'profile_override_guest';
   const [customAvatar, setCustomAvatar] = useState('');
+  const [displayName, setDisplayName] = useState(() => {
+    try {
+      const saved = localStorage.getItem(userKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.displayName) return parsed.displayName;
+      }
+    } catch {}
+    return currentUser?.name || '';
+  });
 
   useEffect(() => {
     const updateAvatar = () => {
@@ -53,20 +63,28 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
           const parsed = JSON.parse(saved);
           if (parsed.avatar !== undefined && parsed.avatar !== null) {
             setCustomAvatar(parsed.avatar);
-            return;
+          } else {
+            setCustomAvatar('');
           }
+          if (parsed.displayName) {
+            setDisplayName(parsed.displayName);
+          } else {
+            setDisplayName(currentUser?.name || '');
+          }
+          return;
         }
       } catch (e) {
         console.warn('Failed to parse profile avatar cache', e);
       }
       setCustomAvatar('');
+      setDisplayName(currentUser?.name || '');
     };
 
     updateAvatar();
 
     window.addEventListener('profile-updated', updateAvatar);
     return () => window.removeEventListener('profile-updated', updateAvatar);
-  }, [userKey]);
+  }, [userKey, currentUser]);
 
   useEffect(() => {
     const t = setInterval(() => setTickerIdx((i) => (i + 1) % insightTicker.length), 5000);
@@ -104,9 +122,9 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
     return true;
   });
 
-  const avatarSrc = customAvatar && customAvatar !== 'removed'
-    ? customAvatar
-    : (customAvatar === 'removed' ? '' : (currentUser?.avatar || ''));
+  const cleanCustom = customAvatar && customAvatar !== 'removed' && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
+  const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
+  const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
 
   return (
     <header
@@ -215,7 +233,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5"
+                className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5"
               >
                 {avatarSrc ? (
                   <img
@@ -228,10 +246,13 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
                     <User size={18} />
                   </div>
                 )}
+                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold hidden md:inline-block pr-1">
+                  {displayName || 'User'}
+                </span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>{currentUser?.name}</DropdownMenuLabel>
+              <DropdownMenuLabel>{displayName}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => go('profile')}>
                 <User size={14} className="mr-2" /> Profile
