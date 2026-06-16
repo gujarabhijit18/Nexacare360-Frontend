@@ -152,7 +152,7 @@ function isDoctorMatch(d: PatientDoctor, department: string): boolean {
   const dept = (d.department || '').toLowerCase();
   const spec = (d.specialty || '').toLowerCase();
   const target = department.toLowerCase();
-  
+
   if (target.includes('neuro') || target.includes('nuer')) {
     return dept.includes('neuro') || dept.includes('nuer') || spec.includes('neuro') || spec.includes('nuer');
   }
@@ -328,11 +328,10 @@ function LanguageDropdown({
         aria-expanded={open}
         aria-label="Select language"
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left shadow-sm transition-all min-w-[9.5rem] ${
-          isLight
+        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left shadow-sm transition-all min-w-[9.5rem] ${isLight
             ? 'border-slate-200 bg-white text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/40'
             : 'border-slate-600 bg-slate-900 text-slate-100 hover:border-slate-500'
-        }`}
+          }`}
       >
         <Languages className={`h-4 w-4 shrink-0 ${isLight ? 'text-indigo-600' : 'text-indigo-300'}`} />
         <span className="flex-1 min-w-0">
@@ -344,9 +343,8 @@ function LanguageDropdown({
           </span>
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''} ${
-            isLight ? 'text-slate-500' : 'text-slate-400'
-          }`}
+          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''} ${isLight ? 'text-slate-500' : 'text-slate-400'
+            }`}
         />
       </button>
 
@@ -359,9 +357,8 @@ function LanguageDropdown({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98 }}
             transition={{ duration: 0.15 }}
-            className={`absolute right-0 top-[calc(100%+6px)] z-[60] w-full overflow-hidden rounded-xl border shadow-lg ${
-              isLight ? 'border-slate-200 bg-white' : 'border-slate-600 bg-slate-900'
-            }`}
+            className={`absolute right-0 top-[calc(100%+6px)] z-[60] w-full overflow-hidden rounded-xl border shadow-lg ${isLight ? 'border-slate-200 bg-white' : 'border-slate-600 bg-slate-900'
+              }`}
           >
             {LANGUAGE_OPTIONS.map((option) => {
               const isActive = option.value === lang;
@@ -375,15 +372,14 @@ function LanguageDropdown({
                     onChange(option.value);
                     setOpen(false);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors ${
-                    isActive
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left transition-colors ${isActive
                       ? isLight
                         ? 'bg-indigo-50 text-indigo-900'
                         : 'bg-indigo-500/20 text-white'
                       : isLight
                         ? 'text-slate-800 hover:bg-slate-50'
                         : 'text-slate-200 hover:bg-slate-800'
-                  }`}
+                    }`}
                 >
                   <span className="min-w-0">
                     <span className="block text-base font-semibold leading-snug">{option.label}</span>
@@ -642,11 +638,11 @@ export function PatientAIAssistantPage() {
           ];
 
           // day_of_week: 0=Sun,1=Mon,...,6=Sat  → short names
-          const DOW_TO_DAY = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+          const DOW_TO_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
           const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
             const availability = Array.isArray(doc.availability_slots)
-              ? doc.availability_slots.map(convert24hTo12h)
+              ? Array.from(new Set<string>(doc.availability_slots.map(convert24hTo12h)))
               : [];
 
             // available_days can come as day numbers [1,3,5] or day names ['Monday','Wed']
@@ -656,9 +652,9 @@ export function PatientAIAssistantPage() {
                 if (typeof d === 'number') return DOW_TO_DAY[d] ?? '';
                 if (typeof d === 'string') {
                   // convert full names to short
-                  const full = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-                  const idx = full.findIndex(f => d.toLowerCase().startsWith(f.toLowerCase().slice(0,3)));
-                  return idx >= 0 ? DOW_TO_DAY[idx] : d.slice(0,3);
+                  const full = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                  const idx = full.findIndex(f => d.toLowerCase().startsWith(f.toLowerCase().slice(0, 3)));
+                  return idx >= 0 ? DOW_TO_DAY[idx] : d.slice(0, 3);
                 }
                 return '';
               }).filter((d: any): d is string => Boolean(d));
@@ -704,7 +700,7 @@ export function PatientAIAssistantPage() {
     const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
     if (doc) {
       const availableSlots = doc.availability.filter((time: string) => {
-        const isBooked = appointments.some(app => 
+        const isBooked = appointments.some(app =>
           app.doctorName === doc.name &&
           app.date === simpleBookingDate &&
           normalizeTime(app.time) === normalizeTime(time) &&
@@ -723,6 +719,12 @@ export function PatientAIAssistantPage() {
   }, [apiDoctors, simpleSelectedDoctorId, simpleBookingDate, appointments]);
 
   useEffect(() => {
+    if (!simpleSymptomManual.trim() && !simpleSymptomType) {
+      setSimpleSelectedDoctorId('');
+    }
+  }, [simpleSymptomManual, simpleSymptomType]);
+
+  useEffect(() => {
     let doc = activeDoctors.find((d) => d.id === selectedDoctorId);
     if (!doc && analysisResult && analysisResult.suggestedDoctorId) {
       doc = activeDoctors.find(d => d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase()));
@@ -735,7 +737,7 @@ export function PatientAIAssistantPage() {
           .filter((s: any) => s.appointment_date === bookingDate)
           .map((s: any) => s.appointment_time)
           .filter((time: string) => {
-            const isBooked = appointments.some(app => 
+            const isBooked = appointments.some(app =>
               app.doctorName === doc.name &&
               app.date === bookingDate &&
               normalizeTime(app.time) === normalizeTime(time) &&
@@ -745,7 +747,7 @@ export function PatientAIAssistantPage() {
           });
       } else {
         availableSlots = doc.availability.filter((time: string) => {
-          const isBooked = appointments.some(app => 
+          const isBooked = appointments.some(app =>
             app.doctorName === doc.name &&
             app.date === bookingDate &&
             normalizeTime(app.time) === normalizeTime(time) &&
@@ -1705,15 +1707,13 @@ export function PatientAIAssistantPage() {
                 type="button"
                 onClick={() => setBookingMode('quick')}
                 aria-pressed={bookingMode === 'quick'}
-                className={`flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all ${
-                  bookingMode === 'quick'
+                className={`flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all ${bookingMode === 'quick'
                     ? 'border-emerald-500 bg-emerald-50 shadow-md shadow-emerald-100/50'
                     : 'border-slate-200 bg-slate-50/50 hover:border-emerald-300 hover:bg-emerald-50/30'
-                }`}
+                  }`}
               >
-                <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${
-                  bookingMode === 'quick' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-700'
-                }`}>
+                <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${bookingMode === 'quick' ? 'bg-emerald-600 text-white' : 'bg-emerald-100 text-emerald-700'
+                  }`}>
                   <Calendar className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
@@ -1729,15 +1729,13 @@ export function PatientAIAssistantPage() {
                 type="button"
                 onClick={() => setBookingMode('advanced')}
                 aria-pressed={bookingMode === 'advanced'}
-                className={`flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all ${
-                  bookingMode === 'advanced'
+                className={`flex items-center gap-4 p-5 rounded-2xl border-2 text-left transition-all ${bookingMode === 'advanced'
                     ? 'border-indigo-500 bg-indigo-50 shadow-md shadow-indigo-100/50'
                     : 'border-slate-200 bg-slate-50/50 hover:border-indigo-300 hover:bg-indigo-50/30'
-                }`}
+                  }`}
               >
-                <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${
-                  bookingMode === 'advanced' ? 'bg-indigo-600 text-white' : 'bg-indigo-100 text-indigo-700'
-                }`}>
+                <div className={`h-12 w-12 rounded-xl flex items-center justify-center shrink-0 ${bookingMode === 'advanced' ? 'bg-indigo-600 text-white' : 'bg-indigo-100 text-indigo-700'
+                  }`}>
                   <Sparkles className="h-6 w-6" />
                 </div>
                 <div className="min-w-0">
@@ -1753,864 +1751,862 @@ export function PatientAIAssistantPage() {
           </div>
 
           <AnimatePresence mode="wait">
-        {bookingMode === 'quick' && (
-          <motion.div
-            key="quick-booking"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.25 }}
-          >
-        {/* --- QUICK BOOKING --- */}
-          <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
-              <div>
-                <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
-                  {copy.simpleBooking.sectionTitle}
-                </h3>
-                <p className="text-base text-slate-500 font-medium mt-1">{copy.simpleBooking.sectionSubtitle}</p>
-              </div>
-              <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {copy.simpleBooking.quickBadge}
-              </span>
-            </div>
-
-            <div className="space-y-6 pt-6">
-              {/* Patient Details */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                    {copy.booking.patientName}
-                  </label>
-                  <input
-                    type="text"
-                    value={patientName}
-                    onChange={(e) => setPatientName(e.target.value)}
-                    placeholder={copy.booking.patientNamePlaceholder}
-                    className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                    {copy.booking.mobile}
-                  </label>
-                  <input
-                    type="tel"
-                    value={patientMobile}
-                    onChange={(e) => {
-                      let value = e.target.value.replace(/\D/g, '');
-                      while (value.length > 0 && !['6', '7', '8', '9'].includes(value.charAt(0))) {
-                        value = value.substring(1);
-                      }
-                      const finalValue = value.slice(0, 10);
-                      setPatientMobile(finalValue);
-                      if (finalValue.length > 0 && finalValue.length < 10) {
-                        setMobileError(copy.booking.mobileError10);
-                      } else {
-                        setMobileError('');
-                      }
-                    }}
-                    placeholder={copy.booking.mobilePlaceholder}
-                    className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500' : 'border-slate-200 focus:border-emerald-500'} rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder-slate-400`}
-                  />
-                  {mobileError && <p className="text-sm text-rose-500 font-bold">{mobileError}</p>}
-                </div>
-              </div>
-
-              {/* Symptoms */}
-              <div className="space-y-2">
-                <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                  {copy.simpleBooking.symptomTypeLabel}
-                </label>
-                <textarea
-                  rows={2}
-                  value={simpleSymptomManual}
-                  onChange={(e) => {
-                    setSimpleSymptomManual(e.target.value);
-                    if (e.target.value.trim()) setSimpleSymptomType('');
-                  }}
-                  placeholder={copy.simpleBooking.manualSymptomPlaceholder}
-                  className="w-full bg-slate-50/50 border border-slate-200 rounded-xl p-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400 leading-relaxed"
-                />
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {copy.simpleBooking.symptomTypes.map((opt) => (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      onClick={() => { setSimpleSymptomType(opt.key); setSimpleSymptomManual(''); }}
-                      className={`px-3 py-1.5 rounded-lg border text-sm font-semibold transition-all ${
-                        simpleSymptomType === opt.key
-                          ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Doctor Selection */}
-              <div className="space-y-2">
-                <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                  {copy.simpleBooking.selectDoctor}
-                </label>
-                {(() => {
-                  const symptomText = simpleSymptomManual.trim();
-                  const docList = symptomText
-                    ? getDoctorsForManualSymptom(symptomText, activeDoctors).doctors
-                    : simpleSymptomType
-                      ? getDoctorsForSymptomType(simpleSymptomType, activeDoctors).doctors
-                      : activeDoctors.slice(0, 4);
-                  return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {docList.map((doc) => (
-                        <button
-                          key={doc.id}
-                          type="button"
-                          onClick={() => {
-                            setSimpleSelectedDoctorId(doc.id);
-                            const dates = getAvailableDatesForDoctor(doc.availableDays);
-                            setSimpleBookingDate(dates[0] ?? '');
-                            setSimpleSelectedSlot(doc.availability[0] ?? '');
-                          }}
-                          className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${
-                            simpleSelectedDoctorId === doc.id
-                              ? 'border-emerald-500 bg-emerald-50 shadow-sm'
-                              : 'border-slate-200 bg-white hover:border-emerald-300'
-                          }`}
-                        >
-                          {brokenImages[doc.id] ? (
-                            <div className="h-10 w-10 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
-                              <span className="text-emerald-700 font-bold text-sm">
-                                {doc.name.split(' ').map((n) => n[0]).join('')}
-                              </span>
-                            </div>
-                          ) : (
-                            <img
-                              src={doc.avatar}
-                              alt={doc.name}
-                              onError={() => setBrokenImages((prev) => ({ ...prev, [doc.id]: true }))}
-                              className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <span className="block text-sm font-bold text-slate-900 truncate">{doc.name}</span>
-                            <span className="block text-xs text-emerald-700 font-semibold truncate">{doc.specialty}</span>
-                            {doc.availableDays && doc.availableDays.length > 0 && (
-                              <span className="block text-xs text-slate-400 mt-0.5">
-                                {doc.availableDays.join(' · ')}
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Day & Time — shown only after doctor selected */}
-              {simpleSelectedDoctor && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
-                  {/* Available Days (Interactive Calendar) */}
-                  <div className="space-y-2">
-                    <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                      {copy.simpleBooking.selectDate}
-                    </label>
-                    <input
-                      type="date"
-                      value={simpleBookingDate}
-                      onChange={(e) => setSimpleBookingDate(e.target.value)}
-                      min={new Date().toISOString().split('T')[0]}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-extrabold text-slate-800 focus:outline-none focus:bg-white focus:border-emerald-500 font-mono shadow-sm transition-all"
-                    />
-                    {(() => {
-                      if (!simpleBookingDate) return null;
-                      const selectedDayName = getDayName(simpleBookingDate);
-                      const isAvailable = !simpleSelectedDoctor.availableDays || 
-                                          simpleSelectedDoctor.availableDays.length === 0 || 
-                                          simpleSelectedDoctor.availableDays.includes(selectedDayName);
-                      if (!isAvailable) {
-                        return (
-                          <p className="text-xs text-rose-500 font-bold mt-1">
-                            Doctor is not available on this day. Available days: {simpleSelectedDoctor.availableDays?.join(', ')}
-                          </p>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
-
-                  {/* Time Slots */}
-                  <div className="space-y-2">
-                    <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
-                      {copy.simpleBooking.selectTime}
-                    </label>
-                    {simpleSelectedDoctor.availability.length === 0 ? (
-                      <p className="text-sm text-rose-500 font-semibold">{copy.simpleBooking.noSlots}</p>
-                    ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {(() => {
-                          const availableSlots = simpleSelectedDoctor.availability.filter((slot) => {
-                            const isBooked = appointments.some(app => 
-                              app.doctorName === simpleSelectedDoctor.name &&
-                              app.date === simpleBookingDate &&
-                              normalizeTime(app.time) === normalizeTime(slot) &&
-                              app.status !== 'Cancelled'
-                            );
-                            return !isBooked;
-                          });
-                          if (availableSlots.length === 0) {
-                            return <p className="text-sm text-rose-500 font-semibold">No slots available for this day</p>;
-                          }
-                          return availableSlots.map((slot) => (
-                            <button
-                              key={slot}
-                              type="button"
-                              onClick={() => setSimpleSelectedSlot(slot)}
-                              className={`px-3 py-2 rounded-xl border text-sm font-bold font-mono transition-all ${
-                                simpleSelectedSlot === slot
-                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300'
-                              }`}
-                            >
-                              {slot}
-                            </button>
-                          ));
-                        })()}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Book Button */}
-              <div className="pt-2 border-t border-slate-100">
-                <Button
-                  onClick={handleSimpleBook}
-                  disabled={
-                    isBooking ||
-                    !validatePatientDetails(patientName, patientMobile) ||
-                    !(simpleSymptomType || simpleSymptomManual.trim()) ||
-                    !simpleSelectedDoctorId ||
-                    !simpleBookingDate ||
-                    !simpleSelectedSlot ||
-                    (simpleSelectedDoctor && 
-                     simpleSelectedDoctor.availableDays && 
-                     simpleSelectedDoctor.availableDays.length > 0 && 
-                     !simpleSelectedDoctor.availableDays.includes(getDayName(simpleBookingDate)))
-                  }
-                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {isBooking ? (
-                    <>
-                      <RefreshCw size={16} className="animate-spin text-white" />
-                      {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle className="h-4 w-4" />
-                      {copy.simpleBooking.bookButton}
-                    </>
-                  )}
-                </Button>
-              </div>
-            </div>
-          </article>
-          </motion.div>
-        )}
-
-
-        {bookingMode === 'advanced' && (
-          <motion.div
-            key="advanced-booking"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.25 }}
-          >
-        {/* --- ADVANCED AI BOOKING --- */}
-          <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
-              <div>
-                <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
-                  {copy.advancedBooking.sectionTitle}
-                </h3>
-                <p className="text-base text-slate-500 font-medium mt-1">{copy.advancedBooking.sectionSubtitle}</p>
-              </div>
-              <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">
-                {copy.booking.nlpBadge}
-              </span>
-            </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 w-full pt-6">
-          {/* Left: symptom form */}
-          <div className="lg:col-span-7">
-              <div className="space-y-5 text-left h-full">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
-                      {copy.booking.patientName}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={patientName}
-                        onChange={(e) => setPatientName(e.target.value)}
-                        placeholder={copy.booking.patientNamePlaceholder}
-                        className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed shadow-sm transition-all"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
-                      {copy.booking.mobile}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="tel"
-                        value={patientMobile}
-                        onChange={(e) => {
-                          let value = e.target.value.replace(/\D/g, '');
-                          while (value.length > 0 && !['6', '7', '8', '9'].includes(value.charAt(0))) {
-                            value = value.substring(1);
-                          }
-                          const finalValue = value.slice(0, 10);
-                          setPatientMobile(finalValue);
-                          if (finalValue.length < 10) {
-                            setMobileError(copy.booking.mobileError10);
-                          } else {
-                            setMobileError('');
-                          }
-                        }}
-                        placeholder={copy.booking.mobilePlaceholder}
-                        className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500'} rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 placeholder-slate-400 leading-relaxed shadow-sm transition-all`}
-                      />
-                    </div>
-                    {mobileError && (
-                      <p className="text-base text-rose-500 font-bold block mt-1">{mobileError}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
-                      Gender
-                    </label>
-                    <select
-                      value={patientGender}
-                      onChange={(e: any) => setPatientGender(e.target.value)}
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
-                    >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
-                      Date of Birth
-                    </label>
-                    <input
-                      type="date"
-                      value={patientDob}
-                      onChange={(e) => setPatientDob(e.target.value)}
-                      max={new Date().toISOString().split('T')[0]}
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm transition-all"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
-                      Email
-                    </label>
-                    <input
-                      type="email"
-                      value={patientEmail}
-                      onChange={(e) => setPatientEmail(e.target.value)}
-                      placeholder="patient@example.com"
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 shadow-sm transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
-                    {copy.booking.complaint}
-                  </label>
-                  <div className="relative">
-                    <textarea
-                      rows={4}
-                      value={symptomsInput}
-                      onChange={(e) => setSymptomsInput(e.target.value)}
-                      placeholder={copy.booking.complaintPlaceholder}
-                      className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-4 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed"
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSymptomsInput(copy.dictatedSymptomText);
-                        triggerToast(copy.toasts.dictatedAdded);
-                      }}
-                      className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-slate-50 border border-slate-200 hover:border-indigo-500/50 flex items-center justify-center text-slate-500 hover:text-indigo-605 transition-colors shadow-sm cursor-pointer"
-                      title={copy.booking.voiceSimTitle}
-                    >
-                      <Mic className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  {/* Clickable Quick-Fill Demo Chips */}
-                  <div className="space-y-1.5 pt-1 text-left">
-                    <span className="text-base font-bold text-slate-400 uppercase tracking-wider block">
-                      {copy.booking.sampleHint}
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {copy.samples.map((sample, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => {
-                            setSymptomsInput(sample.text);
-                            triggerToast(copy.toasts.sampleLoaded(sample.label));
-                          }}
-                          className="px-2.5 py-1.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-xl text-base font-semibold text-slate-600 hover:text-indigo-600 transition-all cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
-                        >
-                          {sample.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <Button
-                    onClick={handleSymptomAnalyze}
-                    disabled={isAnalyzing || !symptomsInput.trim()}
-                    className="w-full py-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-base text-white flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-600/15"
-                  >
-                    {isAnalyzing ? (
-                      <>
-                        <RefreshCw size={16} className="animate-spin text-white" />
-                        {copy.booking.analyzeLoading}
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={16} className="text-white" />
-                        {copy.booking.analyzeButton}
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-          </div>
-
-          {/* Right: diagnostic console */}
-          <div className="lg:col-span-5">
-            <AnimatePresence mode="wait">
-              {!analysisResult ? (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  className="h-full min-h-[420px] lg:min-h-full rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-8 flex flex-col items-center justify-center text-center space-y-4"
-                >
-                  <div className="h-16 w-16 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 shadow-inner">
-                    <Activity className="h-6 w-6" />
-                  </div>
-                  <div className="space-y-1">
-                    <h4 className="text-base font-black text-slate-700">{copy.booking.consoleIdleTitle}</h4>
-                    <p className="text-base text-slate-500 max-w-[240px] leading-relaxed">
-                      {copy.booking.consoleIdleDesc}
-                    </p>
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 15 }}
-                  className="rounded-3xl border border-indigo-500/10 bg-indigo-50/30 p-6 md:p-8 shadow-md space-y-6 text-left"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 border border-indigo-500/20">
-                      <Activity className="h-4. w-4 text-indigo-605" />
-                    </div>
+            {bookingMode === 'quick' && (
+              <motion.div
+                key="quick-booking"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
+                {/* --- QUICK BOOKING --- */}
+                <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
                     <div>
-                      <h4 className="text-base font-black text-slate-900">{copy.booking.assessmentTitle}</h4>
-                      <p className="text-base text-slate-500">{copy.booking.assessmentSubtitle}</p>
+                      <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
+                        {copy.simpleBooking.sectionTitle}
+                      </h3>
+                      <p className="text-base text-slate-500 font-medium mt-1">{copy.simpleBooking.sectionSubtitle}</p>
                     </div>
+                    <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {copy.simpleBooking.quickBadge}
+                    </span>
                   </div>
 
-                  {/* Urgency Badge & Confidence */}
-                  <div className="grid grid-cols-2 gap-3 text-left">
-                    <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
-                      <span className="text-sm uppercase text-slate-400 font-bold block mb-1">{copy.booking.triageLevel}</span>
-                      <span className={`text-base font-black tracking-wide uppercase ${analysisResult.urgency === 'Critical' ? 'text-rose-600' :
-                        analysisResult.urgency === 'High' ? 'text-amber-600' :
-                          analysisResult.urgency === 'Medium' ? 'text-cyan-605' : 'text-emerald-600'
-                        } flex items-center gap-1`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${analysisResult.urgency === 'Critical' ? 'bg-rose-500 animate-ping' :
-                          analysisResult.urgency === 'High' ? 'bg-amber-500' : 'bg-cyan-500'
-                          }`} />
-                        {copy.status.urgency[analysisResult.urgency as 'Low' | 'Medium' | 'High' | 'Critical']}
-                      </span>
+                  <div className="space-y-6 pt-6">
+                    {/* Patient Details */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                          {copy.booking.patientName}
+                        </label>
+                        <input
+                          type="text"
+                          value={patientName}
+                          onChange={(e) => setPatientName(e.target.value)}
+                          placeholder={copy.booking.patientNamePlaceholder}
+                          className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                          {copy.booking.mobile}
+                        </label>
+                        <input
+                          type="tel"
+                          value={patientMobile}
+                          onChange={(e) => {
+                            let value = e.target.value.replace(/\D/g, '');
+                            while (value.length > 0 && !['6', '7', '8', '9'].includes(value.charAt(0))) {
+                              value = value.substring(1);
+                            }
+                            const finalValue = value.slice(0, 10);
+                            setPatientMobile(finalValue);
+                            if (finalValue.length > 0 && finalValue.length < 10) {
+                              setMobileError(copy.booking.mobileError10);
+                            } else {
+                              setMobileError('');
+                            }
+                          }}
+                          placeholder={copy.booking.mobilePlaceholder}
+                          className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500' : 'border-slate-200 focus:border-emerald-500'} rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-emerald-500 placeholder-slate-400`}
+                        />
+                        {mobileError && <p className="text-sm text-rose-500 font-bold">{mobileError}</p>}
+                      </div>
                     </div>
 
-                    <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
-                      <span className="text-sm uppercase text-slate-400 font-bold block mb-1">{copy.booking.aiMatchScore}</span>
-                      <span className="text-base font-black text-indigo-600 font-mono">
-                        {analysisResult.confidenceScore}{copy.common.percent} {copy.booking.confidenceSuffix}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Mapped Department */}
-                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-1 shadow-sm">
-                    <span className="text-sm uppercase text-slate-400 font-bold block">{copy.booking.targetSpecialty}</span>
-                    <p className="text-base font-bold text-slate-900 leading-relaxed">
-                      {analysisResult.specialty} ({analysisResult.department})
-                    </p>
-                    <p className="text-base text-slate-500 leading-relaxed mt-1">
-                      {analysisResult.explanation}
-                    </p>
-                  </div>
-
-                  {/* Recommendation Doctor Card */}
-                  {(() => {
-                    let matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId);
-                    if (!matchedDoc && analysisResult && analysisResult.suggestedDoctorId) {
-                      matchedDoc = activeDoctors.find(d => d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase()));
-                    }
-                    if (!matchedDoc && analysisResult) {
-                      matchedDoc = {
-                        id: analysisResult.suggestedDoctorId,
-                        name: analysisResult.suggestedDoctorName,
-                        specialty: analysisResult.specialty,
-                        department: analysisResult.department,
-                        experience: '8 years',
-                        rating: 4.8,
-                        patientsServed: 1200,
-                        availability: (analysisResult.available_slots || []).map((s: any) => s.appointment_time),
-                        availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-                        aiRecommendation: `Top specialist recommended by AI.`,
-                        isAiRecommended: true,
-                        avatar: 'https://images.unsplash.com/photo-1594824813573-246434de83fb?w=150&auto=format&fit=crop&q=60',
-                        email: `${analysisResult.suggestedDoctorName.toLowerCase().replace(/[\s\.]+/g, '')}@nexacare.ai`,
-                        phone: '+1 555-0101'
-                      };
-                    }
-                    if (!matchedDoc) {
-                      matchedDoc = activeDoctors[0];
-                    }
-
-                    // Related Doctors List
-                    let relatedDoctorsList = activeDoctors.filter(d => 
-                      analysisResult && (
-                        d.specialty.toLowerCase().includes(analysisResult.specialty.toLowerCase()) ||
-                        analysisResult.specialty.toLowerCase().includes(d.specialty.toLowerCase()) ||
-                        d.department.toLowerCase().includes(analysisResult.department.toLowerCase()) ||
-                        analysisResult.department.toLowerCase().includes(d.department.toLowerCase())
-                      )
-                    );
-                    if (relatedDoctorsList.length === 0) {
-                      relatedDoctorsList = matchedDoc ? [matchedDoc] : activeDoctors;
-                    }
-                    if (matchedDoc && !relatedDoctorsList.some(d => d.id === matchedDoc.id)) {
-                      relatedDoctorsList.unshift(matchedDoc);
-                    }
-
-                    return (
-                      <div className="space-y-4">
-                        <div>
-                          <label className="text-sm uppercase font-bold text-slate-400 block mb-1.5">
-                            {copy.booking.recommendedSpecialist} / Choose Doctor
-                          </label>
-                          <select
-                            value={selectedDoctorId}
-                            onChange={(e) => {
-                              setSelectedDoctorId(e.target.value);
-                            }}
-                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold mb-3 shadow-sm transition-all"
+                    {/* Symptoms */}
+                    <div className="space-y-2">
+                      <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                        {copy.simpleBooking.symptomTypeLabel}
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={simpleSymptomManual}
+                        onChange={(e) => {
+                          setSimpleSymptomManual(e.target.value);
+                          if (e.target.value.trim()) setSimpleSymptomType('');
+                        }}
+                        placeholder={copy.simpleBooking.manualSymptomPlaceholder}
+                        className="w-full bg-slate-50/50 border border-slate-200 rounded-xl p-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400 leading-relaxed"
+                      />
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {copy.simpleBooking.symptomTypes.map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            onClick={() => { setSimpleSymptomType(opt.key); setSimpleSymptomManual(''); }}
+                            className={`px-3 py-1.5 rounded-lg border text-sm font-semibold transition-all ${simpleSymptomType === opt.key
+                                ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300'
+                              }`}
                           >
-                            {relatedDoctorsList.map(d => (
-                              <option key={d.id} value={d.id}>
-                                {d.name} ({d.specialty})
-                              </option>
-                            ))}
-                          </select>
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
-                          <div className="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/50 flex items-center gap-3.5 shadow-sm">
-                            {brokenImages[matchedDoc.id] ? (
-                              <div className="h-10 w-10 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center shrink-0">
-                                <span className="text-indigo-600 font-bold text-base">
-                                  {matchedDoc.name.split(' ').map(n => n[0]).join('')}
-                                </span>
-                              </div>
-                            ) : (
-                              <img
-                                src={matchedDoc.avatar}
-                                alt={matchedDoc.name}
-                                onError={() => setBrokenImages(prev => ({ ...prev, [matchedDoc.id]: true }))}
-                                className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shrink-0"
-                              />
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
-                              <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
-                              <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
-                                <Smile className="h-3 w-3 text-emerald-500" />
-                                {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
-                              </span>
-                            </div>
+                    {/* Doctor Selection */}
+                    {(() => {
+                      const symptomText = simpleSymptomManual.trim();
+                      if (!symptomText && !simpleSymptomType) {
+                        return null;
+                      }
+                      const docList = symptomText
+                        ? getDoctorsForManualSymptom(symptomText, activeDoctors).doctors
+                        : getDoctorsForSymptomType(simpleSymptomType, activeDoctors).doctors;
+                      return (
+                        <div className="space-y-2">
+                          <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                            {copy.simpleBooking.selectDoctor}
+                          </label>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {docList.map((doc) => (
+                              <button
+                                key={doc.id}
+                                type="button"
+                                onClick={() => {
+                                  setSimpleSelectedDoctorId(doc.id);
+                                  const dates = getAvailableDatesForDoctor(doc.availableDays);
+                                  setSimpleBookingDate(dates[0] ?? '');
+                                  setSimpleSelectedSlot(doc.availability[0] ?? '');
+                                }}
+                                className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${simpleSelectedDoctorId === doc.id
+                                    ? 'border-emerald-500 bg-emerald-50 shadow-sm'
+                                    : 'border-slate-200 bg-white hover:border-emerald-300'
+                                  }`}
+                              >
+                                {brokenImages[doc.id] ? (
+                                  <div className="h-10 w-10 rounded-lg bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                                    <span className="text-emerald-700 font-bold text-sm">
+                                      {doc.name.split(' ').map((n) => n[0]).join('')}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <img
+                                    src={doc.avatar}
+                                    alt={doc.name}
+                                    onError={() => setBrokenImages((prev) => ({ ...prev, [doc.id]: true }))}
+                                    className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                  />
+                                )}
+                                <div className="min-w-0">
+                                  <span className="block text-sm font-bold text-slate-900 truncate">{doc.name}</span>
+                                  <span className="block text-xs text-emerald-700 font-semibold truncate">{doc.specialty}</span>
+                                  {doc.availableDays && doc.availableDays.length > 0 && (
+                                    <span className="block text-xs text-slate-400 mt-0.5">
+                                      {doc.availableDays.join(' · ')}
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+                            ))}
                           </div>
                         </div>
+                      );
+                    })()}
 
-                        {/* Date & Time Pickers */}
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectDate}</span>
-                            {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
-                              <select
-                                value={bookingDate}
-                                onChange={(e) => {
-                                  setBookingDate(e.target.value);
-                                  const slotsForDate = analysisResult.available_slots.filter((s: any) => {
-                                    if (s.appointment_date !== e.target.value) return false;
-                                    const isBooked = appointments.some(app => 
-                                      app.doctorName === matchedDoc.name &&
-                                      app.date === e.target.value &&
-                                      normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
-                                      app.status !== 'Cancelled'
-                                    );
-                                    return !isBooked;
-                                  });
-                                  if (slotsForDate.length > 0) {
-                                    setSelectedSlot(slotsForDate[0].appointment_time);
-                                  }
-                                }}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
-                              >
-                                {Array.from(new Set(analysisResult.available_slots.map((s: any) => s.appointment_date))).map((date: any) => (
-                                  <option key={date} value={date}>{formatBookingDate(date, lang)}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                type="date"
-                                value={bookingDate}
-                                onChange={(e) => setBookingDate(e.target.value)}
-                                min={new Date().toISOString().split('T')[0]}
-                                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
-                              />
-                            )}
-                            {(() => {
-                              if (!bookingDate) return null;
-                              const selectedDayName = getDayName(bookingDate);
-                              const isAvailable = !matchedDoc.availableDays || 
-                                                  matchedDoc.availableDays.length === 0 || 
-                                                  matchedDoc.availableDays.includes(selectedDayName);
-                              if (!isAvailable) {
-                                return (
-                                  <p className="text-xs text-rose-500 font-bold mt-1">
-                                    Doctor is not available on this day. Available days: {matchedDoc.availableDays?.join(', ')}
-                                  </p>
-                                );
-                              }
-                              return null;
-                            })()}
-                          </div>
+                    {/* Day & Time — shown only after doctor selected */}
+                    {simpleSelectedDoctor && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
+                        {/* Available Days (Interactive Calendar) */}
+                        <div className="space-y-2">
+                          <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                            {copy.simpleBooking.selectDate}
+                          </label>
+                          <input
+                            type="date"
+                            value={simpleBookingDate}
+                            onChange={(e) => setSimpleBookingDate(e.target.value)}
+                            min={new Date().toISOString().split('T')[0]}
+                            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-extrabold text-slate-800 focus:outline-none focus:bg-white focus:border-emerald-500 font-mono shadow-sm transition-all"
+                          />
+                          {(() => {
+                            if (!simpleBookingDate) return null;
+                            const selectedDayName = getDayName(simpleBookingDate);
+                            const isAvailable = !simpleSelectedDoctor.availableDays ||
+                              simpleSelectedDoctor.availableDays.length === 0 ||
+                              simpleSelectedDoctor.availableDays.includes(selectedDayName);
+                            if (!isAvailable) {
+                              return (
+                                <p className="text-xs text-rose-500 font-bold mt-1">
+                                  Doctor is not available on this day. Available days: {simpleSelectedDoctor.availableDays?.join(', ')}
+                                </p>
+                              );
+                            }
+                            return null;
+                          })()}
+                        </div>
 
-                          <div>
-                            <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectSlot}</span>
-                            {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
-                              (() => {
-                                const slotsForDate = analysisResult.available_slots.filter((s: any) => {
-                                  if (s.appointment_date !== bookingDate) return false;
-                                  const isBooked = appointments.some(app => 
-                                    app.doctorName === matchedDoc.name &&
-                                    app.date === bookingDate &&
-                                    normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
-                                    app.status !== 'Cancelled'
-                                  );
-                                  return !isBooked;
-                                });
-                                return slotsForDate.length === 0 ? (
-                                  <select
-                                    disabled
-                                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
-                                  >
-                                    <option>No slots available</option>
-                                  </select>
-                                ) : (
-                                  <select
-                                    value={selectedSlot}
-                                    onChange={(e) => setSelectedSlot(e.target.value)}
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
-                                  >
-                                    {slotsForDate.map((s: any) => (
-                                      <option key={s.appointment_time} value={s.appointment_time}>
-                                        {(() => {
-                                          const [hoursStr, minutesStr] = s.appointment_time.split(':');
-                                          let hours = parseInt(hoursStr, 10);
-                                          const minutes = minutesStr ? parseInt(minutesStr, 10) : 0;
-                                          const modifier = hours >= 12 ? 'PM' : 'AM';
-                                          if (hours > 12) hours -= 12;
-                                          if (hours === 0) hours = 12;
-                                          const pad = (num: number) => String(num).padStart(2, '0');
-                                          return `${pad(hours)}:${pad(minutes)} ${modifier}`;
-                                        })()}
-                                      </option>
-                                    ))}
-                                  </select>
-                                );
-                              })()
-                            ) : (
-                              (() => {
-                                const availableSlots = matchedDoc.availability.filter(slot => {
-                                  const isBooked = appointments.some(app => 
-                                    app.doctorName === matchedDoc.name &&
-                                    app.date === bookingDate &&
+                        {/* Time Slots */}
+                        <div className="space-y-2">
+                          <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
+                            {copy.simpleBooking.selectTime}
+                          </label>
+                          {simpleSelectedDoctor.availability.length === 0 ? (
+                            <p className="text-sm text-rose-500 font-semibold">{copy.simpleBooking.noSlots}</p>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              {(() => {
+                                const availableSlots = simpleSelectedDoctor.availability.filter((slot) => {
+                                  const isBooked = appointments.some(app =>
+                                    app.doctorName === simpleSelectedDoctor.name &&
+                                    app.date === simpleBookingDate &&
                                     normalizeTime(app.time) === normalizeTime(slot) &&
                                     app.status !== 'Cancelled'
                                   );
                                   return !isBooked;
                                 });
-                                return availableSlots.length === 0 ? (
-                                  <select
-                                    disabled
-                                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                if (availableSlots.length === 0) {
+                                  return <p className="text-sm text-rose-500 font-semibold">No slots available for this day</p>;
+                                }
+                                return availableSlots.map((slot) => (
+                                  <button
+                                    key={slot}
+                                    type="button"
+                                    onClick={() => setSimpleSelectedSlot(slot)}
+                                    className={`px-3 py-2 rounded-xl border text-sm font-bold font-mono transition-all ${simpleSelectedSlot === slot
+                                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-300'
+                                      }`}
                                   >
-                                    <option>No slots available</option>
-                                  </select>
-                                ) : (
-                                  <select
-                                    value={selectedSlot}
-                                    onChange={(e) => setSelectedSlot(e.target.value)}
-                                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
-                                  >
-                                    {availableSlots.map(s => (
-                                      <option key={s} value={s}>{s}</option>
-                                    ))}
-                                  </select>
-                                );
-                              })()
-                            )}
-                          </div>
+                                    {slot}
+                                  </button>
+                                ));
+                              })()}
+                            </div>
+                          )}
                         </div>
+                      </div>
+                    )}
 
-                        {/* Document Upload Field */}
-                        <div className="space-y-1.5 text-left">
-                          <span className="text-sm uppercase font-bold text-slate-400 block mb-1">
-                            Upload Clinical Report / Labs (Optional)
-                          </span>
-                          <div className="relative">
-                            <label className="flex items-center justify-center gap-2 p-3.5 rounded-2xl border border-dashed border-indigo-200 bg-white hover:bg-indigo-50/20 cursor-pointer transition-all shadow-sm">
+                    {/* Book Button */}
+                    <div className="pt-2 border-t border-slate-100">
+                      <Button
+                        onClick={handleSimpleBook}
+                        disabled={
+                          isBooking ||
+                          !validatePatientDetails(patientName, patientMobile) ||
+                          !(simpleSymptomType || simpleSymptomManual.trim()) ||
+                          !simpleSelectedDoctorId ||
+                          !simpleBookingDate ||
+                          !simpleSelectedSlot ||
+                          (simpleSelectedDoctor &&
+                            simpleSelectedDoctor.availableDays &&
+                            simpleSelectedDoctor.availableDays.length > 0 &&
+                            !simpleSelectedDoctor.availableDays.includes(getDayName(simpleBookingDate)))
+                        }
+                        className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {isBooking ? (
+                          <>
+                            <RefreshCw size={16} className="animate-spin text-white" />
+                            {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle className="h-4 w-4" />
+                            {copy.simpleBooking.bookButton}
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </article>
+              </motion.div>
+            )}
+
+
+            {bookingMode === 'advanced' && (
+              <motion.div
+                key="advanced-booking"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.25 }}
+              >
+                {/* --- ADVANCED AI BOOKING --- */}
+                <article className="w-full rounded-2xl border border-slate-200 bg-white p-6 md:p-8 shadow-md">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-6 border-b border-slate-100">
+                    <div>
+                      <h3 className="text-xl font-extrabold uppercase tracking-wide text-slate-900">
+                        {copy.advancedBooking.sectionTitle}
+                      </h3>
+                      <p className="text-base text-slate-500 font-medium mt-1">{copy.advancedBooking.sectionSubtitle}</p>
+                    </div>
+                    <span className="shrink-0 text-sm font-bold py-1 px-3 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200">
+                      {copy.booking.nlpBadge}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 w-full pt-6">
+                    {/* Left: symptom form */}
+                    <div className="lg:col-span-7">
+                      <div className="space-y-5 text-left h-full">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div className="space-y-2">
+                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                              {copy.booking.patientName}
+                            </label>
+                            <div className="relative">
                               <input
-                                type="file"
+                                type="text"
+                                value={patientName}
+                                onChange={(e) => setPatientName(e.target.value)}
+                                placeholder={copy.booking.patientNamePlaceholder}
+                                className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed shadow-sm transition-all"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                              {copy.booking.mobile}
+                            </label>
+                            <div className="relative">
+                              <input
+                                type="tel"
+                                value={patientMobile}
                                 onChange={(e) => {
-                                  if (e.target.files && e.target.files[0]) {
-                                    setUploadedFile(e.target.files[0]);
-                                    setFileName(e.target.files[0].name);
-                                    triggerToast(copy.toasts.fileUploaded(e.target.files[0].name));
+                                  let value = e.target.value.replace(/\D/g, '');
+                                  while (value.length > 0 && !['6', '7', '8', '9'].includes(value.charAt(0))) {
+                                    value = value.substring(1);
+                                  }
+                                  const finalValue = value.slice(0, 10);
+                                  setPatientMobile(finalValue);
+                                  if (finalValue.length < 10) {
+                                    setMobileError(copy.booking.mobileError10);
+                                  } else {
+                                    setMobileError('');
                                   }
                                 }}
-                                className="hidden"
+                                placeholder={copy.booking.mobilePlaceholder}
+                                className={`w-full bg-slate-50/50 border ${mobileError ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500' : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500'} rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:ring-1 placeholder-slate-400 leading-relaxed shadow-sm transition-all`}
                               />
-                              <div className="flex items-center gap-2">
-                                <div className="h-6 w-6 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0 border border-indigo-200">
-                                  <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    fill="none"
-                                    viewBox="0 0 24 24"
-                                    strokeWidth="2.5"
-                                    stroke="currentColor"
-                                    className="h-3.5 w-3.5 text-indigo-600"
-                                  >
-                                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
-                                  </svg>
-                                </div>
-                                <span className="text-base font-bold text-slate-700">
-                                  {fileName ? fileName : copy.booking.uploadLabel}
-                                </span>
-                              </div>
-                            </label>
-                            {fileName && (
-                              <button
-                                onClick={() => {
-                                  setUploadedFile(null);
-                                  setFileName('');
-                                }}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-500 rounded-full hover:bg-slate-100 shrink-0"
-                                type="button"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
+                            </div>
+                            {mobileError && (
+                              <p className="text-base text-rose-500 font-bold block mt-1">{mobileError}</p>
                             )}
                           </div>
                         </div>
 
-                        {/* Health insights list */}
-                        <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-2 shadow-sm">
-                          <span className="text-sm uppercase text-indigo-600 font-bold block tracking-wider">
-                            {copy.booking.insightsTitle}
-                          </span>
-                          <ul className="space-y-1.5">
-                            {analysisResult.insights.map((ins: any, idx: number) => (
-                              <li key={idx} className="text-base text-slate-600 leading-relaxed flex items-start gap-1.5">
-                                <ChevronRight className="h-3 w-3 text-indigo-500 shrink-0 mt-0.5" />
-                                {ins}
-                              </li>
-                            ))}
-                          </ul>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div className="space-y-2">
+                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                              Gender
+                            </label>
+                            <select
+                              value={patientGender}
+                              onChange={(e: any) => setPatientGender(e.target.value)}
+                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 shadow-sm transition-all"
+                            >
+                              <option value="Male">Male</option>
+                              <option value="Female">Female</option>
+                              <option value="Other">Other</option>
+                            </select>
+                          </div>
+
+                          <div className="space-y-2">
+                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                              Date of Birth
+                            </label>
+                            <input
+                              type="date"
+                              value={patientDob}
+                              onChange={(e) => setPatientDob(e.target.value)}
+                              max={new Date().toISOString().split('T')[0]}
+                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-mono shadow-sm transition-all"
+                            />
+                          </div>
+
+                          <div className="space-y-2">
+                            <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                              Email
+                            </label>
+                            <input
+                              type="email"
+                              value={patientEmail}
+                              onChange={(e) => setPatientEmail(e.target.value)}
+                              placeholder="patient@example.com"
+                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 shadow-sm transition-all"
+                            />
+                          </div>
                         </div>
 
-                        <div className="flex gap-2">
+                        <div className="space-y-2">
+                          <label className="text-base uppercase font-bold text-slate-500 tracking-wider block">
+                            {copy.booking.complaint}
+                          </label>
+                          <div className="relative">
+                            <textarea
+                              rows={4}
+                              value={symptomsInput}
+                              onChange={(e) => setSymptomsInput(e.target.value)}
+                              placeholder={copy.booking.complaintPlaceholder}
+                              className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl p-4 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed"
+                            />
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSymptomsInput(copy.dictatedSymptomText);
+                                triggerToast(copy.toasts.dictatedAdded);
+                              }}
+                              className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-slate-50 border border-slate-200 hover:border-indigo-500/50 flex items-center justify-center text-slate-500 hover:text-indigo-605 transition-colors shadow-sm cursor-pointer"
+                              title={copy.booking.voiceSimTitle}
+                            >
+                              <Mic className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          {/* Clickable Quick-Fill Demo Chips */}
+                          <div className="space-y-1.5 pt-1 text-left">
+                            <span className="text-base font-bold text-slate-400 uppercase tracking-wider block">
+                              {copy.booking.sampleHint}
+                            </span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {copy.samples.map((sample, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => {
+                                    setSymptomsInput(sample.text);
+                                    triggerToast(copy.toasts.sampleLoaded(sample.label));
+                                  }}
+                                  className="px-2.5 py-1.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-xl text-base font-semibold text-slate-600 hover:text-indigo-600 transition-all cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
+                                >
+                                  {sample.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="pt-2">
                           <Button
-                            onClick={() => handleBookAppointment(matchedDoc, bookingDate, selectedSlot, symptomsInput, analysisResult.urgency)}
-                            disabled={
-                              isBooking ||
-                              !bookingDate ||
-                              !selectedSlot ||
-                              (matchedDoc && 
-                               matchedDoc.availableDays && 
-                               matchedDoc.availableDays.length > 0 && 
-                               !matchedDoc.availableDays.includes(getDayName(bookingDate)))
-                            }
-                            className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer disabled:opacity-50 flex items-center justify-center"
+                            onClick={handleSymptomAnalyze}
+                            disabled={isAnalyzing || !symptomsInput.trim()}
+                            className="w-full py-6 rounded-2xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-base text-white flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-600/15"
                           >
-                            {isBooking ? (
+                            {isAnalyzing ? (
                               <>
-                                <RefreshCw size={16} className="animate-spin text-white mr-2" />
-                                {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                                <RefreshCw size={16} className="animate-spin text-white" />
+                                {copy.booking.analyzeLoading}
                               </>
                             ) : (
-                              copy.booking.lockAppointment
+                              <>
+                                <Sparkles size={16} className="text-white" />
+                                {copy.booking.analyzeButton}
+                              </>
                             )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            onClick={() => setAnalysisResult(null)}
-                            className="py-3 px-4 rounded-xl border border-slate-200 text-slate-555 hover:bg-slate-50 text-base cursor-pointer"
-                          >
-                            {copy.booking.reset}
                           </Button>
                         </div>
                       </div>
-                    );
-                  })()}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-          </div>
-          </article>
-          </motion.div>
-        )}
+                    </div>
+
+                    {/* Right: diagnostic console */}
+                    <div className="lg:col-span-5">
+                      <AnimatePresence mode="wait">
+                        {!analysisResult ? (
+                          <motion.div
+                            initial={{ opacity: 0, scale: 0.98 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.98 }}
+                            className="h-full min-h-[420px] lg:min-h-full rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-8 flex flex-col items-center justify-center text-center space-y-4"
+                          >
+                            <div className="h-16 w-16 rounded-full bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 shadow-inner">
+                              <Activity className="h-6 w-6" />
+                            </div>
+                            <div className="space-y-1">
+                              <h4 className="text-base font-black text-slate-700">{copy.booking.consoleIdleTitle}</h4>
+                              <p className="text-base text-slate-500 max-w-[240px] leading-relaxed">
+                                {copy.booking.consoleIdleDesc}
+                              </p>
+                            </div>
+                          </motion.div>
+                        ) : (
+                          <motion.div
+                            initial={{ opacity: 0, y: 15 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 15 }}
+                            className="rounded-3xl border border-indigo-500/10 bg-indigo-50/30 p-6 md:p-8 shadow-md space-y-6 text-left"
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 border border-indigo-500/20">
+                                <Activity className="h-4. w-4 text-indigo-605" />
+                              </div>
+                              <div>
+                                <h4 className="text-base font-black text-slate-900">{copy.booking.assessmentTitle}</h4>
+                                <p className="text-base text-slate-500">{copy.booking.assessmentSubtitle}</p>
+                              </div>
+                            </div>
+
+                            {/* Urgency Badge & Confidence */}
+                            <div className="grid grid-cols-2 gap-3 text-left">
+                              <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
+                                <span className="text-sm uppercase text-slate-400 font-bold block mb-1">{copy.booking.triageLevel}</span>
+                                <span className={`text-base font-black tracking-wide uppercase ${analysisResult.urgency === 'Critical' ? 'text-rose-600' :
+                                  analysisResult.urgency === 'High' ? 'text-amber-600' :
+                                    analysisResult.urgency === 'Medium' ? 'text-cyan-605' : 'text-emerald-600'
+                                  } flex items-center gap-1`}>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${analysisResult.urgency === 'Critical' ? 'bg-rose-500 animate-ping' :
+                                    analysisResult.urgency === 'High' ? 'bg-amber-500' : 'bg-cyan-500'
+                                    }`} />
+                                  {copy.status.urgency[analysisResult.urgency as 'Low' | 'Medium' | 'High' | 'Critical']}
+                                </span>
+                              </div>
+
+                              <div className="p-3 rounded-2xl bg-white border border-slate-200/85 shadow-sm">
+                                <span className="text-sm uppercase text-slate-400 font-bold block mb-1">{copy.booking.aiMatchScore}</span>
+                                <span className="text-base font-black text-indigo-600 font-mono">
+                                  {analysisResult.confidenceScore}{copy.common.percent} {copy.booking.confidenceSuffix}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Mapped Department */}
+                            <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-1 shadow-sm">
+                              <span className="text-sm uppercase text-slate-400 font-bold block">{copy.booking.targetSpecialty}</span>
+                              <p className="text-base font-bold text-slate-900 leading-relaxed">
+                                {analysisResult.specialty} ({analysisResult.department})
+                              </p>
+                              <p className="text-base text-slate-500 leading-relaxed mt-1">
+                                {analysisResult.explanation}
+                              </p>
+                            </div>
+
+                            {/* Recommendation Doctor Card */}
+                            {(() => {
+                              let matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId);
+                              if (!matchedDoc && analysisResult && analysisResult.suggestedDoctorId) {
+                                matchedDoc = activeDoctors.find(d => d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase()));
+                              }
+                              if (!matchedDoc && analysisResult) {
+                                matchedDoc = {
+                                  id: analysisResult.suggestedDoctorId,
+                                  name: analysisResult.suggestedDoctorName,
+                                  specialty: analysisResult.specialty,
+                                  department: analysisResult.department,
+                                  experience: '8 years',
+                                  rating: 4.8,
+                                  patientsServed: 1200,
+                                  availability: (analysisResult.available_slots || []).map((s: any) => s.appointment_time),
+                                  availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+                                  aiRecommendation: `Top specialist recommended by AI.`,
+                                  isAiRecommended: true,
+                                  avatar: 'https://images.unsplash.com/photo-1594824813573-246434de83fb?w=150&auto=format&fit=crop&q=60',
+                                  email: `${analysisResult.suggestedDoctorName.toLowerCase().replace(/[\s\.]+/g, '')}@nexacare.ai`,
+                                  phone: '+1 555-0101'
+                                };
+                              }
+                              if (!matchedDoc) {
+                                matchedDoc = activeDoctors[0];
+                              }
+
+                              // Related Doctors List
+                              let relatedDoctorsList = activeDoctors.filter(d =>
+                                analysisResult && (
+                                  d.specialty.toLowerCase().includes(analysisResult.specialty.toLowerCase()) ||
+                                  analysisResult.specialty.toLowerCase().includes(d.specialty.toLowerCase()) ||
+                                  d.department.toLowerCase().includes(analysisResult.department.toLowerCase()) ||
+                                  analysisResult.department.toLowerCase().includes(d.department.toLowerCase())
+                                )
+                              );
+                              if (relatedDoctorsList.length === 0) {
+                                relatedDoctorsList = matchedDoc ? [matchedDoc] : activeDoctors;
+                              }
+                              if (matchedDoc && !relatedDoctorsList.some(d => d.id === matchedDoc.id)) {
+                                relatedDoctorsList.unshift(matchedDoc);
+                              }
+
+                              return (
+                                <div className="space-y-4">
+                                  <div>
+                                    <label className="text-sm uppercase font-bold text-slate-400 block mb-1.5">
+                                      {copy.booking.recommendedSpecialist} / Choose Doctor
+                                    </label>
+                                    <select
+                                      value={selectedDoctorId}
+                                      onChange={(e) => {
+                                        setSelectedDoctorId(e.target.value);
+                                      }}
+                                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-bold mb-3 shadow-sm transition-all"
+                                    >
+                                      {relatedDoctorsList.map(d => (
+                                        <option key={d.id} value={d.id}>
+                                          {d.name} ({d.specialty})
+                                        </option>
+                                      ))}
+                                    </select>
+
+                                    <div className="p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/50 flex items-center gap-3.5 shadow-sm">
+                                      {brokenImages[matchedDoc.id] ? (
+                                        <div className="h-10 w-10 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center shrink-0">
+                                          <span className="text-indigo-600 font-bold text-base">
+                                            {matchedDoc.name.split(' ').map(n => n[0]).join('')}
+                                          </span>
+                                        </div>
+                                      ) : (
+                                        <img
+                                          src={matchedDoc.avatar}
+                                          alt={matchedDoc.name}
+                                          onError={() => setBrokenImages(prev => ({ ...prev, [matchedDoc.id]: true }))}
+                                          className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shrink-0"
+                                        />
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
+                                        <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
+                                        <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
+                                          <Smile className="h-3 w-3 text-emerald-500" />
+                                          {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
+                                        </span>
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Date & Time Pickers */}
+                                  <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                      <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectDate}</span>
+                                      {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
+                                        <select
+                                          value={bookingDate}
+                                          onChange={(e) => {
+                                            setBookingDate(e.target.value);
+                                            const slotsForDate = analysisResult.available_slots.filter((s: any) => {
+                                              if (s.appointment_date !== e.target.value) return false;
+                                              const isBooked = appointments.some(app =>
+                                                app.doctorName === matchedDoc.name &&
+                                                app.date === e.target.value &&
+                                                normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
+                                                app.status !== 'Cancelled'
+                                              );
+                                              return !isBooked;
+                                            });
+                                            if (slotsForDate.length > 0) {
+                                              setSelectedSlot(slotsForDate[0].appointment_time);
+                                            }
+                                          }}
+                                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                        >
+                                          {Array.from(new Set(analysisResult.available_slots.map((s: any) => s.appointment_date))).map((date: any) => (
+                                            <option key={date} value={date}>{formatBookingDate(date, lang)}</option>
+                                          ))}
+                                        </select>
+                                      ) : (
+                                        <input
+                                          type="date"
+                                          value={bookingDate}
+                                          onChange={(e) => setBookingDate(e.target.value)}
+                                          min={new Date().toISOString().split('T')[0]}
+                                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
+                                        />
+                                      )}
+                                      {(() => {
+                                        if (!bookingDate) return null;
+                                        const selectedDayName = getDayName(bookingDate);
+                                        const isAvailable = !matchedDoc.availableDays ||
+                                          matchedDoc.availableDays.length === 0 ||
+                                          matchedDoc.availableDays.includes(selectedDayName);
+                                        if (!isAvailable) {
+                                          return (
+                                            <p className="text-xs text-rose-500 font-bold mt-1">
+                                              Doctor is not available on this day. Available days: {matchedDoc.availableDays?.join(', ')}
+                                            </p>
+                                          );
+                                        }
+                                        return null;
+                                      })()}
+                                    </div>
+
+                                    <div>
+                                      <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectSlot}</span>
+                                      {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
+                                        (() => {
+                                          const slotsForDate = analysisResult.available_slots.filter((s: any) => {
+                                            if (s.appointment_date !== bookingDate) return false;
+                                            const isBooked = appointments.some(app =>
+                                              app.doctorName === matchedDoc.name &&
+                                              app.date === bookingDate &&
+                                              normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
+                                              app.status !== 'Cancelled'
+                                            );
+                                            return !isBooked;
+                                          });
+                                          return slotsForDate.length === 0 ? (
+                                            <select
+                                              disabled
+                                              className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                            >
+                                              <option>No slots available</option>
+                                            </select>
+                                          ) : (
+                                            <select
+                                              value={selectedSlot}
+                                              onChange={(e) => setSelectedSlot(e.target.value)}
+                                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                            >
+                                              {slotsForDate.map((s: any) => (
+                                                <option key={s.appointment_time} value={s.appointment_time}>
+                                                  {(() => {
+                                                    const [hoursStr, minutesStr] = s.appointment_time.split(':');
+                                                    let hours = parseInt(hoursStr, 10);
+                                                    const minutes = minutesStr ? parseInt(minutesStr, 10) : 0;
+                                                    const modifier = hours >= 12 ? 'PM' : 'AM';
+                                                    if (hours > 12) hours -= 12;
+                                                    if (hours === 0) hours = 12;
+                                                    const pad = (num: number) => String(num).padStart(2, '0');
+                                                    return `${pad(hours)}:${pad(minutes)} ${modifier}`;
+                                                  })()}
+                                                </option>
+                                              ))}
+                                            </select>
+                                          );
+                                        })()
+                                      ) : (
+                                        (() => {
+                                          const availableSlots = matchedDoc.availability.filter(slot => {
+                                            const isBooked = appointments.some(app =>
+                                              app.doctorName === matchedDoc.name &&
+                                              app.date === bookingDate &&
+                                              normalizeTime(app.time) === normalizeTime(slot) &&
+                                              app.status !== 'Cancelled'
+                                            );
+                                            return !isBooked;
+                                          });
+                                          return availableSlots.length === 0 ? (
+                                            <select
+                                              disabled
+                                              className="w-full bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-rose-500 font-bold"
+                                            >
+                                              <option>No slots available</option>
+                                            </select>
+                                          ) : (
+                                            <select
+                                              value={selectedSlot}
+                                              onChange={(e) => setSelectedSlot(e.target.value)}
+                                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                            >
+                                              {availableSlots.map(s => (
+                                                <option key={s} value={s}>{s}</option>
+                                              ))}
+                                            </select>
+                                          );
+                                        })()
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Document Upload Field */}
+                                  <div className="space-y-1.5 text-left">
+                                    <span className="text-sm uppercase font-bold text-slate-400 block mb-1">
+                                      Upload Clinical Report / Labs (Optional)
+                                    </span>
+                                    <div className="relative">
+                                      <label className="flex items-center justify-center gap-2 p-3.5 rounded-2xl border border-dashed border-indigo-200 bg-white hover:bg-indigo-50/20 cursor-pointer transition-all shadow-sm">
+                                        <input
+                                          type="file"
+                                          onChange={(e) => {
+                                            if (e.target.files && e.target.files[0]) {
+                                              setUploadedFile(e.target.files[0]);
+                                              setFileName(e.target.files[0].name);
+                                              triggerToast(copy.toasts.fileUploaded(e.target.files[0].name));
+                                            }
+                                          }}
+                                          className="hidden"
+                                        />
+                                        <div className="flex items-center gap-2">
+                                          <div className="h-6 w-6 rounded-lg bg-indigo-50 flex items-center justify-center shrink-0 border border-indigo-200">
+                                            <svg
+                                              xmlns="http://www.w3.org/2000/svg"
+                                              fill="none"
+                                              viewBox="0 0 24 24"
+                                              strokeWidth="2.5"
+                                              stroke="currentColor"
+                                              className="h-3.5 w-3.5 text-indigo-600"
+                                            >
+                                              <path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" />
+                                            </svg>
+                                          </div>
+                                          <span className="text-base font-bold text-slate-700">
+                                            {fileName ? fileName : copy.booking.uploadLabel}
+                                          </span>
+                                        </div>
+                                      </label>
+                                      {fileName && (
+                                        <button
+                                          onClick={() => {
+                                            setUploadedFile(null);
+                                            setFileName('');
+                                          }}
+                                          className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-rose-500 rounded-full hover:bg-slate-100 shrink-0"
+                                          type="button"
+                                        >
+                                          <X className="h-3.5 w-3.5" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  {/* Health insights list */}
+                                  <div className="p-3.5 rounded-2xl bg-white border border-slate-200/85 space-y-2 shadow-sm">
+                                    <span className="text-sm uppercase text-indigo-600 font-bold block tracking-wider">
+                                      {copy.booking.insightsTitle}
+                                    </span>
+                                    <ul className="space-y-1.5">
+                                      {analysisResult.insights.map((ins: any, idx: number) => (
+                                        <li key={idx} className="text-base text-slate-600 leading-relaxed flex items-start gap-1.5">
+                                          <ChevronRight className="h-3 w-3 text-indigo-500 shrink-0 mt-0.5" />
+                                          {ins}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+
+                                  <div className="flex gap-2">
+                                    <Button
+                                      onClick={() => handleBookAppointment(matchedDoc, bookingDate, selectedSlot, symptomsInput, analysisResult.urgency)}
+                                      disabled={
+                                        isBooking ||
+                                        !bookingDate ||
+                                        !selectedSlot ||
+                                        (matchedDoc &&
+                                          matchedDoc.availableDays &&
+                                          matchedDoc.availableDays.length > 0 &&
+                                          !matchedDoc.availableDays.includes(getDayName(bookingDate)))
+                                      }
+                                      className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-base cursor-pointer disabled:opacity-50 flex items-center justify-center"
+                                    >
+                                      {isBooking ? (
+                                        <>
+                                          <RefreshCw size={16} className="animate-spin text-white mr-2" />
+                                          {lang === 'hi' ? 'बुकिंग हो रही है...' : lang === 'mr' ? 'बुकिंग होत आहे...' : 'Booking...'}
+                                        </>
+                                      ) : (
+                                        copy.booking.lockAppointment
+                                      )}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      onClick={() => setAnalysisResult(null)}
+                                      className="py-3 px-4 rounded-xl border border-slate-200 text-slate-555 hover:bg-slate-50 text-base cursor-pointer"
+                                    >
+                                      {copy.booking.reset}
+                                    </Button>
+                                  </div>
+                                </div>
+                              );
+                            })()}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  </div>
+                </article>
+              </motion.div>
+            )}
           </AnimatePresence>
 
         </section>
@@ -2674,15 +2670,15 @@ export function PatientAIAssistantPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {copy.healthTips.items.map((tipItem, i) => {
                 const colors: Record<string, { bg: string; border: string; badge: string; text: string }> = {
-                  cyan:   { bg: 'bg-cyan-50',   border: 'border-cyan-100',   badge: 'bg-cyan-100 text-cyan-700',   text: 'text-cyan-600' },
-                  emerald:{ bg: 'bg-emerald-50', border: 'border-emerald-100',badge: 'bg-emerald-100 text-emerald-700', text: 'text-emerald-600' },
-                  indigo: { bg: 'bg-indigo-50',  border: 'border-indigo-100', badge: 'bg-indigo-100 text-indigo-700', text: 'text-indigo-600' },
-                  rose:   { bg: 'bg-rose-50',    border: 'border-rose-100',   badge: 'bg-rose-100 text-rose-700',   text: 'text-rose-600' },
-                  amber:  { bg: 'bg-amber-50',   border: 'border-amber-100',  badge: 'bg-amber-100 text-amber-700', text: 'text-amber-600' },
-                  orange: { bg: 'bg-orange-50',  border: 'border-orange-100', badge: 'bg-orange-100 text-orange-700',text: 'text-orange-600' },
-                  blue:   { bg: 'bg-blue-50',    border: 'border-blue-100',   badge: 'bg-blue-100 text-blue-700',   text: 'text-blue-600' },
-                  violet: { bg: 'bg-violet-50',  border: 'border-violet-100', badge: 'bg-violet-100 text-violet-700',text: 'text-violet-600' },
-                  pink:   { bg: 'bg-pink-50',    border: 'border-pink-100',   badge: 'bg-pink-100 text-pink-700',   text: 'text-pink-600' },
+                  cyan: { bg: 'bg-cyan-50', border: 'border-cyan-100', badge: 'bg-cyan-100 text-cyan-700', text: 'text-cyan-600' },
+                  emerald: { bg: 'bg-emerald-50', border: 'border-emerald-100', badge: 'bg-emerald-100 text-emerald-700', text: 'text-emerald-600' },
+                  indigo: { bg: 'bg-indigo-50', border: 'border-indigo-100', badge: 'bg-indigo-100 text-indigo-700', text: 'text-indigo-600' },
+                  rose: { bg: 'bg-rose-50', border: 'border-rose-100', badge: 'bg-rose-100 text-rose-700', text: 'text-rose-600' },
+                  amber: { bg: 'bg-amber-50', border: 'border-amber-100', badge: 'bg-amber-100 text-amber-700', text: 'text-amber-600' },
+                  orange: { bg: 'bg-orange-50', border: 'border-orange-100', badge: 'bg-orange-100 text-orange-700', text: 'text-orange-600' },
+                  blue: { bg: 'bg-blue-50', border: 'border-blue-100', badge: 'bg-blue-100 text-blue-700', text: 'text-blue-600' },
+                  violet: { bg: 'bg-violet-50', border: 'border-violet-100', badge: 'bg-violet-100 text-violet-700', text: 'text-violet-600' },
+                  pink: { bg: 'bg-pink-50', border: 'border-pink-100', badge: 'bg-pink-100 text-pink-700', text: 'text-pink-600' },
                 };
                 const c = colors[tipItem.color];
                 return (

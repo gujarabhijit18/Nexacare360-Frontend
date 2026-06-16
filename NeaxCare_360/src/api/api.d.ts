@@ -996,5 +996,25 @@ export declare const updateTokenStatusApi: (
   payload: Record<string, any>
 ) => Promise<ApiResponse<any>>;
 
+// Inventory, Warehouse, Vendor API declarations
+export declare const listInventoryItemsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getInventoryItemByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateInventoryItemApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteInventoryItemApi: (id: number | string) => Promise<ApiResponse<any>>;
+
+export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const createStockTransactionApi: (payload: any) => Promise<ApiResponse<any>>;
+
+export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>>;
+
+export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<any>>;
+
+export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
+export declare const getConsumptionReportsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+
 declare const api: any;
 export default api;

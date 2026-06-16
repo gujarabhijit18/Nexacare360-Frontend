@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
 import { ROLE_LABELS, type UserRole } from '@/data/roles';
@@ -26,6 +26,7 @@ import {
   Activity,
   Pill,
   ClipboardList,
+  FileText,
   FlaskConical,
   MessageSquare,
   Clock,
@@ -74,6 +75,9 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'reception-token-queue': ListOrdered,
   'reception-billing': Receipt,
   'reception-check-in': LogIn,
+  'prescription-management': ClipboardList,
+  'medical-records': FileText,
+  'lab-reports': FlaskConical,
 };
 
 const LABELS: Record<PageId, string> = {
@@ -96,7 +100,7 @@ const LABELS: Record<PageId, string> = {
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
   'transaction-history': 'Transaction History',
-  inventory: 'Inventory',
+  inventory: 'Resource Management',
   reports: 'Analytics & Reports',
   notifications: 'Notifications',
   profile: 'Profile',
@@ -111,6 +115,9 @@ const LABELS: Record<PageId, string> = {
   'reception-token-queue': 'Token / Queue Management',
   'reception-billing': 'Basic Billing Information',
   'reception-check-in': 'Check-In / Check-Out',
+  'prescription-management': 'Prescription Management',
+  'medical-records': 'Medical Records',
+  'lab-reports': 'Lab Reports',
 };
 
 interface SidebarProps {
@@ -126,6 +133,54 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [aiModulesExpanded, setAiModulesExpanded] = useState(true);
+
+  const userKey = currentUser ? `profile_override_${currentUser.email}` : 'profile_override_guest';
+  const [customAvatar, setCustomAvatar] = useState('');
+  const [displayName, setDisplayName] = useState(() => {
+    try {
+      const saved = localStorage.getItem(userKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.displayName) return parsed.displayName;
+      }
+    } catch {}
+    return currentUser?.name || '';
+  });
+
+  useEffect(() => {
+    const updateAvatar = () => {
+      try {
+        const saved = localStorage.getItem(userKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.avatar !== undefined && parsed.avatar !== null) {
+            setCustomAvatar(parsed.avatar);
+          } else {
+            setCustomAvatar('');
+          }
+          if (parsed.displayName) {
+            setDisplayName(parsed.displayName);
+          } else {
+            setDisplayName(currentUser?.name || '');
+          }
+          return;
+        }
+      } catch (e) {
+        console.warn('Failed to parse profile avatar cache', e);
+      }
+      setCustomAvatar('');
+      setDisplayName(currentUser?.name || '');
+    };
+
+    updateAvatar();
+
+    window.addEventListener('profile-updated', updateAvatar);
+    return () => window.removeEventListener('profile-updated', updateAvatar);
+  }, [userKey, currentUser]);
+
+  const cleanCustom = customAvatar && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
+  const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
+  const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
   const userRole = (role || currentUser?.role || 'admin') as UserRole;
   const showAiModules = userRole === 'admin' || userRole === 'reception';
   const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;
@@ -281,14 +336,23 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
               }`}
           >
             <div className="flex items-center gap-3 min-w-0">
-              <img
-                src={currentUser?.avatar}
-                alt=""
-                className="h-9 w-9 rounded-lg object-cover border border-slate-200 shrink-0"
-              />
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt=""
+                  className="h-9 w-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="h-9 w-9 rounded-lg bg-slate-800 flex items-center justify-center text-slate-400 border border-slate-200 shrink-0">
+                  <User size={18} />
+                </div>
+              )}
               <div className="text-left overflow-hidden min-w-0">
-                <h4 className="font-semibold text-sm truncate text-slate-900 dark:text-white">
-                  {currentUser?.name}
+                <h4 
+                  className="font-semibold text-sm truncate"
+                  style={{ color: theme === 'dark' ? '#ffffff' : '#090d16' }}
+                >
+                  {displayName}
                 </h4>
                 <p className="text-xs text-slate-500 truncate">
                   {currentUser ? ROLE_LABELS[currentUser.role] : ''}
