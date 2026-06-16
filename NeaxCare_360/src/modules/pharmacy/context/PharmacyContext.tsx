@@ -246,16 +246,17 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[]): Invoice {
 }
 
 export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const isApi = hasApiAccessToken();
   const [medicines, setMedicines] = useState<Medicine[]>(() =>
-    initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate) }))
+    isApi ? [] : initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate) }))
   );
-  const [invoices, setInvoices] = useState<Invoice[]>(initialInvoices);
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>(initialPrescriptions);
-  const [purchases, setPurchases] = useState<PurchaseOrder[]>(initialPurchases);
-  const [suppliers, setSuppliers] = useState<Supplier[]>(initialSuppliers);
-  const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(initialMovements);
+  const [invoices, setInvoices] = useState<Invoice[]>(() => isApi ? [] : initialInvoices);
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>(() => isApi ? [] : initialPrescriptions);
+  const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => isApi ? [] : initialPurchases);
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() => isApi ? [] : initialSuppliers);
+  const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(() => isApi ? [] : initialMovements);
   
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => hasApiAccessToken());
   const [error, setError] = useState<string | null>(null);
 
   const loadAllData = async () => {
@@ -274,6 +275,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } catch (err) {
       console.error('Failed to load medicines from API', err);
       setError(getApiErrorMessage(err));
+      setMedicines([]);
     }
 
     // 2. Fetch suppliers
@@ -283,6 +285,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setSuppliers(mappedSuppliers);
     } catch (err) {
       console.error('Failed to load suppliers from API', err);
+      setSuppliers([]);
     }
 
     // 3. Fetch purchases
@@ -292,6 +295,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setPurchases(mappedPurchases);
     } catch (err) {
       console.error('Failed to load purchases from API', err);
+      setPurchases([]);
     }
 
     // 4. Fetch prescriptions
@@ -301,6 +305,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setPrescriptions(mappedPrescriptions);
     } catch (err) {
       console.error('Failed to load prescriptions from API', err);
+      setPrescriptions([]);
     }
 
     // 5. Fetch invoices
@@ -310,6 +315,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setInvoices(mappedInvoices);
     } catch (err) {
       console.error('Failed to load invoices from API', err);
+      setInvoices([]);
     }
 
     setLoading(false);
@@ -508,24 +514,75 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
-      const matchPatient = invoice.patientName.match(/#(\d+)/);
-      const patientId = matchPatient ? Number(matchPatient[1]) : 23; // Fallback to 23
+      const matchPatient = invoice.patientName.match(/#(\d+)/) || invoice.patientName.match(/\d+/);
+      const patientId = matchPatient ? Number(matchPatient[1] || matchPatient[0]) : null;
+
+      let validPrescriptionId: number | null = null;
+      if (prescriptionId) {
+        const matchPres = prescriptionId.match(/\d+/);
+        if (matchPres) {
+          validPrescriptionId = Number(matchPres[0]);
+        }
+      }
+
+      // Calculate subtotal to estimate discount_amount dynamically
+      const subtotal = items.reduce((sum, it) => {
+        const med = medicines.find(m => m.id === it.medicineId);
+        const price = Number(it.unitPrice ?? med?.price ?? 50);
+        return sum + (isNaN(price) ? 50 : price) * (it.quantity || 1);
+      }, 0);
+      
+      const discountAmount = (!isNaN(subtotal) && !isNaN(invoice.totalAmount)) 
+        ? Number(Math.max(0, subtotal - invoice.totalAmount).toFixed(2)) 
+        : 0;
 
       const payload = {
-        patient_id: patientId,
-        prescription_id: prescriptionId ? Number(prescriptionId) : undefined,
-        discount_amount: 50, // Default discount or customize
-        items: items.map(it => {
-          const med = medicines.find(m => m.id === it.medicineId);
-          return {
-            medicine_id: Number(it.medicineId),
-            quantity: it.quantity,
-            unit_price: Number(it.unitPrice ?? med?.price ?? 50)
-          };
-        })
+        patient_id: patientId || undefined,
+        prescription_id: validPrescriptionId || undefined,
+        discount_amount: discountAmount,
+        items: items
+          .map((it) => {
+            let medId = Number(it.medicineId);
+            let med = medicines.find((m) => m.id === it.medicineId);
+
+            // If parsed ID is NaN or medicine is not found in the fetched list
+            if (isNaN(medId) || !med) {
+              const initialMed = initialMedicines.find((m) => m.id === it.medicineId);
+              const searchName = initialMed?.name;
+              if (searchName) {
+                const dbMed = medicines.find((m) => m.name.toLowerCase() === searchName.toLowerCase());
+                if (dbMed) {
+                  med = dbMed;
+                  medId = Number(dbMed.id);
+                }
+              }
+            }
+
+            // Fallback to the first available medicine in the database if still invalid or not found
+            if (isNaN(medId) || !med) {
+              if (medicines.length > 0) {
+                med = medicines[0];
+                medId = Number(medicines[0].id);
+              }
+            }
+
+            if (isNaN(medId)) {
+              return null;
+            }
+
+            const price = Number(it.unitPrice ?? med?.price ?? 50);
+            return {
+              medicine_id: medId,
+              quantity: Math.max(1, Math.floor(it.quantity || 1)),
+              unit_price: isNaN(price) ? 50 : price,
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => item !== null),
       };
 
-      const res = await createInvoiceApi(payload);
+      console.log("Pharmacy invoice create payload:", payload);
+
+      const res = await createInvoiceApi(payload as any);
       if (res) {
         const newInvoiceData = res.data ?? res;
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines);

@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { InvoiceItem } from '../types';
+import { getApiErrorMessage } from '@/api/api';
 
 export function PharmacyBillingPage() {
   const { medicines, invoices, addInvoice, completePrescription } = usePharmacy();
@@ -207,22 +208,30 @@ export function PharmacyBillingPage() {
               if (hasStockError) return;
 
               // Generate invoice in context
-              addInvoice(
-                {
-                  patientName,
-                  medicines: items.map((item) => item.medicineName).join(', '),
-                  totalAmount: Number(total.toFixed(2)),
-                  paymentMethod,
-                },
-                items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity }))
-              );
+              (async () => {
+                try {
+                  await addInvoice(
+                    {
+                      patientName,
+                      medicines: items.map((item) => item.medicineName).join(', '),
+                      totalAmount: Number(total.toFixed(2)),
+                      paymentMethod,
+                    },
+                    items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity })),
+                    prefilled?.prescriptionId
+                  );
 
-              // Mark prescription completed if prefilled
-              if (prefilled?.prescriptionId) {
-                completePrescription(prefilled.prescriptionId);
-              }
+                  // Mark prescription completed if prefilled
+                  if (prefilled?.prescriptionId) {
+                    completePrescription(prefilled.prescriptionId);
+                  }
 
-              setShowPreview(true);
+                  setShowPreview(true);
+                } catch (err: any) {
+                  console.error("Failed to generate invoice:", err);
+                  setValidationError(getApiErrorMessage(err) || "Failed to create invoice. Please check details.");
+                }
+              })();
             }}
             className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-bold"
           >
