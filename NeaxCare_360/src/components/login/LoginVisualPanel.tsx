@@ -108,8 +108,7 @@ function PhoneMockup() {
             </div>
 
             <p className="text-center text-[9px] text-slate-500 mt-4">
-              Don&apos;t have an account?{' '}
-              <span className="text-[#5B2D6E] font-semibold">Sign Up</span>
+              Don&apos;t have an account? Contact Admin
             </p>
           </div>
         </div>

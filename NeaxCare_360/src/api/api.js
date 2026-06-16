@@ -645,6 +645,53 @@ export const getExpiryAlertsApi = async (params = {}) =>
 export const getSalesReportsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/sales-reports", { params }));
 
+// INVENTORY - ITEMS
+export const listInventoryItemsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/items", { params }));
+
+export const getInventoryItemByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/inventory/items/${id}`));
+
+export const createInventoryItemApi = async (payload) =>
+  handleApiRequest(() => api.post("/inventory/items", payload));
+
+export const updateInventoryItemApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/inventory/items/${id}`, payload));
+
+export const deleteInventoryItemApi = async (id) =>
+  handleApiRequest(() => api.delete(`/inventory/items/${id}`));
+
+// INVENTORY - TRANSACTIONS
+export const listStockTransactionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/transactions", { params }));
+
+export const createStockTransactionApi = async (payload) =>
+  handleApiRequest(() => api.post("/inventory/transactions", payload));
+
+// INVENTORY - VENDORS
+export const listVendorsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/vendors", { params }));
+
+export const createVendorApi = async (payload) =>
+  handleApiRequest(() => api.post("/inventory/vendors", payload));
+
+// INVENTORY - WAREHOUSES
+export const listWarehousesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/warehouses", { params }));
+
+export const createWarehouseApi = async (payload) =>
+  handleApiRequest(() => api.post("/inventory/warehouses", payload));
+
+// INVENTORY - ALERTS & REPORTS
+export const getReorderAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/reorder-alerts", { params }));
+
+export const getStockSummaryApi = async () =>
+  handleApiRequest(() => api.get("/inventory/stock-summary"));
+
+export const getConsumptionReportsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/consumption-reports", { params }));
+
 export default api;
 
 
