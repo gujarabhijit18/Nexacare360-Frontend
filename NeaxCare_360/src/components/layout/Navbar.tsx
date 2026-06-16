@@ -42,6 +42,32 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
     return () => clearInterval(t);
   }, []);
 
+  const userKey = currentUser ? `profile_override_${currentUser.email}` : 'profile_override_guest';
+  const [customAvatar, setCustomAvatar] = useState('');
+
+  useEffect(() => {
+    const updateAvatar = () => {
+      try {
+        const saved = localStorage.getItem(userKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.avatar !== undefined && parsed.avatar !== null) {
+            setCustomAvatar(parsed.avatar);
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Failed to parse profile avatar cache', e);
+      }
+      setCustomAvatar('');
+    };
+
+    updateAvatar();
+
+    window.addEventListener('profile-updated', updateAvatar);
+    return () => window.removeEventListener('profile-updated', updateAvatar);
+  }, [userKey]);
+
   useEffect(() => {
     const t = setInterval(() => setTickerIdx((i) => (i + 1) % insightTicker.length), 5000);
     return () => clearInterval(t);
@@ -77,6 +103,10 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
     }
     return true;
   });
+
+  const avatarSrc = customAvatar && customAvatar !== 'removed'
+    ? customAvatar
+    : (customAvatar === 'removed' ? '' : (currentUser?.avatar || ''));
 
   return (
     <header
@@ -187,11 +217,17 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
                 type="button"
                 className="flex items-center gap-2 p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5"
               >
-                <img
-                  src={currentUser?.avatar}
-                  alt=""
-                  className="h-9 w-9 rounded-xl object-cover ring-2 ring-purple-200 dark:ring-blue-500/20"
-                />
+                {avatarSrc ? (
+                  <img
+                    src={avatarSrc}
+                    alt=""
+                    className="h-9 w-9 rounded-xl object-cover ring-2 ring-purple-200 dark:ring-blue-500/20"
+                  />
+                ) : (
+                  <div className="h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ring-purple-200 dark:ring-blue-500/20">
+                    <User size={18} />
+                  </div>
+                )}
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">

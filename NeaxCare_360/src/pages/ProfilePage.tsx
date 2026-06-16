@@ -16,7 +16,9 @@ import {
   Award,
   Fingerprint,
   Calendar,
-  AlertCircle
+  AlertCircle,
+  Plus,
+  X
 } from 'lucide-react';
 import { getMeApi } from '../api/api';
 
@@ -38,21 +40,196 @@ interface ProfileData {
   updated_at: string;
 }
 
+const getFallbackProfileDetails = (role: string, specialty?: string) => {
+  const normalized = (role || '').toLowerCase();
+  if (normalized === 'admin') {
+    return {
+      phone: '+1 (555) 019-2834',
+      address: 'Suite 500, Admin Wing, Metro Health Hospital Center',
+      bio: 'Lead systems administrator for NexaCare AI 360, overseeing security credentials, multi-tenant EHR data routing, and clinical operations.',
+    };
+  } else if (normalized === 'doctor') {
+    return {
+      phone: '+1 (555) 302-9844',
+      address: `Office 304, ${specialty || 'Outpatient'} Department, Metro Health Hospital Center`,
+      bio: `Board-certified medical professional specializing in ${specialty || 'advanced diagnostic medicine'}. Dedicated to providing evidence-based clinical care and supervising student rotations.`,
+    };
+  } else if (normalized === 'nurse') {
+    return {
+      phone: '+1 (555) 482-1920',
+      address: 'Ward 4B, ICU & General Inpatient Care Unit',
+      bio: 'Registered Nurse (RN) specializing in critical care, vitals monitoring, patient advocacy, and bedside medication administration.',
+    };
+  } else if (normalized === 'reception') {
+    return {
+      phone: '+1 (555) 902-8344',
+      address: 'Front Desk Reception Lobby, Metro Health Hospital Center',
+      bio: 'Patient relations lead coordinating outpatient check-ins, token queue management, billing inquiries, and specialist schedules.',
+    };
+  } else if (normalized === 'accountant') {
+    return {
+      phone: '+1 (555) 728-3921',
+      address: 'Finance Office, Suite 210, Metro Health Hospital Center',
+      bio: 'Senior financial analyst managing hospital billing audits, revenue cycle operations, claim settlements, and expense tracking.',
+    };
+  } else if (normalized === 'pharmacy') {
+    return {
+      phone: '+1 (555) 839-2049',
+      address: 'Ground Floor Pharmacy Dispensation Desk',
+      bio: 'Licensed Pharmacist responsible for medication dispensation, inventory control, prescription verification, and drug interactions audit.',
+    };
+  } else if (normalized === 'lab') {
+    return {
+      phone: '+1 (555) 293-8402',
+      address: 'Central Pathology & Imaging Labs, Basement Level 1',
+      bio: 'Laboratory technician specializing in hematology, clinical chemistry, sample processing, and rapid diagnostics reports.',
+    };
+  }
+  return {
+    phone: '+1 (555) 123-4567',
+    address: 'Metro Health Hospital Center',
+    bio: 'Healthcare professional dedicated to delivering premium clinical support across all system segments.',
+  };
+};
+
 export const ProfilePage: React.FC = () => {
   const { theme, currentUser, activeRole } = useApp();
-  const [isEditing, setIsEditing] = useState(false);
-  const [displayName, setDisplayName] = useState(currentUser?.name || '');
-  const [displayEmail, setDisplayEmail] = useState(currentUser?.email || '');
-  const [phone, setPhone] = useState('+1 (555) 302-9844');
-  const [address, setAddress] = useState('42 Clinical Drive, New York, NY 10001');
-  const [bio, setBio] = useState('Board-certified physician specializing in advanced diagnostic medicine. 12+ years of clinical experience across multi-tenant healthcare networks.');
-  const [gender, setGender] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [showSaved, setShowSaved] = useState(false);
+  const userKey = `profile_override_${currentUser?.email || 'guest'}`;
   
+  const fallback = getFallbackProfileDetails(activeRole, currentUser?.specialty);
+
+  // Helper to load initial values from localStorage override if exists
+  const getInitialVal = (key: string, defaultVal: string) => {
+    try {
+      const saved = localStorage.getItem(userKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed[key] !== undefined && parsed[key] !== null) return parsed[key];
+      }
+    } catch {}
+    return defaultVal;
+  };
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [displayName, setDisplayName] = useState(() => getInitialVal('displayName', currentUser?.name || ''));
+  const [displayEmail, setDisplayEmail] = useState(() => getInitialVal('email', currentUser?.email || ''));
+  const [phone, setPhone] = useState(() => getInitialVal('phone', fallback.phone));
+  const [address, setAddress] = useState(() => getInitialVal('address', fallback.address));
+  const [bio, setBio] = useState(() => getInitialVal('bio', fallback.bio));
+  const [gender, setGender] = useState(() => getInitialVal('gender', ''));
+  const [dateOfBirth, setDateOfBirth] = useState(() => getInitialVal('dateOfBirth', ''));
+  const [showSaved, setShowSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+  
+  const [customAvatar, setCustomAvatar] = useState(() => getInitialVal('avatar', ''));
+
   const [profileData, setProfileData] = useState<ProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const saveProfileToApi = async (updatedFields: {
+    name?: string;
+    phoneNum?: string;
+    userGender?: string;
+    dob?: string;
+    img?: string;
+  }) => {
+    try {
+      const token = localStorage.getItem('access_token') || '';
+      if (!token) return;
+
+      const nextName = updatedFields.name !== undefined ? updatedFields.name : displayName;
+      const nextPhone = updatedFields.phoneNum !== undefined ? updatedFields.phoneNum : phone;
+      const nextGender = updatedFields.userGender !== undefined ? updatedFields.userGender : gender;
+      const nextDob = updatedFields.dob !== undefined ? updatedFields.dob : dateOfBirth;
+      const nextImgRaw = updatedFields.img !== undefined ? updatedFields.img : customAvatar;
+
+      let profileImagePayload = '';
+      if (nextImgRaw === 'removed') {
+        profileImagePayload = '';
+      } else if (nextImgRaw) {
+        profileImagePayload = nextImgRaw;
+      } else if (profileData?.profile_image && profileData.profile_image !== 'string') {
+        profileImagePayload = profileData.profile_image;
+      } else if (currentUser?.avatar) {
+        profileImagePayload = currentUser.avatar;
+      }
+
+      const apiPayload = {
+        full_name: nextName,
+        phone: nextPhone || '',
+        gender: nextGender || '',
+        date_of_birth: nextDob || '',
+        profile_image: profileImagePayload
+      };
+
+      const response = await fetch('http://13.51.235.51:8000/api/v1/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(apiPayload)
+      });
+
+      if (response.ok) {
+        const resData = await response.json();
+        if (resData && resData.success && resData.data) {
+          setProfileData(resData.data);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to save profile changes to backend API:', err);
+    }
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result as string;
+      setCustomAvatar(base64String);
+
+      // Save to localStorage immediately so it persists
+      try {
+        const saved = localStorage.getItem(userKey);
+        const parsed = saved ? JSON.parse(saved) : {};
+        parsed.avatar = base64String;
+        localStorage.setItem(userKey, JSON.stringify(parsed));
+      } catch (err) {
+        console.warn('Failed to save avatar override', err);
+      }
+
+      // Sync with API immediately
+      saveProfileToApi({ img: base64String });
+
+      // Notify other components like Navbar
+      window.dispatchEvent(new Event('profile-updated'));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemovePhoto = () => {
+    setCustomAvatar('removed');
+
+    try {
+      const saved = localStorage.getItem(userKey);
+      const parsed = saved ? JSON.parse(saved) : {};
+      parsed.avatar = 'removed';
+      localStorage.setItem(userKey, JSON.stringify(parsed));
+    } catch (err) {
+      console.warn('Failed to remove avatar override', err);
+    }
+
+    // Sync with API immediately
+    saveProfileToApi({ img: 'removed' });
+
+    // Notify other components like Navbar
+    window.dispatchEvent(new Event('profile-updated'));
+  };
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -62,32 +239,127 @@ export const ProfilePage: React.FC = () => {
         const token = localStorage.getItem('access_token') || '';
         const res = await getMeApi(token);
         if (res && res.success && res.data) {
-          const data = res.data as unknown as ProfileData;
+          const data = res.data as any;
           setProfileData(data);
-          setDisplayName(data.full_name || '');
-          setDisplayEmail(data.email || '');
-          setPhone(data.phone || '');
-          setGender(data.gender || '');
-          setDateOfBirth(data.date_of_birth || '');
+          
+          // Only update UI states if no user-defined local storage override exists
+          const hasLocal = localStorage.getItem(userKey);
+          if (!hasLocal) {
+            if (data.full_name && data.full_name !== 'string') setDisplayName(data.full_name);
+            if (data.email && data.email !== 'string') setDisplayEmail(data.email);
+            if (data.phone && data.phone !== 'string') setPhone(data.phone);
+            if (data.gender && data.gender !== 'string') setGender(data.gender);
+            if (data.date_of_birth && data.date_of_birth !== 'string') setDateOfBirth(data.date_of_birth);
+            if (data.address && data.address !== 'string') setAddress(data.address);
+            if (data.bio && data.bio !== 'string') setBio(data.bio);
+            if (data.profile_image && data.profile_image !== 'string') {
+              setCustomAvatar(data.profile_image);
+              try {
+                const saved = localStorage.getItem(userKey);
+                const parsed = saved ? JSON.parse(saved) : {};
+                if (!parsed.avatar) {
+                  parsed.avatar = data.profile_image;
+                  localStorage.setItem(userKey, JSON.stringify(parsed));
+                }
+              } catch (e) {
+                console.warn('Failed to cache API avatar', e);
+              }
+              window.dispatchEvent(new Event('profile-updated'));
+            }
+          }
         } else {
           // Fall back gracefully if response doesn't have data
           console.warn('API returned success: false or empty data, using local session');
         }
       } catch (err: any) {
         console.warn('Error fetching profile from API, falling back to local session:', err);
-        // We do not set global error so that it falls back to mock user data instead of breaking UI
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchProfile();
-  }, []);
+  }, [userKey]);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setIsEditing(false);
     setShowSaved(true);
-    setTimeout(() => setShowSaved(false), 3000);
+    setApiError(null);
+    setIsSaving(true);
+    
+    // Always persist to localStorage as cache/fallback
+    try {
+      const payload = {
+        displayName,
+        email: displayEmail,
+        phone,
+        address,
+        bio,
+        gender,
+        dateOfBirth,
+        avatar: customAvatar || null
+      };
+      localStorage.setItem(userKey, JSON.stringify(payload));
+    } catch (e) {
+      console.warn('Failed to save profile overrides', e);
+    }
+
+    // Call API to save changes on backend
+    try {
+      const token = localStorage.getItem('access_token') || '';
+      
+      let profileImagePayload = '';
+      if (customAvatar === 'removed') {
+        profileImagePayload = '';
+      } else if (customAvatar) {
+        profileImagePayload = customAvatar;
+      } else if (profileData?.profile_image && profileData.profile_image !== 'string') {
+        profileImagePayload = profileData.profile_image;
+      } else if (currentUser?.avatar) {
+        profileImagePayload = currentUser.avatar;
+      }
+
+      const apiPayload = {
+        full_name: displayName,
+        phone: phone || '',
+        gender: gender || '',
+        date_of_birth: dateOfBirth || '',
+        profile_image: profileImagePayload
+      };
+
+      const response = await fetch('http://13.51.235.51:8000/api/v1/auth/profile', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(apiPayload)
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(errText || `Server returned code ${response.status}`);
+      }
+
+      const resData = await response.json();
+      if (resData && resData.success) {
+        if (resData.data) {
+          setProfileData(resData.data);
+        }
+      } else {
+        throw new Error(resData.message || 'API response indicated failure');
+      }
+    } catch (e: any) {
+      console.error('Failed to update profile via API:', e);
+      setApiError(e.message || 'Failed to update profile on backend. Saved locally.');
+    } finally {
+      setIsSaving(false);
+    }
+
+    setTimeout(() => {
+      setShowSaved(false);
+      setApiError(null);
+    }, 3000);
   };
 
   const getRoleLabel = (role: string) =>
@@ -134,9 +406,9 @@ export const ProfilePage: React.FC = () => {
     );
   }
 
-  const avatarSrc = profileData?.profile_image && profileData.profile_image !== 'string'
+  const avatarSrc = customAvatar || (profileData?.profile_image && profileData.profile_image !== 'string'
     ? profileData.profile_image
-    : (currentUser?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde');
+    : (currentUser?.avatar || ''));
 
   return (
     <div className="space-y-8 text-left max-w-4xl">
@@ -151,14 +423,24 @@ export const ProfilePage: React.FC = () => {
         
         <div className="relative flex flex-col sm:flex-row items-start sm:items-end gap-6 pt-16">
           <div className="relative group">
-            <img 
-              src={avatarSrc} 
-              alt="Profile" 
-              className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#0b0f19] shadow-2xl"
+            <input
+              type="file"
+              id="profile-photo-upload"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhotoUpload}
             />
-            <div className="absolute inset-0 bg-black/50 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
-              <Camera size={20} className="text-white" />
-            </div>
+            {avatarSrc && avatarSrc !== 'removed' ? (
+              <img 
+                src={avatarSrc} 
+                alt="Profile" 
+                className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#0b0f19] shadow-2xl"
+              />
+            ) : (
+              <div className="h-24 w-24 rounded-2xl bg-slate-800 ring-4 ring-[#0b0f19] shadow-2xl flex items-center justify-center text-slate-400">
+                <User size={40} />
+              </div>
+            )}
             <span className={`absolute bottom-1 right-1 h-4 w-4 rounded-full ring-2 ring-[#0b0f19] ${
               (profileData?.is_active ?? true) ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
             }`} />
@@ -184,17 +466,29 @@ export const ProfilePage: React.FC = () => {
                 {(profileData?.is_verified ?? true) ? 'Verified Professional' : 'Verification Pending'}
               </span>
             </div>
+
+            {/* Upload and Remove Photo Buttons */}
+            <div className="flex items-center gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => document.getElementById('profile-photo-upload')?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all border border-slate-200 shadow-sm cursor-pointer"
+              >
+                <Plus size={14} className="text-slate-600" />
+                Upload Photo
+              </button>
+              <button
+                type="button"
+                onClick={handleRemovePhoto}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all border border-rose-100 shadow-sm cursor-pointer"
+              >
+                <X size={14} className="text-rose-600" />
+                Remove Photo
+              </button>
+            </div>
           </div>
 
-          <button
-            onClick={() => isEditing ? handleSave() : setIsEditing(true)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2
-              ${isEditing 
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'}`}
-          >
-            {isEditing ? <><Check size={14} /> Save Changes</> : <><Edit3 size={14} /> Edit Profile</>}
-          </button>
+
         </div>
       </motion.div>
 
@@ -205,7 +499,18 @@ export const ProfilePage: React.FC = () => {
           className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold flex items-center gap-2"
         >
           <Check size={14} />
-          <span>Profile updated. Changes saved to secure EHR network cluster.</span>
+          <span>Profile updated successfully on EHR network.</span>
+        </motion.div>
+      )}
+
+      {apiError && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[11px] font-semibold flex items-center gap-2"
+        >
+          <AlertCircle size={14} />
+          <span>{apiError}</span>
         </motion.div>
       )}
 
