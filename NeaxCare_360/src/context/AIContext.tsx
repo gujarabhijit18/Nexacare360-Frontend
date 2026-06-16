@@ -464,8 +464,10 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   let patientName = '';
                   setReminders(last => last.map(lastRem => {
                     if (lastRem.id === reminderId) {
-                      patientName = lastRem.patientName;
-                      apptIdToUpdate = lastRem.appointmentId;
+                      addLiveReminderLog(`Patient ${lastRem.patientName} replied: CONFIRMED`);
+                      runAfterStateUpdate(() => {
+                        updateAppointmentStatus(lastRem.appointmentId, 'In-Progress'); // Sim check in or mark active
+                      });
                       return { ...lastRem, status: 'Confirmed', sentiment: 'satisfied' };
                     }
                     return lastRem;
@@ -551,7 +553,9 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           sentimentLabel = 'satisfied';
           sentimentScore = 0.95;
           responseMsg = 'Thank you! Your appointment is confirmed.';
-          apptIdToUpdate = rem.appointmentId;
+          runAfterStateUpdate(() => {
+            updateAppointmentStatus(rem.appointmentId, 'Scheduled');
+          });
         } else if (action === 'reschedule') {
           targetStatus = 'Pending'; // needs reschedule
           sentimentLabel = 'neutral';
@@ -562,54 +566,16 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           sentimentLabel = 'frustrated';
           sentimentScore = 0.3;
           responseMsg = 'Appointment cancellation request received.';
-          apptIdToUpdate = rem.appointmentId;
-          needsEscalation = true;
+          runAfterStateUpdate(() => {
+            updateAppointmentStatus(rem.appointmentId, 'Cancelled');
+            createEscalation(rem.patientName, `Patient cancelled appointment via WhatsApp. Manual slot release needed.`, 'medium');
+          });
         }
         return { ...rem, status: targetStatus, sentiment: sentimentLabel };
       }
       return rem;
     }));
-
-    if (patientName) {
-      addLiveReminderLog(`WhatsApp click event caught: ${patientName} selected [${action.toUpperCase()}]`);
-
-      if (action === 'confirm' && apptIdToUpdate) {
-        updateAppointmentStatus(apptIdToUpdate, 'Scheduled');
-      } else if (action === 'cancel') {
-        if (apptIdToUpdate) {
-          updateAppointmentStatus(apptIdToUpdate, 'Cancelled');
-        }
-        if (needsEscalation) {
-          createEscalation(patientName, `Patient cancelled appointment via WhatsApp. Manual slot release needed.`, 'medium');
-        }
-      }
-
-      // Send a WhatsApp reply log
-      setTimeout(() => {
-        const replyLog: AIMessageLog = {
-          id: `MSG-${Date.now().toString().slice(-3)}`,
-          reminderId: reminderId,
-          type: 'WhatsApp',
-          patientName: 'NexaCare Bot',
-          recipient: patientPhone,
-          content: responseMsg,
-          status: 'Sent',
-          timestamp: new Date().toLocaleTimeString()
-        };
-        setMessageLogs(m => [replyLog, ...m]);
-
-        const sntLog: AISentimentLog = {
-          id: `SNT-${Date.now().toString().slice(-3)}`,
-          patientName: patientName,
-          score: sentimentScore,
-          label: sentimentLabel,
-          text: `Selected ${action} on interactive WhatsApp notification.`,
-          timestamp: new Date().toLocaleTimeString()
-        };
-        setSentimentLogs(s => [sntLog, ...s]);
-      }, 1000);
-    }
-  }, [addLiveReminderLog, updateAppointmentStatus, createEscalation]);
+  }, [addLiveReminderLog, updateAppointmentStatus, createEscalation, runAfterStateUpdate]);
 
   // Live Calling Simulation Functions
   const initiateCall = useCallback((reminderId: string) => {

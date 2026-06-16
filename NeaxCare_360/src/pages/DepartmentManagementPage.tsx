@@ -315,195 +315,146 @@ export function DepartmentManagementPage() {
         </BentoCell>
       </BentoGrid>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
-                placeholder="Search by department ID or name..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
+      <div className="space-y-4">
+        <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Input
+              className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+              placeholder="Search by department ID or name..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <Button
+            onClick={openAddDeptModal}
+            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+          >
+            <Plus size={14} className="mr-1" /> Add Department
+          </Button>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                <th className="p-4">Dept ID (PK)</th>
+                <th className="p-4">Department Name</th>
+                <th className="p-4">Created At</th>
+                <th className="p-4">Updated At</th>
+                <th className="p-4">Clinician Count</th>
+                <th className="p-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 size={16} className="animate-spin" /> Loading departments...
+                    </span>
+                  </td>
+                </tr>
+              ) : filteredDepartments.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-400 italic">
+                    {debouncedSearch.trim()
+                      ? 'No departments match your search.'
+                      : 'No departments found.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredDepartments.map((dept) => {
+                  const staffCount = getStaffCountForDepartment(dept.department_id);
+                  return (
+                    <tr
+                      key={dept.department_id}
+                      className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                      onClick={() => openViewDept(dept)}
+                    >
+                      <td className="p-4 font-mono text-cyan-600 font-bold">{dept.department_id}</td>
+                      <td className="p-4 font-semibold text-slate-900">{dept.department_name}</td>
+                      <td className="p-4 text-slate-500">{formatDateTime(dept.created_at)}</td>
+                      <td className="p-4 text-slate-500">{formatDateTime(dept.updated_at)}</td>
+                      <td className="p-4">
+                        <Badge variant="secondary" className="px-2 py-0.5">
+                          {staffCount} Clinicians
+                        </Badge>
+                      </td>
+                      <td className="p-4 text-right">
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openViewDept(dept);
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
+                            title="View Department"
+                          >
+                            <Eye size={13} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditDeptModal(dept);
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
+                            title="Edit Department"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              requestDeptDelete(dept.department_id);
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition"
+                            title="Delete Department"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {!loading && pagination.pages > 1 && (
+          <div className="flex items-center justify-center gap-3 pt-2">
             <Button
-              onClick={openAddDeptModal}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+              variant="outline"
+              size="sm"
+              disabled={pagination.page <= 1}
+              onClick={() =>
+                setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))
+              }
+              className="border-slate-200 text-xs"
             >
-              <Plus size={14} className="mr-1" /> Add Department
+              Previous
+            </Button>
+            <span className="text-xs text-slate-500 font-medium">
+              Page {pagination.page} of {pagination.pages} ({pagination.total} total)
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pagination.page >= pagination.pages}
+              onClick={() =>
+                setPagination((p) => ({
+                  ...p,
+                  page: Math.min(p.pages, p.page + 1),
+                }))
+              }
+              className="border-slate-200 text-xs"
+            >
+              Next
             </Button>
           </div>
-
-          <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                  <th className="p-4">Dept ID (PK)</th>
-                  <th className="p-4">Department Name</th>
-                  <th className="p-4">Created At</th>
-                  <th className="p-4">Updated At</th>
-                  <th className="p-4">Clinician Count</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {loading ? (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-400">
-                      <span className="inline-flex items-center gap-2">
-                        <Loader2 size={16} className="animate-spin" /> Loading departments...
-                      </span>
-                    </td>
-                  </tr>
-                ) : filteredDepartments.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-400 italic">
-                      {debouncedSearch.trim()
-                        ? 'No departments match your search.'
-                        : 'No departments found.'}
-                    </td>
-                  </tr>
-                ) : (
-                  filteredDepartments.map((dept) => {
-                    const staffCount = getStaffCountForDepartment(dept.department_id);
-                    return (
-                      <tr
-                        key={dept.department_id}
-                        className="hover:bg-slate-50/50 transition-colors cursor-pointer"
-                        onClick={() => openViewDept(dept)}
-                      >
-                        <td className="p-4 font-mono text-cyan-600 font-bold">{dept.department_id}</td>
-                        <td className="p-4 font-semibold text-slate-900">{dept.department_name}</td>
-                        <td className="p-4 text-slate-500">{formatDateTime(dept.created_at)}</td>
-                        <td className="p-4 text-slate-500">{formatDateTime(dept.updated_at)}</td>
-                        <td className="p-4">
-                          <Badge variant="secondary" className="px-2 py-0.5">
-                            {staffCount} Clinicians
-                          </Badge>
-                        </td>
-                        <td className="p-4 text-right">
-                          <div className="flex justify-end gap-1.5">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openViewDept(dept);
-                              }}
-                              className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
-                              title="View Department"
-                            >
-                              <Eye size={13} />
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openEditDeptModal(dept);
-                              }}
-                              className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
-                              title="Edit Department"
-                            >
-                              <Edit2 size={13} />
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                requestDeptDelete(dept.department_id);
-                              }}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 rounded-lg transition"
-                              title="Delete Department"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {!loading && pagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page <= 1}
-                onClick={() =>
-                  setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))
-                }
-                className="border-slate-200 text-xs"
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page >= pagination.pages}
-                onClick={() =>
-                  setPagination((p) => ({
-                    ...p,
-                    page: Math.min(p.pages, p.page + 1),
-                  }))
-                }
-                className="border-slate-200 text-xs"
-              >
-                Next
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-6">
-          <div className="bg-gradient-to-br from-[#5B2D6E]/10 to-cyan-500/10 border border-[#5B2D6E]/20 p-5 rounded-2xl">
-            <h4 className="font-bold text-sm text-[#5B2D6E] flex items-center gap-1.5">
-              <Shield size={16} /> Relational Integrity Safeguard
-            </h4>
-            <p className="text-xs text-slate-600 leading-relaxed mt-2">
-              NexaCare 360 enforces active relational mapping. You cannot delete an active clinical
-              department if staff roster members are currently linked as foreign keys (FK) to it.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Badge variant="secondary">PK: department_id</Badge>
-              <Badge variant="secondary">FK: doctor_id &rarr; department_id</Badge>
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
-            <h4 className="font-bold text-sm text-slate-900 mb-3">Roster Distribution</h4>
-            <div className="space-y-3">
-              {departments.map((d) => {
-                const count = getStaffCountForDepartment(d.department_id);
-                const percent = totalStaffLinked
-                  ? Math.round((count / totalStaffLinked) * 100)
-                  : 0;
-                return (
-                  <div key={d.department_id} className="space-y-1">
-                    <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-slate-700">{d.department_name}</span>
-                      <span className="text-slate-400">
-                        {count} ({percent}%)
-                      </span>
-                    </div>
-                    <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                      <div
-                        className="bg-cyan-500 h-full rounded-full"
-                        style={{ width: `${percent}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-              {departments.length === 0 && (
-                <p className="text-xs text-slate-400 italic">No departments to display.</p>
-              )}
-            </div>
-          </div>
-        </div>
+        )}
       </div>
 
       <AnimatePresence>
