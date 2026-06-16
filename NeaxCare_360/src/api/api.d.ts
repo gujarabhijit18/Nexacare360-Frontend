@@ -1012,7 +1012,7 @@ export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>
 export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<any>>;
 
-export declare const getReorderAlertsApi: () => Promise<ApiResponse<any>>;
+export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
 export declare const getConsumptionReportsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 

@@ -683,8 +683,8 @@ export const createWarehouseApi = async (payload) =>
   handleApiRequest(() => api.post("/inventory/warehouses", payload));
 
 // INVENTORY - ALERTS & REPORTS
-export const getReorderAlertsApi = async () =>
-  handleApiRequest(() => api.get("/inventory/reorder-alerts"));
+export const getReorderAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/inventory/reorder-alerts", { params }));
 
 export const getStockSummaryApi = async () =>
   handleApiRequest(() => api.get("/inventory/stock-summary"));
