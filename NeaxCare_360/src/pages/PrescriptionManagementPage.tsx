@@ -1,0 +1,815 @@
+import { useState, useMemo, useCallback, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send } from 'lucide-react';
+import { GlassCard } from '@/components/cards/GlassCard';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { AISmartTable } from '@/components/ai/AISmartTable';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Badge } from '@/components/ui/badge';
+import { useApp } from '@/context/AppContext';
+import {
+  createPrescriptionApi,
+  listPrescriptionsApi,
+  listPatientsApi,
+  listDoctorsApi,
+  listAppointmentsApi,
+  listMedicinesApi,
+  getApiErrorMessage
+} from '../api/api';
+
+interface Prescription {
+  id: string;
+  patientName: string;
+  medicine: string;
+  dosage: string;
+  duration: string;
+  notes: string;
+  date: string;
+  status: 'Pending' | 'Sent to Pharmacy';
+}
+
+export function PrescriptionManagementPage() {
+  const { theme } = useApp();
+  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  
+  // API option states
+  const [patientsList, setPatientsList] = useState<any[]>([]);
+  const [doctorsList, setDoctorsList] = useState<any[]>([]);
+  const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
+  const [medicinesList, setMedicinesList] = useState<any[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // New form fields for API payload
+  const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
+  const [selectedMedicineId, setSelectedMedicineId] = useState('');
+  const [frequency, setFrequency] = useState('Twice a day');
+  const [durationDays, setDurationDays] = useState('5');
+  const [quantity, setQuantity] = useState('10');
+  const [itemInstructions, setItemInstructions] = useState('Take after breakfast and dinner');
+
+  // Modal states
+  const [showModal, setShowModal] = useState(false);
+  const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  // Form states (Legacy fallbacks for edit mode)
+  const [patientName, setPatientName] = useState('');
+  const [medicine, setMedicine] = useState('');
+  const [dosage, setDosage] = useState('');
+  const [duration, setDuration] = useState('');
+  const [notes, setNotes] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
+
+  // Dialog and Toast states
+  const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  const showToast = useCallback((message: string, type: 'success' | 'error') => {
+    setToast({ message, type });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  // Lookup maps for name display in the list
+  const patientsMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    patientsList.forEach((p: any) => {
+      map[String(p.id)] = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`;
+    });
+    return map;
+  }, [patientsList]);
+
+  const doctorsMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    doctorsList.forEach((d: any) => {
+      map[String(d.id)] = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`;
+    });
+    return map;
+  }, [doctorsList]);
+
+  const medicinesMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    medicinesList.forEach((m: any) => {
+      map[String(m.id)] = m.name || m.medicine_name || `Medicine #${m.id}`;
+    });
+    return map;
+  }, [medicinesList]);
+
+  // Load page options and initial prescriptions from backend API
+  const loadPageData = async () => {
+    setLoadingOptions(true);
+    try {
+      const [patientsRes, doctorsRes, appointmentsRes, medicinesRes, prescriptionsRes] = await Promise.allSettled([
+        listPatientsApi({ page: 1, size: 100 }),
+        listDoctorsApi({ page: 1, size: 100 }),
+        listAppointmentsApi({ page: 1, size: 100 }),
+        listMedicinesApi({ page: 1, size: 100 }),
+        listPrescriptionsApi({ page: 1, size: 100 })
+      ]);
+
+      let loadedPatients: any[] = [];
+      if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
+        loadedPatients = patientsRes.value.data?.items || [];
+        setPatientsList(loadedPatients);
+      }
+
+      let loadedDoctors: any[] = [];
+      if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
+        loadedDoctors = doctorsRes.value.data?.items || [];
+        setDoctorsList(loadedDoctors);
+      }
+
+      if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
+        setAppointmentsList(appointmentsRes.value.data?.items || []);
+      }
+
+      let loadedMedicines: any[] = [];
+      if (medicinesRes.status === 'fulfilled' && medicinesRes.value?.success) {
+        loadedMedicines = medicinesRes.value.data?.items || [];
+        setMedicinesList(loadedMedicines);
+      }
+
+      const tempPatientsMap: Record<string, string> = {};
+      loadedPatients.forEach((p: any) => {
+        tempPatientsMap[String(p.id)] = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`;
+      });
+
+      const tempMedicinesMap: Record<string, string> = {};
+      loadedMedicines.forEach((m: any) => {
+        tempMedicinesMap[String(m.id)] = m.name || m.medicine_name || `Medicine #${m.id}`;
+      });
+
+      if (prescriptionsRes.status === 'fulfilled' && prescriptionsRes.value?.success) {
+        const items = prescriptionsRes.value.data?.items || [];
+        const mapped = items.map((p: any) => {
+          const item = p.items?.[0] || {};
+          return {
+            id: p.prescription_number || `PRSC-${p.id}`,
+            patientName: tempPatientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
+            medicine: tempMedicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`,
+            dosage: item.dosage || '—',
+            duration: item.duration_days ? `${item.duration_days} Days` : '—',
+            notes: p.instructions || '—',
+            date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+            status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
+          };
+        });
+        setPrescriptions(mapped);
+      }
+    } catch (err) {
+      console.error('Error loading API options:', err);
+    } finally {
+      setLoadingOptions(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPageData();
+  }, []);
+
+  const filteredPrescriptions = useMemo(() => {
+    return prescriptions.filter(p => {
+      const q = searchQuery.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        p.patientName.toLowerCase().includes(q) ||
+        p.medicine.toLowerCase().includes(q)
+      );
+    });
+  }, [prescriptions, searchQuery]);
+
+  const resetForm = () => {
+    setPatientName('');
+    setMedicine('');
+    setDosage('');
+    setDuration('');
+    setNotes('');
+
+    setSelectedPatientId('');
+    setSelectedDoctorId('');
+    setSelectedAppointmentId('');
+    setSelectedMedicineId('');
+    setFrequency('Twice a day');
+    setDurationDays('5');
+    setQuantity('10');
+    setItemInstructions('Take after breakfast and dinner');
+    setFormErrors({});
+  };
+
+  const openAddModal = () => {
+    setModalMode('add');
+    setEditingId(null);
+    resetForm();
+
+    if (patientsList.length > 0) setSelectedPatientId(String(patientsList[0].id));
+    if (doctorsList.length > 0) setSelectedDoctorId(String(doctorsList[0].id));
+    if (appointmentsList.length > 0) setSelectedAppointmentId(String(appointmentsList[0].id));
+    if (medicinesList.length > 0) setSelectedMedicineId(String(medicinesList[0].id));
+
+    setShowModal(true);
+  };
+
+  const openEditModal = (p: Prescription) => {
+    setModalMode('edit');
+    setEditingId(p.id);
+    setPatientName(p.patientName);
+    setMedicine(p.medicine);
+    setDosage(p.dosage);
+    setDuration(p.duration);
+    setNotes(p.notes);
+    setFormErrors({});
+    setShowModal(true);
+  };
+
+  const validateForm = () => {
+    const errors: Record<string, string | undefined> = {};
+    
+    if (modalMode === 'add') {
+      if (!selectedPatientId) errors.selectedPatientId = 'Patient is required.';
+      if (!selectedDoctorId) errors.selectedDoctorId = 'Doctor is required.';
+      if (!selectedAppointmentId) errors.selectedAppointmentId = 'Appointment is required.';
+      if (!selectedMedicineId) errors.selectedMedicineId = 'Medicine is required.';
+      if (!dosage.trim()) errors.dosage = 'Dosage is required.';
+      if (!frequency.trim()) errors.frequency = 'Frequency is required.';
+      if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
+        errors.durationDays = 'Duration must be a positive number.';
+      }
+      if (!quantity || isNaN(parseInt(quantity, 10)) || parseInt(quantity, 10) <= 0) {
+        errors.quantity = 'Quantity must be a positive number.';
+      }
+    } else {
+      if (!patientName.trim()) {
+        errors.patientName = 'Patient name is required.';
+      } else if (!/^[a-zA-Z\s.-]+$/.test(patientName.trim())) {
+        errors.patientName = 'Patient name must contain letters and spaces only.';
+      }
+      if (!medicine.trim()) {
+        errors.medicine = 'Medicine field is required.';
+      }
+      if (!dosage.trim()) {
+        errors.dosage = 'Dosage instruction is required.';
+      }
+      if (!duration.trim()) {
+        errors.duration = 'Duration is required.';
+      }
+    }
+
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+
+    if (modalMode === 'add') {
+      setSubmitting(true);
+      try {
+        const payload = {
+          patient_id: parseInt(selectedPatientId, 10),
+          doctor_id: parseInt(selectedDoctorId, 10),
+          appointment_id: parseInt(selectedAppointmentId, 10),
+          instructions: notes.trim(),
+          items: [
+            {
+              medicine_id: parseInt(selectedMedicineId, 10),
+              dosage: dosage.trim(),
+              frequency: frequency.trim(),
+              duration_days: parseInt(durationDays, 10),
+              quantity: parseInt(quantity, 10),
+              instructions: itemInstructions.trim()
+            }
+          ]
+        };
+
+        const res = await createPrescriptionApi(payload);
+        if (res?.success && res?.data) {
+          const apiPresc = res.data as any;
+          const mappedNewPrescription: Prescription = {
+            id: apiPresc.prescription_number || `PRSC-${apiPresc.id}`,
+            patientName: patientsMap[String(apiPresc.patient_id)] || `Patient #${apiPresc.patient_id}`,
+            medicine: medicinesMap[String(apiPresc.items?.[0]?.medicine_id)] || apiPresc.items?.[0]?.medicine_name || `Medicine #${apiPresc.items?.[0]?.medicine_id || ''}`,
+            dosage: apiPresc.items?.[0]?.dosage || dosage.trim(),
+            duration: apiPresc.items?.[0]?.duration_days ? `${apiPresc.items[0].duration_days} Days` : `${durationDays} Days`,
+            notes: apiPresc.instructions || notes.trim(),
+            date: apiPresc.created_at ? apiPresc.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+            status: 'Pending'
+          };
+
+          setPrescriptions(prev => [mappedNewPrescription, ...prev]);
+          showToast(res.message || 'Prescription created successfully', 'success');
+          setShowModal(false);
+          resetForm();
+        } else {
+          showToast(res?.message || 'Failed to create prescription', 'error');
+        }
+      } catch (err: any) {
+        showToast(getApiErrorMessage(err), 'error');
+      } finally {
+        setSubmitting(false);
+      }
+    } else if (editingId) {
+      setPrescriptions(prev => 
+        prev.map(p => 
+          p.id === editingId 
+            ? {
+                ...p,
+                patientName: patientName.trim(),
+                medicine: medicine.trim(),
+                dosage: dosage.trim(),
+                duration: duration.trim(),
+                notes: notes.trim()
+              }
+            : p
+        )
+      );
+      showToast('Prescription updated successfully', 'success');
+      setShowModal(false);
+      resetForm();
+    }
+  };
+
+  const handleSendToPharmacy = (id: string) => {
+    setPrescriptions(prev =>
+      prev.map(p => (p.id === id ? { ...p, status: 'Sent to Pharmacy' } : p))
+    );
+    showToast('Prescription sent to pharmacy successfully', 'success');
+  };
+
+  const executeConfirmedDelete = () => {
+    if (!deleteConfirm) return;
+    setPrescriptions(prev => prev.filter(p => p.id !== deleteConfirm.id));
+    showToast('Prescription deleted successfully', 'success');
+    setDeleteConfirm(null);
+  };
+
+  return (
+    <div className="space-y-6 text-slate-800">
+      {/* Header */}
+      <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            Prescription Management
+          </h1>
+          <p className="text-slate-500 text-sm mt-0.5">
+            Create, update, and manage patient clinical prescriptions
+          </p>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Input
+            className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+            placeholder="Search by patient name or medicine..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+        <Button
+          onClick={openAddModal}
+          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+        >
+          <Plus size={14} className="mr-1" /> Create Prescription
+        </Button>
+      </div>
+
+      {/* List/Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+        <AISmartTable
+          title=""
+          columns={[
+            {
+              key: 'id',
+              label: 'ID',
+              render: (row: Prescription) => (
+                <span className="font-semibold text-indigo-500 dark:text-cyan-400">
+                  {row.id}
+                </span>
+              )
+            },
+            {
+              key: 'patientName',
+              label: 'Patient Name',
+              render: (row: Prescription) => (
+                <span className="font-semibold text-slate-900 dark:text-white">
+                  {row.patientName}
+                </span>
+              )
+            },
+            { key: 'medicine', label: 'Medicine' },
+            { key: 'dosage', label: 'Dosage' },
+            { key: 'duration', label: 'Duration' },
+            { 
+              key: 'notes', 
+              label: 'Notes', 
+              render: (row: Prescription) => (
+                <span className="truncate max-w-[150px] block text-slate-500 dark:text-slate-400" title={row.notes}>
+                  {row.notes || '—'}
+                </span>
+              ) 
+            },
+            {
+              key: 'status',
+              label: 'Status',
+              render: (row: Prescription) => {
+                const isSent = row.status === 'Sent to Pharmacy';
+                return (
+                  <Badge variant={isSent ? 'success' : 'warning'}>
+                    {row.status}
+                  </Badge>
+                );
+              }
+            },
+            { key: 'date', label: 'Date' },
+            {
+              key: 'actions',
+              label: 'Actions',
+              render: (row: Prescription) => {
+                const isSent = row.status === 'Sent to Pharmacy';
+                return (
+                  <div className="flex items-center gap-2">
+                    {!isSent && (
+                      <button
+                        onClick={() => handleSendToPharmacy(row.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors shadow-xs"
+                        title="Send to Pharmacy"
+                      >
+                        <Send size={10} />
+                        Send
+                      </button>
+                    )}
+                    <button
+                      onClick={() => openEditModal(row)}
+                      className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                      title="Edit"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                    <button
+                      onClick={() => setDeleteConfirm({ id: row.id, label: `Rx for ${row.patientName}` })}
+                      className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                      title="Delete"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                );
+              }
+            }
+          ]}
+          data={filteredPrescriptions}
+        />
+        {filteredPrescriptions.length === 0 && (
+          <div className="p-8 text-center text-slate-500">
+            <ClipboardList className="mx-auto mb-2 text-slate-300" size={32} />
+            <p className="text-sm font-semibold">No prescriptions found</p>
+            <p className="text-xs mt-1">Try refining your search or add a new prescription.</p>
+          </div>
+        )}
+      </div>
+
+      {/* Add/Edit Modal */}
+      <AnimatePresence>
+        {showModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+          >
+            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
+              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
+                  <Pill className="text-cyan-600 dark:text-cyan-400" />
+                  {modalMode === 'add' ? 'Create Prescription' : 'Edit Prescription'}
+                </h3>
+                <button onClick={() => setShowModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+                {modalMode === 'add' ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Patient <span className="text-rose-600">*</span>
+                        </label>
+                        <select
+                          value={selectedPatientId}
+                          onChange={(e) => setSelectedPatientId(e.target.value)}
+                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                          required
+                        >
+                          <option value="">Select Patient</option>
+                          {patientsList.map((p: any) => (
+                            <option key={p.id} value={p.id}>
+                              {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`} (ID: {p.id})
+                            </option>
+                          ))}
+                        </select>
+                        {formErrors.selectedPatientId && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedPatientId}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Doctor <span className="text-rose-600">*</span>
+                        </label>
+                        <select
+                          value={selectedDoctorId}
+                          onChange={(e) => setSelectedDoctorId(e.target.value)}
+                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                          required
+                        >
+                          <option value="">Select Doctor</option>
+                          {doctorsList.map((d: any) => (
+                            <option key={d.id} value={d.id}>
+                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`} (ID: {d.id})
+                            </option>
+                          ))}
+                        </select>
+                        {formErrors.selectedDoctorId && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedDoctorId}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Appointment <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        value={selectedAppointmentId}
+                        onChange={(e) => setSelectedAppointmentId(e.target.value)}
+                        className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                        required
+                      >
+                        <option value="">Select Appointment</option>
+                        {appointmentsList.map((a: any) => (
+                          <option key={a.id} value={a.id}>
+                            Appt #{a.id} - Date: {a.appointment_date || a.date || 'N/A'} (ID: {a.id})
+                          </option>
+                        ))}
+                      </select>
+                      {formErrors.selectedAppointmentId && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedAppointmentId}</p>
+                      )}
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-3 mt-3">
+                      <h4 className="font-bold text-slate-700 mb-2 flex items-center gap-1">
+                        <Pill size={12} className="text-cyan-600" /> Medicine Details
+                      </h4>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Medicine <span className="text-rose-600">*</span>
+                        </label>
+                        <select
+                          value={selectedMedicineId}
+                          onChange={(e) => setSelectedMedicineId(e.target.value)}
+                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                          required
+                        >
+                          <option value="">Select Medicine</option>
+                          {medicinesList.map((m: any) => (
+                            <option key={m.id} value={m.id}>
+                              {m.name || m.medicine_name || `Medicine #${m.id}`} (ID: {m.id})
+                            </option>
+                          ))}
+                        </select>
+                        {formErrors.selectedMedicineId && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Dosage <span className="text-rose-600">*</span>
+                        </label>
+                        <Input
+                          value={dosage}
+                          onChange={(e) => setDosage(e.target.value)}
+                          className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
+                          placeholder="e.g. 500 mg"
+                          required
+                        />
+                        {formErrors.dosage && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Frequency <span className="text-rose-600">*</span>
+                        </label>
+                        <Input
+                          value={frequency}
+                          onChange={(e) => setFrequency(e.target.value)}
+                          className={`bg-slate-50 ${formErrors.frequency ? 'border-rose-400' : 'border-slate-200'}`}
+                          placeholder="e.g. Twice a day"
+                          required
+                        />
+                        {formErrors.frequency && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Duration (Days) <span className="text-rose-600">*</span>
+                        </label>
+                        <Input
+                          type="number"
+                          value={durationDays}
+                          onChange={(e) => setDurationDays(e.target.value)}
+                          className={`bg-slate-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-slate-200'}`}
+                          placeholder="e.g. 5"
+                          required
+                        />
+                        {formErrors.durationDays && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.durationDays}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Quantity <span className="text-rose-600">*</span>
+                        </label>
+                        <Input
+                          type="number"
+                          value={quantity}
+                          onChange={(e) => setQuantity(e.target.value)}
+                          className={`bg-slate-50 ${formErrors.quantity ? 'border-rose-400' : 'border-slate-200'}`}
+                          placeholder="e.g. 10"
+                          required
+                        />
+                        {formErrors.quantity && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Medicine Instructions
+                      </label>
+                      <Input
+                        value={itemInstructions}
+                        onChange={(e) => setItemInstructions(e.target.value)}
+                        className="bg-slate-50 border-slate-200"
+                        placeholder="e.g. Take after breakfast and dinner"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Patient Name <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        value={patientName}
+                        onChange={(e) => setPatientName(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. John Doe"
+                        required
+                      />
+                      {formErrors.patientName && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Medicine <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        value={medicine}
+                        onChange={(e) => setMedicine(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.medicine ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. Amoxicillin 500mg"
+                        required
+                      />
+                      {formErrors.medicine && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.medicine}</p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Dosage <span className="text-rose-600">*</span>
+                        </label>
+                        <Input
+                          value={dosage}
+                          onChange={(e) => setDosage(e.target.value)}
+                          className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
+                          placeholder="e.g. 1 tablet three times a day"
+                          required
+                        />
+                        {formErrors.dosage && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="font-semibold text-slate-500 block mb-1">
+                          Duration <span className="text-rose-600">*</span>
+                        </label>
+                        <Input
+                          value={duration}
+                          onChange={(e) => setDuration(e.target.value)}
+                          className={`bg-slate-50 ${formErrors.duration ? 'border-rose-400' : 'border-slate-200'}`}
+                          placeholder="e.g. 7 Days"
+                          required
+                        />
+                        {formErrors.duration && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.duration}</p>
+                        )}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    General Instructions / Notes
+                  </label>
+                  <textarea
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                    placeholder="e.g. Take medicines after food and drink plenty of water"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowModal(false)}
+                    className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                    disabled={submitting}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                    disabled={submitting}
+                  >
+                    {submitting ? 'Creating...' : modalMode === 'add' ? 'Create' : 'Save Changes'}
+                  </Button>
+                </div>
+              </form>
+            </GlassCard>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDeleteDialog
+        open={deleteConfirm !== null}
+        title="Delete Prescription"
+        description="Are you sure you want to delete this prescription? This action cannot be undone."
+        itemLabel={deleteConfirm?.label}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        onConfirm={executeConfirmedDelete}
+        onCancel={() => setDeleteConfirm(null)}
+      />
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
+          toast.type === 'success' 
+            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20' 
+            : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
+        }`}>
+          {toast.type === 'error' && <AlertCircle size={14} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+}

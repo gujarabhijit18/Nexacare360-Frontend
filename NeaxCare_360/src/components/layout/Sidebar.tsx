@@ -26,6 +26,7 @@ import {
   Activity,
   Pill,
   ClipboardList,
+  FileText,
   FlaskConical,
   MessageSquare,
   Clock,
@@ -74,6 +75,9 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'reception-token-queue': ListOrdered,
   'reception-billing': Receipt,
   'reception-check-in': LogIn,
+  'prescription-management': ClipboardList,
+  'medical-records': FileText,
+  'lab-reports': FlaskConical,
 };
 
 const LABELS: Record<PageId, string> = {
@@ -111,6 +115,9 @@ const LABELS: Record<PageId, string> = {
   'reception-token-queue': 'Token / Queue Management',
   'reception-billing': 'Basic Billing Information',
   'reception-check-in': 'Check-In / Check-Out',
+  'prescription-management': 'Prescription Management',
+  'medical-records': 'Medical Records',
+  'lab-reports': 'Lab Reports',
 };
 
 interface SidebarProps {

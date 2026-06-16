@@ -61,7 +61,10 @@ export type PageId =
   | 'reception-token-queue'
   | 'reception-billing'
   | 'reception-check-in'
-  | 'transaction-history';
+  | 'transaction-history'
+  | 'prescription-management'
+  | 'medical-records'
+  | 'lab-reports';
 
 interface AppContextType {
   // Auth state

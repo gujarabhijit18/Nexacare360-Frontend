@@ -26,6 +26,9 @@ import { NotificationsPage } from '@/pages/NotificationsPage';
 import { ProfilePage } from '@/pages/ProfilePage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { TransactionHistoryPage } from '@/pages/TransactionHistoryPage';
+import { PrescriptionManagementPage } from '@/pages/PrescriptionManagementPage';
+import { MedicalRecordsPage } from '@/pages/MedicalRecordsPage';
+import { LabReportsPage } from '@/pages/LabReportsPage';
 import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
@@ -143,6 +146,9 @@ export function AppRoutes() {
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="prescription-management" element={<PrescriptionManagementPage />} />
+        <Route path="medical-records" element={<MedicalRecordsPage />} />
+        <Route path="lab-reports" element={<LabReportsPage />} />
         <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-billing" element={<AIBillingSuggestionsPage />} />
