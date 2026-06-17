@@ -68,6 +68,15 @@ import {
   ReceptionBillingPage,
   CheckInCheckOutPage,
 } from '@/modules/reception/pages';
+import {
+  LabPatientTestManagementPage,
+  LabTestOrderManagementPage,
+  LabSampleCollectionPage,
+  LabTestProcessingPage,
+  LabReportApprovalPage,
+  LabResultSharingPage,
+  LabAnalyticsPage,
+} from '@/modules/lab/pages';
 
 function RoleDashboard() {
   const { activeRole } = useApp();
@@ -149,6 +158,13 @@ export function AppRoutes() {
         <Route path="prescription-management" element={<PrescriptionManagementPage />} />
         <Route path="medical-records" element={<MedicalRecordsPage />} />
         <Route path="lab-reports" element={<LabReportsPage />} />
+        <Route path="lab-patient-test-management" element={<LabPatientTestManagementPage />} />
+        <Route path="lab-test-orders" element={<LabTestOrderManagementPage />} />
+        <Route path="lab-samples" element={<LabSampleCollectionPage />} />
+        <Route path="lab-processing" element={<LabTestProcessingPage />} />
+        <Route path="lab-report-approval" element={<LabReportApprovalPage />} />
+        <Route path="lab-result-sharing" element={<LabResultSharingPage />} />
+        <Route path="lab-analytics" element={<LabAnalyticsPage />} />
         <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-billing" element={<AIBillingSuggestionsPage />} />

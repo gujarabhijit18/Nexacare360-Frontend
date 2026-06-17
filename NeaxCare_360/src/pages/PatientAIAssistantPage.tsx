@@ -2367,43 +2367,79 @@ export function PatientAIAssistantPage() {
                                   </div>
 
                                   {/* Date & Time Pickers */}
-                                  <div className="grid grid-cols-2 gap-3">
+                                  <div className="space-y-4">
                                     <div>
-                                      <span className="text-sm uppercase font-bold text-slate-400 block mb-1">{copy.booking.selectDate}</span>
-                                      {analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0 ? (
-                                        <select
-                                          value={bookingDate}
-                                          onChange={(e) => {
-                                            setBookingDate(e.target.value);
-                                            const slotsForDate = analysisResult.available_slots.filter((s: any) => {
-                                              if (s.appointment_date !== e.target.value) return false;
-                                              const isBooked = appointments.some(app =>
-                                                app.doctorName === matchedDoc.name &&
-                                                app.date === e.target.value &&
-                                                normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
-                                                app.status !== 'Cancelled'
-                                              );
-                                              return !isBooked;
-                                            });
-                                            if (slotsForDate.length > 0) {
-                                              setSelectedSlot(slotsForDate[0].appointment_time);
-                                            }
-                                          }}
-                                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
-                                        >
-                                          {Array.from(new Set(analysisResult.available_slots.map((s: any) => s.appointment_date))).map((date: any) => (
-                                            <option key={date} value={date}>{formatBookingDate(date, lang)}</option>
-                                          ))}
-                                        </select>
-                                      ) : (
-                                        <input
-                                          type="date"
-                                          value={bookingDate}
-                                          onChange={(e) => setBookingDate(e.target.value)}
-                                          min={new Date().toISOString().split('T')[0]}
-                                          className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
-                                        />
-                                      )}
+                                      <span className="text-sm uppercase font-bold text-slate-400 block mb-2">{copy.booking.selectDate}</span>
+                                      {(() => {
+                                        const datesList = (analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0)
+                                          ? Array.from(new Set<string>(analysisResult.available_slots.map((s: any) => s.appointment_date)))
+                                          : getAvailableDatesForDoctor(matchedDoc.availableDays);
+
+                                        return (
+                                          <div className="space-y-2">
+                                            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
+                                              {datesList.map((dateStr) => {
+                                                const isSelected = bookingDate === dateStr;
+                                                const dateObj = new Date(dateStr + 'T12:00:00');
+                                                const dayName = dateObj.toLocaleDateString(lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-US', { weekday: 'short' });
+                                                const dayNum = dateObj.getDate();
+                                                const monthName = dateObj.toLocaleDateString(lang === 'hi' ? 'hi-IN' : lang === 'mr' ? 'mr-IN' : 'en-US', { month: 'short' });
+                                                
+                                                return (
+                                                  <button
+                                                    key={dateStr}
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setBookingDate(dateStr);
+                                                      if (analysisResult && analysisResult.available_slots && analysisResult.available_slots.length > 0) {
+                                                        const slotsForDate = analysisResult.available_slots.filter((s: any) => {
+                                                          if (s.appointment_date !== dateStr) return false;
+                                                          const isBooked = appointments.some(app =>
+                                                            app.doctorName === matchedDoc.name &&
+                                                            app.date === dateStr &&
+                                                            normalizeTime(app.time) === normalizeTime(s.appointment_time) &&
+                                                            app.status !== 'Cancelled'
+                                                          );
+                                                          return !isBooked;
+                                                        });
+                                                        if (slotsForDate.length > 0) {
+                                                          setSelectedSlot(slotsForDate[0].appointment_time);
+                                                        }
+                                                      }
+                                                    }}
+                                                    className={`flex flex-col items-center justify-center p-3 rounded-xl border min-w-[5rem] transition-all cursor-pointer ${
+                                                      isSelected
+                                                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                                                        : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/20'
+                                                    }`}
+                                                  >
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                                                      {dayName}
+                                                    </span>
+                                                    <span className="text-xl font-black mt-1 leading-none">
+                                                      {dayNum}
+                                                    </span>
+                                                    <span className={`text-[10px] font-bold mt-1 uppercase ${isSelected ? 'text-indigo-200' : 'text-slate-500'}`}>
+                                                      {monthName}
+                                                    </span>
+                                                  </button>
+                                                );
+                                              })}
+                                            </div>
+                                            
+                                            <div className="flex items-center gap-2 text-sm text-slate-500 mt-2">
+                                              <span>Or choose a specific custom date:</span>
+                                              <input
+                                                type="date"
+                                                value={bookingDate}
+                                                onChange={(e) => setBookingDate(e.target.value)}
+                                                min={new Date().toISOString().split('T')[0]}
+                                                className="bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm cursor-pointer"
+                                              />
+                                            </div>
+                                          </div>
+                                        );
+                                      })()}
                                       {(() => {
                                         if (!bookingDate) return null;
                                         const selectedDayName = getDayName(bookingDate);
@@ -2487,7 +2523,7 @@ export function PatientAIAssistantPage() {
                                             <select
                                               value={selectedSlot}
                                               onChange={(e) => setSelectedSlot(e.target.value)}
-                                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
+                                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-base text-slate-850 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono font-bold"
                                             >
                                               {availableSlots.map(s => (
                                                 <option key={s} value={s}>{s}</option>

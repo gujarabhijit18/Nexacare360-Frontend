@@ -78,6 +78,13 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   'prescription-management': ClipboardList,
   'medical-records': FileText,
   'lab-reports': FlaskConical,
+  'lab-patient-test-management': UserCheck,
+  'lab-test-orders': ClipboardList,
+  'lab-samples': FlaskConical,
+  'lab-processing': Activity,
+  'lab-report-approval': ShieldCheck,
+  'lab-result-sharing': MessageSquare,
+  'lab-analytics': BarChart3,
 };
 
 const LABELS: Record<PageId, string> = {
@@ -118,6 +125,13 @@ const LABELS: Record<PageId, string> = {
   'prescription-management': 'Prescription Management',
   'medical-records': 'Medical Records',
   'lab-reports': 'Lab Reports',
+  'lab-patient-test-management': 'Patient Test Management',
+  'lab-test-orders': 'Test Orders',
+  'lab-samples': 'Sample Collection',
+  'lab-processing': 'Test Processing',
+  'lab-report-approval': 'Reports & Approval',
+  'lab-result-sharing': 'Result Sharing',
+  'lab-analytics': 'Reports & Analytics',
 };
 
 interface SidebarProps {

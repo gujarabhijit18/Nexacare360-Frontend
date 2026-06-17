@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
@@ -136,6 +136,9 @@ export function LoginPage() {
   const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const otpInputsRef = useRef<HTMLInputElement[]>([]);
+  const [otpArray, setOtpArray] = useState<string[]>(Array(6).fill(''));
+
   // Registration Form States
   const [regFullName, setRegFullName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -160,7 +163,11 @@ export function LoginPage() {
 
   useEffect(() => {
     if (otpSent) {
-      document.getElementById('otp')?.focus();
+      setOtpArray(Array(6).fill(''));
+      setOtp('');
+      setTimeout(() => {
+        otpInputsRef.current[0]?.focus();
+      }, 50);
     }
   }, [otpSent]);
 
@@ -463,6 +470,245 @@ export function LoginPage() {
     }
     setError(response?.message || 'Activation failed');
     return false;
+  };
+
+  const handleOtpBoxChange = (val: string, index: number) => {
+    const cleanVal = val.replace(/\D/g, '');
+    if (!cleanVal) return;
+
+    const newOtp = [...otpArray];
+    const char = cleanVal.slice(-1);
+    newOtp[index] = char;
+    setOtpArray(newOtp);
+
+    const combinedOtp = newOtp.join('');
+    setOtp(combinedOtp);
+
+    if (index < 5 && char) {
+      otpInputsRef.current[index + 1]?.focus();
+    }
+
+    if (combinedOtp.length === 6) {
+      triggerAutoLogin(combinedOtp);
+    }
+  };
+
+  const handleOtpKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, index: number) => {
+    if (e.key === 'Backspace') {
+      const newOtp = [...otpArray];
+      if (newOtp[index]) {
+        newOtp[index] = '';
+        setOtpArray(newOtp);
+        setOtp(newOtp.join(''));
+      } else if (index > 0) {
+        newOtp[index - 1] = '';
+        setOtpArray(newOtp);
+        setOtp(newOtp.join(''));
+        otpInputsRef.current[index - 1]?.focus();
+      }
+      e.preventDefault();
+    }
+  };
+
+  const handleOtpPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasteData = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (pasteData.length === 0) return;
+
+    const newOtp = [...otpArray];
+    for (let i = 0; i < 6; i++) {
+      if (pasteData[i]) {
+        newOtp[i] = pasteData[i];
+      }
+    }
+    setOtpArray(newOtp);
+    const combinedOtp = newOtp.join('');
+    setOtp(combinedOtp);
+
+    const nextFocusIndex = Math.min(pasteData.length, 5);
+    otpInputsRef.current[nextFocusIndex]?.focus();
+
+    if (combinedOtp.length === 6) {
+      triggerAutoLogin(combinedOtp);
+    }
+  };
+
+  const triggerAutoLogin = async (targetOtp: string) => {
+    setLoading(true);
+    clearMessages();
+
+    const trimmedEmail = email.trim();
+    const trimmedPhone = phone.trim();
+
+    try {
+      let response;
+      try {
+        let payload: any = {};
+        if (loginMethod === 'email-otp') {
+          payload = {
+            email: trimmedEmail,
+            otp: targetOtp.trim(),
+          };
+        } else if (loginMethod === 'phone-otp') {
+          payload = {
+            phone: trimmedPhone,
+            otp: targetOtp.trim(),
+          };
+        }
+        response = await loginApi(payload);
+      } catch (loginErr) {
+        if (isNotActivatedError(loginErr)) {
+          const payload: any = {
+            otp: targetOtp.trim(),
+          };
+          if (loginMethod === 'phone-otp') {
+            payload.phone = trimmedPhone;
+          } else {
+            payload.email = trimmedEmail;
+          }
+          const actResponse = (await activateAccountApi(payload)) as { success?: boolean; message?: string };
+          if (actResponse?.success) {
+            let retryPayload: any = {};
+            if (loginMethod === 'email-otp') {
+              retryPayload = {
+                email: trimmedEmail,
+                otp: targetOtp.trim(),
+              };
+            } else if (loginMethod === 'phone-otp') {
+              retryPayload = {
+                phone: trimmedPhone,
+                otp: targetOtp.trim(),
+              };
+            }
+            response = await loginApi(retryPayload);
+          } else {
+            setError(actResponse?.message || 'Activation failed');
+            setLoading(false);
+            return;
+          }
+        } else {
+          throw loginErr;
+        }
+      }
+
+      if (response?.success) {
+        const accessToken = response?.data?.access_token;
+        const refreshToken = response?.data?.refresh_token;
+
+        if (accessToken) localStorage.setItem('access_token', accessToken);
+        if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
+
+        setSuccessMessage(response?.message || 'Login successful');
+
+        if (accessToken) {
+          let profileResponse;
+          try {
+            profileResponse = await getMeApi(accessToken);
+          } catch (profileErr) {
+            console.warn('Failed to retrieve profile from API, using fallback:', profileErr);
+            let userId = 'api-user';
+            try {
+              const base64Url = accessToken.split('.')[1];
+              const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+              const jsonPayload = decodeURIComponent(
+                window
+                  .atob(base64)
+                  .split('')
+                  .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+                  .join('')
+              );
+              const decoded = JSON.parse(jsonPayload);
+              if (decoded && decoded.sub) {
+                userId = String(decoded.sub);
+              }
+            } catch (jwtErr) {
+              console.error('Error decoding JWT token:', jwtErr);
+            }
+
+            const normEmail = trimmedEmail.toLowerCase();
+            let guessedRole = 'Hospital Admin';
+
+            let foundInStaff = false;
+            try {
+              const localStaffRaw = localStorage.getItem('nexacare_local_doctors_staff');
+              if (localStaffRaw) {
+                const staffList = JSON.parse(localStaffRaw);
+                const matchingStaff = staffList.find(
+                  (s: any) =>
+                    (s.email && s.email.toLowerCase() === normEmail) ||
+                    (s.phone && s.phone.replace(/\D/g, '') === trimmedPhone.replace(/\D/g, ''))
+                );
+                if (matchingStaff) {
+                  guessedRole = matchingStaff.role;
+                  foundInStaff = true;
+                }
+              }
+            } catch (e) {
+              console.warn('Error reading local staff directory:', e);
+            }
+
+            if (!foundInStaff) {
+              if (normEmail.includes('hospitaladmin') || normEmail.includes('admin')) {
+                guessedRole = 'Hospital Admin';
+              } else if (normEmail.includes('doctor')) {
+                guessedRole = 'Doctor';
+              } else if (normEmail.includes('nurse') || normEmail === 'pranot.patil@gmail.com' || normEmail.includes('pranot.patil')) {
+                guessedRole = 'Nurse';
+              } else if (normEmail.includes('reception')) {
+                guessedRole = 'Receptionist';
+              } else if (normEmail.includes('accountant')) {
+                guessedRole = 'Accountant';
+              } else if (normEmail.includes('pharmacy') || normEmail.includes('pharmacist')) {
+                guessedRole = 'Pharmacist';
+              } else if (normEmail.includes('lab') || normEmail.includes('laboratory') || normEmail.includes('technician')) {
+                guessedRole = 'Lab Technician';
+              }
+            }
+
+            const localPart = trimmedEmail ? trimmedEmail.split('@')[0] : (trimmedPhone || 'User');
+            const guessedName = trimmedEmail
+              ? localPart
+                .split(/[\._\-]+/)
+                .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+                .join(' ')
+              : `User ${trimmedPhone}`;
+
+            profileResponse = {
+              success: true,
+              data: {
+                id: userId,
+                email: trimmedEmail || `${trimmedPhone}@example.com`,
+                full_name: guessedName,
+                role_name: guessedRole,
+                profile_image: null,
+              },
+            };
+          }
+
+          if (profileResponse?.success && profileResponse?.data) {
+            const sessionOk = loginWithApiUser(profileResponse.data);
+            if (sessionOk) {
+              if (rememberMe && trimmedEmail) {
+                localStorage.setItem('nexacare_remember_email', trimmedEmail);
+              }
+              const role = mapApiRoleName(profileResponse.data.role_name);
+              navigate(`/${role}/dashboard`);
+              return;
+            }
+          } else {
+            setError(profileResponse?.message || 'Failed to retrieve profile data.');
+          }
+        } else {
+          setError('Access token was not provided.');
+        }
+      } else {
+        setError(response?.message || 'Login failed.');
+      }
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleLogin = async (e?: React.FormEvent) => {
@@ -836,11 +1082,11 @@ export function LoginPage() {
                   </div>
                 )}
 
-                {loginMethod !== 'email-password' && otpSent && (
+                 {loginMethod !== 'email-password' && otpSent && (
                   <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label htmlFor="otp" className="text-sm font-medium text-slate-700">
-                        OTP
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-sm font-medium text-slate-700">
+                        OTP Code
                       </label>
                       <div className="flex items-center gap-3">
                         <button
@@ -853,20 +1099,31 @@ export function LoginPage() {
                         </button>
                       </div>
                     </div>
-                    <input
-                      id="otp"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      className={inputClass}
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="Enter 6-digit OTP"
-                      required
-                      autoComplete="one-time-code"
-                    />
+                    
+                    <div className="flex gap-2 justify-between mb-2">
+                      {Array.from({ length: 6 }).map((_, index) => (
+                        <input
+                          key={index}
+                          ref={(el) => {
+                            if (el) otpInputsRef.current[index] = el;
+                          }}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={1}
+                          className="w-12 h-12 text-center rounded-lg border border-slate-200 bg-white text-lg font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#5B2D6E]/25 focus:border-[#5B2D6E]"
+                          value={otpArray[index] || ''}
+                          onChange={(e) => handleOtpBoxChange(e.target.value, index)}
+                          onKeyDown={(e) => handleOtpKeyDown(e, index)}
+                          onPaste={handleOtpPaste}
+                          placeholder="-"
+                          required
+                          autoComplete="one-time-code"
+                        />
+                      ))}
+                    </div>
+                    
                     <p className="mt-1.5 text-xs text-slate-500">
-                      Enter the OTP sent to your {loginMethod === 'email-otp' ? 'email' : 'mobile number'}.
+                      Enter the 6-digit OTP sent to your {loginMethod === 'email-otp' ? 'email' : 'mobile number'}.
                     </p>
                   </div>
                 )}

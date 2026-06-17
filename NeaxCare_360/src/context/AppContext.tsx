@@ -64,7 +64,14 @@ export type PageId =
   | 'transaction-history'
   | 'prescription-management'
   | 'medical-records'
-  | 'lab-reports';
+  | 'lab-reports'
+  | 'lab-patient-test-management'
+  | 'lab-test-orders'
+  | 'lab-samples'
+  | 'lab-processing'
+  | 'lab-report-approval'
+  | 'lab-result-sharing'
+  | 'lab-analytics';
 
 interface AppContextType {
   // Auth state
