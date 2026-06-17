@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 
 export function PharmacyPurchasesPage() {
-  const { medicines, purchases, suppliers, createPurchaseOrder, receivePurchaseOrder } = usePharmacy();
+  const { medicines, purchases, suppliers, createPurchaseOrder, receivePurchaseOrder, error } = usePharmacy();
   const [supplierIndex, setSupplierIndex] = useState(0);
   const [medIndex, setMedIndex] = useState(0);
   const [quantity, setQuantity] = useState(50);
@@ -27,22 +28,35 @@ export function PharmacyPurchasesPage() {
   const completed = purchases.filter((order) => order.deliveryStatus === 'Delivered').length;
   const totalSpend = purchases.reduce((sum, order) => sum + order.totalAmount, 0);
 
+  const [pageError, setPageError] = useState<string | null>(null);
+
   const totalAmount = selectedMed ? selectedMed.price * quantity : 0;
 
-  const handleCreateOrder = () => {
+  const handleCreateOrder = async () => {
     if (!selectedSupplier || !selectedMed) return;
-    createPurchaseOrder(selectedSupplier.name, [
-      {
-        medicineId: selectedMed.id,
-        quantity,
-        price: selectedMed.price,
-      },
-    ]);
+    setPageError(null);
+    try {
+      await createPurchaseOrder(selectedSupplier.name, [
+        {
+          medicineId: selectedMed.id,
+          quantity,
+          price: selectedMed.price,
+        },
+      ]);
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader title="Purchase Management" subtitle="Create and monitor medicine purchase orders" />
+
+      {(error || pageError) && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+          <span>Failed to create/sync purchase orders: {error || pageError}.</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-3">

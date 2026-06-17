@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import type {
   Medicine,
   Invoice,
@@ -76,8 +77,7 @@ interface PharmacyContextType {
 const PharmacyContext = createContext<PharmacyContextType | undefined>(undefined);
 
 // Helper to determine status based on quantity and expiry
-const getMedicineStatus = (qty: number, expiry: string): Medicine['status'] => {
-  if (qty === 0) return 'Out of Stock';
+const getMedicineStatus = (qty: number, expiry: string, reorderLevel: number = 20): Medicine['status'] => {
   const today = new Date();
   const expDate = new Date(expiry);
   const diffTime = expDate.getTime() - today.getTime();
@@ -85,7 +85,8 @@ const getMedicineStatus = (qty: number, expiry: string): Medicine['status'] => {
 
   if (diffDays <= 0) return 'Expired';
   if (diffDays <= 60) return 'Expiring Soon'; // next 2 months
-  if (qty <= 50) return 'Low Stock';
+  if (qty === 0) return 'Out of Stock';
+  if (qty <= reorderLevel) return 'Low Stock';
   return 'In Stock';
 };
 
@@ -106,8 +107,9 @@ function unwrapItems(response: any): any[] {
 function mapBackendMedicine(item: any): Medicine {
   const quantity = Number(item.stock_quantity ?? item.quantity ?? 0);
   const expiryDate = item.expiry_date ?? item.expiryDate ?? '';
+  const reorderLevel = Number(item.reorder_level ?? item.reorderLevel ?? 20);
 
-  let status = getMedicineStatus(quantity, expiryDate);
+  let status = getMedicineStatus(quantity, expiryDate, reorderLevel);
   if (item.status) {
     const norm = item.status.toLowerCase().replace(/_/g, ' ');
     if (norm === 'in stock') status = 'In Stock';
@@ -178,7 +180,9 @@ function mapFrontendSupplierToPayload(supplier: Partial<Supplier>): any {
 }
 
 function mapBackendPurchase(item: any, suppliersList: Supplier[]): PurchaseOrder {
-  const supplierName = suppliersList.find(s => s.id === String(item.supplier_id))?.name ?? `Supplier #${item.supplier_id}`;
+  const supplierName = suppliersList.find(
+    s => s.id === String(item.supplier_id) || s.id.replace(/\D/g, '') === String(item.supplier_id)
+  )?.name ?? `Supplier #${item.supplier_id}`;
   const statusMap: Record<string, PurchaseOrder['deliveryStatus']> = {
     received: 'Delivered',
     delivered: 'Delivered',
@@ -186,7 +190,7 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[]): PurchaseOrder
     transit: 'In Transit',
   };
   return {
-    id: String(item.id),
+    id: item.purchase_number ?? String(item.id),
     supplier: supplierName,
     medicineCount: Array.isArray(item.items) ? item.items.length : 0,
     totalAmount: Number(item.total_amount ?? 0),
@@ -247,10 +251,15 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[]): Invoice {
 }
 
 export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentPage, currentUser } = useApp();
+  const { currentUser } = useApp();
+  const location = useLocation();
+  const pathPage = location.pathname.split('/').pop() || 'dashboard';
+  const currentPage = (pathPage === 'dashboard' && currentUser?.role === 'pharmacy')
+    ? 'pharmacy-dashboard'
+    : pathPage;
   const isApi = hasApiAccessToken();
   const [medicines, setMedicines] = useState<Medicine[]>(() =>
-    isApi ? [] : initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate) }))
+    isApi ? [] : initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }))
   );
   const [invoices, setInvoices] = useState<Invoice[]>(() => isApi ? [] : initialInvoices);
   const [prescriptions, setPrescriptions] = useState<Prescription[]>(() => isApi ? [] : initialPrescriptions);
@@ -339,6 +348,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } else if (currentPage === 'pharmacy-suppliers') {
       await fetchSuppliers();
     } else if (currentPage === 'pharmacy-purchases') {
+      await fetchMedicines();
       await fetchSuppliers();
       await fetchPurchases();
     } else if (currentPage === 'pharmacy-prescriptions') {
@@ -368,7 +378,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Medicine CRUD
   const addMedicine = async (med: Omit<Medicine, 'status'>) => {
     if (!hasApiAccessToken()) {
-      const status = getMedicineStatus(med.quantity, med.expiryDate);
+      const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
       const newMed: Medicine = { ...med, status };
       setMedicines((prev) => [newMed, ...prev]);
 
@@ -400,11 +410,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
           setMedicines((prev) => [mappedNewMed, ...prev]);
         } else {
-          const status = getMedicineStatus(med.quantity, med.expiryDate);
+          const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
           setMedicines((prev) => [{ ...med, status }, ...prev]);
         }
       } else {
-        const status = getMedicineStatus(med.quantity, med.expiryDate);
+        const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
         setMedicines((prev) => [{ ...med, status }, ...prev]);
       }
       await loadAllData();
@@ -418,7 +428,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateMedicine = async (updatedMed: Medicine) => {
     if (!hasApiAccessToken()) {
-      const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate);
+      const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
       setMedicines((prev) =>
         prev.map((m) => {
           if (m.id === updatedMed.id) {
@@ -466,7 +476,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.warn('API update failed, falling back to local state:', err);
       const is404 = err?.status === 404 || err?.response?.status === 404 || String(err?.message || '').includes('404');
       if (is404 || updatedMed.id.startsWith('MED-')) {
-        const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate);
+        const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
         setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
       } else {
         throw err;
@@ -506,7 +516,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!med) return;
 
     const newQty = type === 'Stock In' ? med.quantity + quantity : Math.max(0, med.quantity - quantity);
-    const status = getMedicineStatus(newQty, med.expiryDate);
+    const status = getMedicineStatus(newQty, med.expiryDate, med.reorderLevel);
 
     setMedicines((prev) =>
       prev.map((m) => (m.id === medId ? { ...m, quantity: newQty, status } : m))
@@ -764,15 +774,49 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       const supplierObj = suppliers.find(s => s.name === supplierName);
-      const supplierId = supplierObj ? Number(supplierObj.id) : 1;
+      let supplierId = supplierObj ? Number(supplierObj.id) : NaN;
+
+      if (isNaN(supplierId) || supplierId <= 0) {
+        const dbSupplier = suppliers.find(
+          s => s.name.toLowerCase() === supplierName.toLowerCase() && !isNaN(Number(s.id))
+        );
+        if (dbSupplier) {
+          supplierId = Number(dbSupplier.id);
+        } else if (supplierObj) {
+          const extracted = Number(String(supplierObj.id).replace(/\D/g, ''));
+          supplierId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
+        } else {
+          supplierId = 1;
+        }
+      }
 
       const payload = {
         supplier_id: supplierId,
         notes: 'Monthly medicine stock refill for pharmacy',
         items: items.map(it => {
-          const med = medicines.find(m => m.id === it.medicineId);
+          let med = medicines.find(m => m.id === it.medicineId);
+          let medicineId = Number(it.medicineId);
+
+          if (isNaN(medicineId) || medicineId <= 0 || !med) {
+            const initialMed = initialMedicines.find(m => m.id === it.medicineId);
+            const searchName = initialMed?.name ?? '';
+            const dbMed = medicines.find(
+              m => m.name.toLowerCase() === (searchName || (med?.name ?? '')).toLowerCase() && !isNaN(Number(m.id))
+            );
+            if (dbMed) {
+              med = dbMed;
+              medicineId = Number(dbMed.id);
+            } else if (med) {
+              const extracted = Number(String(med.id).replace(/\D/g, ''));
+              medicineId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
+            } else {
+              const extracted = Number(String(it.medicineId).replace(/\D/g, ''));
+              medicineId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
+            }
+          }
+
           return {
-            medicine_id: Number(it.medicineId),
+            medicine_id: medicineId,
             quantity: it.quantity,
             unit_price: Number(it.price),
             expiry_date: med?.expiryDate || '2027-12-31'

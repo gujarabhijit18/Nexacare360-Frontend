@@ -7,13 +7,13 @@ import { AppRoutes } from './routes';
 function App() {
   return (
     <AppProvider>
-      <PharmacyProvider>
-        <AIProvider>
-          <BrowserRouter>
+      <BrowserRouter>
+        <PharmacyProvider>
+          <AIProvider>
             <AppRoutes />
-          </BrowserRouter>
-        </AIProvider>
-      </PharmacyProvider>
+          </AIProvider>
+        </PharmacyProvider>
+      </BrowserRouter>
     </AppProvider>
   );
 }
