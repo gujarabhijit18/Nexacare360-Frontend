@@ -10,9 +10,11 @@ function App() {
     <AppProvider>
       <BrowserRouter>
         <PharmacyProvider>
-          <AIProvider>
-            <AppRoutes />
-          </AIProvider>
+          <LabProvider>
+            <AIProvider>
+              <AppRoutes />
+            </AIProvider>
+          </LabProvider>
         </PharmacyProvider>
       </BrowserRouter>
     </AppProvider>
