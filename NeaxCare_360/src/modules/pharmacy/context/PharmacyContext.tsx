@@ -269,66 +269,90 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     let mappedMeds: Medicine[] = [];
     let mappedSuppliers: Supplier[] = [];
 
-    // 1. Fetch medicines
-    try {
-      if (currentPage === 'pharmacy-medicines' || currentPage === 'pharmacy-inventory') {
+    // Helper functions to fetch and map each resource safely
+    const fetchMedicines = async () => {
+      try {
         const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
-        const mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+        mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
         setMedicines(mappedMeds);
-      } else if (currentPage === 'pharmacy-suppliers') {
-        const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
-        const mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
-        setSuppliers(mappedSuppliers);
-      } else if (currentPage === 'pharmacy-purchases') {
-        const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
-        const mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
-        setSuppliers(mappedSuppliers);
-
-        const purchasesRes = await listPurchasesApi({ page: 1, size: 100 });
-        const mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
-        setPurchases(mappedPurchases);
-      } else if (currentPage === 'pharmacy-prescriptions') {
-        const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
-        const mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-        setMedicines(mappedMeds);
-
-        const prescriptionsRes = await listPrescriptionsApi({ page: 1, size: 100 });
-        const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds));
-        setPrescriptions(mappedPrescriptions);
-      } else if (currentPage === 'pharmacy-billing') {
-        const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
-        const mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-        setMedicines(mappedMeds);
-
-        const invoicesRes = await listInvoicesApi({ page: 1, size: 100 });
-        const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds));
-        setInvoices(mappedInvoices);
-      } else if (currentPage === 'pharmacy-dashboard' || currentPage === 'pharmacy-reports') {
-        // Load all data for dashboards and reporting
-        const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
-        const mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
-
-        const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
-        const mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
-
-        const purchasesRes = await listPurchasesApi({ page: 1, size: 100 });
-        const mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
-
-        const prescriptionsRes = await listPrescriptionsApi({ page: 1, size: 100 });
-        const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds));
-
-        const invoicesRes = await listInvoicesApi({ page: 1, size: 100 });
-        const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds));
-
-        setMedicines(mappedMeds);
-        setSuppliers(mappedSuppliers);
-        setPurchases(mappedPurchases);
-        setPrescriptions(mappedPrescriptions);
-        setInvoices(mappedInvoices);
+      } catch (err) {
+        console.error('Failed to load pharmacy medicines from API', err);
       }
-    } catch (err) {
-      console.error('Failed to load invoices from API', err);
-      setInvoices([]);
+    };
+
+    const fetchSuppliers = async () => {
+      try {
+        const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
+        mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+        setSuppliers(mappedSuppliers);
+      } catch (err) {
+        console.error('Failed to load pharmacy suppliers from API', err);
+      }
+    };
+
+    const fetchPurchases = async () => {
+      try {
+        if (mappedSuppliers.length === 0) {
+          const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
+          mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+        }
+        const purchasesRes = await listPurchasesApi({ page: 1, size: 100 });
+        const mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
+        setPurchases(mappedPurchases);
+      } catch (err) {
+        console.error('Failed to load pharmacy purchases from API', err);
+      }
+    };
+
+    const fetchPrescriptions = async () => {
+      try {
+        if (mappedMeds.length === 0) {
+          const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
+          mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+        }
+        const prescriptionsRes = await listPrescriptionsApi({ page: 1, size: 100 });
+        const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds));
+        setPrescriptions(mappedPrescriptions);
+      } catch (err) {
+        console.error('Failed to load pharmacy prescriptions from API', err);
+      }
+    };
+
+    const fetchInvoices = async () => {
+      try {
+        if (mappedMeds.length === 0) {
+          const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
+          mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+        }
+        const invoicesRes = await listInvoicesApi({ page: 1, size: 100 });
+        const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds));
+        setInvoices(mappedInvoices);
+      } catch (err) {
+        console.error('Failed to load pharmacy invoices from API', err);
+        setInvoices([]);
+      }
+    };
+
+    // Load data based on current page
+    if (currentPage === 'pharmacy-medicines' || currentPage === 'pharmacy-inventory') {
+      await fetchMedicines();
+    } else if (currentPage === 'pharmacy-suppliers') {
+      await fetchSuppliers();
+    } else if (currentPage === 'pharmacy-purchases') {
+      await fetchSuppliers();
+      await fetchPurchases();
+    } else if (currentPage === 'pharmacy-prescriptions') {
+      await fetchMedicines();
+      await fetchPrescriptions();
+    } else if (currentPage === 'pharmacy-billing') {
+      await fetchMedicines();
+      await fetchInvoices();
+    } else if (currentPage === 'pharmacy-dashboard' || currentPage === 'pharmacy-reports') {
+      await fetchMedicines();
+      await fetchSuppliers();
+      await fetchPurchases();
+      await fetchPrescriptions();
+      await fetchInvoices();
     }
 
     setLoading(false);
