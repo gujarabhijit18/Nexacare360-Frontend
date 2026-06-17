@@ -231,6 +231,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!currentUser || !allowedRoles.includes(currentUser.role)) {
       return;
     }
+    if (window.location.pathname.startsWith('/patients')) {
+      return;
+    }
     try {
       const res = await listAppointmentsApi({ page: 1, size: 100 });
       if (res?.success && res?.data?.items) {
