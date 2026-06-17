@@ -283,8 +283,49 @@ export const getAvailableDoctorsApi = async (params = {}) =>
 export const getDoctorByIdApi = async (id) =>
   handleDoctorRequest(() => api.get(`/doctors/${id}`));
 
-export const createDoctorApi = async (payload) =>
-  handleDoctorRequest(() => api.post("/doctors", payload));
+export const createDoctorApi = async (payload) => {
+  let department_id = 1;
+  try {
+    const res = await listDepartmentsApi({ page: 1, size: 100 });
+    const items = res?.data?.items || res?.items || [];
+    const dept = items.find(
+      (d) =>
+        String(d.department_name).trim().toLowerCase() ===
+        String(payload.department).trim().toLowerCase()
+    );
+    if (dept) {
+      department_id = dept.department_id;
+    }
+  } catch (err) {
+    console.error("Failed to resolve department_id", err);
+  }
+
+  const onboardPayload = {
+    first_name: payload.first_name,
+    last_name: payload.last_name,
+    specialization: payload.specialization,
+    qualification: payload.qualification || "",
+    experience: payload.experience || 0,
+    phone: payload.phone,
+    email: payload.email,
+    password: payload.password || "SecurePass@123",
+    department_id: department_id,
+    consultation_fee: payload.consultation_fee || 0,
+    license_number: payload.license_number || "",
+    availability_status: payload.availability_status || "available",
+    bio: payload.bio || "",
+  };
+
+  const response = await handleDoctorRequest(() =>
+    api.post("/doctors/onboard", onboardPayload)
+  );
+
+  return {
+    success: response?.success ?? true,
+    message: response?.message ?? "Doctor onboarded successfully",
+    data: response?.data?.doctor || response?.data,
+  };
+};
 
 export const updateDoctorApi = async (id, payload) =>
   handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
