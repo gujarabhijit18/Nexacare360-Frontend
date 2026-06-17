@@ -68,5 +68,17 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'profile',
     'settings',
   ],
-  lab: ['dashboard', 'patients', 'reports', 'notifications', 'profile', 'settings'],
+  lab: [
+    'dashboard',
+    'lab-patient-test-management',
+    'lab-test-orders',
+    'lab-samples',
+    'lab-processing',
+    'lab-report-approval',
+    'lab-result-sharing',
+    'lab-analytics',
+    'notifications',
+    'profile',
+    'settings',
+  ],
 };

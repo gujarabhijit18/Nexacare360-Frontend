@@ -64,7 +64,14 @@ export type PageId =
   | 'transaction-history'
   | 'prescription-management'
   | 'medical-records'
-  | 'lab-reports';
+  | 'lab-reports'
+  | 'lab-patient-test-management'
+  | 'lab-test-orders'
+  | 'lab-samples'
+  | 'lab-processing'
+  | 'lab-report-approval'
+  | 'lab-result-sharing'
+  | 'lab-analytics';
 
 interface AppContextType {
   // Auth state
@@ -222,6 +229,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshAppointments = async () => {
     const allowedRoles = ['admin', 'doctor', 'reception'];
     if (!currentUser || !allowedRoles.includes(currentUser.role)) {
+      return;
+    }
+    if (window.location.pathname.startsWith('/patients')) {
       return;
     }
     try {

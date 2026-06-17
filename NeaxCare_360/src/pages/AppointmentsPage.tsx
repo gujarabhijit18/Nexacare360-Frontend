@@ -11,7 +11,8 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  AlertTriangle
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -73,6 +74,18 @@ export const AppointmentsPage: React.FC = () => {
 
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateNotes, setUpdateNotes] = useState('');
+
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [apptIdToDelete, setApptIdToDelete] = useState<string | null>(null);
+
+  const [statusMessage, setStatusMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const showStatus = (text: string, type: 'success' | 'error' = 'success') => {
+    setStatusMessage({ type, text });
+  };
 
   // Today / Upcoming Counts
   const [todayCount, setTodayCount] = useState(0);
@@ -309,7 +322,7 @@ export const AppointmentsPage: React.FC = () => {
 
       const res = await createAppointmentApi(payload);
       if (res?.success) {
-        alert(res.message || 'Appointment booked successfully.');
+        showStatus(res.message || 'Appointment booked successfully.', 'success');
         setShowAddModal(false);
         setTime('11:00 AM');
         setNotes('');
@@ -317,10 +330,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        alert(res?.message || 'Failed to book appointment.');
+        showStatus(res?.message || 'Failed to book appointment.', 'error');
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to book appointment.');
+      showStatus(err?.message || 'Failed to book appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -331,7 +344,7 @@ export const AppointmentsPage: React.FC = () => {
       setLoading(true);
       const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
       if (res?.success) {
-        alert('Appointment confirmed successfully!');
+        showStatus('Appointment confirmed successfully!', 'success');
         if (selectedApptDetails && selectedApptDetails.id === apptId) {
           setSelectedApptDetails({
             ...selectedApptDetails,
@@ -342,10 +355,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        alert(res?.message || 'Failed to confirm appointment.');
+        showStatus(res?.message || 'Failed to confirm appointment.', 'error');
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to confirm appointment.');
+      showStatus(err?.message || 'Failed to confirm appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -355,7 +368,7 @@ export const AppointmentsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedApptDetails) return;
     if (!cancelReason.trim()) {
-      alert('Cancel reason is mandatory.');
+      showStatus('Cancel reason is mandatory.', 'error');
       return;
     }
     const apptId = selectedApptDetails.id;
@@ -366,7 +379,7 @@ export const AppointmentsPage: React.FC = () => {
         reason: cancelReason.trim(),
       });
       if (res?.success) {
-        alert('Appointment cancelled successfully!');
+        showStatus('Appointment cancelled successfully!', 'success');
         setSelectedApptDetails({
           ...selectedApptDetails,
           status: 'Cancelled',
@@ -377,10 +390,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        alert(res?.message || 'Failed to cancel appointment.');
+        showStatus(res?.message || 'Failed to cancel appointment.', 'error');
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to cancel appointment.');
+      showStatus(err?.message || 'Failed to cancel appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -390,7 +403,7 @@ export const AppointmentsPage: React.FC = () => {
     e.preventDefault();
     if (!selectedApptDetails) return;
     if (!rescheduleDate || !rescheduleTime) {
-      alert('Date and time are required.');
+      showStatus('Date and time are required.', 'error');
       return;
     }
     const apptId = selectedApptDetails.id;
@@ -418,7 +431,7 @@ export const AppointmentsPage: React.FC = () => {
         notes: rescheduleNotes,
       });
       if (res?.success) {
-        alert('Appointment rescheduled successfully!');
+        showStatus('Appointment rescheduled successfully!', 'success');
         setSelectedApptDetails({
           ...selectedApptDetails,
           date: rescheduleDate,
@@ -433,10 +446,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        alert(res?.message || 'Failed to reschedule appointment.');
+        showStatus(res?.message || 'Failed to reschedule appointment.', 'error');
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to reschedule appointment.');
+      showStatus(err?.message || 'Failed to reschedule appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -465,7 +478,7 @@ export const AppointmentsPage: React.FC = () => {
         notes: updateNotes,
       });
       if (res?.success) {
-        alert('Appointment updated successfully!');
+        showStatus('Appointment updated successfully!', 'success');
         setSelectedApptDetails({
           ...selectedApptDetails,
           notes: updateNotes,
@@ -475,33 +488,30 @@ export const AppointmentsPage: React.FC = () => {
         fetchAppointmentsData();
         refreshAppointments();
       } else {
-        alert(res?.message || 'Failed to update appointment.');
+        showStatus(res?.message || 'Failed to update appointment.', 'error');
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to update appointment.');
+      showStatus(err?.message || 'Failed to update appointment.', 'error');
     } finally {
       setLoading(false);
     }
   };
 
   const handleDelete = async (apptId: string) => {
-    const confirmDelete = window.confirm('Are you sure you want to delete this appointment?');
-    if (!confirmDelete) return;
-
     try {
       setLoading(true);
       const res = await deleteAppointmentApi(parseInt(apptId, 10));
       if (res?.success) {
-        alert('Appointment deleted successfully.');
+        showStatus('Appointment deleted successfully.', 'success');
         setSelectedApptDetails(null);
         fetchAppointmentsData();
         fetchCounts();
         refreshAppointments();
       } else {
-        alert(res?.message || 'Failed to delete appointment.');
+        showStatus(res?.message || 'Failed to delete appointment.', 'error');
       }
     } catch (err: any) {
-      alert(err?.message || 'Failed to delete appointment.');
+      showStatus(err?.message || 'Failed to delete appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -1394,7 +1404,10 @@ export const AppointmentsPage: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => handleDelete(selectedApptDetails.id)}
+                  onClick={() => {
+                    setApptIdToDelete(selectedApptDetails.id);
+                    setShowDeleteModal(true);
+                  }}
                   className="flex-1 min-w-[100px] py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer transition-colors"
                 >
                   Delete
@@ -1714,6 +1727,133 @@ export const AppointmentsPage: React.FC = () => {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatePresence>
+        {showDeleteModal && apptIdToDelete && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                setShowDeleteModal(false);
+                setApptIdToDelete(null);
+              }}
+              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="text-rose-600 h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+                    Delete Appointment
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    This action is permanent and cannot be undone.
+                  </p>
+                </div>
+              </div>
+              
+              <div className="space-y-4">
+                <p className="text-xs text-slate-700 font-medium">
+                  Are you sure you want to delete this appointment?
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setShowDeleteModal(false);
+                      await handleDelete(apptIdToDelete);
+                      setApptIdToDelete(null);
+                    }}
+                    className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Yes, Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowDeleteModal(false);
+                      setApptIdToDelete(null);
+                    }}
+                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Success/Error Custom Status Popup Modal */}
+      <AnimatePresence>
+        {statusMessage && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setStatusMessage(null)}
+              className="fixed inset-0 bg-slate-900/40 z-[80] backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-[90] shadow-2xl"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
+                  statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+                }`}>
+                  {statusMessage.type === 'success' ? (
+                    <Check className="h-5 w-5" />
+                  ) : (
+                    <AlertTriangle className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+                    {statusMessage.type === 'success' ? 'Success' : 'Error'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {statusMessage.type === 'success' ? 'Operation completed.' : 'Operation failed.'}
+                  </p>
+                </div>
+              </div>
+              
+              <div className="space-y-4">
+                <p className="text-xs text-slate-700 font-medium">
+                  {statusMessage.text}
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setStatusMessage(null)}
+                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${
+                      statusMessage.type === 'success'
+                        ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                        : 'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
+                    }`}
+                  >
+                    OK
+                  </button>
+                </div>
+              </div>
             </motion.div>
           </>
         )}

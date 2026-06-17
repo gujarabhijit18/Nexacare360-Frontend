@@ -17,9 +17,16 @@ exports.handler = async function (event, context) {
   
   const targetUrl = `http://13.51.235.51:8000/api/v1/${subpath}${queryStr}`;
 
-  // Clone headers and remove host to avoid host mismatch issues
-  const headers = { ...event.headers };
-  delete headers.host;
+  // Filter incoming headers to forward only necessary ones to the backend
+  const headers = {};
+  const authHeader = event.headers.authorization || event.headers.Authorization;
+  if (authHeader) headers['Authorization'] = authHeader;
+  
+  const contentTypeHeader = event.headers['content-type'] || event.headers['Content-Type'];
+  if (contentTypeHeader) headers['Content-Type'] = contentTypeHeader;
+
+  const acceptHeader = event.headers.accept || event.headers.Accept;
+  if (acceptHeader) headers['Accept'] = acceptHeader;
 
   try {
     const options = {
@@ -46,11 +53,16 @@ exports.handler = async function (event, context) {
       body = await response.text();
     }
 
-    // Extract headers from the proxy response
+    // Extract headers from the proxy response, excluding those that can conflict
     const responseHeaders = {};
     response.headers.forEach((value, key) => {
-      // Exclude transfer-encoding as Netlify handles response encoding
-      if (key.toLowerCase() !== 'transfer-encoding') {
+      const lowerKey = key.toLowerCase();
+      if (
+        lowerKey !== 'transfer-encoding' &&
+        lowerKey !== 'content-encoding' &&
+        lowerKey !== 'content-length' &&
+        lowerKey !== 'connection'
+      ) {
         responseHeaders[key] = value;
       }
     });
