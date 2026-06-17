@@ -395,6 +395,21 @@ export const uploadPatientDocumentApi = async (
   }
 };
 
+export const uploadMedicalRecordApi = async (formData, onUploadProgress) => {
+  try {
+    const response = await api.post("/doctors/medical-records", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+      onUploadProgress,
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data ?? { message: getApiErrorMessage(error) };
+  }
+};
+
+export const listMedicalRecordsApi = async (params = {}) =>
+  handleDoctorRequest(() => api.get("/doctors/medical-records", { params }));
+
 export const listFamilyMembersApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}/family-members`));
 
@@ -691,6 +706,19 @@ export const getStockSummaryApi = async () =>
 
 export const getConsumptionReportsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/inventory/consumption-reports", { params }));
+
+// LAB TESTS
+export const listLabTestsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/tests", { params }));
+
+export const getLabTestByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/lab/tests/${id}`));
+
+export const updateLabTestApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/lab/tests/${id}`, payload));
+
+export const deleteLabTestApi = async (id) =>
+  handleApiRequest(() => api.delete(`/lab/tests/${id}`));
 
 export default api;
 

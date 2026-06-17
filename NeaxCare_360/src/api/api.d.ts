@@ -333,6 +333,38 @@ export declare const uploadPatientDocumentApi: (
   fileField?: string
 ) => Promise<ApiResponse<PatientDocument>>;
 
+export interface MedicalRecordData {
+  id: number;
+  patient_id: number;
+  doctor_id?: number | null;
+  patient_name: string;
+  report_title: string;
+  report_type: string;
+  diagnosis: string;
+  notes: string;
+  file_name: string;
+  file_type: string;
+  file_path: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export declare const uploadMedicalRecordApi: (
+  formData: FormData,
+  onUploadProgress?: (progressEvent: { loaded: number; total?: number }) => void
+) => Promise<ApiResponse<MedicalRecordData>>;
+
+export declare const listMedicalRecordsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: MedicalRecordData[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
 export declare const listFamilyMembersApi: (
   id: number | string
 ) => Promise<ApiResponse<FamilyMember[]>>;
@@ -1015,6 +1047,49 @@ export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<a
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
 export declare const getConsumptionReportsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+
+export interface LabTest {
+  id: number;
+  test_code: string;
+  test_name: string;
+  category: string;
+  description: string;
+  price: number;
+  sample_type: string;
+  turnaround_hours: number;
+  normal_range: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export declare const listLabTestsApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+  q?: string;
+  category?: string;
+}) => Promise<ApiResponse<{
+  items: LabTest[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
+export declare const getLabTestByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabTest>>;
+
+export declare const updateLabTestApi: (
+  id: number | string,
+  payload: Partial<LabTest>
+) => Promise<ApiResponse<LabTest>>;
+
+export declare const deleteLabTestApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
 
 declare const api: any;
 export default api;

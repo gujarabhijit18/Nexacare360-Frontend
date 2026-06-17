@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,7 +40,16 @@ export function PrescriptionManagementPage() {
   const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
   const [medicinesList, setMedicinesList] = useState<any[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  // Pagination state
+  const [pagination, setPagination] = useState({
+    page: 1,
+    size: 20,
+    total: 0,
+    pages: 1,
+  });
 
   // New form fields for API payload
   const [selectedPatientId, setSelectedPatientId] = useState('');
@@ -104,66 +113,28 @@ export function PrescriptionManagementPage() {
     return map;
   }, [medicinesList]);
 
-  // Load page options and initial prescriptions from backend API
-  const loadPageData = async () => {
+  // Load selector options on mount
+  const loadSelectorOptions = async () => {
     setLoadingOptions(true);
     try {
-      const [patientsRes, doctorsRes, appointmentsRes, medicinesRes, prescriptionsRes] = await Promise.allSettled([
+      const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
         listPatientsApi({ page: 1, size: 100 }),
         listDoctorsApi({ page: 1, size: 100 }),
         listAppointmentsApi({ page: 1, size: 100 }),
-        listMedicinesApi({ page: 1, size: 100 }),
-        listPrescriptionsApi({ page: 1, size: 100 })
+        listMedicinesApi({ page: 1, size: 100 })
       ]);
 
-      let loadedPatients: any[] = [];
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        loadedPatients = patientsRes.value.data?.items || [];
-        setPatientsList(loadedPatients);
+        setPatientsList(patientsRes.value.data?.items || []);
       }
-
-      let loadedDoctors: any[] = [];
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        loadedDoctors = doctorsRes.value.data?.items || [];
-        setDoctorsList(loadedDoctors);
+        setDoctorsList(doctorsRes.value.data?.items || []);
       }
-
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
         setAppointmentsList(appointmentsRes.value.data?.items || []);
       }
-
-      let loadedMedicines: any[] = [];
       if (medicinesRes.status === 'fulfilled' && medicinesRes.value?.success) {
-        loadedMedicines = medicinesRes.value.data?.items || [];
-        setMedicinesList(loadedMedicines);
-      }
-
-      const tempPatientsMap: Record<string, string> = {};
-      loadedPatients.forEach((p: any) => {
-        tempPatientsMap[String(p.id)] = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`;
-      });
-
-      const tempMedicinesMap: Record<string, string> = {};
-      loadedMedicines.forEach((m: any) => {
-        tempMedicinesMap[String(m.id)] = m.name || m.medicine_name || `Medicine #${m.id}`;
-      });
-
-      if (prescriptionsRes.status === 'fulfilled' && prescriptionsRes.value?.success) {
-        const items = prescriptionsRes.value.data?.items || [];
-        const mapped = items.map((p: any) => {
-          const item = p.items?.[0] || {};
-          return {
-            id: p.prescription_number || `PRSC-${p.id}`,
-            patientName: tempPatientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
-            medicine: tempMedicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`,
-            dosage: item.dosage || '—',
-            duration: item.duration_days ? `${item.duration_days} Days` : '—',
-            notes: p.instructions || '—',
-            date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-            status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
-          };
-        });
-        setPrescriptions(mapped);
+        setMedicinesList(medicinesRes.value.data?.items || []);
       }
     } catch (err) {
       console.error('Error loading API options:', err);
@@ -172,9 +143,55 @@ export function PrescriptionManagementPage() {
     }
   };
 
+  const fetchPrescriptions = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await listPrescriptionsApi({
+        page: pagination.page,
+        size: pagination.size,
+      });
+      if (res?.success && res?.data) {
+        const data = res.data;
+        const items = data.items || [];
+        const mapped = items.map((p: any) => {
+          const firstItem = p.items?.[0] || {};
+          const medicineNames = p.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || '—';
+          const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
+          const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
+          return {
+            id: p.prescription_number || `PRSC-${p.id}`,
+            patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
+            medicine: medicineNames,
+            dosage: dosages,
+            duration: durations,
+            notes: p.instructions || '—',
+            date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+            status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
+          };
+        });
+        setPrescriptions(mapped);
+        setPagination((prev) => ({
+          ...prev,
+          page: data.page || 1,
+          size: data.size || 20,
+          total: data.total || 0,
+          pages: data.pages || 1,
+        }));
+      }
+    } catch (err) {
+      console.error('Failed to load prescriptions:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [pagination.page, pagination.size, patientsMap, medicinesMap]);
+
   useEffect(() => {
-    loadPageData();
+    loadSelectorOptions();
   }, []);
+
+  useEffect(() => {
+    fetchPrescriptions();
+  }, [fetchPrescriptions]);
 
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter(p => {
@@ -294,12 +311,16 @@ export function PrescriptionManagementPage() {
         const res = await createPrescriptionApi(payload);
         if (res?.success && res?.data) {
           const apiPresc = res.data as any;
+          const medicineNames = apiPresc.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || medicinesMap[String(selectedMedicineId)] || `Medicine #${selectedMedicineId}`;
+          const dosages = apiPresc.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || dosage.trim();
+          const durations = apiPresc.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || `${durationDays} Days`;
+
           const mappedNewPrescription: Prescription = {
             id: apiPresc.prescription_number || `PRSC-${apiPresc.id}`,
             patientName: patientsMap[String(apiPresc.patient_id)] || `Patient #${apiPresc.patient_id}`,
-            medicine: medicinesMap[String(apiPresc.items?.[0]?.medicine_id)] || apiPresc.items?.[0]?.medicine_name || `Medicine #${apiPresc.items?.[0]?.medicine_id || ''}`,
-            dosage: apiPresc.items?.[0]?.dosage || dosage.trim(),
-            duration: apiPresc.items?.[0]?.duration_days ? `${apiPresc.items[0].duration_days} Days` : `${durationDays} Days`,
+            medicine: medicineNames,
+            dosage: dosages,
+            duration: durations,
             notes: apiPresc.instructions || notes.trim(),
             date: apiPresc.created_at ? apiPresc.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
             status: 'Pending'
@@ -386,7 +407,12 @@ export function PrescriptionManagementPage() {
       </div>
 
       {/* List/Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
+        {loading && (
+          <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
+            <Loader2 className="animate-spin text-cyan-600" size={32} />
+          </div>
+        )}
         <AISmartTable
           title=""
           columns={[
@@ -471,7 +497,7 @@ export function PrescriptionManagementPage() {
           ]}
           data={filteredPrescriptions}
         />
-        {filteredPrescriptions.length === 0 && (
+        {!loading && filteredPrescriptions.length === 0 && (
           <div className="p-8 text-center text-slate-500">
             <ClipboardList className="mx-auto mb-2 text-slate-300" size={32} />
             <p className="text-sm font-semibold">No prescriptions found</p>
@@ -479,6 +505,33 @@ export function PrescriptionManagementPage() {
           </div>
         )}
       </div>
+
+      {/* Pagination */}
+      {!loading && pagination.pages > 1 && (
+        <div className="flex items-center justify-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pagination.page <= 1}
+            onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
+          >
+            Previous
+          </Button>
+          <span className="text-xs text-slate-500 font-medium">
+            Page {pagination.page} of {pagination.pages} ({pagination.total} total)
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pagination.page >= pagination.pages}
+            onClick={() =>
+              setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
+            }
+          >
+            Next
+          </Button>
+        </div>
+      )}
 
       {/* Add/Edit Modal */}
       <AnimatePresence>
