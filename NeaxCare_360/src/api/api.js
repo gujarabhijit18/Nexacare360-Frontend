@@ -761,7 +761,16 @@ export const updateLabTestApi = async (id, payload) =>
 export const deleteLabTestApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/tests/${id}`));
 
-export default api;
+// TRANSACTION HISTORY ENDPOINTS
+export const listTransactionHistoriesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/transaction-history", { params }));
 
+export const getTransactionHistorySummaryApi = async () =>
+  handleApiRequest(() => api.get("/transaction-history/summary"));
+
+export const getTransactionHistoryByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/transaction-history/${id}`));
+
+export default api;
 
 

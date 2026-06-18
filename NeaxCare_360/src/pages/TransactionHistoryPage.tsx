@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     ClipboardList,
@@ -18,6 +18,8 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { useApp } from '@/context/AppContext';
 import { recentTransactions, demoInsuranceClaims } from '@/data/revenue';
+import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi } from '../api/api';
+import { Loader2 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -40,6 +42,7 @@ interface AuditLogEntry {
     date: string;
     actor: string;
     meta?: string;
+    relatedTo?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -94,6 +97,7 @@ const STATIC_EXPENSE_ENTRIES: AuditLogEntry[] = [
         date: '2026-06-01',
         actor: 'Accountant',
         meta: 'Category: Salary',
+        relatedTo: 'Staff (Salary)'
     },
     {
         id: 'AUD-EXP-102',
@@ -105,6 +109,7 @@ const STATIC_EXPENSE_ENTRIES: AuditLogEntry[] = [
         date: '2026-06-05',
         actor: 'Accountant',
         meta: 'Vendor: City Energy | Category: Utilities',
+        relatedTo: 'City Energy (Vendor)'
     },
     {
         id: 'AUD-EXP-103',
@@ -116,6 +121,7 @@ const STATIC_EXPENSE_ENTRIES: AuditLogEntry[] = [
         date: '2026-06-10',
         actor: 'Accountant',
         meta: 'Category: Maintenance',
+        relatedTo: 'Plumbing Vendor'
     },
 ];
 
@@ -123,80 +129,32 @@ const STATIC_EXPENSE_ENTRIES: AuditLogEntry[] = [
 
 const PAGE_SIZE = 10;
 
+const normalizeEventType = (type: string): AuditEventType => {
+    const t = String(type || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
+    if (t.includes('invoice')) return 'Invoice Created';
+    if (t.includes('payment') || t.includes('received') || t.includes('income')) return 'Payment Received';
+    if (t.includes('refund')) return 'Refund Processed';
+    if (t.includes('expense')) return 'Expense Recorded';
+    if (t.includes('insurance') || t.includes('claim')) return 'Insurance Claim Updated';
+    return 'Invoice Created';
+};
+
+const normalizeStatus = (status: string): AuditStatus => {
+    const s = String(status || '').trim().toLowerCase();
+    if (s === 'completed' || s === 'paid' || s === 'success') return 'Completed';
+    if (s === 'pending') return 'Pending';
+    if (s === 'refunded') return 'Refunded';
+    if (s === 'rejected' || s === 'failed') return 'Rejected';
+    if (s === 'approved') return 'Approved';
+    if (s === 'under review' || s === 'under_review') return 'Under Review';
+    return 'Completed';
+};
+
 export const TransactionHistoryPage: React.FC = () => {
-    const { transactions, insuranceClaims } = useApp();
-
-    // ── Derive audit log from context + static seeds ──────────────────────────
-
-    const baseEntries = useMemo<AuditLogEntry[]>(() => {
-        const entries: AuditLogEntry[] = [];
-
-        // 1. Transactions → Payment Received / Refund Processed / Invoice Created
-        const txSource = transactions.length > 0 ? transactions : recentTransactions;
-        txSource.forEach((tx) => {
-            if (tx.status === 'Refunded') {
-                entries.push({
-                    id: `AUD-${tx.id}-REF`,
-                    eventType: 'Refund Processed',
-                    reference: tx.id,
-                    description: `Refund for ${tx.patientName} — ${tx.department}`,
-                    amount: tx.amount,
-                    status: 'Refunded',
-                    date: tx.date,
-                    actor: 'Accountant',
-                    meta: `Method: ${tx.paymentMethod}`,
-                });
-            } else {
-                // Emit an Invoice Created + Payment Received pair
-                entries.push({
-                    id: `AUD-${tx.id}-INV`,
-                    eventType: 'Invoice Created',
-                    reference: tx.id,
-                    description: `Invoice for ${tx.patientName} — ${tx.department}`,
-                    amount: tx.amount,
-                    status: tx.status === 'Paid' ? 'Completed' : 'Pending',
-                    date: tx.date,
-                    actor: 'Accountant',
-                    meta: `Dept: ${tx.department}`,
-                });
-                if (tx.status === 'Paid') {
-                    entries.push({
-                        id: `AUD-${tx.id}-PAY`,
-                        eventType: 'Payment Received',
-                        reference: tx.id,
-                        description: `Payment collected from ${tx.patientName}`,
-                        amount: tx.amount,
-                        status: 'Completed',
-                        date: tx.date,
-                        actor: 'Accountant',
-                        meta: `Method: ${tx.paymentMethod}`,
-                    });
-                }
-            }
-        });
-
-        // 2. Insurance Claims → Insurance Claim Updated
-        const claimSource = insuranceClaims.length > 0 ? insuranceClaims : demoInsuranceClaims;
-        claimSource.forEach((claim) => {
-            entries.push({
-                id: `AUD-${claim.id}`,
-                eventType: 'Insurance Claim Updated',
-                reference: claim.id,
-                description: `Claim by ${claim.patientName} — ${claim.provider}`,
-                amount: claim.amountClaimed,
-                status: claim.status as AuditStatus,
-                date: claim.dateFiled,
-                actor: 'Accountant',
-                meta: `Policy: ${claim.policyNumber} | Approved: ${formatCurrency(claim.amountApproved)}`,
-            });
-        });
-
-        // 3. Static expense seeds
-        STATIC_EXPENSE_ENTRIES.forEach((e) => entries.push(e));
-
-        // Sort newest first
-        return entries.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    }, [transactions, insuranceClaims]);
+    const [historyEntries, setHistoryEntries] = useState<AuditLogEntry[]>([]);
+    const [loadingHistory, setLoadingHistory] = useState(false);
+    const [totalHistoryItems, setTotalHistoryItems] = useState(0);
+    const [totalHistoryPages, setTotalHistoryPages] = useState(1);
 
     // ── Filter state ──────────────────────────────────────────────────────────
 
@@ -207,8 +165,112 @@ export const TransactionHistoryPage: React.FC = () => {
     const [endDate, setEndDate] = useState('');
     const [page, setPage] = useState(1);
 
+    const [summary, setSummary] = useState({
+        total_income: 0,
+        total_expense: 0,
+        net_cash_flow: 0,
+        total_refunds: 0,
+        total_receivables: 0,
+    });
+    const [loadingSummary, setLoadingSummary] = useState(false);
+
+    const fetchSummary = async () => {
+        setLoadingSummary(true);
+        try {
+            const res = await getTransactionHistorySummaryApi();
+            if (res?.success && res?.data) {
+                const data = res.data;
+                setSummary({
+                    total_income: Number(data.total_income) || 0,
+                    total_expense: Number(data.total_expense) || 0,
+                    net_cash_flow: Number(data.net_cash_flow) || 0,
+                    total_refunds: Number(data.total_refunds) || 0,
+                    total_receivables: Number(data.total_receivables) || 0,
+                });
+            }
+        } catch (err) {
+            console.error('Failed to fetch transaction history summary:', err);
+        } finally {
+            setLoadingSummary(false);
+        }
+    };
+
+    const fetchTransactionHistories = useCallback(async () => {
+        setLoadingHistory(true);
+        try {
+            const res = await listTransactionHistoriesApi({
+                page: page,
+                size: PAGE_SIZE,
+                sort_by: 'created_at',
+                sort_order: 'desc'
+            });
+            if (res?.success && res?.data) {
+                const data = res.data;
+                const items = data.items || [];
+                const mapped = items.map((item: any) => {
+                    return {
+                        id: String(item.id),
+                        eventType: normalizeEventType(item.event_type),
+                        reference: item.reference_no || String(item.id),
+                        description: item.description || '—',
+                        amount: Number(item.amount) || 0,
+                        status: normalizeStatus(item.status),
+                        date: item.event_date || item.created_at || new Date().toISOString(),
+                        actor: 'System',
+                        meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
+                        relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—'
+                    };
+                });
+                setHistoryEntries(mapped);
+                setTotalHistoryItems(data.total || 0);
+                setTotalHistoryPages(data.pages || 1);
+            }
+        } catch (err) {
+            console.error('Failed to fetch transaction histories:', err);
+        } finally {
+            setLoadingHistory(false);
+        }
+    }, [page]);
+
+    useEffect(() => {
+        fetchSummary();
+    }, []);
+
+    useEffect(() => {
+        fetchTransactionHistories();
+    }, [fetchTransactionHistories]);
+
     const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
+    const [loadingDetail, setLoadingDetail] = useState(false);
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+    const handleViewDetail = async (entry: AuditLogEntry) => {
+        setSelectedEntry(entry);
+        setLoadingDetail(true);
+        try {
+            const res = await getTransactionHistoryByIdApi(entry.id);
+            if (res?.success && res?.data) {
+                const item = res.data;
+                setSelectedEntry({
+                    id: String(item.id),
+                    eventType: normalizeEventType(item.event_type),
+                    reference: item.reference_no || String(item.id),
+                    description: item.description || '—',
+                    amount: Number(item.amount) || 0,
+                    status: normalizeStatus(item.status),
+                    date: item.event_date || item.created_at || new Date().toISOString(),
+                    actor: 'System',
+                    meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
+                    relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—'
+                });
+            }
+        } catch (err) {
+            console.error('Failed to fetch transaction detail by ID:', err);
+            triggerToast('Failed to load transaction details.', 'error');
+        } finally {
+            setLoadingDetail(false);
+        }
+    };
 
     const triggerToast = (message: string, type: 'success' | 'error') => {
         setToast({ message, type });
@@ -216,11 +278,12 @@ export const TransactionHistoryPage: React.FC = () => {
     };
 
     const filteredEntries = useMemo(() => {
-        return baseEntries.filter((e) => {
+        return historyEntries.filter((e) => {
             if (
                 searchQuery &&
                 !e.description.toLowerCase().includes(searchQuery.toLowerCase()) &&
-                !e.reference.toLowerCase().includes(searchQuery.toLowerCase())
+                !e.reference.toLowerCase().includes(searchQuery.toLowerCase()) &&
+                !(e.relatedTo && e.relatedTo.toLowerCase().includes(searchQuery.toLowerCase()))
             )
                 return false;
             if (typeFilter !== 'All' && e.eventType !== typeFilter) return false;
@@ -229,10 +292,10 @@ export const TransactionHistoryPage: React.FC = () => {
             if (endDate && e.date > endDate) return false;
             return true;
         });
-    }, [baseEntries, searchQuery, typeFilter, statusFilter, startDate, endDate]);
+    }, [historyEntries, searchQuery, typeFilter, statusFilter, startDate, endDate]);
 
-    const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE));
-    const pagedEntries = filteredEntries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    const totalPages = totalHistoryPages;
+    const pagedEntries = filteredEntries;
 
     const handleReset = () => {
         setSearchQuery('');
@@ -241,14 +304,10 @@ export const TransactionHistoryPage: React.FC = () => {
         setStartDate('');
         setEndDate('');
         setPage(1);
+        fetchSummary();
+        fetchTransactionHistories();
         triggerToast('Filters cleared', 'success');
     };
-
-    // KPI summaries derived from filtered entries
-    const kpiTotal = filteredEntries.reduce((s, e) => s + e.amount, 0);
-    const kpiCompleted = filteredEntries.filter((e) => e.status === 'Completed').length;
-    const kpiPending = filteredEntries.filter((e) => e.status === 'Pending').length;
-    const kpiRefunds = filteredEntries.filter((e) => e.eventType === 'Refund Processed').length;
 
     return (
         <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
@@ -271,12 +330,13 @@ export const TransactionHistoryPage: React.FC = () => {
             </div>
 
             {/* ── KPI Cards ──────────────────────────────────────────────────────── */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
                 {[
-                    { label: 'Total Amount', value: formatCurrency(kpiTotal), color: 'text-indigo-600', bg: 'bg-indigo-50', icon: <TrendingUp size={18} /> },
-                    { label: 'Completed', value: String(kpiCompleted), color: 'text-emerald-600', bg: 'bg-emerald-50', icon: <Check size={18} /> },
-                    { label: 'Pending', value: String(kpiPending), color: 'text-amber-600', bg: 'bg-amber-50', icon: <ClipboardList size={18} /> },
-                    { label: 'Refunds', value: String(kpiRefunds), color: 'text-rose-600', bg: 'bg-rose-50', icon: <TrendingDown size={18} /> },
+                    { label: 'Total Income', value: formatCurrency(summary.total_income), color: 'text-indigo-600', bg: 'bg-indigo-50', icon: <TrendingUp size={18} /> },
+                    { label: 'Total Expense', value: formatCurrency(summary.total_expense), color: 'text-amber-600', bg: 'bg-amber-50', icon: <TrendingDown size={18} /> },
+                    { label: 'Net Cash Flow', value: formatCurrency(summary.net_cash_flow), color: summary.net_cash_flow >= 0 ? 'text-emerald-600' : 'text-rose-600', bg: summary.net_cash_flow >= 0 ? 'bg-emerald-50' : 'bg-rose-50', icon: <Check size={18} /> },
+                    { label: 'Total Refunds', value: formatCurrency(summary.total_refunds), color: 'text-rose-600', bg: 'bg-rose-50', icon: <RefreshCw size={18} /> },
+                    { label: 'Total Receivables', value: formatCurrency(summary.total_receivables), color: 'text-blue-600', bg: 'bg-blue-50', icon: <FileText size={18} /> },
                 ].map((kpi) => (
                     <div
                         key={kpi.label}
@@ -284,7 +344,11 @@ export const TransactionHistoryPage: React.FC = () => {
                     >
                         <div className="space-y-1.5">
                             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{kpi.label}</p>
-                            <h3 className={`text-xl font-bold tracking-tight ${kpi.color}`}>{kpi.value}</h3>
+                            {loadingSummary ? (
+                                <div className="h-6 w-24 bg-slate-100 animate-pulse rounded-md mt-1" />
+                            ) : (
+                                <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>{kpi.value}</h3>
+                            )}
                         </div>
                         <div className={`p-3 rounded-xl ${kpi.bg} ${kpi.color}`}>{kpi.icon}</div>
                     </div>
@@ -379,8 +443,13 @@ export const TransactionHistoryPage: React.FC = () => {
                 key="audit-table"
                 initial={{ opacity: 0, y: 15 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm"
+                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm relative min-h-[200px]"
             >
+                {loadingHistory && (
+                    <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 rounded-2xl">
+                        <Loader2 className="animate-spin text-indigo-600" size={32} />
+                    </div>
+                )}
                 <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs text-slate-700">
                         <thead>
@@ -388,6 +457,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 <th className="py-3 px-3">Date</th>
                                 <th className="py-3 px-3">Event Type</th>
                                 <th className="py-3 px-3">Reference</th>
+                                <th className="py-3 px-3">Related To</th>
                                 <th className="py-3 px-3">Description</th>
                                 <th className="py-3 px-3">Amount</th>
                                 <th className="py-3 px-3">Status</th>
@@ -409,6 +479,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         </span>
                                     </td>
                                     <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">{entry.reference}</td>
+                                    <td className="py-3 px-3 text-slate-600 font-medium whitespace-nowrap">{entry.relatedTo || '—'}</td>
                                     <td className="py-3 px-3 font-semibold text-slate-900 max-w-[240px] truncate">
                                         {entry.description}
                                     </td>
@@ -425,7 +496,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                     <td className="py-3 px-3 text-right">
                                         <button
                                             id={`txn-detail-btn-${entry.id}`}
-                                            onClick={() => setSelectedEntry(entry)}
+                                            onClick={() => handleViewDetail(entry)}
                                             className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
                                             title="View Detail"
                                         >
@@ -436,7 +507,7 @@ export const TransactionHistoryPage: React.FC = () => {
                             ))}
                             {pagedEntries.length === 0 && (
                                 <tr>
-                                    <td colSpan={7} className="py-10 text-center text-slate-500 italic">
+                                    <td colSpan={8} className="py-10 text-center text-slate-500 italic">
                                         No audit events match the current filters.
                                     </td>
                                 </tr>
@@ -509,8 +580,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
                                         Audit Event Detail
                                     </span>
-                                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">
+                                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1 flex items-center gap-2">
                                         {selectedEntry.reference}
+                                        {loadingDetail && <Loader2 className="animate-spin text-indigo-600 h-4 w-4" />}
                                     </h3>
                                 </div>
                                 <button
@@ -548,6 +620,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 {[
                                     { label: 'Audit ID', value: selectedEntry.id },
                                     { label: 'Reference', value: selectedEntry.reference },
+                                    { label: 'Related To', value: selectedEntry.relatedTo || '—' },
                                     { label: 'Date', value: formatDate(selectedEntry.date) },
                                     { label: 'Actor', value: selectedEntry.actor },
                                 ].map((row) => (

@@ -1091,5 +1091,49 @@ export declare const deleteLabTestApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export interface TransactionHistoryEntry {
+  id: number;
+  event_type: string;
+  reference_no: string;
+  description: string;
+  amount: number;
+  status: string;
+  source_module: string;
+  source_id: number;
+  event_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedTransactionHistories {
+  items: TransactionHistoryEntry[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface TransactionHistorySummary {
+  total_income: number;
+  total_expense: number;
+  net_cash_flow: number;
+  total_refunds: number;
+  total_receivables: number;
+  event_counts?: Record<string, number>;
+}
+
+export declare const listTransactionHistoriesApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+}) => Promise<ApiResponse<PaginatedTransactionHistories>>;
+
+export declare const getTransactionHistorySummaryApi: () => Promise<ApiResponse<TransactionHistorySummary>>;
+
+export declare const getTransactionHistoryByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<TransactionHistoryEntry>>;
+
 declare const api: any;
 export default api;
