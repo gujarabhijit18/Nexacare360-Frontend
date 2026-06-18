@@ -65,6 +65,7 @@ export interface TestResult {
 
 export interface Report {
   id: string;
+  dbId?: number;
   orderId: string;
   patientId: string;
   patientName: string;

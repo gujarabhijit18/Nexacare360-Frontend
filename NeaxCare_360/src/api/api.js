@@ -778,6 +778,41 @@ export const getLabOrderByIdApi = async (id) =>
 export const collectSampleApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/samples", payload));
 
+export const listLabSamplesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/samples", { params }));
+
+// LAB RESULTS
+export const enterLabResultApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/results", payload));
+
+export const listLabResultsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/results", { params }));
+
+// LAB REPORTS
+export const createLabReportApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/reports", payload));
+
+export const listLabReportsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/reports", { params }));
+
+export const listLabPendingTestsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/pending-tests", { params }));
+
+export const approveLabReportApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));
+
+export const downloadLabReportApi = async (id) => {
+  try {
+    const response = await api.get(`/lab/reports/${id}/download`, {
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (error) {
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
+
 export default api;
 
 

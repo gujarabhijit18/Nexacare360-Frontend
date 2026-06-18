@@ -1154,6 +1154,102 @@ export declare const collectSampleApi: (payload: {
   notes?: string;
 }) => Promise<ApiResponse<LabSample>>;
 
+export declare const listLabSamplesApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: LabSample[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
+export interface LabResult {
+  id: number;
+  test_order_id: number;
+  parameter_name: string;
+  result_value: string;
+  unit: string;
+  normal_range: string;
+  is_critical: boolean;
+  status: string;
+  entered_at: string;
+  created_at: string;
+}
+
+export declare const enterLabResultApi: (payload: {
+  test_order_id: number;
+  parameter_name: string;
+  result_value: string;
+  unit: string;
+  normal_range: string;
+  is_critical: boolean;
+}) => Promise<ApiResponse<LabResult>>;
+
+export declare const listLabResultsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: LabResult[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
+export interface LabReport {
+  id: number;
+  test_order_id: number;
+  report_number: string;
+  status: string;
+  summary: string;
+  report_path: string | null;
+  approved_by: number | null;
+  approved_at: string | null;
+  generated_at: string;
+  created_at: string;
+}
+
+export declare const createLabReportApi: (payload: {
+  test_order_id: number;
+  summary: string;
+}) => Promise<ApiResponse<LabReport>>;
+
+export declare const listLabReportsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: LabReport[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
+export declare const approveLabReportApi: (
+  id: number | string,
+  payload: {
+    approved: boolean;
+    summary: string;
+  }
+) => Promise<ApiResponse<LabReport>>;
+
+export declare const downloadLabReportApi: (
+  id: number | string
+) => Promise<Blob>;
+
+export declare const listLabPendingTestsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: LabOrder[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
 declare const api: any;
 export default api;
 

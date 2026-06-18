@@ -99,10 +99,10 @@ export function LabTestProcessingPage() {
     }
   };
 
-  const handleSaveResult = () => {
+  const handleSaveResult = async () => {
     if (!selectedOrder) return;
     try {
-      saveTestResult({
+      await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
         resultValue,
@@ -119,7 +119,7 @@ export function LabTestProcessingPage() {
     }
   };
 
-  const handleSubmitApproval = () => {
+  const handleSubmitApproval = async () => {
     if (!selectedOrder || !resultValue) {
       showToast('Result value must be filled before submitting.', 'error');
       return;
@@ -127,7 +127,7 @@ export function LabTestProcessingPage() {
 
     try {
       // First save it
-      saveTestResult({
+      await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
         resultValue,
@@ -140,12 +140,14 @@ export function LabTestProcessingPage() {
       });
 
       // Submit for clinical review
-      submitForApproval(selectedOrder.id);
+      await submitForApproval(selectedOrder.id);
       showToast('Results submitted for doctor review and approval.', 'success');
       setShowResultForm(false);
       setSelectedOrder(null);
-    } catch (err) {
-      showToast('Failed to submit results.', 'error');
+    } catch (err: any) {
+      console.error(err);
+      const msg = err?.message || 'Failed to submit results.';
+      showToast(msg, 'error');
     }
   };
 
