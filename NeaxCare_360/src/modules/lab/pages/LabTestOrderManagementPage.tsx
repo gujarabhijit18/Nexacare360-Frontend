@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { Search, ClipboardList, Printer, Trash2, Calendar, FileText, ArrowRight, X, User, CheckCircle, RefreshCw, AlertTriangle } from 'lucide-react';
+import { useState, useMemo, useEffect } from 'react';
+import { Search, ClipboardList, Printer, Trash2, Calendar, FileText, ArrowRight, X, User, CheckCircle, RefreshCw, AlertTriangle, Eye } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,10 +7,13 @@ import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
+import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi } from '@/api/api';
+import type { LabTest } from '@/api/api';
 
 export function LabTestOrderManagementPage() {
-  const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus } = useLab();
+  const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
   const { patients } = useApp();
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -24,10 +27,49 @@ export function LabTestOrderManagementPage() {
   const [prescriptionPriority, setPrescriptionPriority] = useState<'Normal' | 'Urgent' | 'Critical'>('Normal');
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
 
+  const [labTests, setLabTests] = useState<LabTest[]>([]);
+
+  useEffect(() => {
+    const fetchLabTests = async () => {
+      if (!hasApiAccessToken()) return;
+      try {
+        const res = await listLabTestsApi({ page: 1, size: 100 });
+        if (res?.success && res?.data?.items) {
+          setLabTests(res.data.items);
+          if (res.data.items.length > 0) {
+            setPrescriptionTestType(res.data.items[0].test_name);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch lab tests:', err);
+      }
+    };
+    fetchLabTests();
+  }, []);
+
+  useEffect(() => {
+    const initLoad = async () => {
+      if (hasApiAccessToken()) {
+        setIsRefreshing(true);
+        try {
+          await refreshOrders();
+        } catch (err) {
+          console.error('Failed to load initial orders:', err);
+        } finally {
+          setIsRefreshing(false);
+        }
+      }
+    };
+    initLoad();
+  }, []);
+
   // Modals
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailedOrder, setDetailedOrder] = useState<any>(null);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   // Toast State
@@ -38,7 +80,53 @@ export function LabTestOrderManagementPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleCreateOrder = (e: React.FormEvent) => {
+  const handleRefresh = async () => {
+    if (!hasApiAccessToken()) return;
+    setIsRefreshing(true);
+    try {
+      await refreshOrders();
+      showToast('Orders refreshed successfully.', 'success');
+    } catch (err) {
+      showToast('Failed to refresh orders.', 'error');
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleViewDetail = async (order: any) => {
+    setSelectedOrder(order);
+    setDetailedOrder(null);
+    setShowDetailModal(true);
+
+    const idToFetch = order.dbId;
+    if (!idToFetch || isNaN(Number(idToFetch))) {
+      // Fallback to local mock order details directly (prevents calling /lab/orders/ or invalid strings)
+      setDetailedOrder(order);
+      return;
+    }
+
+    if (!hasApiAccessToken()) {
+      setDetailedOrder(order);
+      return;
+    }
+
+    setLoadingDetail(true);
+    try {
+      const res = await getLabOrderByIdApi(Number(idToFetch));
+      if (res?.success && res?.data) {
+        setDetailedOrder(res.data);
+      } else {
+        setDetailedOrder(order);
+      }
+    } catch (err) {
+      console.error('Failed to fetch order details:', err);
+      setDetailedOrder(order);
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
+  const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prescriptionPatientName) {
       showToast('Patient Name is required.', 'error');
@@ -46,7 +134,7 @@ export function LabTestOrderManagementPage() {
     }
 
     try {
-      createOrderFromPrescription({
+      await createOrderFromPrescription({
         patientName: prescriptionPatientName,
         doctorName: prescriptionDoctorName,
         testType: prescriptionTestType,
@@ -130,13 +218,26 @@ export function LabTestOrderManagementPage() {
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Order Management</h1>
           <p className="text-slate-400 text-sm mt-0.5">Manage prescriptions, track order lifecycles, and handle cancellations.</p>
         </div>
-        <Button
-          onClick={() => setShowCreateModal(true)}
-          className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold"
-        >
-          <ClipboardList size={15} className="mr-2" />
-          Order from Prescription
-        </Button>
+        <div className="flex items-center gap-2">
+          {hasApiAccessToken() && (
+            <Button
+              variant="outline"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="border-white/10 hover:bg-white/5 text-slate-300 font-bold"
+            >
+              <RefreshCw size={15} className={`mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+              {isRefreshing ? 'Refreshing...' : 'Refresh'}
+            </Button>
+          )}
+          <Button
+            onClick={() => setShowCreateModal(true)}
+            className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold"
+          >
+            <ClipboardList size={15} className="mr-2" />
+            Order from Prescription
+          </Button>
+        </div>
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
@@ -208,6 +309,13 @@ export function LabTestOrderManagementPage() {
                 label: 'Actions',
                 render: (row) => (
                   <div className="flex gap-2">
+                    <button
+                      onClick={() => handleViewDetail(row)}
+                      className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
+                      title="View Details"
+                    >
+                      <Eye size={12} />
+                    </button>
                     <button
                       onClick={() => {
                         setSelectedOrder(row);
@@ -295,12 +403,20 @@ export function LabTestOrderManagementPage() {
                     value={prescriptionTestType}
                     onChange={(e) => setPrescriptionTestType(e.target.value)}
                   >
-                    <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
-                    <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
-                    <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
-                    <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
-                    <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
-                    <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
+                    {labTests.length > 0 ? (
+                      labTests.map(t => (
+                        <option key={t.id} className="bg-[#0b0f19]" value={t.test_name}>{t.test_name}</option>
+                      ))
+                    ) : (
+                      <>
+                        <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
+                        <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
+                        <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
+                        <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
+                        <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
+                        <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
@@ -477,6 +593,160 @@ export function LabTestOrderManagementPage() {
               <div className="flex justify-end text-xs">
                 <Button variant="outline" size="sm" onClick={() => setShowStatusModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
                   Close
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Detailed Order View Modal */}
+      <AnimatePresence>
+        {showDetailModal && selectedOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-2xl bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
+            >
+              <div className="p-4 border-b border-white/5 flex justify-between items-center">
+                <span className="font-bold text-sm text-white flex items-center gap-1.5">
+                  <FileText className="text-cyan-400" size={16} />
+                  Lab Order Specifications
+                </span>
+                <button onClick={() => setShowDetailModal(false)} className="text-slate-400 hover:text-white">
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto text-xs">
+                {loadingDetail ? (
+                  <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                    <RefreshCw className="h-8 w-8 text-cyan-400 animate-spin" />
+                    <span className="text-slate-400 font-medium text-xs">Retrieving database order records...</span>
+                  </div>
+                ) : detailedOrder ? (
+                  <div className="space-y-6">
+                    {/* Header info row */}
+                    <div className="flex justify-between items-center bg-white/5 border border-white/5 p-4 rounded-xl">
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase">Order Number</span>
+                        <div className="text-sm font-bold text-white font-mono">{detailedOrder.order_number || detailedOrder.id}</div>
+                      </div>
+                      <div className="flex gap-2">
+                        <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase ${getPriorityBadgeClass(detailedOrder.priority || selectedOrder.priority)}`}>
+                          {detailedOrder.priority || selectedOrder.priority}
+                        </span>
+                        <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md uppercase ${getStatusBadgeClass(detailedOrder.status || selectedOrder.status)}`}>
+                          {detailedOrder.status || selectedOrder.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Detailed grids */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      {/* Left: Patient & Request info */}
+                      <div className="space-y-4">
+                        <h4 className="text-[11px] font-bold text-cyan-400 border-b border-white/5 pb-1 uppercase tracking-wider">Order & Request Info</h4>
+                        
+                        <div className="space-y-3 text-slate-300">
+                          <div>
+                            <span className="text-[9px] font-semibold text-slate-500 block">Patient Identifier</span>
+                            <span className="font-semibold text-white">Patient #{detailedOrder.patient_id || selectedOrder.patientId}</span>
+                          </div>
+                          <div>
+                            <span className="text-[9px] font-semibold text-slate-500 block">Patient Name</span>
+                            <span className="font-semibold text-white">{selectedOrder.patientName}</span>
+                          </div>
+                          <div>
+                            <span className="text-[9px] font-semibold text-slate-500 block">Ordering Physician</span>
+                            <span className="font-semibold text-white">{detailedOrder.doctor_id ? `Doctor #${detailedOrder.doctor_id}` : selectedOrder.doctorName}</span>
+                          </div>
+                          <div>
+                            <span className="text-[9px] font-semibold text-slate-500 block">Order Placed At</span>
+                            <span className="font-semibold text-white">
+                              {detailedOrder.ordered_at ? new Date(detailedOrder.ordered_at).toLocaleString() : selectedOrder.orderDate}
+                            </span>
+                          </div>
+                          {detailedOrder.completed_at && (
+                            <div>
+                              <span className="text-[9px] font-semibold text-slate-500 block">Completed At</span>
+                              <span className="font-semibold text-white">{new Date(detailedOrder.completed_at).toLocaleString()}</span>
+                            </div>
+                          )}
+                          <div>
+                            <span className="text-[9px] font-semibold text-slate-500 block">Clinical Notes / Notes</span>
+                            <span className="font-semibold text-white italic">{detailedOrder.notes || 'None provided'}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: Lab Test Specifications */}
+                      <div className="space-y-4">
+                        <h4 className="text-[11px] font-bold text-cyan-400 border-b border-white/5 pb-1 uppercase tracking-wider">Lab Test Specifications</h4>
+                        
+                        {detailedOrder.lab_test ? (
+                          <div className="space-y-3 text-slate-300">
+                            <div>
+                              <span className="text-[9px] font-semibold text-slate-500 block">Test Name</span>
+                              <span className="font-bold text-white text-xs">{detailedOrder.lab_test.test_name}</span>
+                            </div>
+                            <div>
+                              <span className="text-[9px] font-semibold text-slate-500 block">Test Code</span>
+                              <span className="font-semibold text-white font-mono text-[10px]">{detailedOrder.lab_test.test_code}</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <span className="text-[9px] font-semibold text-slate-500 block">Category</span>
+                                <span className="font-semibold text-white">{detailedOrder.lab_test.category}</span>
+                              </div>
+                              <div>
+                                <span className="text-[9px] font-semibold text-slate-500 block">Sample Type</span>
+                                <span className="font-semibold text-white uppercase">{detailedOrder.lab_test.sample_type}</span>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <span className="text-[9px] font-semibold text-slate-500 block">Price</span>
+                                <span className="font-semibold text-emerald-400 font-mono">₹{detailedOrder.lab_test.price}</span>
+                              </div>
+                              <div>
+                                <span className="text-[9px] font-semibold text-slate-500 block">Turnaround Time</span>
+                                <span className="font-semibold text-white">{detailedOrder.lab_test.turnaround_hours} hours</span>
+                              </div>
+                            </div>
+                            <div>
+                              <span className="text-[9px] font-semibold text-slate-500 block">Normal Reference Range</span>
+                              <span className="font-semibold text-white font-mono text-[10px]">{detailedOrder.lab_test.normal_range || 'N/A'}</span>
+                            </div>
+                            <div>
+                              <span className="text-[9px] font-semibold text-slate-500 block">Description</span>
+                              <p className="text-slate-400 text-[10px] leading-relaxed mt-0.5">{detailedOrder.lab_test.description || 'No description available.'}</p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-3 text-slate-300">
+                            <div>
+                              <span className="text-[9px] font-semibold text-slate-500 block">Test Name</span>
+                              <span className="font-bold text-white text-xs">{selectedOrder.testType}</span>
+                            </div>
+                            <p className="text-slate-500 italic text-[10px]">Test specifications were not returned by the backend database. Using offline fallbacks.</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-6 text-slate-400">
+                    Order details could not be parsed.
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
+                <Button size="sm" onClick={() => setShowDetailModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                  Close Detail
                 </Button>
               </div>
             </motion.div>

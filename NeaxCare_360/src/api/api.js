@@ -86,7 +86,7 @@ export const getApiErrorMessage = (error) => {
   const status = error?.response?.status ?? error?.status;
   if (status === 403) {
     const detail = typeof data?.detail === "string" ? data.detail : data?.message;
-    return detail || "Access denied. Please sign in with a role that has permission for this pharmacy module.";
+    return detail || "Access denied. Please sign in with a role that has permission for this module.";
   }
   if (typeof data?.detail === "string") return data.detail;
   if (Array.isArray(data?.detail)) {
@@ -761,7 +761,25 @@ export const updateLabTestApi = async (id, payload) =>
 export const deleteLabTestApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/tests/${id}`));
 
+export const createLabTestApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/tests", payload));
+
+// LAB ORDERS
+export const listLabOrdersApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/orders", { params }));
+
+export const createLabOrderApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/orders", payload));
+
+export const getLabOrderByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/lab/orders/${id}`));
+
+// LAB SAMPLES
+export const collectSampleApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/samples", payload));
+
 export default api;
+
 
 
 

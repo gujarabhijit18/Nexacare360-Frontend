@@ -2,6 +2,36 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
 import { mockTestOrders, mockSamples, mockTestResults, mockReports, mockResultShares, mockCriticalAlerts } from '../data/mockData';
 import { useApp } from '@/context/AppContext';
+import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, createPatientApi, hasApiAccessToken, collectSampleApi } from '@/api/api';
+
+const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[]): TestOrder => {
+  const patient = patientsList.find(p => String(p.id) === String(apiOrder.patient_id));
+  let patientName = `Patient #${apiOrder.patient_id}`;
+  if (patient) {
+    const fName = patient.first_name || '';
+    const lName = patient.last_name || '';
+    patientName = `${fName} ${lName}`.trim() || patient.name || patientName;
+  }
+
+  const priorityRaw = String(apiOrder.priority).toLowerCase();
+  const priority = priorityRaw === 'critical' ? 'Critical' : priorityRaw === 'urgent' ? 'Urgent' : 'Normal';
+
+  const statusRaw = String(apiOrder.status).toLowerCase();
+  const status = statusRaw === 'approved' ? 'Approved' : statusRaw === 'completed' ? 'Completed' : statusRaw === 'processing' ? 'In Progress' : 'Pending';
+
+  return {
+    id: apiOrder.order_number || String(apiOrder.id),
+    dbId: apiOrder.id,
+    patientId: String(apiOrder.patient_id),
+    patientName,
+    doctorName: apiOrder.doctor_id ? `Doctor #${apiOrder.doctor_id}` : 'Dr. Alexander Ross',
+    testType: apiOrder.lab_test?.test_name || 'Lab Test',
+    orderDate: String(apiOrder.ordered_at || apiOrder.created_at || new Date().toISOString()).split('T')[0],
+    priority,
+    notes: apiOrder.notes || '',
+    status,
+  };
+};
 
 interface LabContextType {
   testOrders: TestOrder[];
@@ -29,7 +59,7 @@ interface LabContextType {
       priority: 'Normal' | 'Urgent' | 'Critical';
       remarks: string;
     }
-  ) => string; // Returns Lab Test ID / Order ID
+  ) => Promise<string>; // Returns Lab Test ID / Order ID
 
   createOrderFromPrescription: (orderData: {
     patientName: string;
@@ -48,7 +78,7 @@ interface LabContextType {
     quantity: string,
     condition: Sample['condition'],
     sampleType: Sample['sampleType']
-  ) => void;
+  ) => Promise<void>;
   
   updateSampleStatus: (sampleId: string, status: Sample['status']) => void;
   
@@ -79,6 +109,7 @@ interface LabContextType {
   }) => void;
 
   dismissAlert: (alertId: string) => void;
+  refreshOrders: () => Promise<void>;
 }
 
 const LabContext = createContext<LabContextType | undefined>(undefined);
@@ -119,6 +150,90 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [loading, setLoading] = useState(false);
+  const [apiPatients, setApiPatients] = useState<any[]>([]);
+  const [apiTests, setApiTests] = useState<any[]>([]);
+
+  useEffect(() => {
+    const loadBackendData = async () => {
+      if (!hasApiAccessToken()) {
+        console.log('No API token found. Skipping live backend load.');
+        return;
+      }
+      try {
+        const [patientsRes, testsRes] = await Promise.all([
+          listPatientsApi({ page: 1, size: 500 }),
+          listLabTestsApi({ page: 1, size: 500 })
+        ]);
+        const loadedPatients = patientsRes?.data?.items || [];
+        const loadedTests = testsRes?.data?.items || [];
+        setApiPatients(loadedPatients);
+        setApiTests(loadedTests);
+        
+        const ordersRes = await listLabOrdersApi({ page: 1, size: 200 });
+        const loadedOrders = ordersRes?.data?.items || [];
+        
+        if (loadedOrders.length > 0) {
+          const mapped = loadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, loadedPatients));
+          
+          setTestOrders(prev => {
+            const merged = [...prev];
+            mapped.forEach((m: TestOrder) => {
+              const idx = merged.findIndex(o => o.id === m.id);
+              if (idx >= 0) {
+                merged[idx] = m;
+              } else {
+                merged.unshift(m);
+              }
+            });
+            return merged;
+          });
+
+          // Auto-generate missing sample collection entries for loaded backend orders
+          setSamples(prev => {
+            const merged = [...prev];
+            mapped.forEach((order: TestOrder) => {
+              const hasSample = merged.some(s => s.orderId === order.id);
+              if (!hasSample) {
+                let sampleType: Sample['sampleType'] = 'Blood';
+                const lowerTest = order.testType.toLowerCase();
+                if (lowerTest.includes('urine')) sampleType = 'Urine';
+                else if (lowerTest.includes('stool')) sampleType = 'Stool';
+                else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
+                else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
+                else if (lowerTest.includes('tissue')) sampleType = 'Tissue';
+                else if (lowerTest.includes('x-ray')) sampleType = 'X-Ray';
+                else if (lowerTest.includes('mri')) sampleType = 'MRI';
+                else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
+
+                let sampleStatus: Sample['status'] = 'Pending Collection';
+                if (order.status === 'In Progress' || order.status === 'Completed' || order.status === 'Approved') {
+                  sampleStatus = 'Completed';
+                }
+
+                merged.unshift({
+                  id: `SAM-${3000 + merged.length + 1}`,
+                  orderId: order.id,
+                  patientName: order.patientName,
+                  sampleType,
+                  collectionDate: order.status !== 'Pending' ? order.orderDate : '',
+                  collectionTime: order.status !== 'Pending' ? '08:00' : '',
+                  collectedBy: order.status !== 'Pending' ? 'System Migrated' : '',
+                  quantity: order.status !== 'Pending' ? '1 tube' : '',
+                  condition: 'Good',
+                  status: sampleStatus,
+                });
+              }
+            });
+            return merged;
+          });
+        }
+      } catch (err) {
+        console.error('Failed to load initial backend lab data:', err);
+      }
+    };
+    
+    loadBackendData();
+  }, []);
 
   // Sync to localStorage
   useEffect(() => {
@@ -146,7 +261,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [alerts]);
 
   // Actions
-  const registerPatientTest = (
+  const registerPatientTest = async (
     patientData: {
       isNew: boolean;
       patientId?: string;
@@ -166,7 +281,107 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const todayStr = new Date().toISOString().split('T')[0];
     let finalPatientId = patientData.patientId || '';
 
-    // 1. Create Patient if new
+    let backendPatientId: number = 5; // default fallback
+    try {
+      if (patientData.isNew) {
+        const names = patientData.name.trim().split(/\s+/);
+        const firstName = names[0] || 'Patient';
+        const lastName = names.slice(1).join(' ') || '';
+        
+        const birthYear = new Date().getFullYear() - patientData.age;
+        const dobStr = `${birthYear}-01-01`;
+
+        const newPatientRes = await createPatientApi({
+          first_name: firstName,
+          last_name: lastName,
+          gender: patientData.gender,
+          dob: dobStr,
+          phone: patientData.contact,
+          email: `${firstName.toLowerCase().replace(/[^a-z0-9]/g, '')}@example.com`,
+          address: patientData.address || 'Registered via Lab Diagnostics',
+          status: 'active'
+        });
+
+        if (newPatientRes?.success && newPatientRes?.data) {
+          backendPatientId = Number(newPatientRes.data.id);
+          setApiPatients(prev => [...prev, newPatientRes.data]);
+          finalPatientId = String(newPatientRes.data.id);
+        }
+      } else {
+        const matched = apiPatients.find(
+          p => String(p.id) === String(patientData.patientId) || p.phone === patientData.contact
+        );
+        if (matched) {
+          backendPatientId = Number(matched.id);
+        } else {
+          const parsed = parseInt(String(patientData.patientId).replace(/\D/g, ''), 10);
+          backendPatientId = isNaN(parsed) ? 5 : parsed;
+        }
+      }
+
+      const matchTest = apiTests.find(
+        t => t.test_name.toLowerCase() === registrationData.testType.toLowerCase()
+      );
+      const backendTestId = matchTest ? Number(matchTest.id) : 1;
+
+      const orderPayload = {
+        patient_id: backendPatientId,
+        lab_test_id: backendTestId,
+        priority: registrationData.priority.toLowerCase(),
+        notes: registrationData.remarks
+      };
+
+      const res = await createLabOrderApi(orderPayload);
+      if (res?.success && res?.data) {
+        const mappedOrder = mapApiLabOrderToFrontend(res.data, apiPatients);
+        setTestOrders(prev => [mappedOrder, ...prev]);
+
+        // Create sample entry
+        let sampleType: Sample['sampleType'] = 'Blood';
+        const lowerTest = registrationData.testType.toLowerCase();
+        if (lowerTest.includes('urine')) sampleType = 'Urine';
+        else if (lowerTest.includes('stool')) sampleType = 'Stool';
+        else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
+        else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
+        else if (lowerTest.includes('tissue') || lowerTest.includes('biopsy')) sampleType = 'Tissue';
+        else if (lowerTest.includes('x-ray') || lowerTest.includes('xray')) sampleType = 'X-Ray';
+        else if (lowerTest.includes('mri')) sampleType = 'MRI';
+        else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
+
+        const sampleId = `SAM-${2000 + samples.length + 1}`;
+        const newSample: Sample = {
+          id: sampleId,
+          orderId: mappedOrder.id,
+          patientName: patientData.name,
+          sampleType,
+          collectionDate: '',
+          collectionTime: '',
+          collectedBy: '',
+          quantity: '',
+          condition: 'Good',
+          status: 'Pending Collection',
+        };
+        setSamples(prev => [newSample, ...prev]);
+
+        // Push alert if priority is Critical
+        if (registrationData.priority === 'Critical') {
+          const newAlert: CriticalAlert = {
+            id: `ALT-${Date.now()}`,
+            type: 'Critical Value',
+            message: `New STAT/Critical order registered for ${patientData.name}: ${registrationData.testType}`,
+            date: new Date().toLocaleString(),
+            isRead: false,
+          };
+          setAlerts(prev => [newAlert, ...prev]);
+        }
+
+        return mappedOrder.id;
+      }
+    } catch (err) {
+      console.error('Failed to register patient/order on backend, falling back to local:', err);
+    }
+
+    // Local Fallback:
     if (patientData.isNew) {
       const generatedId = `P-${1000 + patients.length + 1}`;
       addPatient({
@@ -191,7 +406,6 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const orderId = `ORD-${1000 + testOrders.length + 1}`;
     const sampleId = `SAM-${2000 + samples.length + 1}`;
 
-    // 2. Create Test Order
     const newOrder: TestOrder = {
       id: orderId,
       patientId: finalPatientId,
@@ -204,8 +418,6 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Pending',
     };
 
-    // 3. Create Sample entry
-    // Map test types to physical sample types where possible
     let sampleType: Sample['sampleType'] = 'Blood';
     const lowerTest = registrationData.testType.toLowerCase();
     if (lowerTest.includes('urine')) sampleType = 'Urine';
@@ -233,7 +445,6 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setTestOrders(prev => [newOrder, ...prev]);
     setSamples(prev => [newSample, ...prev]);
 
-    // Push alert if priority is Critical
     if (registrationData.priority === 'Critical') {
       const newAlert: CriticalAlert = {
         id: `ALT-${Date.now()}`,
@@ -248,7 +459,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return orderId;
   };
 
-  const createOrderFromPrescription = (orderData: {
+  const createOrderFromPrescription = async (orderData: {
     patientName: string;
     doctorName: string;
     testType: string;
@@ -259,12 +470,72 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const orderId = `ORD-${1000 + testOrders.length + 1}`;
     
     // Find patient ID if patientName matches
-    const matchPatient = patients.find(p => p.name.toLowerCase() === orderData.patientName.toLowerCase());
-    const patientId = matchPatient ? matchPatient.id : `P-${1000 + patients.length + 1}`;
+    const matchPatient = apiPatients.find(p => {
+      const fName = p.first_name || '';
+      const lName = p.last_name || '';
+      const fullName = `${fName} ${lName}`.trim().toLowerCase();
+      return fullName === orderData.patientName.toLowerCase() || p.name?.toLowerCase() === orderData.patientName.toLowerCase();
+    });
+    
+    const backendPatientId = matchPatient ? matchPatient.id : 5;
+    
+    const matchTest = apiTests.find(
+      t => t.test_name.toLowerCase() === orderData.testType.toLowerCase()
+    );
+    const backendTestId = matchTest ? matchTest.id : 1;
+
+    try {
+      const payload = {
+        patient_id: Number(backendPatientId),
+        lab_test_id: Number(backendTestId),
+        priority: orderData.priority.toLowerCase(),
+        notes: orderData.notes
+      };
+
+      const res = await createLabOrderApi(payload);
+      if (res?.success && res?.data) {
+        const mappedOrder = mapApiLabOrderToFrontend(res.data, apiPatients);
+        setTestOrders(prev => [mappedOrder, ...prev]);
+
+        // Create Sample entry
+        let sampleType: Sample['sampleType'] = 'Blood';
+        const lowerTest = orderData.testType.toLowerCase();
+        if (lowerTest.includes('urine')) sampleType = 'Urine';
+        else if (lowerTest.includes('stool')) sampleType = 'Stool';
+        else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
+        else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
+        else if (lowerTest.includes('tissue')) sampleType = 'Tissue';
+        else if (lowerTest.includes('x-ray')) sampleType = 'X-Ray';
+        else if (lowerTest.includes('mri')) sampleType = 'MRI';
+        else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
+
+        const newSample: Sample = {
+          id: `SAM-${2000 + samples.length + 1}`,
+          orderId: mappedOrder.id,
+          patientName: orderData.patientName,
+          sampleType,
+          collectionDate: '',
+          collectionTime: '',
+          collectedBy: '',
+          quantity: '',
+          condition: 'Good',
+          status: 'Pending Collection',
+        };
+
+        setSamples(prev => [newSample, ...prev]);
+        return;
+      }
+    } catch (err) {
+      console.error('Failed to create order from prescription on backend:', err);
+    }
+
+    // Fallback:
+    const fallbackPatient = patients.find(p => p.name.toLowerCase() === orderData.patientName.toLowerCase());
+    const fallbackPatientId = fallbackPatient ? fallbackPatient.id : `P-${1000 + patients.length + 1}`;
 
     const newOrder: TestOrder = {
       id: orderId,
-      patientId,
+      patientId: fallbackPatientId,
       patientName: orderData.patientName,
       doctorName: orderData.doctorName,
       testType: orderData.testType,
@@ -274,7 +545,6 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Pending',
     };
 
-    // Create Sample entry
     let sampleType: Sample['sampleType'] = 'Blood';
     const lowerTest = orderData.testType.toLowerCase();
     if (lowerTest.includes('urine')) sampleType = 'Urine';
@@ -314,7 +584,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSamples(prev => prev.filter(s => s.orderId !== orderId));
   };
 
-  const collectSample = (
+  const collectSample = async (
     sampleId: string,
     collectedBy: string,
     quantity: string,
@@ -323,6 +593,27 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ) => {
     const todayStr = new Date().toISOString().split('T')[0];
     const timeStr = new Date().toTimeString().split(' ')[0].substring(0, 5);
+
+    const sampleObj = samples.find(s => s.id === sampleId);
+    if (sampleObj && hasApiAccessToken()) {
+      const matchedOrder = testOrders.find(o => o.id === sampleObj.orderId);
+      const dbOrderId = matchedOrder?.dbId;
+      if (dbOrderId && !isNaN(Number(dbOrderId))) {
+        try {
+          const payload = {
+            test_order_id: Number(dbOrderId),
+            sample_type: sampleType,
+            notes: `Collected by: ${collectedBy}, Quantity: ${quantity}, Condition: ${condition}`
+          };
+          const res = await collectSampleApi(payload);
+          if (res?.success && res?.data) {
+            console.log('Sample successfully registered on backend:', res.data);
+          }
+        } catch (err) {
+          console.error('Failed to register sample collection on backend:', err);
+        }
+      }
+    }
 
     setSamples(prev =>
       prev.map(s =>
@@ -342,9 +633,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     // Also update order status to In Progress
-    const sample = samples.find(s => s.id === sampleId);
-    if (sample) {
-      updateOrderStatus(sample.orderId, 'In Progress');
+    if (sampleObj) {
+      updateOrderStatus(sampleObj.orderId, 'In Progress');
     }
   };
 
@@ -592,6 +882,70 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAlerts(prev => prev.map(a => (a.id === alertId ? { ...a, isRead: true } : a)));
   };
 
+  const refreshOrders = async () => {
+    if (!hasApiAccessToken()) return;
+    try {
+      const ordersRes = await listLabOrdersApi({ page: 1, size: 200 });
+      const loadedOrders = ordersRes?.data?.items || [];
+      if (loadedOrders.length > 0) {
+        const mapped = loadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, apiPatients));
+        setTestOrders(prev => {
+          const merged = [...prev];
+          mapped.forEach((m: TestOrder) => {
+            const idx = merged.findIndex(o => o.id === m.id);
+            if (idx >= 0) {
+              merged[idx] = m;
+            } else {
+              merged.unshift(m);
+            }
+          });
+          return merged;
+        });
+
+        // Auto-generate missing sample collection entries for loaded backend orders
+        setSamples(prev => {
+          const merged = [...prev];
+          mapped.forEach((order: TestOrder) => {
+            const hasSample = merged.some(s => s.orderId === order.id);
+            if (!hasSample) {
+              let sampleType: Sample['sampleType'] = 'Blood';
+              const lowerTest = order.testType.toLowerCase();
+              if (lowerTest.includes('urine')) sampleType = 'Urine';
+              else if (lowerTest.includes('stool')) sampleType = 'Stool';
+              else if (lowerTest.includes('saliva')) sampleType = 'Saliva';
+              else if (lowerTest.includes('sputum')) sampleType = 'Sputum';
+              else if (lowerTest.includes('tissue')) sampleType = 'Tissue';
+              else if (lowerTest.includes('x-ray')) sampleType = 'X-Ray';
+              else if (lowerTest.includes('mri')) sampleType = 'MRI';
+              else if (lowerTest.includes('ct')) sampleType = 'CT Scan';
+
+              let sampleStatus: Sample['status'] = 'Pending Collection';
+              if (order.status === 'In Progress' || order.status === 'Completed' || order.status === 'Approved') {
+                sampleStatus = 'Completed';
+              }
+
+              merged.unshift({
+                id: `SAM-${3000 + merged.length + 1}`,
+                orderId: order.id,
+                patientName: order.patientName,
+                sampleType,
+                collectionDate: order.status !== 'Pending' ? order.orderDate : '',
+                collectionTime: order.status !== 'Pending' ? '08:00' : '',
+                collectedBy: order.status !== 'Pending' ? 'System Migrated' : '',
+                quantity: order.status !== 'Pending' ? '1 tube' : '',
+                condition: 'Good',
+                status: sampleStatus,
+              });
+            }
+          });
+          return merged;
+        });
+      }
+    } catch (err) {
+      console.error('Failed to refresh orders from API:', err);
+    }
+  };
+
   return (
     <LabContext.Provider
       value={{
@@ -615,6 +969,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         rejectReport,
         shareReport,
         dismissAlert,
+        refreshOrders,
       }}
     >
       {children}

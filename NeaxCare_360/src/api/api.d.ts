@@ -1091,5 +1091,69 @@ export declare const deleteLabTestApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export declare const createLabTestApi: (
+  payload: Omit<LabTest, 'id' | 'test_code' | 'created_at' | 'updated_at'> & { is_active?: boolean }
+) => Promise<ApiResponse<LabTest>>;
+
+export interface LabOrder {
+  id: number;
+  order_number: string;
+  patient_id: number;
+  doctor_id: number | null;
+  lab_test_id: number;
+  appointment_id: number | null;
+  status: string;
+  priority: string;
+  notes: string;
+  ordered_at: string;
+  completed_at: string | null;
+  lab_test?: LabTest;
+  created_at: string;
+}
+
+export declare const listLabOrdersApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+  q?: string;
+}) => Promise<ApiResponse<{
+  items: LabOrder[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
+export declare const createLabOrderApi: (payload: {
+  patient_id: number;
+  lab_test_id: number;
+  priority: string;
+  notes?: string;
+}) => Promise<ApiResponse<LabOrder>>;
+
+export declare const getLabOrderByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabOrder>>;
+
+export interface LabSample {
+  id: number;
+  test_order_id: number;
+  sample_code: string;
+  sample_type: string;
+  collected_at: string;
+  collected_by: number;
+  status: string;
+  notes: string;
+  created_at: string;
+}
+
+export declare const collectSampleApi: (payload: {
+  test_order_id: number;
+  sample_type: string;
+  notes?: string;
+}) => Promise<ApiResponse<LabSample>>;
+
 declare const api: any;
 export default api;
+

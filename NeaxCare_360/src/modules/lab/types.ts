@@ -19,6 +19,7 @@ export interface TestRegistration {
 
 export interface TestOrder {
   id: string;
+  dbId?: number;
   patientId: string;
   patientName: string;
   doctorName: string;

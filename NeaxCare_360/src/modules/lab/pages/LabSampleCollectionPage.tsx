@@ -33,12 +33,12 @@ export function LabSampleCollectionPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleCollect = (e: React.FormEvent) => {
+  const handleCollect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSample) return;
 
     try {
-      collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
+      await collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
       showToast(`Sample ${selectedSample.id} collected successfully!`, 'success');
       setShowCollectModal(false);
       

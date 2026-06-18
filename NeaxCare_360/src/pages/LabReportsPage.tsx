@@ -1,13 +1,13 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2 } from 'lucide-react';
+import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, getApiErrorMessage } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken } from '@/api/api';
 import type { LabTest } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 
@@ -76,6 +76,10 @@ export function LabReportsPage() {
   }, [toast]);
 
   const fetchTests = useCallback(async () => {
+    if (!hasApiAccessToken()) {
+      setTests(MOCK_FALLBACK_TESTS);
+      return;
+    }
     setLoading(true);
     try {
       const params: any = {
@@ -157,6 +161,21 @@ export function LabReportsPage() {
   // Delete State
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
 
+  const openCreateModal = () => {
+    setEditTest(null);
+    setTestCode('Auto-generated');
+    setTestName('');
+    setCategory('');
+    setDescription('');
+    setPrice(0);
+    setSampleType('blood');
+    setTurnaroundHours(24);
+    setNormalRange('');
+    setIsActive(true);
+    setFormErrors({});
+    setShowEditModal(true);
+  };
+
   const openEditModal = (t: LabTest) => {
     setEditTest(t);
     setTestCode(t.test_code || '');
@@ -172,7 +191,7 @@ export function LabReportsPage() {
     setShowEditModal(true);
   };
 
-  const handleUpdateTest = async (e: React.FormEvent) => {
+  const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     
     // Simple Validation
@@ -187,8 +206,6 @@ export function LabReportsPage() {
       return;
     }
 
-    if (!editTest) return;
-
     setSubmitting(true);
     try {
       const payload = {
@@ -202,25 +219,47 @@ export function LabReportsPage() {
         is_active: isActive
       };
       
-      const res = await updateLabTestApi(editTest.id, payload);
-      if (res?.success && res?.data) {
-        setTests((prev) => prev.map((t) => (t.id === editTest.id ? res.data! : t)));
-        setShowEditModal(false);
-        showToast('Lab test updated successfully.', 'success');
+      if (editTest) {
+        const res = await updateLabTestApi(editTest.id, payload);
+        if (res?.success && res?.data) {
+          setTests((prev) => prev.map((t) => (t.id === editTest.id ? res.data! : t)));
+          setShowEditModal(false);
+          showToast('Lab test updated successfully.', 'success');
+        } else {
+          // Fallback update local state if res success is not true
+          const updated: LabTest = {
+            ...editTest,
+            ...payload,
+            sample_type: sampleType,
+            updated_at: new Date().toISOString(),
+          };
+          setTests((prev) => prev.map((t) => (t.id === editTest.id ? updated : t)));
+          setShowEditModal(false);
+          showToast('Lab test updated locally.', 'success');
+        }
       } else {
-        // Fallback update local state if res success is not true
-        const updated: LabTest = {
-          ...editTest,
-          ...payload,
-          sample_type: sampleType,
-          updated_at: new Date().toISOString(),
-        };
-        setTests((prev) => prev.map((t) => (t.id === editTest.id ? updated : t)));
-        setShowEditModal(false);
-        showToast('Lab test updated locally.', 'success');
+        const res = await createLabTestApi(payload);
+        if (res?.success && res?.data) {
+          setTests((prev) => [res.data!, ...prev]);
+          setShowEditModal(false);
+          showToast('Lab test created successfully.', 'success');
+        } else {
+          // Fallback create local state if res success is not true
+          const newTest: LabTest = {
+            id: Date.now(),
+            test_code: `TST-${Date.now()}`,
+            ...payload,
+            sample_type: sampleType,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          };
+          setTests((prev) => [newTest, ...prev]);
+          setShowEditModal(false);
+          showToast('Lab test created locally.', 'success');
+        }
       }
     } catch (err) {
-      console.error('Failed to update lab test:', err);
+      console.error('Failed to save lab test:', err);
       showToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -259,6 +298,13 @@ export function LabReportsPage() {
             View and search available diagnostic lab tests and templates
           </p>
         </div>
+        <Button
+          onClick={openCreateModal}
+          className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
+        >
+          <Plus size={16} />
+          Create Lab Test
+        </Button>
       </div>
 
       {/* Toolbar */}
@@ -502,7 +548,7 @@ export function LabReportsPage() {
 
       {/* Edit Details Modal */}
       <AnimatePresence>
-        {showEditModal && editTest && (
+        {showEditModal && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -512,15 +558,19 @@ export function LabReportsPage() {
             <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
               <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <Edit2 className="text-cyan-600 dark:text-cyan-400" size={20} />
-                  Edit Lab Test
+                  {editTest ? (
+                    <Edit2 className="text-cyan-600 dark:text-cyan-400" size={20} />
+                  ) : (
+                    <Plus className="text-cyan-600 dark:text-cyan-400" size={20} />
+                  )}
+                  {editTest ? 'Edit Lab Test' : 'Create Lab Test'}
                 </h3>
                 <button onClick={() => setShowEditModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
                   <X size={18} />
                 </button>
               </div>
 
-              <form onSubmit={handleUpdateTest} className="space-y-4 text-xs">
+              <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">
@@ -691,7 +741,7 @@ export function LabReportsPage() {
                         Saving...
                       </>
                     ) : (
-                      'Save Changes'
+                      editTest ? 'Save Changes' : 'Create Test'
                     )}
                   </Button>
                 </div>

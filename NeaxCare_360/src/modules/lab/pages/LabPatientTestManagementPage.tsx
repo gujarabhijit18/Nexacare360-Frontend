@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, Printer, Eye, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, X, Sparkles } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,8 @@ import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { motion, AnimatePresence } from 'framer-motion';
+import { listLabTestsApi, hasApiAccessToken } from '@/api/api';
+import type { LabTest } from '@/api/api';
 
 const getStatusBadgeClass = (status: string) => {
   switch (status) {
@@ -40,6 +42,26 @@ export function LabPatientTestManagementPage() {
   const [referredDoctor, setReferredDoctor] = useState('Dr. Alexander Ross');
   const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'Critical'>('Normal');
   const [remarks, setRemarks] = useState('');
+
+  const [labTests, setLabTests] = useState<LabTest[]>([]);
+
+  useEffect(() => {
+    const fetchLabTests = async () => {
+      if (!hasApiAccessToken()) return;
+      try {
+        const res = await listLabTestsApi({ page: 1, size: 100 });
+        if (res?.success && res?.data?.items) {
+          setLabTests(res.data.items);
+          if (res.data.items.length > 0) {
+            setTestType(res.data.items[0].test_name);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch lab tests:', err);
+      }
+    };
+    fetchLabTests();
+  }, []);
 
   // Modals
   const [showSlipModal, setShowSlipModal] = useState(false);
@@ -88,7 +110,7 @@ export function LabPatientTestManagementPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patientName || !patientAge || !patientContact) {
       showToast('Please fill out all required fields.', 'error');
@@ -96,7 +118,7 @@ export function LabPatientTestManagementPage() {
     }
 
     try {
-      const orderId = registerPatientTest(
+      const orderId = await registerPatientTest(
         {
           isNew: isNewPatient,
           patientId: isNewPatient ? undefined : selectedPatientId,
@@ -293,14 +315,22 @@ export function LabPatientTestManagementPage() {
                     value={testType}
                     onChange={(e) => setTestType(e.target.value)}
                   >
-                    <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
-                    <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
-                    <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
-                    <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
-                    <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
-                    <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
-                    <option className="bg-[#0b0f19]" value="Thyroid Stimulating Hormone (TSH)">Thyroid Stimulating Hormone (TSH)</option>
-                    <option className="bg-[#0b0f19]" value="Urine Routine Analysis">Urine Routine Analysis</option>
+                    {labTests.length > 0 ? (
+                      labTests.map(t => (
+                        <option key={t.id} className="bg-[#0b0f19]" value={t.test_name}>{t.test_name}</option>
+                      ))
+                    ) : (
+                      <>
+                        <option className="bg-[#0b0f19]" value="Complete Blood Count (CBC)">Complete Blood Count (CBC)</option>
+                        <option className="bg-[#0b0f19]" value="Lipid Panel">Lipid Panel</option>
+                        <option className="bg-[#0b0f19]" value="Troponin Test">Troponin Test</option>
+                        <option className="bg-[#0b0f19]" value="CT Scan Brain">CT Scan Brain</option>
+                        <option className="bg-[#0b0f19]" value="X-Ray Chest">X-Ray Chest</option>
+                        <option className="bg-[#0b0f19]" value="Liver Function Test (LFT)">Liver Function Test (LFT)</option>
+                        <option className="bg-[#0b0f19]" value="Thyroid Stimulating Hormone (TSH)">Thyroid Stimulating Hormone (TSH)</option>
+                        <option className="bg-[#0b0f19]" value="Urine Routine Analysis">Urine Routine Analysis</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
