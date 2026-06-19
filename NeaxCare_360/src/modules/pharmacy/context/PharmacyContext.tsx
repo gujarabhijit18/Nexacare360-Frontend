@@ -351,11 +351,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await fetchMedicines();
       await fetchSuppliers();
       await fetchPurchases();
-    } else if (currentPage === 'pharmacy-prescriptions') {
+    } else if (currentPage === 'pharmacy-prescriptions' || currentPage === 'pharmacy-billing') {
       await fetchMedicines();
       await fetchPrescriptions();
-    } else if (currentPage === 'pharmacy-billing') {
-      await fetchMedicines();
       await fetchInvoices();
     } else if (currentPage === 'pharmacy-dashboard' || currentPage === 'pharmacy-reports') {
       await fetchMedicines();
