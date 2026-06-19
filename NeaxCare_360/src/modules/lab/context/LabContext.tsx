@@ -435,7 +435,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const loadedApiSamples = samplesRes?.data?.items || [];
         const loadedApiResults = resultsRes?.data?.items || [];
         const loadedApiReports = reportsRes?.data?.items || [];
-        const loadedApiAlerts = alertsRes?.data?.items || alertsRes?.data || [];
+        const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
 
         const allLoadedOrders = [...loadedOrders];
         loadedPending.forEach((po: any) => {
@@ -1370,7 +1370,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const loadedApiSamples = samplesRes?.data?.items || [];
       const loadedApiResults = resultsRes?.data?.items || [];
       const loadedApiReports = reportsRes?.data?.items || [];
-      const loadedApiAlerts = alertsRes?.data?.items || alertsRes?.data || [];
+      const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
 
       const allLoadedOrders = [...loadedOrders];
       loadedPending.forEach((po: any) => {
