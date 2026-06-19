@@ -164,7 +164,7 @@ export const ProfilePage: React.FC = () => {
         profile_image: profileImagePayload
       };
 
-      const response = await fetch('http://13.51.235.51:8000/api/v1/auth/profile', {
+      const response = await fetch('https://api-testing.nexacare360.com/api/v1/auth/profile', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -327,7 +327,7 @@ export const ProfilePage: React.FC = () => {
         profile_image: profileImagePayload
       };
 
-      const response = await fetch('http://13.51.235.51:8000/api/v1/auth/profile', {
+      const response = await fetch('https://api-testing.nexacare360.com/api/v1/auth/profile', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

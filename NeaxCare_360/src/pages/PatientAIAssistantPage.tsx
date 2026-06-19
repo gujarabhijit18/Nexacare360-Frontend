@@ -484,6 +484,28 @@ export function PatientAIAssistantPage() {
   const [chatbotInput, setChatbotInput] = useState('');
   const [isChatbotTyping, setIsChatbotTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatbotRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (chatbotRef.current && !chatbotRef.current.contains(event.target as Node)) {
+        setShowChatbot(false);
+      }
+    }
+    function handleTouchOutside(event: TouchEvent) {
+      if (chatbotRef.current && !chatbotRef.current.contains(event.target as Node)) {
+        setShowChatbot(false);
+      }
+    }
+    if (showChatbot) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleTouchOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleTouchOutside);
+    };
+  }, [showChatbot]);
 
   // Simulated Voice Waveform state
   const [isVoiceActive, setIsVoiceActive] = useState(false);
@@ -792,7 +814,7 @@ export function PatientAIAssistantPage() {
     setAnalysisResult(null);
 
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com/api/v1";
       const payload = {
         symptoms: symptomsInput,
         patient_name: patientName,
@@ -903,7 +925,7 @@ export function PatientAIAssistantPage() {
       const timeSlot24h = convertTimeTo24h(slot);
 
       try {
-        const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+        const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com/api/v1";
         let response;
         let documentId = 0;
 
@@ -1205,7 +1227,7 @@ export function PatientAIAssistantPage() {
     };
 
     try {
-      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "http://13.51.235.51:8000/api/v1";
+      const baseUrl = import.meta.env.VITE_API_BASE_URL ?? "https://api-testing.nexacare360.com/api/v1";
       const response = await fetch(`${baseUrl}/public/appointments/book`, {
         method: 'POST',
         headers: {
@@ -1627,8 +1649,8 @@ export function PatientAIAssistantPage() {
                 <Check className="h-4 w-4 text-indigo-600" />
               </div>
               <p className="text-base font-semibold text-slate-800 text-left">{toastMessage}</p>
-              <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-slate-650">
-                <X className="h-4. w-4" />
+              <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-4 w-4" />
               </button>
             </motion.div>
           )}
@@ -2234,7 +2256,7 @@ export function PatientAIAssistantPage() {
                           >
                             <div className="flex items-center gap-3">
                               <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 border border-indigo-500/20">
-                                <Activity className="h-4. w-4 text-indigo-605" />
+                                <Activity className="h-4 w-4 text-indigo-600" />
                               </div>
                               <div>
                                 <h4 className="text-base font-black text-slate-900">{copy.booking.assessmentTitle}</h4>
@@ -2911,11 +2933,11 @@ export function PatientAIAssistantPage() {
               >
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <h4 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    <Clock className="h-4. w-4 text-indigo-500" />
+                    <Clock className="h-4 w-4 text-indigo-500" />
                     {copy.rescheduleModal.title}
                   </h4>
                   <button onClick={() => setReschedulingAppointment(null)} className="text-slate-400 hover:text-slate-600">
-                    <X className="h-4. w-4" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -2970,7 +2992,7 @@ export function PatientAIAssistantPage() {
       </main>
 
       {/* --- FLOATING CHAT WIDGET & PANEL --- */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end space-y-4">
+      <div ref={chatbotRef} className="fixed bottom-6 right-6 z-40 flex flex-col items-end space-y-4">
 
         {/* Floating Chat Panel */}
         <AnimatePresence>
@@ -2985,7 +3007,7 @@ export function PatientAIAssistantPage() {
               <div className="bg-gradient-to-r from-indigo-900 to-indigo-950 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="h-8 w-8 rounded-full bg-indigo-500/15 flex items-center justify-center relative">
-                    <Sparkles className="h-4. w-4 text-indigo-400" />
+                    <Sparkles className="h-4 w-4 !text-indigo-400" />
                     <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 border border-slate-905" />
                   </div>
                   <div>
@@ -3078,9 +3100,9 @@ export function PatientAIAssistantPage() {
         >
           <div className="h-full w-full rounded-full bg-white flex items-center justify-center relative">
             {showChatbot ? (
-              <X className="h-6 w-6 text-indigo-500" />
+              <X className="h-6 w-6 !text-indigo-600 transition-transform duration-200" />
             ) : (
-              <MessageSquare className="h-6 w-6 text-indigo-500" />
+              <Sparkles className="h-6 w-6 !text-indigo-600 animate-pulse" />
             )}
 
             {/* Pulsing online green point */}

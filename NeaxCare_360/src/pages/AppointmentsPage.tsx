@@ -547,7 +547,7 @@ export const AppointmentsPage: React.FC = () => {
         const fileName = match[1].trim();
         let fileUrl = match[2].trim();
         if (fileUrl.startsWith('/')) {
-          fileUrl = `http://13.51.235.51:8000${fileUrl}`;
+          fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
         }
         const cleanNotes = selectedApptDetails.notes.replace(match[0], '').trim();
         return { fileName, fileUrl, cleanNotes };
@@ -557,7 +557,7 @@ export const AppointmentsPage: React.FC = () => {
     if (selectedApptDetails.document && selectedApptDetails.document.file_url) {
       let fileUrl = selectedApptDetails.document.file_url;
       if (fileUrl.startsWith('/')) {
-        fileUrl = `http://13.51.235.51:8000${fileUrl}`;
+        fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
       }
       return {
         fileName: selectedApptDetails.document.file_name || 'Clinical Report',
