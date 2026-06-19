@@ -798,6 +798,12 @@ export const listLabReportsApi = async (params = {}) =>
 export const listLabPendingTestsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/pending-tests", { params }));
 
+export const listLabCompletedTestsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/completed-tests", { params }));
+
+export const listLabCriticalAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/critical-alerts", { params }));
+
 export const approveLabReportApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));
 

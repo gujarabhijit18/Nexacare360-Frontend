@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
 import { mockTestOrders, mockSamples, mockTestResults, mockReports, mockResultShares, mockCriticalAlerts } from '../data/mockData';
 import { useApp } from '@/context/AppContext';
-import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, createPatientApi, hasApiAccessToken, collectSampleApi, listLabSamplesApi, enterLabResultApi, listLabResultsApi, createLabReportApi, listLabReportsApi, approveLabReportApi, downloadLabReportApi, listLabPendingTestsApi } from '@/api/api';
+import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, createPatientApi, hasApiAccessToken, collectSampleApi, listLabSamplesApi, enterLabResultApi, listLabResultsApi, createLabReportApi, listLabReportsApi, approveLabReportApi, downloadLabReportApi, listLabPendingTestsApi, listLabCompletedTestsApi, listLabCriticalAlertsApi } from '@/api/api';
 
 const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[]): TestOrder => {
   const patient = patientsList.find(p => String(p.id) === String(apiOrder.patient_id));
@@ -266,6 +266,22 @@ const mapApiLabReportToFrontend = (
   };
 };
 
+const mapApiLabCriticalAlertToFrontend = (apiAlert: any): CriticalAlert => {
+  const rawType = String(apiAlert.alert_type || apiAlert.type || 'Critical Value');
+  let type: CriticalAlert['type'] = 'Critical Value';
+  if (rawType.toLowerCase().includes('reject')) type = 'Rejected Report';
+  else if (rawType.toLowerCase().includes('pending')) type = 'Pending Approval';
+  else if (rawType.toLowerCase().includes('overdue')) type = 'Overdue Test';
+
+  return {
+    id: apiAlert.alert_code || `ALT-${apiAlert.id}`,
+    type,
+    message: apiAlert.message || 'Critical Alert',
+    date: apiAlert.created_at ? new Date(apiAlert.created_at).toLocaleString() : new Date().toLocaleString(),
+    isRead: apiAlert.is_read || apiAlert.isRead || false,
+  };
+};
+
 interface LabContextType {
   testOrders: TestOrder[];
   samples: Sample[];
@@ -404,24 +420,34 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setApiPatients(loadedPatients);
         setApiTests(loadedTests);
         
-        const [ordersRes, pendingRes, samplesRes, resultsRes, reportsRes] = await Promise.all([
+        const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
           listLabOrdersApi({ page: 1, size: 200 }),
           listLabPendingTestsApi({ page: 1, size: 500 }),
+          listLabCompletedTestsApi({ page: 1, size: 500 }),
           listLabSamplesApi({ page: 1, size: 500 }),
           listLabResultsApi({ page: 1, size: 500 }),
-          listLabReportsApi({ page: 1, size: 500 })
+          listLabReportsApi({ page: 1, size: 500 }),
+          listLabCriticalAlertsApi({ page: 1, size: 500 })
         ]);
         const loadedOrders = ordersRes?.data?.items || [];
         const loadedPending = pendingRes?.data?.items || [];
+        const loadedCompleted = completedRes?.data?.items || [];
         const loadedApiSamples = samplesRes?.data?.items || [];
         const loadedApiResults = resultsRes?.data?.items || [];
         const loadedApiReports = reportsRes?.data?.items || [];
+        const loadedApiAlerts = alertsRes?.data?.items || alertsRes?.data || [];
 
         const allLoadedOrders = [...loadedOrders];
         loadedPending.forEach((po: any) => {
           const exists = allLoadedOrders.some(o => Number(o.id) === Number(po.id) || o.order_number === po.order_number);
           if (!exists) {
             allLoadedOrders.push(po);
+          }
+        });
+        loadedCompleted.forEach((co: any) => {
+          const exists = allLoadedOrders.some(o => Number(o.id) === Number(co.id) || o.order_number === co.order_number);
+          if (!exists) {
+            allLoadedOrders.push(co);
           }
         });
         
@@ -470,6 +496,22 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         const mappedReports = loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, loadedPatients));
         setReports(mappedReports);
+
+        if (Array.isArray(loadedApiAlerts)) {
+          const mappedAlerts = loadedApiAlerts.map(mapApiLabCriticalAlertToFrontend);
+          setAlerts(prev => {
+            const merged = [...prev];
+            mappedAlerts.forEach(ma => {
+              const idx = merged.findIndex(a => a.id === ma.id);
+              if (idx >= 0) {
+                merged[idx] = ma;
+              } else {
+                merged.unshift(ma);
+              }
+            });
+            return merged;
+          });
+        }
       } catch (err) {
         console.error('Failed to load initial backend lab data:', err);
       } finally {
@@ -1313,24 +1355,34 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!hasApiAccessToken()) return;
     setLoading(true);
     try {
-      const [ordersRes, pendingRes, samplesRes, resultsRes, reportsRes] = await Promise.all([
+      const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
         listLabOrdersApi({ page: 1, size: 200 }),
         listLabPendingTestsApi({ page: 1, size: 500 }),
+        listLabCompletedTestsApi({ page: 1, size: 500 }),
         listLabSamplesApi({ page: 1, size: 500 }),
         listLabResultsApi({ page: 1, size: 500 }),
-        listLabReportsApi({ page: 1, size: 500 })
+        listLabReportsApi({ page: 1, size: 500 }),
+        listLabCriticalAlertsApi({ page: 1, size: 500 })
       ]);
       const loadedOrders = ordersRes?.data?.items || [];
       const loadedPending = pendingRes?.data?.items || [];
+      const loadedCompleted = completedRes?.data?.items || [];
       const loadedApiSamples = samplesRes?.data?.items || [];
       const loadedApiResults = resultsRes?.data?.items || [];
       const loadedApiReports = reportsRes?.data?.items || [];
+      const loadedApiAlerts = alertsRes?.data?.items || alertsRes?.data || [];
 
       const allLoadedOrders = [...loadedOrders];
       loadedPending.forEach((po: any) => {
         const exists = allLoadedOrders.some(o => Number(o.id) === Number(po.id) || o.order_number === po.order_number);
         if (!exists) {
           allLoadedOrders.push(po);
+        }
+      });
+      loadedCompleted.forEach((co: any) => {
+        const exists = allLoadedOrders.some(o => Number(o.id) === Number(co.id) || o.order_number === co.order_number);
+        if (!exists) {
+          allLoadedOrders.push(co);
         }
       });
 
@@ -1421,6 +1473,22 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               merged[idx] = mr;
             } else {
               merged.unshift(mr);
+            }
+          });
+          return merged;
+        });
+      }
+
+      if (Array.isArray(loadedApiAlerts)) {
+        const mappedAlerts = loadedApiAlerts.map(mapApiLabCriticalAlertToFrontend);
+        setAlerts(prev => {
+          const merged = [...prev];
+          mappedAlerts.forEach(ma => {
+            const idx = merged.findIndex(a => a.id === ma.id);
+            if (idx >= 0) {
+              merged[idx] = ma;
+            } else {
+              merged.unshift(ma);
             }
           });
           return merged;

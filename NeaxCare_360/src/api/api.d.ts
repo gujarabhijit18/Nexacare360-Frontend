@@ -1250,6 +1250,36 @@ export declare const listLabPendingTestsApi: (params?: {
   pages: number;
 }>>;
 
+export declare const listLabCompletedTestsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: LabOrder[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
+export interface LabCriticalAlert {
+  id: number;
+  alert_type: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export declare const listLabCriticalAlertsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: LabCriticalAlert[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+} | LabCriticalAlert[]>>;
+
 declare const api: any;
 export default api;
 
