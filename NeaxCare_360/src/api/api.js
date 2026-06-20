@@ -819,6 +819,31 @@ export const downloadLabReportApi = async (id) => {
   }
 };
 
+// STAFF
+export const listStaffApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/staff", { params }));
+
+export const getStaffDashboardStatsApi = async () =>
+  handleApiRequest(() => api.get("/staff/dashboard/stats"));
+
+export const getStaffByDepartmentApi = async (department_id) =>
+  handleApiRequest(() => api.get(`/staff/department/${department_id}`));
+
+export const getStaffByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/staff/${id}`));
+
+export const createStaffApi = async (payload) =>
+  handleApiRequest(() => api.post("/staff", payload));
+
+export const updateStaffApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/staff/${id}`, payload));
+
+export const deleteStaffApi = async (id) =>
+  handleApiRequest(() => api.delete(`/staff/${id}`));
+
+export const updateStaffStatusApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
+
 export default api;
 
 

@@ -1280,6 +1280,91 @@ export declare const listLabCriticalAlertsApi: (params?: {
   pages: number;
 } | LabCriticalAlert[]>>;
 
+export interface Staff {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  staff_code: string;
+  department_id: number;
+  role_name: string;
+  status: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  department?: Department | null;
+  role?: any;
+}
+
+export interface StaffCreatePayload {
+  full_name: string;
+  email: string;
+  phone?: string;
+  staff_code: string;
+  department_id: number;
+  role_name: string;
+  status?: number;
+}
+
+export interface StaffUpdatePayload {
+  full_name?: string;
+  phone?: string;
+  email?: string;
+  staff_code?: string;
+  department_id?: number;
+  role_name?: string;
+  status?: number;
+}
+
+export interface PaginatedStaff {
+  items: Staff[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface StaffDashboardStats {
+  total_staff: number;
+  active_staff: number;
+  inactive_staff: number;
+}
+
+export declare const listStaffApi: (params?: {
+  page?: number;
+  size?: number;
+  q?: string;
+  department_id?: number;
+  status?: number;
+}) => Promise<ApiResponse<PaginatedStaff>>;
+
+export declare const getStaffDashboardStatsApi: () => Promise<ApiResponse<StaffDashboardStats>>;
+
+export declare const getStaffByDepartmentApi: (
+  department_id: number | string
+) => Promise<ApiResponse<Staff[]>>;
+
+export declare const getStaffByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<Staff>>;
+
+export declare const createStaffApi: (
+  payload: StaffCreatePayload
+) => Promise<ApiResponse<Staff>>;
+
+export declare const updateStaffApi: (
+  id: number | string,
+  payload: StaffUpdatePayload
+) => Promise<ApiResponse<Staff>>;
+
+export declare const deleteStaffApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export declare const updateStaffStatusApi: (
+  id: number | string,
+  payload: { status: number }
+) => Promise<ApiResponse<Staff>>;
+
 declare const api: any;
 export default api;
-
