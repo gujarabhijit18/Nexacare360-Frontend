@@ -1237,6 +1237,32 @@ export declare const listExpensesApi: (params?: {
   sort_order?: string;
 }) => Promise<ApiResponse<PaginatedExpenses>>;
 
+export declare const getExpenseByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<ExpenseBackend>>;
+
+export declare const updateExpenseApi: (
+  id: number | string,
+  payload: Partial<CreateExpensePayload>
+) => Promise<ApiResponse<ExpenseBackend>>;
+
+export declare const deleteExpenseApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const getExpenseCategoryByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
+export declare const updateExpenseCategoryApi: (
+  id: number | string,
+  payload: Partial<CreateExpenseCategoryPayload>
+) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
+export declare const deleteExpenseCategoryApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export interface VendorPaymentBackend {
   id: number;
   vendor_id: number;
@@ -1269,6 +1295,32 @@ export interface CreateExpenseCategoryPayload {
 export declare const createExpenseCategoryApi: (
   payload: CreateExpenseCategoryPayload
 ) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
+export interface CreateVendorPaymentPayload {
+  vendor_id: number;
+  expense_id: number;
+  amount: number;
+  payment_method: string;
+}
+
+export declare const createVendorPaymentApi: (
+  payload: CreateVendorPaymentPayload
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export interface CreateExpenseVendorPayload {
+  name: string;
+  vendor_type: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  gst_number?: string;
+  service_type?: string;
+}
+
+export declare const createExpenseVendorApi: (
+  payload: CreateExpenseVendorPayload
+) => Promise<ApiResponse<ExpenseVendorBackend>>;
 
 declare const api: any;
 export default api;
