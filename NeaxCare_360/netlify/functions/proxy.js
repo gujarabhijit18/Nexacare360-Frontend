@@ -8,20 +8,20 @@ exports.handler = async function (event, context) {
   } else if (event.path.includes('/api/v1/')) {
     subpath = event.path.split('/api/v1/')[1] || '';
   }
-  
+
   // Reconstruct query parameters if they exist
   let queryStr = '';
   if (event.queryStringParameters && Object.keys(event.queryStringParameters).length > 0) {
     queryStr = '?' + new URLSearchParams(event.queryStringParameters).toString();
   }
-  
-  const targetUrl = `http://13.51.235.51:8000/api/v1/${subpath}${queryStr}`;
+
+  const targetUrl = `https://api-testing.nexacare360.com/api/v1/${subpath}${queryStr}`;
 
   // Filter incoming headers to forward only necessary ones to the backend
   const headers = {};
   const authHeader = event.headers.authorization || event.headers.Authorization;
   if (authHeader) headers['Authorization'] = authHeader;
-  
+
   const contentTypeHeader = event.headers['content-type'] || event.headers['Content-Type'];
   if (contentTypeHeader) headers['Content-Type'] = contentTypeHeader;
 
@@ -36,13 +36,13 @@ exports.handler = async function (event, context) {
 
     // Include the request body for write methods
     if (event.httpMethod !== 'GET' && event.httpMethod !== 'HEAD' && event.body) {
-      options.body = event.isBase64Encoded 
-        ? Buffer.from(event.body, 'base64') 
+      options.body = event.isBase64Encoded
+        ? Buffer.from(event.body, 'base64')
         : event.body;
     }
 
     const response = await fetch(targetUrl, options);
-    
+
     // Read the response content
     const contentType = response.headers.get('content-type') || '';
     let body;

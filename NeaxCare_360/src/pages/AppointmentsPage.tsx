@@ -1,13 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Plus, 
-  Search, 
-  Calendar, 
-  Clock, 
-  User, 
-  Check, 
+import {
+  Plus,
+  Search,
+  Calendar,
+  Clock,
+  User,
+  Check,
   X,
   ChevronLeft,
   ChevronRight,
@@ -151,12 +151,12 @@ export const AppointmentsPage: React.FC = () => {
     const month = date.getMonth();
     const firstDayIndex = new Date(year, month, 1).getDay();
     const startOffset = firstDayIndex === 0 ? 6 : firstDayIndex - 1; // start Monday
-    
+
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const daysInPrevMonth = new Date(year, month, 0).getDate();
-    
+
     const grid: { date: Date; currentMonth: boolean }[] = [];
-    
+
     // Trailing prev month
     for (let i = startOffset; i > 0; i--) {
       grid.push({
@@ -164,7 +164,7 @@ export const AppointmentsPage: React.FC = () => {
         currentMonth: false
       });
     }
-    
+
     // Current month
     for (let i = 1; i <= daysInMonth; i++) {
       grid.push({
@@ -172,7 +172,7 @@ export const AppointmentsPage: React.FC = () => {
         currentMonth: true
       });
     }
-    
+
     // Leading next month
     const remaining = grid.length <= 35 ? 35 - grid.length : 42 - grid.length;
     for (let i = 1; i <= remaining; i++) {
@@ -181,7 +181,7 @@ export const AppointmentsPage: React.FC = () => {
         currentMonth: false
       });
     }
-    
+
     return grid;
   };
 
@@ -202,7 +202,7 @@ export const AppointmentsPage: React.FC = () => {
             setSelectedPatientId(String(patientsRes.data.items[0].id));
           }
         }
-        
+
         const doctorsRes = await listDoctorsApi({ page: 1, size: 100 });
         if (doctorsRes?.success && doctorsRes?.data?.items) {
           setDbDoctors(doctorsRes.data.items);
@@ -276,7 +276,7 @@ export const AppointmentsPage: React.FC = () => {
       if (todayRes?.success && todayRes?.data) {
         setTodayCount(todayRes.data.length);
       }
-      
+
       const upcomingRes = await getUpcomingAppointmentsApi({ limit: 20 });
       if (upcomingRes?.success && upcomingRes?.data) {
         setUpcomingCount(upcomingRes.data.length);
@@ -530,9 +530,9 @@ export const AppointmentsPage: React.FC = () => {
   const filteredAppts = useMemo(() => {
     return enrichedAppointments.filter(a => {
       const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
-                            a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
-                            a.specialty.toLowerCase().includes(search.toLowerCase()) ||
-                            a.id.toLowerCase().includes(search.toLowerCase());
+        a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
+        a.specialty.toLowerCase().includes(search.toLowerCase()) ||
+        a.id.toLowerCase().includes(search.toLowerCase());
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
       return matchesSearch && matchesFilter;
     });
@@ -547,7 +547,7 @@ export const AppointmentsPage: React.FC = () => {
         const fileName = match[1].trim();
         let fileUrl = match[2].trim();
         if (fileUrl.startsWith('/')) {
-          fileUrl = `http://13.51.235.51:8000${fileUrl}`;
+          fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
         }
         const cleanNotes = selectedApptDetails.notes.replace(match[0], '').trim();
         return { fileName, fileUrl, cleanNotes };
@@ -557,7 +557,7 @@ export const AppointmentsPage: React.FC = () => {
     if (selectedApptDetails.document && selectedApptDetails.document.file_url) {
       let fileUrl = selectedApptDetails.document.file_url;
       if (fileUrl.startsWith('/')) {
-        fileUrl = `http://13.51.235.51:8000${fileUrl}`;
+        fileUrl = `https://api-testing.nexacare360.com${fileUrl}`;
       }
       return {
         fileName: selectedApptDetails.document.file_name || 'Clinical Report',
@@ -571,7 +571,7 @@ export const AppointmentsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 text-left relative font-sans">
-      
+
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <PageHeader title="Appointments" subtitle="AI-optimized scheduling & physician slots" />
         <div className="flex items-center gap-2">
@@ -599,7 +599,7 @@ export const AppointmentsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
         <div className="relative w-full sm:w-80 group">
           <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
-          <input 
+          <input
             type="text"
             placeholder="Search patient, physician, code..."
             value={search}
@@ -616,8 +616,8 @@ export const AppointmentsPage: React.FC = () => {
                 key={tab}
                 onClick={() => setStatusFilter(tab)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer
-                  ${isActive 
-                    ? 'bg-indigo-600 text-white font-bold' 
+                  ${isActive
+                    ? 'bg-indigo-600 text-white font-bold'
                     : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'}`}
               >
                 {tab}
@@ -660,7 +660,7 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* View Switcher Controls - Clean Light Theme */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 p-4 border border-slate-200 bg-white shadow-sm rounded-2xl">
-        
+
         {/* Navigation for Date Ranges */}
         <div className="flex items-center gap-3">
           <div className="flex gap-1">
@@ -680,7 +680,7 @@ export const AppointmentsPage: React.FC = () => {
             >
               <ChevronLeft size={14} />
             </button>
-            
+
             <button
               onClick={() => {
                 const now = new Date();
@@ -764,8 +764,8 @@ export const AppointmentsPage: React.FC = () => {
                 key={v.id}
                 onClick={() => setViewType(v.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer
-                  ${isActive 
-                    ? 'bg-indigo-600 text-white font-bold shadow-sm' 
+                  ${isActive
+                    ? 'bg-indigo-600 text-white font-bold shadow-sm'
                     : 'text-slate-400 hover:text-slate-900'}`}
               >
                 {v.label}
@@ -804,23 +804,20 @@ export const AppointmentsPage: React.FC = () => {
                 const monthLabel = day.toLocaleDateString('en-US', { month: 'short' });
 
                 return (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     onClick={() => setSelectedDate(day)}
-                    className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all hover:bg-slate-50 hover:border-indigo-400 ${
-                      isSelected
+                    className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all hover:bg-slate-50 hover:border-indigo-400 ${isSelected
                         ? 'border-indigo-500 bg-indigo-50/20 ring-2 ring-indigo-500/10'
                         : 'border-slate-200 bg-white'
-                    }`}
+                      }`}
                   >
-                    <span className={`text-[9px] uppercase font-extrabold tracking-wider ${
-                      isToday ? 'text-indigo-600 font-black' : 'text-slate-400'
-                    }`}>
+                    <span className={`text-[9px] uppercase font-extrabold tracking-wider ${isToday ? 'text-indigo-600 font-black' : 'text-slate-400'
+                      }`}>
                       {dayLabel}
                     </span>
-                    <span className={`text-xs font-black mt-1 ${
-                      isToday ? 'text-indigo-600 font-black' : 'text-slate-800'
-                    }`}>
+                    <span className={`text-xs font-black mt-1 ${isToday ? 'text-indigo-600 font-black' : 'text-slate-800'
+                      }`}>
                       {monthLabel} {day.getDate()}
                     </span>
                   </div>
@@ -850,9 +847,8 @@ export const AppointmentsPage: React.FC = () => {
                     return (
                       <div
                         key={idx}
-                        className={`p-1.5 border-r border-b border-slate-200 transition-all relative flex flex-col gap-1 min-h-[95px] items-stretch ${
-                          isSelected ? 'bg-indigo-50/10' : 'bg-white hover:bg-slate-50/30'
-                        }`}
+                        className={`p-1.5 border-r border-b border-slate-200 transition-all relative flex flex-col gap-1 min-h-[95px] items-stretch ${isSelected ? 'bg-indigo-50/10' : 'bg-white hover:bg-slate-50/30'
+                          }`}
                       >
                         {cellAppts.map((appt) => {
                           const isSurgery = appt.type === 'Surgery';
@@ -864,17 +860,16 @@ export const AppointmentsPage: React.FC = () => {
                             <div
                               key={appt.id}
                               onClick={() => setSelectedApptDetails(appt)}
-                              className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${
-                                isSurgery
+                              className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${isSurgery
                                   ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
                                   : isLab
-                                  ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
-                                  : isEmergency
-                                  ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
-                                  : isFollowUp
-                                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
-                                  : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
-                              }`}
+                                    ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
+                                    : isEmergency
+                                      ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
+                                      : isFollowUp
+                                        ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
+                                        : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
+                                }`}
                             >
                               <div className="space-y-0.5">
                                 <div className="flex items-center gap-1.5">
@@ -887,11 +882,10 @@ export const AppointmentsPage: React.FC = () => {
                               </div>
                               <div className="flex items-center justify-between mt-1 pt-1 border-t border-black/[0.03]">
                                 <span className="text-[7.5px] uppercase tracking-wider font-semibold text-slate-500 truncate">{appt.doctorName}</span>
-                                <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                                  appt.status === 'Completed' ? 'bg-emerald-500' :
-                                  appt.status === 'In-Progress' ? 'bg-amber-500 animate-pulse' :
-                                  appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
-                                }`} />
+                                <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${appt.status === 'Completed' ? 'bg-emerald-500' :
+                                    appt.status === 'In-Progress' ? 'bg-amber-500 animate-pulse' :
+                                      appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
+                                  }`} />
                               </div>
                             </div>
                           );
@@ -933,23 +927,20 @@ export const AppointmentsPage: React.FC = () => {
                     setSelectedDate(cell.date);
                     setSelectedDateForPopup(cell.date);
                   }}
-                  className={`min-h-[105px] p-3 bg-white border rounded-xl flex flex-col justify-between transition-all hover:bg-slate-50/50 hover:border-indigo-400 hover:shadow-md cursor-pointer ${
-                    !cell.currentMonth ? 'opacity-40' : ''
-                  } ${
-                    isSelected
+                  className={`min-h-[105px] p-3 bg-white border rounded-xl flex flex-col justify-between transition-all hover:bg-slate-50/50 hover:border-indigo-400 hover:shadow-md cursor-pointer ${!cell.currentMonth ? 'opacity-40' : ''
+                    } ${isSelected
                       ? 'border-indigo-500 ring-2 ring-indigo-500/10 bg-indigo-50/20'
                       : 'border-slate-200'
-                  }`}
+                    }`}
                 >
                   <div className="flex justify-between items-center mb-1">
                     <span className="text-[9px] uppercase font-extrabold text-slate-400 tracking-wider">
                       {dayName}
                     </span>
-                    <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${
-                      isToday
+                    <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${isToday
                         ? 'bg-indigo-600 text-white shadow-sm'
                         : 'text-slate-800'
-                    }`}>
+                      }`}>
                       {monthRelation} {cell.date.getDate()}
                     </span>
                   </div>
@@ -958,15 +949,14 @@ export const AppointmentsPage: React.FC = () => {
                     {cellAppts.slice(0, 3).map((appt) => (
                       <div
                         key={appt.id}
-                        className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${
-                          appt.type === 'Surgery'
+                        className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${appt.type === 'Surgery'
                             ? 'bg-rose-50 border-rose-200 text-rose-900'
                             : appt.type === 'Lab Test'
-                            ? 'bg-purple-50 border-purple-200 text-purple-900'
-                            : appt.type === 'Follow-up'
-                            ? 'bg-amber-50 border-amber-200 text-amber-900'
-                            : 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                        }`}
+                              ? 'bg-purple-50 border-purple-200 text-purple-900'
+                              : appt.type === 'Follow-up'
+                                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                          }`}
                       >
                         {appt.time} - {appt.patientName}
                       </div>
@@ -1035,8 +1025,8 @@ export const AppointmentsPage: React.FC = () => {
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
                           ${appt.status === 'Completed' ? 'bg-emerald-50/10 border-emerald-50/20 text-emerald-600' :
                             appt.status === 'In-Progress' ? 'bg-amber-50/10 border-amber-50/20 text-amber-600 animate-pulse font-extrabold' :
-                            appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
-                            'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
+                              appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
+                                'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
                           {appt.status}
                         </span>
                       </td>
@@ -1155,12 +1145,11 @@ export const AppointmentsPage: React.FC = () => {
                           <span className="text-[9px] font-bold font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded">
                             {appt.time}
                           </span>
-                          <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
-                            appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                            appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 font-bold' :
-                            appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                            'bg-indigo-50 border-indigo-100 text-indigo-600'
-                          }`}>
+                          <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
+                              appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 font-bold' :
+                                appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                                  'bg-indigo-50 border-indigo-100 text-indigo-600'
+                            }`}>
                             {appt.status}
                           </span>
                         </div>
@@ -1231,12 +1220,11 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${
-                    selectedApptDetails.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                    selectedApptDetails.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 animate-pulse' :
-                    selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                    'bg-indigo-50 border-indigo-100 text-indigo-600'
-                  }`}>
+                  <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${selectedApptDetails.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
+                      selectedApptDetails.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 animate-pulse' :
+                        selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                          'bg-indigo-50 border-indigo-100 text-indigo-600'
+                    }`}>
                     {selectedApptDetails.status}
                   </span>
                   <button
@@ -1274,7 +1262,7 @@ export const AppointmentsPage: React.FC = () => {
                 </span>
                 <div className="flex items-center justify-between relative mt-2 px-2">
                   <div className="absolute top-[14px] left-[12%] right-[12%] h-[2px] bg-slate-200 z-0" />
-                  <div 
+                  <div
                     className="absolute top-[14px] left-[12%] h-[2px] bg-indigo-600 transition-all duration-305 z-0"
                     style={{
                       width: selectedApptDetails.status === 'Completed' ? '76%' : selectedApptDetails.status === 'In-Progress' ? '38%' : '0%'
@@ -1283,11 +1271,10 @@ export const AppointmentsPage: React.FC = () => {
 
                   {/* Scheduled Step */}
                   <div className="flex flex-col items-center z-10">
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${
-                      selectedApptDetails.status === 'Scheduled'
+                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Scheduled'
                         ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
                         : 'bg-white border-slate-200 text-slate-500'
-                    }`}>
+                      }`}>
                       1
                     </div>
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Scheduled</span>
@@ -1295,13 +1282,12 @@ export const AppointmentsPage: React.FC = () => {
 
                   {/* Checked In Step */}
                   <div className="flex flex-col items-center z-10">
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${
-                      selectedApptDetails.status === 'In-Progress'
+                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${selectedApptDetails.status === 'In-Progress'
                         ? 'bg-amber-500 border-amber-500 text-white shadow-sm ring-2 ring-amber-100 animate-pulse'
                         : selectedApptDetails.status === 'Completed'
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'bg-white border-slate-200 text-slate-500'
-                    }`}>
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-slate-200 text-slate-500'
+                      }`}>
                       2
                     </div>
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Checked In</span>
@@ -1309,11 +1295,10 @@ export const AppointmentsPage: React.FC = () => {
 
                   {/* Completed Step */}
                   <div className="flex flex-col items-center z-10">
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${
-                      selectedApptDetails.status === 'Completed'
+                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Completed'
                         ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
                         : 'bg-white border-slate-200 text-slate-500'
-                    }`}>
+                      }`}>
                       3
                     </div>
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Completed</span>
@@ -1412,7 +1397,7 @@ export const AppointmentsPage: React.FC = () => {
                 >
                   Delete
                 </button>
-                
+
                 <button
                   onClick={() => setSelectedApptDetails(null)}
                   className="w-full py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold text-[10px] cursor-pointer transition-colors"
@@ -1429,7 +1414,7 @@ export const AppointmentsPage: React.FC = () => {
       <AnimatePresence>
         {showAddModal && (
           <>
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 0.5 }}
               exit={{ opacity: 0 }}
@@ -1446,7 +1431,7 @@ export const AppointmentsPage: React.FC = () => {
                 <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
                   Create Appointment Slot
                 </h3>
-                <button 
+                <button
                   onClick={() => setShowAddModal(false)}
                   className="p-1 rounded cursor-pointer hover:bg-slate-100 text-slate-400"
                 >
@@ -1765,7 +1750,7 @@ export const AppointmentsPage: React.FC = () => {
                   </p>
                 </div>
               </div>
-              
+
               <div className="space-y-4">
                 <p className="text-xs text-slate-700 font-medium">
                   Are you sure you want to delete this appointment?
@@ -1817,9 +1802,8 @@ export const AppointmentsPage: React.FC = () => {
               className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-[90] shadow-2xl"
             >
               <div className="flex items-center gap-3 mb-4">
-                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
-                  statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
-                }`}>
+                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+                  }`}>
                   {statusMessage.type === 'success' ? (
                     <Check className="h-5 w-5" />
                   ) : (
@@ -1835,7 +1819,7 @@ export const AppointmentsPage: React.FC = () => {
                   </p>
                 </div>
               </div>
-              
+
               <div className="space-y-4">
                 <p className="text-xs text-slate-700 font-medium">
                   {statusMessage.text}
@@ -1844,11 +1828,10 @@ export const AppointmentsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setStatusMessage(null)}
-                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${
-                      statusMessage.type === 'success'
+                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${statusMessage.type === 'success'
                         ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
                         : 'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
-                    }`}
+                      }`}
                   >
                     OK
                   </button>

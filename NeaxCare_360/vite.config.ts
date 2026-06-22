@@ -14,7 +14,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://13.51.235.51:8000',
+        target: 'https://api-testing.nexacare360.com',
         changeOrigin: true,
         secure: false,
       },
