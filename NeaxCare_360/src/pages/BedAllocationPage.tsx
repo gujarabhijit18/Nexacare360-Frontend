@@ -66,6 +66,10 @@ import type {
   BedIcuAnalytics,
   Patient as ApiPatient,
 } from '@/api/api';
+import { AddDeviceModal } from '@/components/bed-allocation/AddDeviceModal';
+import { BedDeviceInfo } from '@/components/bed-allocation/BedDeviceInfo';
+import { useIcuDeviceMap } from '@/hooks/useIcuDevices';
+import type { BedDeviceContext, IcuDevice } from '@/types/icuDevice';
 
 // --- DATA TYPES & INTERFACES ---
 export interface PatientInfo {
@@ -437,6 +441,12 @@ export function BedAllocationPage() {
   const [transferModal, setTransferModal] = useState<{ open: boolean; sourceFloorId: string; sourceRoomId: string; sourceBedId: string } | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'floor' | 'room' | 'bed'; floorId: string; roomId?: string; bedId?: string; title: string } | null>(null);
   const [releaseConfirm, setReleaseConfirm] = useState<{ floorId: string; roomId: string; bedId: string; patientName: string } | null>(null);
+  const [deviceModal, setDeviceModal] = useState<{
+    bedContext: BedDeviceContext;
+    existingDevice?: IcuDevice | null;
+  } | null>(null);
+
+  const { devicesByBedMap } = useIcuDeviceMap();
 
   // --- MODAL FIELDS STATE ---
   // Floor Fields
@@ -781,6 +791,23 @@ export function BedAllocationPage() {
     } catch {
       // waiting list falls back to last loaded patients
     }
+  };
+
+  const openDeviceModal = (
+    floor: Floor,
+    room: Room,
+    bed: Bed,
+    existingDevice?: IcuDevice | null
+  ) => {
+    setDeviceModal({
+      bedContext: {
+        bedId: bed.id,
+        bedName: bed.name,
+        roomName: `${room.number} - ${room.name}`,
+        floorName: `Floor ${floor.number} ${floor.name}`,
+      },
+      existingDevice,
+    });
   };
 
   const handleAllocationSubmit = async (e: React.FormEvent) => {
@@ -1609,6 +1636,7 @@ export function BedAllocationPage() {
                                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                                           {room.beds.map(bed => {
                                             const hasPat = !!bed.patient;
+                                            const connectedDevices = devicesByBedMap.get(bed.id) ?? [];
                                             
                                             // Bed status colors
                                             let statusColor = 'border-slate-200 bg-white hover:border-slate-300';
@@ -1676,11 +1704,32 @@ export function BedAllocationPage() {
                                                   </div>
                                                 )}
 
+                                                {connectedDevices.length > 0 && (
+                                                  <div className="space-y-2">
+                                                    {connectedDevices.map((device) => (
+                                                      <BedDeviceInfo
+                                                        key={device.id}
+                                                        device={device}
+                                                        onEdit={(selectedDevice) =>
+                                                          openDeviceModal(floor, room, bed, selectedDevice)
+                                                        }
+                                                      />
+                                                    ))}
+                                                  </div>
+                                                )}
+
                                                 {/* Bed Quick Actions Button Grid */}
                                                 <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
                                                   
-                                                  {/* Bed Controls Edit/Delete */}
+                                                  {/* Bed Controls Add Device / Edit / Delete */}
                                                   <div className="flex gap-1.5">
+                                                    <button
+                                                      onClick={() => openDeviceModal(floor, room, bed)}
+                                                      className="text-[#5B2D6E] hover:text-[#4a2459] transition-colors"
+                                                      title={connectedDevices.length > 0 ? 'Add More Devices' : 'Add Device'}
+                                                    >
+                                                      <Plus className="h-3.5 w-3.5" />
+                                                    </button>
                                                     <button
                                                       onClick={() => openBedModal('edit', floor.id, room.id, bed.id)}
                                                       className="text-slate-400 hover:text-slate-750 transition-colors"
@@ -1830,6 +1879,16 @@ export function BedAllocationPage() {
       )}
 
       {/* --- ALL CRUD AND ALLOCATION MODALS --- */}
+
+      <AddDeviceModal
+        open={!!deviceModal}
+        onOpenChange={(open) => !open && setDeviceModal(null)}
+        bedContext={deviceModal?.bedContext ?? null}
+        existingDevice={deviceModal?.existingDevice}
+        onSuccess={(message) => addToast(message)}
+        onError={(message) => addToast(message, 'error')}
+        onRefresh={refreshAfterMutation}
+      />
       
       {/* 1. Floor Add/Edit Modal */}
       {floorModal && (

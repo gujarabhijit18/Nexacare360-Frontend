@@ -4,6 +4,7 @@ import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
+import { ICUDeviceList } from '@/components/icu-devices/ICUDeviceList';
 import {
   bedsKpis,
   bedWards,
@@ -41,6 +42,9 @@ export function AIBedOccupancyPage() {
               ))}
             </div>
           </div>
+
+          <ICUDeviceList />
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {bedCards.map((b) => (
               <div key={b.id} className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm">

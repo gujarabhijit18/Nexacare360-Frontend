@@ -4,8 +4,11 @@ const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
   (import.meta.env.DEV ? "/api/v1" : "https://api-testing.nexacare360.com/api/v1");
 
+const API_TIMEOUT_MS = 20_000;
+
 const api = axios.create({
   baseURL: BASE_URL,
+  timeout: API_TIMEOUT_MS,
   headers: {
     "Content-Type": "application/json",
   },
@@ -82,6 +85,18 @@ api.interceptors.response.use(
 );
 
 export const getApiErrorMessage = (error) => {
+  if (error?.code === "ECONNABORTED" || error?.message?.toLowerCase().includes("timeout")) {
+    return "Request timed out. The backend server is not responding. Check your network or API server URL.";
+  }
+  if (
+    error?.code === "ERR_NETWORK" ||
+    error?.message === "Network Error" ||
+    error?.message?.includes("ETIMEDOUT") ||
+    error?.message?.includes("ENETUNREACH")
+  ) {
+    return "Cannot reach the backend server. Ensure the API is running and VITE_API_PROXY_TARGET points to the correct host.";
+  }
+
   const data = error?.response?.data ?? error;
   const status = error?.response?.status ?? error?.status;
   if (status === 403) {
@@ -556,6 +571,7 @@ const BED_API_BASE_URL = BASE_URL.replace(/\/v1\/?$/, "");
 
 const bedApi = axios.create({
   baseURL: BED_API_BASE_URL,
+  timeout: API_TIMEOUT_MS,
   headers: {
     "Content-Type": "application/json",
   },
@@ -1010,12 +1026,9 @@ export const acknowledgeIcuAlertApi = async (alertId) =>
     api.patch(`/icu/alerts/${alertId}/acknowledge`, { alert_id: Number(alertId) })
   );
 
-// ICU VITALS & DEVICES
+// ICU VITALS
 export const getLatestBedVitalsApi = async (bedId) =>
   handleApiRequest(() => api.get(`/icu/vitals/beds/${bedId}/latest`));
-
-export const listIcuDevicesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/icu/devices", { params }));
 
 export default api;
 

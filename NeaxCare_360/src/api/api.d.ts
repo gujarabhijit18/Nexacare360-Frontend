@@ -1004,6 +1004,68 @@ export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) 
 export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
 export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
 
+export interface IcuDeviceApi {
+  id: number;
+  bed_id: number;
+  bed_name?: string;
+  device_serial: string;
+  name: string;
+  is_active: boolean;
+  last_seen_at: string | null;
+  created_at: string;
+  api_key?: string;
+}
+
+export declare const registerIcuDeviceApi: (payload: {
+  bed_id: number;
+  device_serial: string;
+  name: string;
+}) => Promise<ApiResponse<IcuDeviceApi>>;
+
+export declare const listIcuDevicesApi: (params?: {
+  bed_id?: number | string;
+}) => Promise<ApiResponse<IcuDeviceApi[]>>;
+
+export declare const getIcuDeviceByBedApi: (
+  bedId: number | string
+) => Promise<ApiResponse<IcuDeviceApi | IcuDeviceApi[]>>;
+
+export declare const updateIcuDeviceApi: (
+  deviceId: number | string,
+  payload: { device_serial: string; name: string }
+) => Promise<ApiResponse<IcuDeviceApi>>;
+
+export declare const deleteIcuDeviceApi: (
+  deviceId: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export interface IcuAlertApi {
+  id: number;
+  bed_id: number;
+  bed_name: string;
+  patient_id: number | null;
+  patient_name: string | null;
+  vital_reading_id: number;
+  vital_type: string;
+  severity: 'warning' | 'critical';
+  status: 'active' | 'acknowledged' | 'resolved';
+  message: string;
+  value: number;
+  threshold_min: number | null;
+  threshold_max: number | null;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  created_at: string;
+}
+
+export declare const listIcuAlertsApi: (params?: Record<string, unknown>) => Promise<
+  ApiResponse<IcuAlertApi[]>
+>;
+
+export declare const acknowledgeIcuAlertApi: (
+  alertId: number | string
+) => Promise<ApiResponse<IcuAlertApi>>;
+
 // Billing & Payments API declarations
 export declare const createBillApi: (payload: any) => Promise<ApiResponse<any>>;
 export declare const listBillsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;

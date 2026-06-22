@@ -16,6 +16,7 @@ import {
   resetPasswordApi,
   getRolesApi,
   registerApi,
+  getApiErrorMessage,
 } from '../api/api';
 
 const LOGIN = {
@@ -28,29 +29,11 @@ const inputClass = `w-full h-11 pl-4 pr-11 rounded-lg border border-slate-200 bg
 
 type AuthView = 'signin' | 'forgot' | 'register';
 
-function getApiErrorMessage(err: unknown): string {
-  if (typeof err === 'string') return err;
-  if (!err || typeof err !== 'object') return 'Something went wrong';
-
-  if ('detail' in err) {
-    const detail = (err as { detail: unknown }).detail;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) {
-      return detail
-        .map((item) =>
-          typeof item === 'object' && item && 'msg' in item
-            ? String((item as { msg: unknown }).msg)
-            : String(item)
-        )
-        .join(', ');
-    }
-  }
-
-  if ('message' in err) {
+function getLoginErrorMessage(err: unknown): string {
+  if (err && typeof err === 'object' && 'message' in err) {
     return String((err as { message: unknown }).message);
   }
-
-  return 'Something went wrong';
+  return getApiErrorMessage(err);
 }
 
 function buildLoginPayload(
@@ -81,7 +64,7 @@ function buildLoginPayload(
 }
 
 function isNotActivatedError(err: unknown): boolean {
-  const message = getApiErrorMessage(err).toLowerCase();
+  const message = getLoginErrorMessage(err).toLowerCase();
   return message.includes('not activated') || message.includes('verify otp');
 }
 
@@ -258,7 +241,7 @@ export function LoginPage() {
         setError(response?.message || 'Registration failed');
       }
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -330,7 +313,7 @@ export function LoginPage() {
         if (sent) setSuccessMessage('OTP resent to your mobile number.');
       }
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -361,7 +344,7 @@ export function LoginPage() {
         setError(response?.message || 'Failed to send reset OTP');
       }
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -425,7 +408,7 @@ export function LoginPage() {
         setError(response?.message || 'Password reset failed');
       }
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -745,7 +728,7 @@ export function LoginPage() {
             setSuccessMessage('OTP sent to your email.');
           }
         } catch (err) {
-          setError(getApiErrorMessage(err));
+          setError(getLoginErrorMessage(err));
         } finally {
           setLoading(false);
         }
@@ -770,7 +753,7 @@ export function LoginPage() {
             setSuccessMessage('OTP sent to your mobile number.');
           }
         } catch (err) {
-          setError(getApiErrorMessage(err));
+          setError(getLoginErrorMessage(err));
         } finally {
           setLoading(false);
         }
@@ -813,12 +796,17 @@ export function LoginPage() {
             if (loginMethod === 'email-password') {
               setLoginMethod('email-otp');
             }
-            if (loginMethod === 'email-password' || loginMethod === 'email-otp') {
-              await sendLoginOtpEmail();
-            } else {
-              await sendLoginOtpPhone();
+            try {
+              if (loginMethod === 'email-password' || loginMethod === 'email-otp') {
+                await sendLoginOtpEmail();
+              } else {
+                await sendLoginOtpPhone();
+              }
+            } catch (otpErr) {
+              setError(getLoginErrorMessage(otpErr));
+            } finally {
+              setLoading(false);
             }
-            setLoading(false);
             return;
           }
           const activated = await activateAccount();
@@ -946,7 +934,7 @@ export function LoginPage() {
         setError(response?.message || 'Login failed.');
       }
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
