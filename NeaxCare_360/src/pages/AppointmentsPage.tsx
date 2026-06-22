@@ -344,11 +344,11 @@ export const AppointmentsPage: React.FC = () => {
       setLoading(true);
       const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
       if (res?.success) {
-        showStatus('Appointment confirmed successfully!', 'success');
+        showStatus('Appointment visit completed successfully!', 'success');
         if (selectedApptDetails && selectedApptDetails.id === apptId) {
           setSelectedApptDetails({
             ...selectedApptDetails,
-            status: 'Scheduled',
+            status: 'Completed',
           });
         }
         fetchAppointmentsData();
@@ -432,10 +432,22 @@ export const AppointmentsPage: React.FC = () => {
       });
       if (res?.success) {
         showStatus('Appointment rescheduled successfully!', 'success');
+        
+        let displayTime = formattedTime;
+        if (displayTime.includes(':')) {
+          const parts = displayTime.split(':');
+          let hr = parseInt(parts[0], 10);
+          const min = parts[1];
+          const ampm = hr >= 12 ? 'PM' : 'AM';
+          hr = hr % 12;
+          if (hr === 0) hr = 12;
+          displayTime = `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
+        }
+
         setSelectedApptDetails({
           ...selectedApptDetails,
           date: rescheduleDate,
-          time: rescheduleTime,
+          time: displayTime,
           notes: rescheduleNotes,
         });
         setShowRescheduleModal(false);

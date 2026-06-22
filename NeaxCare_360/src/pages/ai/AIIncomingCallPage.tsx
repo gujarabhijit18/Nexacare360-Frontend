@@ -47,6 +47,7 @@ export function AIIncomingCallPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Text-To-Speech (TTS) engine for live incoming call audio simulation
   const speakText = (text: string) => {
@@ -87,7 +88,7 @@ export function AIIncomingCallPage() {
   const [selectedVoice, setSelectedVoice] = useState('Dr. Amelia (Empathetic)');
   const [autoRouteUrgent, setAutoRouteUrgent] = useState(true);
   const [greetingText, setGreetingText] = useState("Hello, thank you for calling NexaCare AI Center. How can I assist you today?");
-  const [activeTab, setActiveTab] = useState<'monitor' | 'tester' | 'config'>('monitor');
+  const [activeTab, setActiveTab] = useState<'monitor' | 'tester'>('monitor');
   const [isPlayingTest, setIsPlayingTest] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -461,7 +462,6 @@ export function AIIncomingCallPage() {
     }, 4000);
   };
 
-  // Filter history logs
   const filteredHistory = history.filter((item) => {
     const matchesSearch =
       item.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -470,6 +470,12 @@ export function AIIncomingCallPage() {
     const matchesCategory = categoryFilter === 'All' || item.category === categoryFilter;
     return matchesSearch && matchesCategory;
   });
+
+  const totalPages = Math.ceil(filteredHistory.length / 15) || 1;
+  const paginatedHistory = filteredHistory.slice(
+    (currentPage - 1) * 15,
+    currentPage * 15
+  );
 
   const categories = ['All', 'Appointment Booking', 'Manual Escalation'];
 
@@ -494,7 +500,7 @@ export function AIIncomingCallPage() {
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              Real-time Live Monitor
+              Incoming Call Logs
             </button>
             <button
               onClick={() => setActiveTab('tester')}
@@ -505,16 +511,6 @@ export function AIIncomingCallPage() {
               }`}
             >
               Interactive IVR & API Tester
-            </button>
-            <button
-              onClick={() => setActiveTab('config')}
-              className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${
-                activeTab === 'config'
-                  ? 'bg-white text-indigo-700 shadow-sm border border-slate-200'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              AI Agent Voice & Prompts
             </button>
           </div>
 
@@ -528,22 +524,18 @@ export function AIIncomingCallPage() {
           {activeTab === 'monitor' && (
             <>
               {/* Live Calls Container */}
-              <div className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
-                    Live Incoming Calls ({liveCalls.length})
-                  </h3>
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Listening Live
+              {liveCalls.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex justify-between items-center">
+                    <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
+                      Live Incoming Calls ({liveCalls.length})
+                    </h3>
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Listening Live
+                    </div>
                   </div>
-                </div>
 
-                {liveCalls.length === 0 ? (
-                  <div className="p-8 text-center border border-dashed border-slate-200 rounded-2xl bg-slate-50">
-                    <p className="text-slate-400 text-xs">No active incoming calls at the moment. Use the "Interactive IVR & API Tester" tab to simulate a live call.</p>
-                  </div>
-                ) : (
                   <div className="grid grid-cols-1 gap-4 text-left">
                     {liveCalls.map((call: any) => (
                       <div
@@ -624,22 +616,8 @@ export function AIIncomingCallPage() {
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-
-              {/* Disposition Breakdown Chart */}
-              <div className="grid grid-cols-1 gap-6">
-                <ChartCardShell
-                  title="Disposition & Escalation Breakdown"
-                  subtitle="How incoming calls are resolved by the AI routing engine"
-                  variant="light"
-                  isEmpty={incomingCallAnalytics.length === 0}
-                >
-                  <div className="h-64">
-                    <PieAnalyticsChart data={incomingCallAnalytics} variant="light" donut={true} showLegend={true} />
-                  </div>
-                </ChartCardShell>
-              </div>
+                </div>
+              )}
 
               {/* Call History / Logs Table */}
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
@@ -659,13 +637,19 @@ export function AIIncomingCallPage() {
                         type="text"
                         placeholder="Search logs..."
                         value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
+                        onChange={(e) => {
+                          setSearchTerm(e.target.value);
+                          setCurrentPage(1);
+                        }}
                         className="pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg w-full sm:w-48 focus:outline-none focus:ring-1 focus:ring-indigo-500"
                       />
                     </div>
                     <select
                       value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      onChange={(e) => {
+                        setCategoryFilter(e.target.value);
+                        setCurrentPage(1);
+                      }}
                       className="border border-slate-200 rounded-lg p-1.5 text-xs bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     >
                       {categories.map((cat) => (
@@ -696,14 +680,14 @@ export function AIIncomingCallPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredHistory.length === 0 ? (
+                        {paginatedHistory.length === 0 ? (
                           <tr>
                             <td colSpan={6} className="py-8 text-center text-slate-400">
                               No logs found matching filters. Book an appointment in the Tester tab to add new records.
                             </td>
                           </tr>
                         ) : (
-                          filteredHistory.flatMap((item) => {
+                          paginatedHistory.flatMap((item) => {
                             const isExpanded = expandedCallId === item.id;
                             return [
                               <tr key={item.id} className="border-b border-slate-50 hover:bg-slate-50/50">
@@ -798,6 +782,36 @@ export function AIIncomingCallPage() {
                     </table>
                   )}
                 </div>
+
+                {!loadingHistory && totalPages > 1 && (
+                  <div className="flex items-center justify-center gap-3 mt-4 pt-4 border-t border-slate-100">
+                    <button
+                      type="button"
+                      disabled={currentPage <= 1}
+                      onClick={() => {
+                        setExpandedCallId(null);
+                        setCurrentPage((p) => Math.max(1, p - 1));
+                      }}
+                      className="px-3 py-1.5 border border-slate-200 rounded-lg text-[10px] font-bold bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-[10px] text-slate-500 font-bold">
+                      Page {currentPage} of {totalPages} ({filteredHistory.length} total)
+                    </span>
+                    <button
+                      type="button"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => {
+                        setExpandedCallId(null);
+                        setCurrentPage((p) => Math.min(totalPages, p + 1));
+                      }}
+                      className="px-3 py-1.5 border border-slate-200 rounded-lg text-[10px] font-bold bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -1162,102 +1176,6 @@ export function AIIncomingCallPage() {
             </div>
           )}
 
-          {activeTab === 'config' && (
-            <div className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-6 text-left">
-              <div>
-                <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                  <Sliders size={16} className="text-indigo-600" />
-                  AI voice & Speech Customization
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">Configure prompt directives and tone models for incoming calls</p>
-              </div>
-
-              <form onSubmit={handleSaveConfig} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                      Voice Persona Profile
-                    </label>
-                    <select
-                      value={selectedVoice}
-                      onChange={(e) => setSelectedVoice(e.target.value)}
-                      className="w-full border border-slate-200 rounded-lg p-2 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white"
-                    >
-                      <option>Dr. Amelia (Empathetic / Warm)</option>
-                      <option>Nurse Sam (Clear / Action-oriented)</option>
-                      <option>Receptionist Lily (Cheerful / Welcoming)</option>
-                      <option>Dr. Nova (Formal / Professional)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                      Emergency Fallback Routing
-                    </label>
-                    <div className="flex items-center justify-between p-2 border border-slate-200 rounded-lg h-9 bg-slate-50">
-                      <span className="text-xs text-slate-600">Auto-route high-stress callers to Staff</span>
-                      <input
-                        type="checkbox"
-                        checked={autoRouteUrgent}
-                        onChange={() => setAutoRouteUrgent(!autoRouteUrgent)}
-                        className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex justify-between items-center mb-2">
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                      Initial Greeting Prompt
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleTestGreeting}
-                      className="text-[10px] text-indigo-600 hover:text-indigo-800 font-extrabold flex items-center gap-1"
-                    >
-                      <Play size={10} className={isPlayingTest ? 'animate-spin' : ''} />
-                      {isPlayingTest ? 'Synthesizing...' : 'Listen Preview'}
-                    </button>
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={greetingText}
-                    onChange={(e) => setGreetingText(e.target.value)}
-                    className="w-full border border-slate-200 rounded-lg p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono"
-                    placeholder="Enter greeting template..."
-                  />
-                  {isPlayingTest && (
-                    <div className="flex items-center gap-1.5 mt-2 bg-slate-50 border border-slate-100 p-2.5 rounded-lg text-slate-600 text-xs font-medium animate-pulse">
-                      <Volume2 size={14} className="text-indigo-600" />
-                      Playing synthesized preview using "{selectedVoice}" voice clone...
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                    Clinical Triage Directives
-                  </label>
-                  <textarea
-                    rows={4}
-                    defaultValue={`- IF caller reports severe chest pain, shortness of breath, or bleeding: ROUTE immediately to ER Triage Extension 911.\n- IF caller requests prescription refills: VERIFY identity, check recent active authorization, and submit auto-approval to Pharmacy Queue if within 30-day limit.\n- IF caller requests appointment changes: PROPOSE next 3 available time slots for the designated provider.\n- Maintain high confidentiality (HIPAA compliance rules) at all times.`}
-                    className="w-full border border-slate-200 rounded-lg p-2.5 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-500 font-mono text-slate-600 bg-slate-50"
-                    disabled
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors shadow-sm"
-                  >
-                    Save & Deploy Agent
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
         </>
       }
       sidebar={
