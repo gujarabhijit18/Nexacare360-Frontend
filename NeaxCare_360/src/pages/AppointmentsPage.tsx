@@ -195,7 +195,7 @@ export const AppointmentsPage: React.FC = () => {
   useEffect(() => {
     const loadDropdownData = async () => {
       try {
-        const patientsRes = await listPatientsApi({ page: 1, size: 100 });
+        const patientsRes = await listPatientsApi({ page: 1, size: 500 });
         if (patientsRes?.success && patientsRes?.data?.items) {
           setDbPatients(patientsRes.data.items);
           if (patientsRes.data.items.length > 0) {
@@ -203,7 +203,7 @@ export const AppointmentsPage: React.FC = () => {
           }
         }
         
-        const doctorsRes = await listDoctorsApi({ page: 1, size: 100 });
+        const doctorsRes = await listDoctorsApi({ page: 1, size: 500 });
         if (doctorsRes?.success && doctorsRes?.data?.items) {
           setDbDoctors(doctorsRes.data.items);
           if (doctorsRes.data.items.length > 0) {
@@ -1012,8 +1012,15 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppts.map((appt) => (
                     <tr key={appt.id} className="hover:bg-slate-50/40 transition-colors">
                       <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
-                      <td className="py-4 px-4 font-bold text-slate-900">
-                        {appt.patientName}
+                      <td className="py-4 px-4">
+                        <div>
+                          <span className="font-bold text-slate-900 block">{appt.patientName}</span>
+                          {appt.symptoms && (
+                            <span className="text-[10px] text-rose-500 block mt-0.5 max-w-[200px] truncate" title={appt.symptoms}>
+                              🤒 {appt.symptoms}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-4 px-4">
                         <div>
@@ -1165,6 +1172,11 @@ export const AppointmentsPage: React.FC = () => {
                           </span>
                         </div>
                         <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
+                        {appt.symptoms && (
+                          <p className="text-[10px] text-rose-500 truncate mt-0.5" title={appt.symptoms}>
+                            🤒 {appt.symptoms}
+                          </p>
+                        )}
                         <p className="text-[10px] text-slate-400 truncate mt-0.5">
                           {appt.doctorName} • {appt.room}
                         </p>
@@ -1320,6 +1332,15 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {selectedApptDetails.symptoms && (
+                <div className="p-3 rounded-xl border bg-rose-50/20 border-rose-100">
+                  <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">Symptoms</span>
+                  <p className="text-[10px] leading-relaxed font-sans text-slate-700">
+                    {selectedApptDetails.symptoms}
+                  </p>
+                </div>
+              )}
 
               <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                 <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>

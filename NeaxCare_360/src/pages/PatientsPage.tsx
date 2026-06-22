@@ -158,6 +158,7 @@ function hasActiveFilters(filters: {
 export function PatientsPage() {
   const { activeRole } = useApp();
   const [patients, setPatients] = useState<PatientApi[]>([]);
+  const [allPatients, setAllPatients] = useState<PatientApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pagination, setPagination] = useState({
@@ -247,49 +248,81 @@ export function PatientsPage() {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [debouncedSearch, filters]);
 
-  const tableData = useMemo(() => patients.map(mapPatientToTableRow), [patients]);
+  const tableData = useMemo(() => {
+    return patients.map((p, idx) => {
+      const baseRow = mapPatientToTableRow(p);
+      return {
+        ...baseRow,
+        srNo: (pagination.page - 1) * pagination.size + idx + 1
+      };
+    });
+  }, [patients, pagination.page, pagination.size]);
 
   const uniqueCities = useMemo(() => {
-    const set = new Set(patients.map((p) => p.city).filter(Boolean) as string[]);
+    const set = new Set(allPatients.map((p) => p.city).filter(Boolean) as string[]);
     return Array.from(set);
-  }, [patients]);
+  }, [allPatients]);
 
   const fetchPatients = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const params: Record<string, string | number> = {
-        page: pagination.page,
-        size: pagination.size,
-      };
-
-      let res;
-      if (debouncedSearch.trim()) {
-        res = await searchPatientsApi({ ...params, q: debouncedSearch.trim() });
-      } else if (hasActiveFilters(filters)) {
-        const filterParams: Record<string, string | number> = { ...params };
-        if (filters.gender !== 'All') filterParams.gender = filters.gender;
-        if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
-        if (filters.city.trim()) filterParams.city = filters.city.trim();
-        if (filters.state.trim()) filterParams.state = filters.state.trim();
-        if (filters.status !== 'All') filterParams.status = filters.status;
-        res = await filterPatientsApi(filterParams);
-      } else {
-        res = await listPatientsApi({
-          ...params,
-          sort_by: sortBy,
-          sort_order: sortOrder,
-        });
-      }
+      // Always load all database patients to merge and filter locally
+      const res = await listPatientsApi({
+        page: 1,
+        size: 500,
+        sort_by: sortBy,
+        sort_order: sortOrder,
+      });
 
       const paginated = unwrapPaginated(res);
       const items = paginated.items.filter((p) => !p.is_deleted);
-      setPatients(items);
+      setAllPatients(items);
+
+      // Perform local search and filters
+      let filtered = [...items];
+      
+      // Search filter
+      if (debouncedSearch.trim()) {
+        const query = debouncedSearch.toLowerCase().trim();
+        filtered = filtered.filter(p => 
+          `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().includes(query) ||
+          (p.phone || '').includes(query) ||
+          (p.email || '').toLowerCase().includes(query) ||
+          (p.patient_code || '').toLowerCase().includes(query)
+        );
+      }
+
+      // Dropdown filters
+      if (filters.status !== 'All') {
+        filtered = filtered.filter(p => p.status === filters.status);
+      }
+      if (filters.gender !== 'All') {
+        filtered = filtered.filter(p => p.gender?.toLowerCase() === filters.gender.toLowerCase());
+      }
+      if (filters.blood_group !== 'All') {
+        filtered = filtered.filter(p => p.blood_group === filters.blood_group);
+      }
+      if (filters.city.trim()) {
+        const cityQuery = filters.city.toLowerCase().trim();
+        filtered = filtered.filter(p => (p.city || '').toLowerCase().includes(cityQuery));
+      }
+      if (filters.state.trim()) {
+        const stateQuery = filters.state.toLowerCase().trim();
+        filtered = filtered.filter(p => (p.state || '').toLowerCase().includes(stateQuery));
+      }
+
+      // Paginate locally
+      const total = filtered.length;
+      const pages = Math.ceil(total / pagination.size) || 1;
+      const startIdx = (pagination.page - 1) * pagination.size;
+      const paginatedItems = filtered.slice(startIdx, startIdx + pagination.size);
+
+      setPatients(paginatedItems);
       setPagination((p) => ({
         ...p,
-        total: paginated.total,
-        pages: paginated.pages,
-        page: paginated.page,
+        total,
+        pages,
       }));
     } catch (err) {
       const msg = getApiErrorMessage(err);
@@ -621,9 +654,9 @@ export function PatientsPage() {
   const selectedPatient =
     patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
 
-  const activeCount = patients.filter((p) => p.status === 'active').length;
-  const inactiveCount = patients.filter((p) => p.status !== 'active').length;
-  const cityCount = new Set(patients.map((p) => p.city).filter(Boolean)).size;
+  const activeCount = useMemo(() => allPatients.filter((p) => p.status === 'active').length, [allPatients]);
+  const inactiveCount = useMemo(() => allPatients.filter((p) => p.status !== 'active').length, [allPatients]);
+  const cityCount = useMemo(() => new Set(allPatients.map((p) => p.city).filter(Boolean)).size, [allPatients]);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -675,7 +708,7 @@ export function PatientsPage() {
               <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
                 Total Patients
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{pagination.total}</h3>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{allPatients.length}</h3>
             </div>
           </div>
         </BentoCell>
@@ -827,6 +860,7 @@ export function PatientsPage() {
               <AISmartTable
                 title=""
                 columns={[
+                  { key: 'srNo', label: 'Sr. No.' },
                   { key: 'id', label: 'ID' },
                   { key: 'name', label: 'Name' },
                   { key: 'age', label: 'Age' },
@@ -838,20 +872,23 @@ export function PatientsPage() {
                     render: (r) => {
                       const numericId = (r as { numericId: number }).numericId;
                       const currentStatus = String(r.status);
-                      return activeRole !== 'nurse' ? (
+                      const isActive = currentStatus === 'active';
+                      return (
                         <button
+                          type="button"
+                          disabled={activeRole === 'nurse'}
                           onClick={() => handleToggleStatus(numericId, currentStatus)}
-                          className="cursor-pointer hover:opacity-80 transition-opacity focus:outline-none"
-                          title="Click to toggle status"
+                          className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${
+                            isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                          } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                          title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
                         >
-                          <Badge variant={statusBadgeVariant(currentStatus)}>
-                            {currentStatus}
-                          </Badge>
+                          <div
+                            className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${
+                              isActive ? 'transform translate-x-6' : 'transform translate-x-0'
+                            }`}
+                          />
                         </button>
-                      ) : (
-                        <Badge variant={statusBadgeVariant(currentStatus)}>
-                          {currentStatus}
-                        </Badge>
                       );
                     },
                   },
@@ -875,16 +912,6 @@ export function PatientsPage() {
                           </button>
                           {activeRole !== 'nurse' && (
                             <>
-                              <button
-                                onClick={() => handleToggleStatus(numericId, currentStatus)}
-                                className={`p-1 rounded-md transition-colors ${currentStatus === 'active'
-                                    ? 'text-emerald-600 hover:text-amber-600 hover:bg-emerald-50'
-                                    : 'text-slate-400 hover:text-emerald-600 hover:bg-slate-100'
-                                  }`}
-                                title={currentStatus === 'active' ? 'Mark Inactive' : 'Mark Active'}
-                              >
-                                <UserCheck size={14} />
-                              </button>
                               <button
                                 onClick={() => {
                                   const p = patients.find((x) => x.id === numericId);
@@ -936,21 +963,26 @@ export function PatientsPage() {
                         alt=""
                         className="h-11 w-11 rounded-xl border border-slate-100"
                       />
-                      {activeRole !== 'nurse' ? (
-                        <button
-                          onClick={() => handleToggleStatus(patient.id, patient.status)}
-                          className="cursor-pointer hover:opacity-80 transition-opacity focus:outline-none"
-                          title="Click to toggle status"
-                        >
-                          <Badge variant={statusBadgeVariant(patient.status)}>
-                            {patient.status}
-                          </Badge>
-                        </button>
-                      ) : (
-                        <Badge variant={statusBadgeVariant(patient.status)}>
-                          {patient.status}
-                        </Badge>
-                      )}
+                      {(() => {
+                        const isActive = patient.status === 'active';
+                        return (
+                          <button
+                            type="button"
+                            disabled={activeRole === 'nurse'}
+                            onClick={() => handleToggleStatus(patient.id, patient.status)}
+                            className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${
+                              isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                            } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                            title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
+                          >
+                            <div
+                              className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${
+                                isActive ? 'transform translate-x-6' : 'transform translate-x-0'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })()}
                     </div>
                     <div className="mt-3">
                       <h3 className="font-bold text-slate-800 text-sm">{displayName(patient)}</h3>
@@ -982,16 +1014,6 @@ export function PatientsPage() {
                     </button>
                     {activeRole !== 'nurse' && (
                       <>
-                        <button
-                          onClick={() => handleToggleStatus(patient.id, patient.status)}
-                          className={`p-1.5 rounded-lg transition-colors ${patient.status === 'active'
-                              ? 'text-emerald-600 hover:bg-emerald-50'
-                              : 'text-slate-400 hover:bg-slate-50 hover:text-emerald-600'
-                            }`}
-                          title={patient.status === 'active' ? 'Mark Inactive' : 'Mark Active'}
-                        >
-                          <UserCheck size={13} />
-                        </button>
                         <button
                           onClick={() => openEditModal(patient)}
                           className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-slate-50 rounded-lg"
@@ -1040,21 +1062,26 @@ export function PatientsPage() {
                     <div>
                       <div className="flex justify-between items-start">
                         <h4 className="font-bold text-slate-800 text-sm">{displayName(patient)}</h4>
-                        {activeRole !== 'nurse' ? (
-                          <button
-                            onClick={() => handleToggleStatus(patient.id, patient.status)}
-                            className="cursor-pointer hover:opacity-80 transition-opacity focus:outline-none"
-                            title="Click to toggle status"
-                          >
-                            <Badge variant={statusBadgeVariant(patient.status)} className="text-[10px]">
-                              {patient.status}
-                            </Badge>
-                          </button>
-                        ) : (
-                          <Badge variant={statusBadgeVariant(patient.status)} className="text-[10px]">
-                            {patient.status}
-                          </Badge>
-                        )}
+                        {(() => {
+                          const isActive = patient.status === 'active';
+                          return (
+                            <button
+                              type="button"
+                              disabled={activeRole === 'nurse'}
+                              onClick={() => handleToggleStatus(patient.id, patient.status)}
+                              className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${
+                                isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                              } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                              title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
+                            >
+                              <div
+                                className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${
+                                  isActive ? 'transform translate-x-6' : 'transform translate-x-0'
+                                }`}
+                              />
+                            </button>
+                          );
+                        })()}
                       </div>
                       <p className="text-[10px] text-slate-400">
                         {patient.gender} · {patient.blood_group || '—'}
@@ -1070,16 +1097,6 @@ export function PatientsPage() {
                       </button>
                       {activeRole !== 'nurse' && (
                         <>
-                          <button
-                            onClick={() => handleToggleStatus(patient.id, patient.status)}
-                            className={`p-1 rounded-md transition-colors ${patient.status === 'active'
-                                ? 'text-emerald-600 hover:bg-emerald-50'
-                                : 'text-slate-400 hover:bg-slate-50 hover:text-emerald-600'
-                              }`}
-                            title={patient.status === 'active' ? 'Mark Inactive' : 'Mark Active'}
-                          >
-                            <UserCheck size={13} />
-                          </button>
                           <button
                             onClick={() => openEditModal(patient)}
                             className="p-1 text-slate-500 hover:text-amber-600"
