@@ -1135,5 +1135,144 @@ export declare const getTransactionHistoryByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<TransactionHistoryEntry>>;
 
+export interface AccountantDashboardData {
+  total_bills: number;
+  paid_bills: number;
+  pending_bills: number;
+  overdue_bills: number;
+  total_revenue: number;
+  total_billed: number;
+  pending_amount: number;
+  today_collection: number;
+  monthly_revenue: number;
+  yearly_revenue: number;
+  total_payments: number;
+  total_refunds: number;
+  insurance_claims: number;
+  pending_claims: number;
+  approved_claims: number;
+}
+
+export declare const getAccountantDashboardApi: () => Promise<ApiResponse<AccountantDashboardData>>;
+export interface CreateExpensePayload {
+  category_id: number;
+  vendor_id: number | null;
+  amount: number;
+  description: string;
+  expense_date: string;
+  status: string;
+}
+
+export declare const createExpenseApi: (
+  payload: CreateExpensePayload
+) => Promise<ApiResponse<any>>;
+
+export interface ExpenseCategoryBackend {
+  id: number;
+  name: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExpenseVendorBackend {
+  id: number;
+  name: string;
+  vendor_type?: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  gst_number?: string;
+  service_type?: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PaginatedExpenseCategories {
+  items: ExpenseCategoryBackend[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listExpenseCategoriesApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedExpenseCategories>>;
+
+export declare const listExpenseVendorsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{ items: ExpenseVendorBackend[], total: number } | ExpenseVendorBackend[]>>;
+
+export interface ExpenseBackend {
+  id: number;
+  category_id: number;
+  vendor_id?: number | null;
+  amount: number;
+  description: string;
+  expense_date: string;
+  status: string;
+  category?: ExpenseCategoryBackend;
+  vendor?: ExpenseVendorBackend;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedExpenses {
+  items: ExpenseBackend[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listExpensesApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+}) => Promise<ApiResponse<PaginatedExpenses>>;
+
+export interface VendorPaymentBackend {
+  id: number;
+  vendor_id: number;
+  expense_id?: number | null;
+  amount: number;
+  payment_method: string;
+  payment_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedVendorPayments {
+  items: VendorPaymentBackend[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listVendorPaymentsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedVendorPayments>>;
+
+export interface CreateExpenseCategoryPayload {
+  name: string;
+  description: string;
+}
+
+export declare const createExpenseCategoryApi: (
+  payload: CreateExpenseCategoryPayload
+) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
 declare const api: any;
 export default api;
+
+
+
+

@@ -771,6 +771,27 @@ export const getTransactionHistorySummaryApi = async () =>
 export const getTransactionHistoryByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/transaction-history/${id}`));
 
+export const getAccountantDashboardApi = async () =>
+  handleApiRequest(() => api.get("/accountant/dashboard"));
+
+export const createExpenseApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses", payload));
+
+export const listExpenseCategoriesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/categories", { params }));
+
+export const listExpenseVendorsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/vendors", { params }));
+
+export const listExpensesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses", { params }));
+
+export const listVendorPaymentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/vendor-payments", { params }));
+
+export const createExpenseCategoryApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses/categories", payload));
+
 export default api;
 
 

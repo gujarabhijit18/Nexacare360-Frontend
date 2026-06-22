@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Wallet,
@@ -15,9 +15,14 @@ import {
     TrendingDown,
     Filter,
     Edit,
-    Ban
+    Ban,
+    Loader2,
+    ChevronLeft,
+    ChevronRight
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi } from '@/api/api';
+
 
 interface Expense {
     id: string;
@@ -57,16 +62,14 @@ export const ExpensesPage: React.FC = () => {
         { id: 'EXP-102', amount: 850, category: 'Utilities', date: '2026-06-05', description: 'Electric Bill', status: 'Paid', vendor: 'City Energy' },
         { id: 'EXP-103', amount: 1200, category: 'Maintenance', date: '2026-06-10', description: 'Plumbing repair', status: 'Pending' }
     ]);
-    const [categories, setCategories] = useState<ExpenseCategory[]>([
-        { id: 'CAT-1', name: 'Salary', description: 'Employee payroll and bonuses', status: 'Active' },
-        { id: 'CAT-2', name: 'Maintenance', description: 'Equipment and facility upkeep', status: 'Active' },
-        { id: 'CAT-3', name: 'Utilities', description: 'Water, electricity, internet', status: 'Active' },
-        { id: 'CAT-4', name: 'Other', description: 'Miscellaneous expenses', status: 'Active' }
-    ]);
-    const [vendors, setVendors] = useState<Vendor[]>([
-        { id: 'VND-1', name: 'City Energy', contact: 'billing@cityenergy.com', status: 'Active', totalPaid: 850 },
-        { id: 'VND-2', name: 'MedTech Supplies Inc', contact: 'sales@medtech.com', status: 'Active', totalPaid: 12000 }
-    ]);
+    const [categories, setCategories] = useState<ExpenseCategory[]>([]);
+    const [allCategories, setAllCategories] = useState<ExpenseCategory[]>([]);
+    const [vendors, setVendors] = useState<Vendor[]>([]);
+
+    // Categories Pagination
+    const [categoriesPage, setCategoriesPage] = useState(1);
+    const [totalCategoriesPages, setTotalCategoriesPages] = useState(1);
+    const [totalCategoriesCount, setTotalCategoriesCount] = useState(0);
 
     // Filters
     const [searchQuery, setSearchQuery] = useState('');
@@ -88,7 +91,7 @@ export const ExpensesPage: React.FC = () => {
 
     // Form States - Expense
     const [newExpAmount, setNewExpAmount] = useState('');
-    const [newExpCategory, setNewExpCategory] = useState('Salary');
+    const [newExpCategory, setNewExpCategory] = useState('');
     const [newExpDate, setNewExpDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [newExpDesc, setNewExpDesc] = useState('');
     const [newExpStatus, setNewExpStatus] = useState<'Pending' | 'Paid'>('Pending');
@@ -104,6 +107,137 @@ export const ExpensesPage: React.FC = () => {
 
     const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
     const [editingCategory, setEditingCategory] = useState<ExpenseCategory | null>(null);
+    const [submittingExpense, setSubmittingExpense] = useState(false);
+    const [submittingCategory, setSubmittingCategory] = useState(false);
+    const [loadingMetadata, setLoadingMetadata] = useState(false);
+    const [loadingExpenses, setLoadingExpenses] = useState(false);
+    const [loadingPayments, setLoadingPayments] = useState(false);
+
+    const fetchCategoriesData = useCallback(async (page: number) => {
+        setLoadingMetadata(true);
+        try {
+            const catRes = await listExpenseCategoriesApi({ page, size: 20 });
+            if (catRes?.success && catRes?.data) {
+                const items = Array.isArray(catRes.data) ? catRes.data : (catRes.data?.items || []);
+                const mapped = items.map((c: any) => ({
+                    id: `CAT-${c.id}`,
+                    name: c.name,
+                    description: c.description || '—',
+                    status: c.is_active === false ? 'Inactive' as const : 'Active' as const
+                }));
+                setCategories(mapped);
+                
+                if (catRes.data && !Array.isArray(catRes.data)) {
+                    setCategoriesPage(catRes.data.page || page);
+                    setTotalCategoriesPages(catRes.data.pages || 1);
+                    setTotalCategoriesCount(catRes.data.total || 0);
+                } else {
+                    setTotalCategoriesPages(1);
+                    setTotalCategoriesCount(items.length);
+                }
+            } else {
+                setCategories([]);
+                setTotalCategoriesPages(1);
+                setTotalCategoriesCount(0);
+            }
+        } catch (err) {
+            console.error('Failed to load expense categories:', err);
+        } finally {
+            setLoadingMetadata(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchCategoriesData(categoriesPage);
+    }, [categoriesPage, fetchCategoriesData]);
+
+    useEffect(() => {
+        const fetchAllData = async () => {
+            setLoadingExpenses(true);
+            setLoadingPayments(true);
+            try {
+                const [allCatRes, venRes, expRes, payRes] = await Promise.all([
+                    listExpenseCategoriesApi({ page: 1, size: 100 }),
+                    listExpenseVendorsApi({ page: 1, size: 100 }),
+                    listExpensesApi({ page: 1, size: 100, sort_by: 'created_at', sort_order: 'desc' }),
+                    listVendorPaymentsApi({ page: 1, size: 100 })
+                ]);
+                
+                if (allCatRes?.success && allCatRes?.data) {
+                    const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
+                    const mapped = items.map((c: any) => ({
+                        id: `CAT-${c.id}`,
+                        name: c.name,
+                        description: c.description || '—',
+                        status: c.is_active === false ? 'Inactive' as const : 'Active' as const
+                    }));
+                    setAllCategories(mapped);
+                    if (mapped.length > 0) {
+                        setNewExpCategory(mapped[0].name);
+                    }
+                }
+
+                let loadedVendors: any[] = [];
+                if (venRes?.success && venRes?.data) {
+                    const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                    if (items.length > 0) {
+                        loadedVendors = items.map((v: any) => ({
+                            id: `VND-${v.id}`,
+                            dbId: v.id,
+                            name: v.name,
+                            contact: v.email || v.phone || '—',
+                            status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                            totalPaid: 0
+                        }));
+                    }
+                }
+
+                if (payRes?.success && payRes?.data) {
+                    const items = Array.isArray(payRes.data) ? payRes.data : (payRes.data?.items || []);
+                    const mappedPayments = items.map((p: any) => {
+                        const vendorObj = loadedVendors.find((v: any) => v.dbId === p.vendor_id);
+                        if (vendorObj) {
+                            vendorObj.totalPaid += Number(p.amount);
+                        }
+                        return {
+                            id: `VPM-${p.id}`,
+                            vendor: vendorObj ? vendorObj.name : `Vendor #${p.vendor_id}`,
+                            amount: Number(p.amount),
+                            date: p.payment_date?.split('T')[0] || p.payment_date || '—',
+                            status: 'Paid'
+                        };
+                    });
+                    setVendorPayments(mappedPayments);
+                }
+
+                // Make sure to commit vendors with resolved totalPaid back to state
+                if (loadedVendors.length > 0) {
+                    setVendors(loadedVendors);
+                }
+
+                if (expRes?.success && expRes?.data) {
+                    const items = Array.isArray(expRes.data) ? expRes.data : (expRes.data?.items || []);
+                    const mapped = items.map((e: any) => ({
+                        id: `EXP-${e.id}`,
+                        amount: Number(e.amount),
+                        category: e.category?.name || 'Other',
+                        date: e.expense_date,
+                        description: e.description,
+                        status: (e.status === 'Paid' ? 'Paid' : e.status === 'Cancelled' ? 'Cancelled' : 'Pending') as 'Paid' | 'Pending' | 'Cancelled',
+                        vendor: e.vendor?.name || undefined
+                    }));
+                    setExpenses(mapped);
+                }
+            } catch (err) {
+                console.error('Failed to load expense page data:', err);
+            } finally {
+                setLoadingExpenses(false);
+                setLoadingPayments(false);
+            }
+        };
+        fetchAllData();
+    }, []);
+
 
     // Vendor Payments States
     const [vendorPayments, setVendorPayments] = useState<any[]>([
@@ -129,7 +263,7 @@ export const ExpensesPage: React.FC = () => {
         }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     }, [expenses, searchQuery, categoryFilter, statusFilter]);
 
-    const handleRecordExpense = (e: React.FormEvent) => {
+    const handleRecordExpense = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newExpAmount || Number(newExpAmount) <= 0) {
             triggerToast('Valid amount is required', 'error');
@@ -151,28 +285,69 @@ export const ExpensesPage: React.FC = () => {
                 vendor: newExpVendor || undefined
             } : exp));
             triggerToast('Expense updated successfully', 'success');
-        } else {
-            const exp: Expense = {
-                id: `EXP-${Date.now()}`,
-                amount: Number(newExpAmount),
-                category: newExpCategory,
-                date: newExpDate,
-                description: newExpDesc,
-                status: newExpStatus,
-                vendor: newExpVendor || undefined
-            };
-            setExpenses(prev => [exp, ...prev]);
-            if (newExpStatus === 'Paid' && newExpVendor) {
-                setVendors(prev => prev.map(v => v.name === newExpVendor ? { ...v, totalPaid: v.totalPaid + Number(newExpAmount) } : v));
-            }
-            triggerToast('Expense recorded successfully', 'success');
-        }
 
-        setShowExpenseModal(false);
-        setEditingExpense(null);
-        setNewExpAmount('');
-        setNewExpDesc('');
-        setNewExpVendor('');
+            setShowExpenseModal(false);
+            setEditingExpense(null);
+            setNewExpAmount('');
+            setNewExpDesc('');
+            setNewExpVendor('');
+        } else {
+            // Find category_id and vendor_id
+            const catObj = allCategories.find(c => c.name === newExpCategory);
+            if (!catObj) {
+                triggerToast('Expense category is required. Please select a valid category.', 'error');
+                return;
+            }
+            const categoryId = Number(catObj.id.replace('CAT-', ''));
+
+            const venObj = newExpVendor ? vendors.find(v => v.name === newExpVendor) : null;
+            const vendorId = venObj ? Number(venObj.id.replace('VND-', '')) : null;
+
+            setSubmittingExpense(true);
+            try {
+                const res = await createExpenseApi({
+                    category_id: categoryId,
+                    vendor_id: vendorId,
+                    amount: Number(newExpAmount),
+                    description: newExpDesc,
+                    expense_date: newExpDate,
+                    status: newExpStatus
+                });
+
+                if (res?.success && res?.data) {
+                    const createdItem = res.data;
+                    const exp: Expense = {
+                        id: `EXP-${createdItem.id}`,
+                        amount: Number(createdItem.amount),
+                        category: createdItem.category?.name || newExpCategory,
+                        date: createdItem.expense_date,
+                        description: createdItem.description,
+                        status: createdItem.status as 'Pending' | 'Paid' | 'Cancelled',
+                        vendor: createdItem.vendor?.name || newExpVendor || undefined
+                    };
+                    setExpenses(prev => [exp, ...prev]);
+
+                    if (createdItem.status === 'Paid' && createdItem.vendor?.name) {
+                        const vendorName = createdItem.vendor.name;
+                        setVendors(prev => prev.map(v => v.name === vendorName ? { ...v, totalPaid: v.totalPaid + Number(createdItem.amount) } : v));
+                    }
+                    triggerToast('Expense recorded successfully', 'success');
+
+                    setShowExpenseModal(false);
+                    setEditingExpense(null);
+                    setNewExpAmount('');
+                    setNewExpDesc('');
+                    setNewExpVendor('');
+                } else {
+                    triggerToast('Failed to record expense. Please try again.', 'error');
+                }
+            } catch (err) {
+                console.error('Failed to create expense:', err);
+                triggerToast(getApiErrorMessage(err), 'error');
+            } finally {
+                setSubmittingExpense(false);
+            }
+        }
     };
 
     const handleCloseExpenseModal = () => {
@@ -204,7 +379,7 @@ export const ExpensesPage: React.FC = () => {
         triggerToast('Expense deleted successfully', 'success');
     };
 
-    const handleAddCategory = (e: React.FormEvent) => {
+    const handleAddCategory = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newCatName) return;
 
@@ -214,16 +389,61 @@ export const ExpensesPage: React.FC = () => {
                 name: newCatName,
                 description: newCatDesc
             } : c));
+            setAllCategories(prev => prev.map(c => c.id === editingCategory.id ? {
+                ...c,
+                name: newCatName,
+                description: newCatDesc
+            } : c));
             triggerToast('Category updated successfully', 'success');
-        } else {
-            setCategories(prev => [...prev, { id: `CAT-${Date.now()}`, name: newCatName, description: newCatDesc, status: 'Active' }]);
-            triggerToast('Category added', 'success');
-        }
 
-        setShowCategoryModal(false);
-        setEditingCategory(null);
-        setNewCatName('');
-        setNewCatDesc('');
+            setShowCategoryModal(false);
+            setEditingCategory(null);
+            setNewCatName('');
+            setNewCatDesc('');
+        } else {
+            setSubmittingCategory(true);
+            try {
+                const res = await createExpenseCategoryApi({
+                    name: newCatName,
+                    description: newCatDesc
+                });
+
+                if (res?.success && res?.data) {
+                    const createdItem = res.data;
+                    const catObj: ExpenseCategory = {
+                        id: `CAT-${createdItem.id}`,
+                        name: createdItem.name,
+                        description: createdItem.description || '—',
+                        status: 'Active'
+                    };
+                    
+                    setAllCategories(prev => [catObj, ...prev]);
+                    if (allCategories.length === 0) {
+                        setNewExpCategory(createdItem.name);
+                    }
+
+                    triggerToast('Category created successfully', 'success');
+
+                    if (categoriesPage === 1) {
+                        fetchCategoriesData(1);
+                    } else {
+                        setCategoriesPage(1);
+                    }
+
+                    setShowCategoryModal(false);
+                    setEditingCategory(null);
+                    setNewCatName('');
+                    setNewCatDesc('');
+                } else {
+                    triggerToast('Failed to create expense category. Please try again.', 'error');
+                }
+            } catch (err) {
+                console.error('Failed to create expense category:', err);
+                triggerToast(getApiErrorMessage(err), 'error');
+            } finally {
+                setSubmittingCategory(false);
+            }
+        }
     };
 
     const handleCloseCategoryModal = () => {
@@ -249,10 +469,18 @@ export const ExpensesPage: React.FC = () => {
             }
             return c;
         }));
+        setAllCategories(prev => prev.map(c => {
+            if (c.id === id) {
+                const newStatus = c.status === 'Inactive' ? 'Active' : 'Inactive';
+                return { ...c, status: newStatus };
+            }
+            return c;
+        }));
     };
 
     const handleDeleteCategory = (id: string) => {
         setCategories(prev => prev.filter(c => c.id !== id));
+        setAllCategories(prev => prev.filter(c => c.id !== id));
         triggerToast('Category deleted successfully', 'success');
     };
 
@@ -344,8 +572,8 @@ export const ExpensesPage: React.FC = () => {
                         key={tab}
                         onClick={() => setActiveTab(tab)}
                         className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
-                                ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
-                                : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
+                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
                             }`}
                     >
                         {tab === 'history' ? 'Expense History' : tab === 'categories' ? 'Expense Categories' : 'Vendor Payments'}
@@ -375,7 +603,7 @@ export const ExpensesPage: React.FC = () => {
                                     className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                                 >
                                     <option value="All">All Categories</option>
-                                    {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                                    {allCategories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                                 </select>
                             </div>
                             <div className="flex items-center gap-2">
@@ -408,69 +636,82 @@ export const ExpensesPage: React.FC = () => {
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-slate-100">
-                                        {filteredExpenses.map((exp) => (
-                                            <tr key={exp.id} className="hover:bg-slate-50/50">
-                                                <td className="py-3 px-3 font-mono text-slate-500">{exp.date}</td>
-                                                <td className="py-3 px-3 font-semibold text-slate-900">{exp.description}</td>
-                                                <td className="py-3 px-3">
-                                                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                                                        {exp.category}
-                                                    </span>
-                                                </td>
-                                                <td className="py-3 px-3 text-slate-600">{exp.vendor || '—'}</td>
-                                                <td className="py-3 px-3 font-mono font-bold text-slate-900">
-                                                    {formatCurrency(exp.amount)}
-                                                </td>
-                                                <td className="py-3 px-3">
-                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${exp.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                            exp.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                                'bg-rose-50 text-rose-600 border-rose-200'
-                                                        }`}>
-                                                        {exp.status}
-                                                    </span>
-                                                </td>
-                                                <td className="py-3 px-3 text-right">
-                                                    <div className="flex justify-end gap-1.5">
-                                                        <button
-                                                            onClick={() => {
-                                                                setSelectedExpense(exp);
-                                                                triggerToast('Viewing expense details', 'success');
-                                                            }}
-                                                            className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
-                                                            title="View Details"
-                                                        >
-                                                            <Eye size={13} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleStartEditExpense(exp)}
-                                                            className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                            title="Edit"
-                                                        >
-                                                            <Edit size={13} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleVoidExpense(exp.id)}
-                                                            className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex"
-                                                            title="Void"
-                                                            disabled={exp.status === 'Cancelled'}
-                                                        >
-                                                            <Ban size={13} />
-                                                        </button>
-                                                        <button
-                                                            onClick={() => handleDeleteExpense(exp.id)}
-                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                            title="Delete"
-                                                        >
-                                                            <Trash2 size={13} />
-                                                        </button>
+                                        {loadingExpenses ? (
+                                            <tr>
+                                                <td colSpan={7} className="py-12 text-center">
+                                                    <div className="flex flex-col items-center justify-center space-y-2">
+                                                        <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                                                        <span className="text-xs text-slate-500 font-medium">Loading expenses...</span>
                                                     </div>
                                                 </td>
                                             </tr>
-                                        ))}
-                                        {filteredExpenses.length === 0 && (
-                                            <tr>
-                                                <td colSpan={7} className="py-8 text-center text-slate-500 italic">No expenses match the current filters.</td>
-                                            </tr>
+                                        ) : (
+                                            <>
+                                                {filteredExpenses.map((exp) => (
+                                                    <tr key={exp.id} className="hover:bg-slate-50/50">
+                                                        <td className="py-3 px-3 font-mono text-slate-500">{exp.date}</td>
+                                                        <td className="py-3 px-3 font-semibold text-slate-900">{exp.description}</td>
+                                                        <td className="py-3 px-3">
+                                                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                                {exp.category}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-3 px-3 text-slate-600">{exp.vendor || '—'}</td>
+                                                        <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                                                            {formatCurrency(exp.amount)}
+                                                        </td>
+                                                        <td className="py-3 px-3">
+                                                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${exp.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                                                exp.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                                                    'bg-rose-50 text-rose-600 border-rose-200'
+                                                                }`}>
+                                                                {exp.status}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-3 px-3 text-right">
+                                                            <div className="flex justify-end gap-1.5">
+                                                                <button
+                                                                    onClick={() => {
+                                                                        setSelectedExpense(exp);
+                                                                        triggerToast('Viewing expense details', 'success');
+                                                                    }}
+                                                                    className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
+                                                                    title="View Details"
+                                                                >
+                                                                    <Eye size={13} />
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleStartEditExpense(exp)}
+                                                                    className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                    title="Edit"
+                                                                >
+                                                                    <Edit size={13} />
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleVoidExpense(exp.id)}
+                                                                    className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex"
+                                                                    title="Void"
+                                                                    disabled={exp.status === 'Cancelled'}
+                                                                >
+                                                                    <Ban size={13} />
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleDeleteExpense(exp.id)}
+                                                                    className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                    title="Delete"
+                                                                >
+                                                                    <Trash2 size={13} />
+                                                                </button>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                                {filteredExpenses.length === 0 && (
+                                                    <tr>
+                                                        <td colSpan={7} className="py-8 text-center text-slate-500 italic">No expenses match the current filters.</td>
+                                                    </tr>
+                                                )}
+                                            </>
                                         )}
                                     </tbody>
                                 </table>
@@ -490,46 +731,100 @@ export const ExpensesPage: React.FC = () => {
                                 <Plus size={14} /> Add Category
                             </button>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                            {categories.map(cat => (
-                                <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
-                                    <div>
-                                        <div className="flex justify-between items-start mb-3">
-                                            <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                                                <List size={16} />
-                                            </div>
-                                            {cat.status === 'Inactive' && (
-                                                <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
-                                                    Inactive
-                                                </span>
-                                            )}
-                                        </div>
-                                        <h4 className="font-bold text-slate-900">{cat.name}</h4>
-                                        <p className="text-xs text-slate-500">{cat.description}</p>
+                        {loadingMetadata ? (
+                            <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+                                <p className="text-xs text-slate-500 font-medium">Loading categories...</p>
+                            </div>
+                        ) : (
+            <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                    {categories.map(cat => (
+                        <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
+                            <div>
+                                <div className="flex justify-between items-start mb-3">
+                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                        <List size={16} />
                                     </div>
-                                    <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
-                                        <button
-                                            onClick={() => handleStartEditCategory(cat)}
-                                            className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
-                                        >
-                                            Edit
-                                        </button>
-                                        <button
-                                            onClick={() => handleToggleCategoryStatus(cat.id)}
-                                            className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
-                                        >
-                                            {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
-                                        </button>
-                                        <button
-                                            onClick={() => handleDeleteCategory(cat.id)}
-                                            className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
-                                        >
-                                            Delete
-                                        </button>
-                                    </div>
+                                    {cat.status === 'Inactive' && (
+                                        <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
+                                            Inactive
+                                        </span>
+                                    )}
                                 </div>
-                            ))}
+                                <h4 className="font-bold text-slate-900">{cat.name}</h4>
+                                <p className="text-xs text-slate-500">{cat.description}</p>
+                            </div>
+                            <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
+                                <button
+                                    onClick={() => handleStartEditCategory(cat)}
+                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
+                                >
+                                    Edit
+                                </button>
+                                <button
+                                    onClick={() => handleToggleCategoryStatus(cat.id)}
+                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
+                                >
+                                    {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
+                                </button>
+                                <button
+                                    onClick={() => handleDeleteCategory(cat.id)}
+                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
+                                >
+                                    Delete
+                                </button>
+                            </div>
                         </div>
+                    ))}
+                    {categories.length === 0 && (
+                        <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
+                            No expense categories found.
+                        </div>
+                    )}
+                </div>
+
+                {/* Pagination for Categories */}
+                {totalCategoriesPages > 1 && (
+                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-200">
+                        <button
+                            id="cat-prev-page"
+                            onClick={() => setCategoriesPage((p) => Math.max(1, p - 1))}
+                            disabled={categoriesPage === 1}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
+                        >
+                            <ChevronLeft size={14} /> Previous
+                        </button>
+                        <div className="flex gap-1.5">
+                            {Array.from({ length: Math.min(totalCategoriesPages, 5) }, (_, i) => {
+                                const p = i + 1;
+                                return (
+                                    <button
+                                        key={p}
+                                        id={`cat-page-${p}`}
+                                        onClick={() => setCategoriesPage(p)}
+                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === categoriesPage
+                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'
+                                            }`}
+                                    >
+                                        {p}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <button
+                            id="cat-next-page"
+                            onClick={() => setCategoriesPage((p) => Math.min(totalCategoriesPages, p + 1))}
+                            disabled={categoriesPage === totalCategoriesPages}
+                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
+                        >
+                            Next <ChevronRight size={14} />
+                        </button>
+                    </div>
+                )}
+            </>
+        )}
                     </motion.div>
                 )}
 
@@ -595,74 +890,87 @@ export const ExpensesPage: React.FC = () => {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
-                                            {vendorPayments.map((pay) => (
-                                                <tr key={pay.id} className="hover:bg-slate-50/50">
-                                                    <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
-                                                    <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
-                                                    <td className="py-3 px-3 font-mono font-bold text-slate-900">
-                                                        {formatCurrency(pay.amount)}
-                                                    </td>
-                                                    <td className="py-3 px-3 font-mono text-slate-500">{pay.date}</td>
-                                                    <td className="py-3 px-3">
-                                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${pay.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                                pay.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                                    'bg-rose-50 text-rose-600 border-rose-200'
-                                                            }`}>
-                                                            {pay.status}
-                                                        </span>
-                                                    </td>
-                                                    <td className="py-3 px-3 text-right">
-                                                        <div className="flex justify-end gap-1.5">
-                                                            <button
-                                                                onClick={() => handleViewPayment(pay)}
-                                                                className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
-                                                                title="View Details"
-                                                            >
-                                                                <Eye size={13} />
-                                                            </button>
-                                                            {pay.status === 'Pending' ? (
-                                                                <>
-                                                                    <button
-                                                                        onClick={() => handleStartEditPayment(pay)}
-                                                                        className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                                        title="Edit"
-                                                                    >
-                                                                        <Edit size={13} />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => handleCancelPayment(pay.id)}
-                                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                        title="Cancel"
-                                                                    >
-                                                                        <Ban size={13} />
-                                                                    </button>
-                                                                </>
-                                                            ) : (
-                                                                <>
-                                                                    <button
-                                                                        className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
-                                                                        title="Edit not allowed for Paid/Cancelled payments"
-                                                                        disabled
-                                                                    >
-                                                                        <Edit size={13} />
-                                                                    </button>
-                                                                    <button
-                                                                        className="p-1.5 rounded-lg bg-slate-50 text-slate-355 inline-flex cursor-not-allowed"
-                                                                        title="Cancel/Delete not allowed for Paid/Cancelled payments"
-                                                                        disabled
-                                                                    >
-                                                                        <Ban size={13} />
-                                                                    </button>
-                                                                </>
-                                                            )}
+                                            {loadingPayments ? (
+                                                <tr>
+                                                    <td colSpan={6} className="py-12 text-center">
+                                                        <div className="flex flex-col items-center justify-center space-y-2">
+                                                            <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                                                            <span className="text-xs text-slate-500 font-medium">Loading payments...</span>
                                                         </div>
                                                     </td>
                                                 </tr>
-                                            ))}
-                                            {vendorPayments.length === 0 && (
-                                                <tr>
-                                                    <td colSpan={6} className="py-8 text-center text-slate-500 italic">No vendor payments recorded.</td>
-                                                </tr>
+                                            ) : (
+                                                <>
+                                                    {vendorPayments.map((pay) => (
+                                                        <tr key={pay.id} className="hover:bg-slate-50/50">
+                                                            <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
+                                                            <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
+                                                            <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                                                                {formatCurrency(pay.amount)}
+                                                            </td>
+                                                            <td className="py-3 px-3 font-mono text-slate-500">{pay.date}</td>
+                                                            <td className="py-3 px-3">
+                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${pay.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                                                    pay.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                                                        'bg-rose-50 text-rose-600 border-rose-200'
+                                                                    }`}>
+                                                                    {pay.status}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right">
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    <button
+                                                                        onClick={() => handleViewPayment(pay)}
+                                                                        className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
+                                                                        title="View Details"
+                                                                    >
+                                                                        <Eye size={13} />
+                                                                    </button>
+                                                                    {pay.status === 'Pending' ? (
+                                                                        <>
+                                                                            <button
+                                                                                onClick={() => handleStartEditPayment(pay)}
+                                                                                className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                                title="Edit"
+                                                                            >
+                                                                                <Edit size={13} />
+                                                                            </button>
+                                                                            <button
+                                                                                onClick={() => handleCancelPayment(pay.id)}
+                                                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                                title="Cancel"
+                                                                            >
+                                                                                <Ban size={13} />
+                                                                            </button>
+                                                                        </>
+                                                                    ) : (
+                                                                        <>
+                                                                            <button
+                                                                                className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
+                                                                                title="Edit not allowed for Paid/Cancelled payments"
+                                                                                disabled
+                                                                            >
+                                                                                <Edit size={13} />
+                                                                            </button>
+                                                                            <button
+                                                                                className="p-1.5 rounded-lg bg-slate-50 text-slate-355 inline-flex cursor-not-allowed"
+                                                                                title="Cancel/Delete not allowed for Paid/Cancelled payments"
+                                                                                disabled
+                                                                            >
+                                                                                <Ban size={13} />
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {vendorPayments.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan={6} className="py-8 text-center text-slate-500 italic">No vendor payments recorded.</td>
+                                                        </tr>
+                                                    )}
+                                                </>
                                             )}
                                         </tbody>
                                     </table>
@@ -702,7 +1010,7 @@ export const ExpensesPage: React.FC = () => {
                                     <div className="space-y-1">
                                         <label className="text-[9px] uppercase font-bold text-slate-400">Category</label>
                                         <select value={newExpCategory} onChange={e => setNewExpCategory(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                            {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+                                            {allCategories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                                         </select>
                                     </div>
                                     <div className="space-y-1">
@@ -725,8 +1033,28 @@ export const ExpensesPage: React.FC = () => {
                                     <textarea required rows={2} value={newExpDesc} onChange={e => setNewExpDesc(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                                 <div className="pt-2 flex gap-3">
-                                    <button type="button" onClick={handleCloseExpenseModal} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
-                                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">Save Expense</button>
+                                    <button
+                                        type="button"
+                                        disabled={submittingExpense}
+                                        onClick={handleCloseExpenseModal}
+                                        className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={submittingExpense}
+                                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {submittingExpense ? (
+                                            <>
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                Saving...
+                                            </>
+                                        ) : (
+                                            'Save Expense'
+                                        )}
+                                    </button>
                                 </div>
                             </form>
                         </motion.div>
@@ -754,8 +1082,8 @@ export const ExpensesPage: React.FC = () => {
                                     <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
                                     <p className="text-2xl font-bold font-mono text-slate-900">{formatCurrency(selectedExpense.amount)}</p>
                                     <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedExpense.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                            selectedExpense.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                'bg-rose-50 text-rose-600 border-rose-200'
+                                        selectedExpense.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                            'bg-rose-50 text-rose-600 border-rose-200'
                                         }`}>
                                         {selectedExpense.status}
                                     </span>
@@ -808,8 +1136,27 @@ export const ExpensesPage: React.FC = () => {
                                     <textarea rows={2} required value={newCatDesc} onChange={e => setNewCatDesc(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                                 <div className="pt-2 flex gap-3">
-                                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
-                                        {editingCategory ? 'Save Changes' : 'Add Category'}
+                                    <button
+                                        type="button"
+                                        disabled={submittingCategory}
+                                        onClick={handleCloseCategoryModal}
+                                        className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={submittingCategory}
+                                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                    >
+                                        {submittingCategory ? (
+                                            <>
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                Saving...
+                                            </>
+                                        ) : (
+                                            editingCategory ? 'Save Changes' : 'Add Category'
+                                        )}
                                     </button>
                                 </div>
                             </form>
@@ -868,8 +1215,8 @@ export const ExpensesPage: React.FC = () => {
                                     <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
                                     <p className="text-2xl font-bold font-mono text-slate-900">{formatCurrency(selectedPayment.amount)}</p>
                                     <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedPayment.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                            selectedPayment.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                'bg-rose-50 text-rose-600 border-rose-200'
+                                        selectedPayment.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                            'bg-rose-50 text-rose-600 border-rose-200'
                                         }`}>
                                         {selectedPayment.status}
                                     </span>
