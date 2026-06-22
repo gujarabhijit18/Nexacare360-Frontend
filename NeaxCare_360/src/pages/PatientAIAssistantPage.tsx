@@ -637,6 +637,31 @@ export function PatientAIAssistantPage() {
         if (activeDate) {
           params.date = activeDate;
         }
+
+        if (bookingMode === 'quick') {
+          const manual = simpleSymptomManual.trim();
+          if (manual) {
+            const match = patientSymptoms.find((s) =>
+              s.keywords.some((kw) => manual.toLowerCase().includes(kw))
+            );
+            const mapping = match ?? fallbackSymptomMapping(manual);
+            if (mapping.department) params.department = mapping.department;
+            if (mapping.specialty) params.specialty = mapping.specialty;
+          } else if (simpleSymptomType) {
+            const deptName = SYMPTOM_TYPE_TO_DEPARTMENT[simpleSymptomType];
+            if (deptName) {
+              params.department = deptName;
+              const match = patientSymptoms.find((s) => s.department === deptName);
+              if (match?.specialty) params.specialty = match.specialty;
+            }
+          }
+        } else {
+          if (analysisResult) {
+            if (analysisResult.department) params.department = analysisResult.department;
+            if (analysisResult.specialty) params.specialty = analysisResult.specialty;
+          }
+        }
+
         const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
           const convert24hTo12h = (timeStr: string): string => {
@@ -661,6 +686,24 @@ export function PatientAIAssistantPage() {
 
           // day_of_week: 0=Sun,1=Mon,...,6=Sat  → short names
           const DOW_TO_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          const API_DOW_TO_DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+          const dayNameMapping: Record<string, string> = {
+            'MONDAY': 'Mon',
+            'TUESDAY': 'Tue',
+            'WEDNESDAY': 'Wed',
+            'THURSDAY': 'Thu',
+            'FRIDAY': 'Fri',
+            'SATURDAY': 'Sat',
+            'SUNDAY': 'Sun',
+            'MON': 'Mon',
+            'TUE': 'Tue',
+            'WED': 'Wed',
+            'THU': 'Thu',
+            'FRI': 'Fri',
+            'SAT': 'Sat',
+            'SUN': 'Sun'
+          };
 
           const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
             const availability = Array.isArray(doc.availability_slots)
@@ -669,7 +712,21 @@ export function PatientAIAssistantPage() {
 
             // available_days can come as day numbers [1,3,5] or day names ['Monday','Wed']
             let availableDays: string[] | undefined;
-            if (Array.isArray(doc.available_days) && doc.available_days.length > 0) {
+            if (Array.isArray(doc.working_days) && doc.working_days.length > 0) {
+              availableDays = doc.working_days
+                .map((d: any) => typeof d === 'string' ? dayNameMapping[d.toUpperCase()] : '')
+                .filter(Boolean);
+            } else if (Array.isArray(doc.weekly_schedule) && doc.weekly_schedule.length > 0) {
+              availableDays = doc.weekly_schedule.map((s: any) => {
+                if (s.day_name) {
+                  return dayNameMapping[s.day_name.toUpperCase()] ?? '';
+                }
+                if (typeof s.day_of_week === 'number') {
+                  return API_DOW_TO_DAY[s.day_of_week] ?? '';
+                }
+                return '';
+              }).filter(Boolean);
+            } else if (Array.isArray(doc.available_days) && doc.available_days.length > 0) {
               availableDays = doc.available_days.map((d: any) => {
                 if (typeof d === 'number') return DOW_TO_DAY[d] ?? '';
                 if (typeof d === 'string') {
@@ -686,6 +743,8 @@ export function PatientAIAssistantPage() {
 
             if (!availableDays || availableDays.length === 0) {
               availableDays = getFallbackAvailableDays(doc.department, doc.specialty, doc.name);
+            } else {
+              availableDays = Array.from(new Set(availableDays));
             }
 
             return {
@@ -693,8 +752,10 @@ export function PatientAIAssistantPage() {
               name: doc.name,
               specialty: doc.specialty || 'General Physician',
               department: doc.department || 'General Medicine',
-              experience: `${doc.experience || 5} years`,
-              rating: 4.5 + (doc.id % 5) * 0.1,
+              experience: typeof doc.experience === 'number'
+                ? `${doc.experience} years`
+                : (doc.experience ? (String(doc.experience).toLowerCase().includes('years') ? doc.experience : `${doc.experience} years`) : '5 years'),
+              rating: typeof doc.rating === 'number' ? doc.rating : (4.5 + (doc.id % 5) * 0.1),
               patientsServed: 500 + doc.id * 120,
               availability,
               availableDays,
@@ -715,7 +776,7 @@ export function PatientAIAssistantPage() {
       }
     };
     fetchDoctors();
-  }, [simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
+  }, [simpleBookingDate, bookingDate, bookingMode, simpleSymptomType, simpleSymptomManual, analysisResult, refreshTrigger]);
 
   // Keep selected slots in sync with the new fetched availabilities
   useEffect(() => {
