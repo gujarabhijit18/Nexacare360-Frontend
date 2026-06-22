@@ -911,7 +911,41 @@ export const deleteStaffApi = async (id) =>
 export const updateStaffStatusApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
 
-// TRANSACTION HISTORY ENDPOINTS
+// NURSES
+export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
+
+export const listNursesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses", { params }));
+
+export const searchNursesApi = async (params = {}) => {
+  const { _retried, ...clean } = params;
+  try {
+    return await handleApiRequest(() =>
+      api.get("/nurses/search", {
+        params: { ...clean, q: clean.q ?? clean.search },
+      })
+    );
+  } catch (error) {
+    if (clean.q && !_retried) {
+      return searchNursesApi({
+        ...clean,
+        search: clean.q,
+        q: undefined,
+        _retried: true,
+      });
+    }
+    throw error;
+  }
+};
+
+export const createNurseApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses", payload));
+
+export const listNurseTasksApi = async (nurseId) =>
+  handleApiRequest(() => api.get(`/nurses/${nurseId}/tasks`));
+
+// TRANSACTION HISTORY
 export const listTransactionHistoriesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/transaction-history", { params }));
 
@@ -921,7 +955,7 @@ export const getTransactionHistorySummaryApi = async () =>
 export const getTransactionHistoryByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/transaction-history/${id}`));
 
-// ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
+// ACCOUNTANT DASHBOARD & EXPENSES
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));
 
@@ -967,47 +1001,21 @@ export const createVendorPaymentApi = async (payload) =>
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
 
-export const recordPatientVitalsApi = async (nurseId, patientId, payload) => {
-  console.log("Mocked recordPatientVitalsApi", { nurseId, patientId, payload });
-  return {
-    success: true,
-    message: "Patient vitals recorded successfully",
-    data: {
-      id: Date.now(),
-      nurse_id: Number(nurseId),
-      patient_id: Number(patientId),
-      ...payload,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }
-  };
-};
+// ICU ALERTS
+export const listIcuAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/alerts", { params }));
 
-export const listNursesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/nurses", { params }));
+export const acknowledgeIcuAlertApi = async (alertId) =>
+  handleApiRequest(() =>
+    api.patch(`/icu/alerts/${alertId}/acknowledge`, { alert_id: Number(alertId) })
+  );
 
-export const searchNursesApi = async (params = {}) => {
-  const { q, ...rest } = params;
-  return handleApiRequest(() => api.get("/nurses", { params: { q, ...rest } }));
-};
+// ICU VITALS & DEVICES
+export const getLatestBedVitalsApi = async (bedId) =>
+  handleApiRequest(() => api.get(`/icu/vitals/beds/${bedId}/latest`));
 
-export const createNurseApi = async (payload) =>
-  handleApiRequest(() => api.post("/nurses", payload));
-
-export const listNurseTasksApi = async (nurseId) => {
-  console.log("Mocked listNurseTasksApi for nurseId", nurseId);
-  return {
-    success: true,
-    message: "Nurse tasks retrieved successfully",
-    data: {
-      items: [],
-      total: 0,
-      page: 1,
-      size: 20,
-      pages: 1
-    }
-  };
-};
+export const listIcuDevicesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/devices", { params }));
 
 export default api;
 
