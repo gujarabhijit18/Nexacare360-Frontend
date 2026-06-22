@@ -14,7 +14,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://13.51.235.51:8000',
+        target: 'http://13.60.23.74:8000',
         changeOrigin: true,
         secure: false,
       },

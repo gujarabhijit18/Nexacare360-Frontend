@@ -25,7 +25,7 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi } from '../api/api';
+import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, hasApiAccessToken } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -130,7 +130,7 @@ interface AppContextType {
   sendPatientStatusUpdate: (patientId: string, updateText: string) => void;
   markAttendance: () => void;
   addHandoverNote: (summary: string, criticalPatients: string) => void;
-  addVitalsReading: (patientId: string, reading: VitalsReading) => void;
+  addVitalsReading: (patientId: string, reading: VitalsReading) => Promise<void>;
   toggleLabSample: (id: string) => void;
 
   // Theme
@@ -245,12 +245,67 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const refreshPatients = async () => {
+    if (!hasApiAccessToken()) return;
+    try {
+      const res = await listPatientsApi({ page: 1, size: 500 });
+      if (res?.success && res?.data?.items) {
+        const mapped = res.data.items.map((item: any) => {
+          const fName = item.first_name || '';
+          const lName = item.last_name || '';
+          const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;
+          
+          let birthYear = 1990;
+          let age = 35;
+          if (item.dob) {
+            birthYear = new Date(item.dob).getFullYear();
+            if (!isNaN(birthYear)) {
+              age = new Date().getFullYear() - birthYear;
+            }
+          }
+          
+          return {
+            id: String(item.id),
+            dbId: item.id,
+            name: fullName,
+            age,
+            gender: item.gender || 'Male',
+            bloodType: item.blood_group || 'O+',
+            phone: item.phone || '',
+            email: item.email || '',
+            address: item.address || '',
+            lastVisit: String(item.created_at || new Date().toISOString()).split('T')[0],
+            status: (item.status === 'active' ? 'Inpatient' : 'Outpatient') as 'Inpatient' | 'Outpatient' | 'ICU' | 'Discharged',
+            room: item.room || 'Ward-101',
+            primaryDoctor: 'Dr. Alexander Ross',
+            vitals: {
+              heartRate: 75,
+              bloodPressure: '120/80',
+              temperature: '98.6°F',
+              oxygenLevel: 98
+            },
+            symptoms: [],
+            allergies: [],
+            medications: []
+          };
+        });
+        setPatients(mapped);
+      }
+    } catch (error) {
+      console.error('Failed to refresh patients in context:', error);
+    }
+  };
+
   useEffect(() => {
     const allowedRoles = ['admin', 'doctor', 'reception'];
-    if (currentUser && allowedRoles.includes(currentUser.role)) {
-      refreshAppointments();
+    if (currentUser) {
+      if (allowedRoles.includes(currentUser.role)) {
+        refreshAppointments();
+      }
+      refreshPatients();
     } else {
       setAppointments([]);
+      setPatients(demoPatients);
     }
   }, [currentUser]);
 
@@ -572,7 +627,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, ...prev]);
   };
 
-  const addVitalsReading = (patientId: string, reading: VitalsReading) => {
+  const addVitalsReading = async (patientId: string, reading: VitalsReading) => {
+    if (hasApiAccessToken()) {
+      try {
+        const nurseId = currentUser?.id && !isNaN(Number(currentUser.id)) ? Number(currentUser.id) : 11;
+        const dbPatientId = Number(patientId.replace(/\D/g, '')) || 1;
+        await recordPatientVitalsApi(nurseId, dbPatientId, {
+          temperature: reading.temperature,
+          blood_pressure: reading.bloodPressure,
+          pulse_rate: reading.heartRate,
+          oxygen_saturation: reading.oxygenLevel,
+          recorded_at: new Date().toISOString(),
+        });
+      } catch (error) {
+        console.error('Failed to save vitals on backend:', error);
+      }
+    }
+
     setVitalsReadings(prev => ({
       ...prev,
       [patientId]: [...(prev[patientId] || []), reading],

@@ -1280,6 +1280,33 @@ export declare const listLabCriticalAlertsApi: (params?: {
   pages: number;
 } | LabCriticalAlert[]>>;
 
+export interface VitalsPayload {
+  temperature: number;
+  blood_pressure: string;
+  pulse_rate: number;
+  oxygen_saturation: number;
+  recorded_at: string;
+}
+
+export interface VitalsResponseData {
+  id: number;
+  nurse_id: number;
+  patient_id: number;
+  temperature: number;
+  blood_pressure: string;
+  pulse_rate: number;
+  oxygen_saturation: number;
+  recorded_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export declare const recordPatientVitalsApi: (
+  nurseId: number | string,
+  patientId: number | string,
+  payload: VitalsPayload
+) => Promise<ApiResponse<VitalsResponseData>>;
+
 declare const api: any;
 export default api;
 
