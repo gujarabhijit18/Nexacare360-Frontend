@@ -34,7 +34,7 @@ export function AIVoiceReminderPage() {
 
   return (
     <AIModulePageShell
-      title="AI Voice Call Reminder"
+      title="AI Calling Reminder"
       subtitle="Appointment reminder calls, retry queue, and call analytics"
       icon={Phone}
       lastUpdated={new Date().toLocaleString()}

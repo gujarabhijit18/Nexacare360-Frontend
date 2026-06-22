@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
 import { mockTestOrders, mockSamples, mockTestResults, mockReports, mockResultShares, mockCriticalAlerts } from '../data/mockData';
 import { useApp } from '@/context/AppContext';
@@ -368,6 +369,7 @@ const LOCAL_STORAGE_PREFIX = 'nexacare_lab_';
 
 export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { addPatient, patients, currentUser } = useApp();
+  const location = useLocation();
 
   const [testOrders, setTestOrders] = useState<TestOrder[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}orders`);
@@ -402,6 +404,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [loading, setLoading] = useState(false);
   const [apiPatients, setApiPatients] = useState<any[]>([]);
   const [apiTests, setApiTests] = useState<any[]>([]);
+
+  const isLabPage = location.pathname.includes('lab') || (currentUser?.role === 'lab' && location.pathname.includes('dashboard'));
 
   useEffect(() => {
     const loadBackendData = async () => {
@@ -519,8 +523,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
 
-    loadBackendData();
-  }, [currentUser]);
+    if (currentUser && isLabPage) {
+      loadBackendData();
+    }
+  }, [currentUser, isLabPage]);
 
   // Sync to localStorage
   useEffect(() => {

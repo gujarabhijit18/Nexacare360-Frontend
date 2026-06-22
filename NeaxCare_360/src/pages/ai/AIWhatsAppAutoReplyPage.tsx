@@ -20,8 +20,8 @@ export function AIWhatsAppAutoReplyPage() {
 
   return (
     <AIModulePageShell
-      title="AI WhatsApp Auto Reply"
-      subtitle="Automated patient messaging and delivery analytics"
+      title="AI WhatsApp Reminder"
+      subtitle="Automated WhatsApp reminders and patient response tracking"
       icon={MessageCircle}
       lastUpdated={new Date().toLocaleString()}
       kpis={whatsappKpis}
