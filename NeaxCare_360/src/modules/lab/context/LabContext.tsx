@@ -409,6 +409,10 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         console.log('No API token found. Skipping live backend load.');
         return;
       }
+      if (currentUser?.role === 'pharmacy' || currentUser?.role === 'nurse') {
+        console.log(`Skipping backend lab data load for ${currentUser.role} user.`);
+        return;
+      }
       setLoading(true);
       try {
         const [patientsRes, testsRes] = await Promise.all([

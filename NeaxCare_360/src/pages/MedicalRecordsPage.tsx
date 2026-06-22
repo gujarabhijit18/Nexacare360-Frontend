@@ -119,9 +119,9 @@ export function MedicalRecordsPage() {
     setLoadingRecords(true);
     try {
       const [patientsRes, doctorsRes, recordsRes] = await Promise.allSettled([
-        listPatientsApi({ page: 1, size: 100 }),
-        listDoctorsApi({ page: 1, size: 100 }),
-        listMedicalRecordsApi({ page: 1, size: 100 })
+        listPatientsApi({ page: 1, size: 1000 }),
+        listDoctorsApi({ page: 1, size: 1000 }),
+        listMedicalRecordsApi({ page: 1, size: 1000 })
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {

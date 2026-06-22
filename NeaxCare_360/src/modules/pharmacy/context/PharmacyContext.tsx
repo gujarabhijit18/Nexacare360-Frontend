@@ -32,6 +32,9 @@ import {
   listInvoicesApi,
   createInvoiceApi,
   getApiErrorMessage,
+  getSalesReportsApi,
+  listPatientsApi,
+  listDoctorsApi,
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 
@@ -42,6 +45,8 @@ interface PharmacyContextType {
   purchases: PurchaseOrder[];
   suppliers: Supplier[];
   stockMovements: InventoryMovement[];
+  patients: any[];
+  doctors: any[];
   loading: boolean;
   error: string | null;
   loadAllData: () => Promise<void>;
@@ -72,6 +77,8 @@ interface PharmacyContextType {
   // Purchase Actions
   createPurchaseOrder: (supplierName: string, items: { medicineId: string; quantity: number; price: number }[]) => Promise<void>;
   receivePurchaseOrder: (id: string) => void;
+  salesReport: any | null;
+  fetchSalesReport: (period?: string) => Promise<void>;
 }
 
 const PharmacyContext = createContext<PharmacyContextType | undefined>(undefined);
@@ -199,7 +206,12 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[]): PurchaseOrder
   };
 }
 
-function mapBackendPrescription(item: any, medicinesList: Medicine[]): Prescription {
+function mapBackendPrescription(
+  item: any,
+  medicinesList: Medicine[],
+  patientsList: any[] = [],
+  doctorsList: any[] = []
+): Prescription {
   const statusMap: Record<string, Prescription['status']> = {
     pending: 'Pending',
     completed: 'Completed',
@@ -213,10 +225,32 @@ function mapBackendPrescription(item: any, medicinesList: Medicine[]): Prescript
     })
     : [];
 
+  const patientObj = patientsList.find(
+    p => String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
+  );
+  let patientName = `Patient #${item.patient_id}`;
+  if (patientObj) {
+    const rawName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
+    if (rawName) {
+      patientName = rawName;
+    }
+  }
+
+  const doctorObj = doctorsList.find(
+    d => String(d.id || d.doctor_id || d.user_id || '') === String(item.doctor_id)
+  );
+  let doctorName = `Doctor #${item.doctor_id}`;
+  if (doctorObj) {
+    const rawName = doctorObj.name || `${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim();
+    if (rawName) {
+      doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
+    }
+  }
+
   return {
     id: String(item.id),
-    patientName: `Patient #${item.patient_id}`,
-    doctorName: `Doctor #${item.doctor_id}`,
+    patientName,
+    doctorName,
     date: (item.created_at ?? '').split('T')[0],
     medicines: medNames,
     notes: item.instructions ?? '',
@@ -224,7 +258,7 @@ function mapBackendPrescription(item: any, medicinesList: Medicine[]): Prescript
   };
 }
 
-function mapBackendInvoice(item: any, medicinesList: Medicine[]): Invoice {
+function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: any[] = []): Invoice {
   const statusMap: Record<string, Invoice['paymentStatus']> = {
     paid: 'Paid',
     pending: 'Pending',
@@ -239,9 +273,20 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[]): Invoice {
       .join(', ')
     : 'No items';
 
+  const patientObj = patientsList.find(
+    p => String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
+  );
+  let patientName = `Patient #${item.patient_id}`;
+  if (patientObj) {
+    const rawName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
+    if (rawName) {
+      patientName = rawName;
+    }
+  }
+
   return {
     id: String(item.id),
-    patientName: `Patient #${item.patient_id}`,
+    patientName,
     medicines: medListStr,
     totalAmount: Number(item.total_amount ?? 0),
     paymentMethod: 'UPI', // Default
@@ -266,9 +311,25 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => isApi ? [] : initialPurchases);
   const [suppliers, setSuppliers] = useState<Supplier[]>(() => isApi ? [] : initialSuppliers);
   const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(() => isApi ? [] : initialMovements);
+  const [patients, setPatients] = useState<any[]>([]);
+  const [doctors, setDoctors] = useState<any[]>([]);
 
   const [loading, setLoading] = useState(() => hasApiAccessToken());
   const [error, setError] = useState<string | null>(null);
+  const [salesReport, setSalesReport] = useState<any>(null);
+
+  const fetchSalesReport = async (period = 'monthly') => {
+    if (!hasApiAccessToken()) return;
+    setLoading(true);
+    try {
+      const res = await getSalesReportsApi({ period });
+      setSalesReport(res.data ?? res);
+    } catch (err) {
+      console.error('Failed to load sales report from API', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const loadAllData = async () => {
     if (!hasApiAccessToken()) return;
@@ -313,28 +374,52 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
     };
 
-    const fetchPrescriptions = async () => {
+    const fetchPatients = async () => {
+      try {
+        const patientsRes = await listPatientsApi({ page: 1, size: 1000 });
+        const loadedPatients = unwrapItems(patientsRes);
+        setPatients(loadedPatients);
+        return loadedPatients;
+      } catch (err) {
+        console.error('Failed to load pharmacy patients from API', err);
+        return [];
+      }
+    };
+
+    const fetchDoctors = async () => {
+      try {
+        const doctorsRes = await listDoctorsApi({ page: 1, size: 1000 });
+        const loadedDoctors = unwrapItems(doctorsRes);
+        setDoctors(loadedDoctors);
+        return loadedDoctors;
+      } catch (err) {
+        console.error('Failed to load pharmacy doctors from API', err);
+        return [];
+      }
+    };
+
+    const fetchPrescriptions = async (patsList: any[], docsList: any[] = []) => {
       try {
         if (mappedMeds.length === 0) {
           const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
         }
         const prescriptionsRes = await listPrescriptionsApi({ page: 1, size: 100 });
-        const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds));
+        const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
         setPrescriptions(mappedPrescriptions);
       } catch (err) {
         console.error('Failed to load pharmacy prescriptions from API', err);
       }
     };
 
-    const fetchInvoices = async () => {
+    const fetchInvoices = async (patsList: any[]) => {
       try {
         if (mappedMeds.length === 0) {
           const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
         }
         const invoicesRes = await listInvoicesApi({ page: 1, size: 100 });
-        const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds));
+        const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
         setInvoices(mappedInvoices);
       } catch (err) {
         console.error('Failed to load pharmacy invoices from API', err);
@@ -343,6 +428,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     // Load data based on current page
+    let loadedPats: any[] = [];
+    const getPatsCached = async () => {
+      if (loadedPats.length > 0) return loadedPats;
+      loadedPats = await fetchPatients();
+      return loadedPats;
+    };
+
+    let loadedDocs: any[] = [];
+    const getDocsCached = async () => {
+      if (loadedDocs.length > 0) return loadedDocs;
+      loadedDocs = await fetchDoctors();
+      return loadedDocs;
+    };
+
     if (currentPage === 'pharmacy-medicines' || currentPage === 'pharmacy-inventory') {
       await fetchMedicines();
     } else if (currentPage === 'pharmacy-suppliers') {
@@ -352,15 +451,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await fetchSuppliers();
       await fetchPurchases();
     } else if (currentPage === 'pharmacy-prescriptions' || currentPage === 'pharmacy-billing') {
+      const pats = await getPatsCached();
+      const docs = await getDocsCached();
       await fetchMedicines();
-      await fetchPrescriptions();
-      await fetchInvoices();
+      await fetchPrescriptions(pats, docs);
+      await fetchInvoices(pats);
     } else if (currentPage === 'pharmacy-dashboard' || currentPage === 'pharmacy-reports') {
+      const pats = await getPatsCached();
+      const docs = await getDocsCached();
       await fetchMedicines();
       await fetchSuppliers();
       await fetchPurchases();
-      await fetchPrescriptions();
-      await fetchInvoices();
+      await fetchPrescriptions(pats, docs);
+      await fetchInvoices(pats);
+      await fetchSalesReport();
     }
 
     setLoading(false);
@@ -872,6 +976,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         purchases,
         suppliers,
         stockMovements,
+        patients,
+        doctors,
         loading,
         error,
         loadAllData,
@@ -886,6 +992,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteSupplier,
         createPurchaseOrder,
         receivePurchaseOrder,
+        salesReport,
+        fetchSalesReport,
       }}
     >
       {children}

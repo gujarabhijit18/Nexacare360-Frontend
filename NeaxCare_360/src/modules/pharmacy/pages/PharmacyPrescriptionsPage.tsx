@@ -7,7 +7,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 
 export function PharmacyPrescriptionsPage() {
-  const { medicines, prescriptions } = usePharmacy();
+  const { medicines, prescriptions, patients } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -51,10 +51,17 @@ export function PharmacyPrescriptionsPage() {
       };
     });
 
+    const patientObj = patients.find(
+      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === prescription.patientName.toLowerCase()
+    );
+    const prefilledPatientName = patientObj
+      ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+      : prescription.patientName;
+
     navigate(`/${role}/pharmacy-billing`, {
       state: {
         prefilledInvoice: {
-          patientName: prescription.patientName,
+          patientName: prefilledPatientName,
           items: invoiceItems,
           prescriptionId: prescription.id,
         },

@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ReportChart, DataTable, StatusBadge } from '../components';
@@ -11,7 +12,12 @@ import {
 } from '../data';
 
 export function PharmacyReportsPage() {
-  const { medicines, invoices } = usePharmacy();
+  const { medicines, invoices, salesReport, fetchSalesReport } = usePharmacy();
+  const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+
+  useEffect(() => {
+    fetchSalesReport(selectedPeriod);
+  }, [selectedPeriod]);
 
   // Dynamic profit calculation (simulated based YTD baseline + dynamic invoices sales)
   const dynamicSales = invoices.reduce((sum, inv) => sum + inv.totalAmount, 0);
@@ -31,6 +37,71 @@ export function PharmacyReportsPage() {
           </button>
         </div>
       </div>
+
+      {salesReport && (
+        <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h3 className="text-sm font-bold text-white">Sales Summary (API)</h3>
+              <p className="text-xs text-slate-400">Real-time reports for the selected period: <span className="font-semibold text-indigo-400 capitalize">{salesReport.period || selectedPeriod}</span></p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label htmlFor="period-select" className="text-xs text-slate-300 font-medium">Report Period:</label>
+              <select
+                id="period-select"
+                value={selectedPeriod}
+                onChange={(e) => setSelectedPeriod(e.target.value as any)}
+                className="rounded-lg border border-white/10 bg-black/50 px-3 py-1.5 text-xs text-slate-200 outline-none focus:border-indigo-500"
+              >
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+                <option value="yearly">Yearly</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 flex flex-col justify-between">
+              <p className="text-[10px] uppercase text-indigo-300 font-bold tracking-wider">Total Sales (Period)</p>
+              <h4 className="text-xl text-white font-extrabold mt-2">
+                Rs. {Number(salesReport.total_sales ?? 0).toLocaleString()}
+              </h4>
+            </div>
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 flex flex-col justify-between">
+              <p className="text-[10px] uppercase text-emerald-300 font-bold tracking-wider">Invoice Count</p>
+              <h4 className="text-xl text-white font-extrabold mt-2">
+                {salesReport.invoice_count ?? 0} Invoices
+              </h4>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <h4 className="text-xs font-bold text-white">Top Selling Medicines</h4>
+            <DataTable
+              rows={salesReport.top_medicines || []}
+              columns={[
+                {
+                  key: 'medicine_name',
+                  header: 'Medicine',
+                  render: (row: any) => <span className="font-semibold text-white">{row.medicine_name || row.name || 'Unknown'}</span>
+                },
+                {
+                  key: 'quantity_sold',
+                  header: 'Quantity Sold',
+                  render: (row: any) => <span className="text-slate-350">{row.quantity_sold ?? row.quantity ?? 0}</span>
+                },
+                {
+                  key: 'total_revenue',
+                  header: 'Total Revenue',
+                  render: (row: any) => <span className="text-emerald-400 font-medium">Rs. {Number(row.total_revenue ?? row.revenue ?? 0).toLocaleString()}</span>
+                }
+              ]}
+              emptyText="No medicine sales recorded for this period."
+            />
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <ReportChart title="Daily Sales" type="bar" data={dailySalesReport} xKey="label" yKey="sales" />

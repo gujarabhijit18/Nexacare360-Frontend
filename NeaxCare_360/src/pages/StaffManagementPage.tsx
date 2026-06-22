@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2, 
+import {
+  Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
   UserCheck, Shield, Bookmark, MapPin, Check, Loader2
 } from 'lucide-react';
@@ -14,6 +14,8 @@ import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
   listDepartmentsApi,
   getApiErrorMessage,
+  createNurseApi,
+  registerApi,
 } from '@/api/api';
 import type { Department, PaginatedDepartments } from '@/api/api';
 
@@ -178,7 +180,7 @@ export function StaffManagementPage() {
 
   // Tab selections
   const [activeTab, setActiveTab] = useState<'staff' | 'schedule'>('staff');
-  
+
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('All');
@@ -283,12 +285,12 @@ export function StaffManagementPage() {
     setStaffIdInput(staff.doctor_id);
     setStaffName(staff.name);
     setStaffSpecialization(staff.specialization);
-    
+
     // clean phone if needed
     let cleanPhone = staff.phone.replace(/\D/g, '');
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
     setStaffPhone(cleanPhone);
-    
+
     setStaffEmail(staff.email);
     setStaffDeptId(staff.department_id);
     setStaffRole(staff.role);
@@ -384,7 +386,7 @@ export function StaffManagementPage() {
 
   // Toggle availability days helper
   const handleDayToggle = (day: string) => {
-    setStaffAvailability(prev => 
+    setStaffAvailability(prev =>
       prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
     );
   };
@@ -398,7 +400,7 @@ export function StaffManagementPage() {
 
   const filteredDoctorsStaff = scopedList.filter(staff => {
     const query = searchQuery.toLowerCase();
-    const matchesSearch = 
+    const matchesSearch =
       staff.name.toLowerCase().includes(query) ||
       staff.doctor_id.toLowerCase().includes(query) ||
       staff.specialization.toLowerCase().includes(query) ||
@@ -417,7 +419,7 @@ export function StaffManagementPage() {
 
   return (
     <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
-      
+
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -441,11 +443,10 @@ export function StaffManagementPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  active 
-                    ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50' 
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
+                    ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
                     : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-                }`}
+                  }`}
               >
                 <Icon size={14} />
                 {tab.label}
@@ -495,18 +496,18 @@ export function StaffManagementPage() {
           <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
             <div className="relative flex-1 min-w-[240px]">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input 
-                className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400" 
-                placeholder={isDoctorPage ? 'Search doctors by ID, name, specialty, email...' : 'Search staff by ID, name, role, email...'} 
-                value={searchQuery} 
-                onChange={e => setSearchQuery(e.target.value)} 
+              <Input
+                className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
+                placeholder={isDoctorPage ? 'Search doctors by ID, name, specialty, email...' : 'Search staff by ID, name, role, email...'}
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
               />
             </div>
-            
+
             {!isDoctorPage && (
-              <select 
-                className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500" 
-                value={roleFilter} 
+              <select
+                className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
+                value={roleFilter}
                 onChange={e => setRoleFilter(e.target.value)}
               >
                 <option value="All">All Roles</option>
@@ -514,18 +515,18 @@ export function StaffManagementPage() {
               </select>
             )}
 
-            <select 
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500" 
-              value={deptFilter} 
+            <select
+              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
+              value={deptFilter}
               onChange={e => setDeptFilter(e.target.value)}
             >
               <option value="All">All Departments</option>
               {departments.map(d => <option key={d.department_id} value={String(d.department_id)}>{d.department_name}</option>)}
             </select>
 
-            <select 
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500" 
-              value={statusFilter} 
+            <select
+              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
+              value={statusFilter}
               onChange={e => setStatusFilter(e.target.value)}
             >
               <option value="All">All Statuses</option>
@@ -544,15 +545,15 @@ export function StaffManagementPage() {
             {filteredDoctorsStaff.map(staff => {
               const dept = departments.find(d => String(d.department_id) === staff.department_id);
               return (
-                <div 
-                  key={staff.doctor_id} 
+                <div
+                  key={staff.doctor_id}
                   onClick={() => handleSelectStaff(staff)}
                   className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-cyan-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
                 >
                   <div className="flex justify-between items-start">
                     <div className="flex gap-3">
                       <div className="h-12 w-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold text-sm shrink-0 border border-cyan-100">
-                        {staff.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()}
+                        {staff.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
                       </div>
                       <div>
                         <h4 className="font-bold text-slate-900 group-hover:text-cyan-600 transition-colors">{staff.name}</h4>
@@ -560,13 +561,13 @@ export function StaffManagementPage() {
                       </div>
                     </div>
 
-                    <Badge 
+                    <Badge
                       variant={
-                        staff.status === 'on-duty' 
-                          ? 'success' 
-                          : staff.status === 'break' 
-                          ? 'warning' 
-                          : 'secondary'
+                        staff.status === 'on-duty'
+                          ? 'success'
+                          : staff.status === 'break'
+                            ? 'warning'
+                            : 'secondary'
                       }
                       className="capitalize"
                     >
@@ -588,14 +589,14 @@ export function StaffManagementPage() {
                     </div>
 
                     <div className="flex gap-1">
-                      <button 
+                      <button
                         onClick={(e) => openEditStaffModal(staff, e)}
                         className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
                         title="Edit Details"
                       >
                         <Edit2 size={13} />
                       </button>
-                      <button 
+                      <button
                         onClick={(e) => requestStaffDelete(staff.doctor_id, e)}
                         className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
                         title="Delete Profile"
@@ -655,16 +656,15 @@ export function StaffManagementPage() {
                           <td key={d} className="p-4 text-center">
                             <button
                               onClick={() => {
-                                const newAvail = isAvailable 
+                                const newAvail = isAvailable
                                   ? staff.availability.filter(day => day !== d)
                                   : [...staff.availability, d];
                                 setDoctorsAndStaff(prev => prev.map(s => s.doctor_id === staff.doctor_id ? { ...s, availability: newAvail } : s));
                               }}
-                              className={`h-7 w-7 rounded-full inline-flex items-center justify-center border transition-all ${
-                                isAvailable 
-                                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold' 
+                              className={`h-7 w-7 rounded-full inline-flex items-center justify-center border transition-all ${isAvailable
+                                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold'
                                   : 'bg-slate-50 border-slate-200 text-slate-300 hover:border-slate-300'
-                              }`}
+                                }`}
                             >
                               {isAvailable ? <Check size={12} strokeWidth={3} /> : d[0]}
                             </button>
@@ -701,24 +701,24 @@ export function StaffManagementPage() {
         {selectedStaff && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex justify-end">
             <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={() => setSelectedStaff(null)} />
-            
+
             <motion.div initial={{ x: 450 }} animate={{ x: 0 }} exit={{ x: 450 }} className="relative w-full max-w-md h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-6 text-slate-800">
-              
+
               {/* Header */}
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-900">Roster Profile</h3>
                 <div className="flex gap-2">
-                  <Button 
-                    size="sm" 
-                    variant="outline" 
+                  <Button
+                    size="sm"
+                    variant="outline"
                     onClick={() => openEditStaffModal(selectedStaff)}
                     className="border-slate-200 hover:bg-slate-50 text-slate-700"
                   >
                     <Edit2 size={12} className="mr-1" /> Edit
                   </Button>
-                  <Button 
-                    size="sm" 
-                    variant="destructive" 
+                  <Button
+                    size="sm"
+                    variant="destructive"
                     onClick={() => requestStaffDelete(selectedStaff.doctor_id)}
                     className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
                   >
@@ -733,7 +733,7 @@ export function StaffManagementPage() {
               {/* Bio details card */}
               <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                 <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-sm">
-                  {selectedStaff.name.split(' ').map(n=>n[0]).join('').slice(0,2).toUpperCase()}
+                  {selectedStaff.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-slate-900 leading-tight">{selectedStaff.name}</h2>
@@ -775,13 +775,12 @@ export function StaffManagementPage() {
                   {DAYS.map(day => {
                     const isAvailable = selectedStaff.availability.includes(day);
                     return (
-                      <div 
-                        key={day} 
-                        className={`py-2 text-center rounded-xl font-bold text-xs ${
-                          isAvailable 
-                            ? 'bg-cyan-500/10 text-cyan-600 border border-cyan-500/20' 
+                      <div
+                        key={day}
+                        className={`py-2 text-center rounded-xl font-bold text-xs ${isAvailable
+                            ? 'bg-cyan-500/10 text-cyan-600 border border-cyan-500/20'
                             : 'text-slate-400 bg-slate-100'
-                        }`}
+                          }`}
                       >
                         {day}
                       </div>
@@ -811,7 +810,7 @@ export function StaffManagementPage() {
         {showStaffModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
             <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
-              
+
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">
                   {staffModalMode === 'add' ? 'Add Roster Member' : 'Edit Roster Member'}
@@ -980,11 +979,10 @@ export function StaffManagementPage() {
                           key={day}
                           onClick={() => handleDayToggle(day)}
                           aria-pressed={selected}
-                          className={`min-w-0 py-2.5 rounded-xl border text-[11px] font-bold transition-all duration-200 ${
-                            selected
+                          className={`min-w-0 py-2.5 rounded-xl border text-[11px] font-bold transition-all duration-200 ${selected
                               ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25 scale-[1.02]'
                               : 'bg-white border-slate-200 text-slate-500 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700'
-                          }`}
+                            }`}
                         >
                           {day}
                         </button>
@@ -1015,11 +1013,10 @@ export function StaffManagementPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
-              toast.type === 'success'
+            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 : 'bg-rose-50 text-rose-800 border-rose-200'
-            }`}
+              }`}
           >
             {toast.message}
           </motion.div>

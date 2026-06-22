@@ -1307,6 +1307,77 @@ export declare const recordPatientVitalsApi: (
   payload: VitalsPayload
 ) => Promise<ApiResponse<VitalsResponseData>>;
 
+export interface ApiNurseTask {
+  id: number;
+  title: string;
+  description: string;
+  patient_id: number;
+  due_date: string;
+  priority: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedNurseTasks {
+  items: ApiNurseTask[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listNurseTasksApi: (
+  nurseId: number | string
+) => Promise<ApiResponse<PaginatedNurseTasks>>;
+
+export interface Nurse {
+  id: number;
+  nurse_code: string;
+  user_id: number;
+  license_number: string;
+  department_id: number | null;
+  shift: string | null;
+  created_at: string;
+  updated_at: string;
+  email?: string;
+}
+
+export interface PaginatedNurses {
+  items: Nurse[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listNursesApi: (params?: {
+  page?: number;
+  size?: number;
+  department_id?: number;
+  shift?: string;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export declare const searchNursesApi: (params?: {
+  q: string;
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export interface CreateNursePayload {
+  user_id: number;
+  license_number: string;
+  department_id?: number;
+  shift?: string;
+}
+
+export declare const createNurseApi: (
+  payload: CreateNursePayload
+) => Promise<ApiResponse<Nurse>>;
+
 declare const api: any;
 export default api;
+
+
+
 

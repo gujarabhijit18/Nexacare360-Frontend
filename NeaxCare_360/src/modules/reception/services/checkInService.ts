@@ -100,7 +100,7 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
 
 export async function fetchDoctors(): Promise<DoctorOption[]> {
   try {
-    const res = await listDoctorsApi({ page: 1, size: 100 });
+    const res = await listDoctorsApi({ page: 1, size: 1000 });
     if (res?.success && res?.data) {
       const data = res.data as unknown as Record<string, unknown>;
       const items = (data.items ?? data.doctors ?? data.data ?? data) as Record<string, unknown>[];

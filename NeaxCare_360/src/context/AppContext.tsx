@@ -15,6 +15,7 @@ import {
   AttendanceRecord,
   HandoverNote,
   TaskStatus,
+  TaskType,
   nurseTasks as initialNurseTasks,
   nurseMedicationSchedule as initialNurseMeds,
   doctorInstructions as initialDoctorInstructions,
@@ -25,7 +26,7 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, hasApiAccessToken } from '../api/api';
+import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, listNurseTasksApi, listNursesApi, searchNursesApi, hasApiAccessToken } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -130,7 +131,7 @@ interface AppContextType {
   sendPatientStatusUpdate: (patientId: string, updateText: string) => void;
   markAttendance: () => void;
   addHandoverNote: (summary: string, criticalPatients: string) => void;
-  addVitalsReading: (patientId: string, reading: VitalsReading) => Promise<void>;
+  addVitalsReading: (patientId: string, reading: VitalsReading) => Promise<boolean>;
   toggleLabSample: (id: string) => void;
 
   // Theme
@@ -211,6 +212,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Nurse Station states
   const [nurseTasks, setNurseTasks] = useState<NurseTask[]>(initialNurseTasks);
+  const [currentNurseId, setCurrentNurseId] = useState<number | null>(null);
   const [nurseMeds, setNurseMeds] = useState<MedicationSchedule[]>(initialNurseMeds);
   const [doctorInstructions, setDoctorInstructions] = useState<DoctorInstruction[]>(initialDoctorInstructions);
   const [doctorChatMessages, setDoctorChatMessages] = useState<ChatMessage[]>(initialDoctorChatMessages);
@@ -227,6 +229,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const refreshAppointments = async () => {
+    if (!hasApiAccessToken()) {
+      setAppointments(demoAppointments);
+      return;
+    }
     const allowedRoles = ['admin', 'doctor', 'reception'];
     if (!currentUser || !allowedRoles.includes(currentUser.role)) {
       return;
@@ -254,7 +260,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const fName = item.first_name || '';
           const lName = item.last_name || '';
           const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;
-          
+
           let birthYear = 1990;
           let age = 35;
           if (item.dob) {
@@ -263,7 +269,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               age = new Date().getFullYear() - birthYear;
             }
           }
-          
+
           return {
             id: String(item.id),
             dbId: item.id,
@@ -290,22 +296,141 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         });
         setPatients(mapped);
+        if (currentUser?.role === 'nurse') {
+          refreshNurseTasks(mapped);
+        }
       }
     } catch (error) {
       console.error('Failed to refresh patients in context:', error);
     }
   };
 
+  const resolveNurseId = async (): Promise<number> => {
+    if (currentNurseId) return currentNurseId;
+    if (!currentUser || !hasApiAccessToken()) return 11;
+
+    try {
+      const userIdNum = Number(currentUser.id);
+      if (!isNaN(userIdNum)) {
+        const res = await listNursesApi({ size: 100 });
+        if (res?.success && res?.data?.items) {
+          const matchingNurse = res.data.items.find((n: any) => n.user_id === userIdNum);
+          if (matchingNurse) {
+            console.log(`Resolved Nurse ID ${matchingNurse.id} for User ID ${userIdNum}`);
+            setCurrentNurseId(matchingNurse.id);
+            return matchingNurse.id;
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to list nurses to resolve ID, trying search:", err);
+    }
+
+    try {
+      if (currentUser.email) {
+        const searchRes = await searchNursesApi({ q: currentUser.email });
+        const items = searchRes?.data?.items || [];
+        const matchingNurse = items.find((n: any) => String(n.email || '').toLowerCase() === currentUser.email.toLowerCase() || n.user_id === Number(currentUser.id));
+        if (matchingNurse) {
+          console.log(`Resolved Nurse ID ${matchingNurse.id} via search for email ${currentUser.email}`);
+          setCurrentNurseId(matchingNurse.id);
+          return matchingNurse.id;
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to search nurse to resolve ID:", err);
+    }
+
+    const fallbackId = 11;
+    return fallbackId;
+  };
+
+  const refreshNurseTasks = async (patientsList?: Patient[]) => {
+    if (!hasApiAccessToken() || !currentUser) return;
+    try {
+      const nurseId = await resolveNurseId();
+      let res;
+      try {
+        res = await listNurseTasksApi(nurseId);
+      } catch (err) {
+        if (nurseId !== 11) {
+          console.warn(`Failed to fetch tasks for nurse ${nurseId}, falling back to nurse 11:`, err);
+          res = await listNurseTasksApi(11);
+        } else {
+          throw err;
+        }
+      }
+      if (res?.success && res?.data?.items) {
+        const listToUse = patientsList || patients;
+        const mapped = res.data.items.map((item: any) => {
+          const patient = listToUse.find(p => p.dbId === item.patient_id || p.id === String(item.patient_id));
+          const patientName = patient ? patient.name : `Patient #${item.patient_id}`;
+          const room = patient ? patient.room : 'Ward-101';
+
+          let status: TaskStatus = 'Pending';
+          if (item.status === 'Completed' || item.status === 'completed') {
+            status = 'Completed';
+          } else if (item.status === 'Delayed' || item.status === 'delayed') {
+            status = 'Delayed';
+          }
+
+          let type: TaskType = 'Vitals Check';
+          const titleLower = String(item.title || '').toLowerCase();
+          if (titleLower.includes('dressing')) {
+            type = 'Dressing';
+          } else if (titleLower.includes('injection')) {
+            type = 'Injection';
+          } else if (titleLower.includes('sample') || titleLower.includes('lab') || titleLower.includes('blood test')) {
+            type = 'Lab Sample Collection';
+          } else if (titleLower.includes('medication') || titleLower.includes('medicine') || titleLower.includes('pill') || titleLower.includes('dose')) {
+            type = 'Medication';
+          } else if (titleLower.includes('vital') || titleLower.includes('bp') || titleLower.includes('temp')) {
+            type = 'Vitals Check';
+          } else {
+            type = (item.title || 'Vitals Check') as TaskType;
+          }
+
+          let scheduledTime = '08:00';
+          if (item.created_at && item.created_at.includes('T')) {
+            scheduledTime = item.created_at.split('T')[1].substring(0, 5);
+          } else if (item.due_date && item.due_date.includes('T')) {
+            scheduledTime = item.due_date.split('T')[1].substring(0, 5);
+          } else if (item.due_date) {
+            scheduledTime = item.due_date;
+          }
+
+          return {
+            id: String(item.id),
+            patientName,
+            room,
+            type,
+            scheduledTime,
+            status,
+            notes: item.description || ''
+          };
+        });
+        setNurseTasks(mapped);
+      }
+    } catch (error) {
+      console.error('Failed to refresh nurse tasks in context:', error);
+    }
+  };
+
   useEffect(() => {
+    setCurrentNurseId(null);
     const allowedRoles = ['admin', 'doctor', 'reception'];
     if (currentUser) {
       if (allowedRoles.includes(currentUser.role)) {
         refreshAppointments();
       }
       refreshPatients();
+      if (currentUser.role === 'nurse') {
+        refreshNurseTasks();
+      }
     } else {
       setAppointments([]);
       setPatients(demoPatients);
+      setNurseTasks(initialNurseTasks);
     }
   }, [currentUser]);
 
@@ -627,11 +752,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, ...prev]);
   };
 
-  const addVitalsReading = async (patientId: string, reading: VitalsReading) => {
+  const addVitalsReading = async (patientId: string, reading: VitalsReading): Promise<boolean> => {
+    let success = true;
     if (hasApiAccessToken()) {
       try {
-        const nurseId = currentUser?.id && !isNaN(Number(currentUser.id)) ? Number(currentUser.id) : 11;
-        const dbPatientId = Number(patientId.replace(/\D/g, '')) || 1;
+        const nurseId = await resolveNurseId();
+        const patientObj = patients.find(p => p.id === patientId);
+        const dbPatientId = patientObj?.dbId || Number(patientId.replace(/\D/g, '')) || 1;
         await recordPatientVitalsApi(nurseId, dbPatientId, {
           temperature: reading.temperature,
           blood_pressure: reading.bloodPressure,
@@ -641,6 +768,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
       } catch (error) {
         console.error('Failed to save vitals on backend:', error);
+        success = false;
+        throw error;
       }
     }
 
@@ -663,6 +792,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       return p;
     }));
+
+    return success;
   };
 
   const toggleLabSample = (id: string) => {

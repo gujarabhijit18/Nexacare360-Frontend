@@ -118,10 +118,10 @@ export function PrescriptionManagementPage() {
     setLoadingOptions(true);
     try {
       const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
-        listPatientsApi({ page: 1, size: 100 }),
-        listDoctorsApi({ page: 1, size: 100 }),
-        listAppointmentsApi({ page: 1, size: 100 }),
-        listMedicinesApi({ page: 1, size: 100 })
+        listPatientsApi({ page: 1, size: 1000 }),
+        listDoctorsApi({ page: 1, size: 1000 }),
+        listAppointmentsApi({ page: 1, size: 1000 }),
+        listMedicinesApi({ page: 1, size: 1000 })
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {

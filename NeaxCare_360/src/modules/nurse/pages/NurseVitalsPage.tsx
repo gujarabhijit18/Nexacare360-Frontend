@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AlertTriangle, Activity } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { AlertTriangle, Activity, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -16,6 +16,14 @@ export function NurseVitalsPage() {
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
   const [form, setForm] = useState({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
   const [alerts, setAlerts] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const chartData = (vitalsReadings[selectedId] || []).map(r => ({
@@ -25,7 +33,7 @@ export function NurseVitalsPage() {
     'Temp (°F)': r.temperature,
   }));
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const reading: VitalsReading = {
       time: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
       heartRate: Number(form.heartRate),
@@ -38,8 +46,18 @@ export function NurseVitalsPage() {
     if (abnormal.length > 0) {
       triggerEmergencyAlert(`${patient?.name}: ${abnormal.join(', ')}`);
     }
-    addVitalsReading(selectedId, reading);
-    setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
+    
+    setIsSaving(true);
+    try {
+      await addVitalsReading(selectedId, reading);
+      setToast({ message: 'Vitals successfully recorded on backend!', type: 'success' });
+      setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
+    } catch (err) {
+      console.error(err);
+      setToast({ message: 'Failed to save vitals to backend. Saved locally.', type: 'error' });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -91,7 +109,14 @@ export function NurseVitalsPage() {
               <Input placeholder="98" value={form.oxygenLevel} onChange={e => setForm(f => ({ ...f, oxygenLevel: e.target.value }))} className="mt-1" />
             </div>
           </div>
-          <Button className="w-full mt-4" onClick={handleSave} disabled={!form.heartRate || !form.bloodPressure}>Save Vitals</Button>
+          <Button 
+            className="w-full mt-4 flex items-center justify-center gap-1.5" 
+            onClick={handleSave} 
+            disabled={!form.heartRate || !form.bloodPressure || isSaving}
+          >
+            {isSaving && <Loader2 size={14} className="animate-spin" />}
+            Save Vitals
+          </Button>
         </GlassCard>
 
         <GlassCard>
@@ -136,6 +161,16 @@ export function NurseVitalsPage() {
         ]}
         emptyText="No vitals history for this patient."
       />
+
+      {toast && (
+        <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
+          toast.type === 'success'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : 'bg-rose-50 text-rose-800 border-rose-200'
+        }`}>
+          {toast.message}
+        </div>
+      )}
     </div>
   );
 }

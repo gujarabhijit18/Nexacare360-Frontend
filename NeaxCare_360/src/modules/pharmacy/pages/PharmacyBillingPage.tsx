@@ -8,7 +8,7 @@ import type { InvoiceItem } from '../types';
 import { getApiErrorMessage } from '@/api/api';
 
 export function PharmacyBillingPage() {
-  const { medicines, invoices, addInvoice, completePrescription } = usePharmacy();
+  const { medicines, invoices, addInvoice, completePrescription, patients } = usePharmacy();
   const location = useLocation();
 
   const prefilled = location.state?.prefilledInvoice;
@@ -62,12 +62,22 @@ export function PharmacyBillingPage() {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input
+          <select
             value={patientName}
             onChange={(e) => setPatientName(e.target.value)}
-            placeholder="Patient Name"
             className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-          />
+          >
+            <option value="Walk-in Patient">Walk-in Patient</option>
+            {patients.map((p: any) => {
+              const fullName = p.name || `${p.first_name} ${p.last_name}`;
+              const value = `${fullName} (#${p.id})`;
+              return (
+                <option key={p.id} value={value}>
+                  {fullName}
+                </option>
+              );
+            })}
+          </select>
           <select
             value={paymentMethod}
             onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Card' | 'UPI')}

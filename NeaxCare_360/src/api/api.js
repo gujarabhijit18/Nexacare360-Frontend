@@ -2,7 +2,7 @@ import axios from "axios";
 
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
-  (import.meta.env.DEV ? "/api/v1" : "http://13.60.237.74:8000/api/v1");
+  (import.meta.env.DEV ? "/api/v1" : "https://api-testing.nexacare360.com/api/v1");
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -821,6 +821,36 @@ export const downloadLabReportApi = async (id) => {
 
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
   handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
+
+export const listNursesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses", { params }));
+
+export const searchNursesApi = async (params = {}) => {
+  const { _retried, ...clean } = params;
+  try {
+    return await handleApiRequest(() =>
+      api.get("/nurses/search", {
+        params: { ...clean, q: clean.q ?? clean.search },
+      })
+    );
+  } catch (error) {
+    if (clean.q && !_retried) {
+      return searchNursesApi({
+        ...clean,
+        search: clean.q,
+        q: undefined,
+        _retried: true,
+      });
+    }
+    throw error;
+  }
+};
+
+export const createNurseApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses", payload));
+
+export const listNurseTasksApi = async (nurseId) =>
+  handleApiRequest(() => api.get(`/nurses/${nurseId}/tasks`));
 
 export default api;
 
