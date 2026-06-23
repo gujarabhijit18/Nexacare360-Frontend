@@ -1,10 +1,11 @@
+import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { GlassCard } from './GlassCard';
 import { cn } from '@/lib/utils';
 
 interface KpiCardProps {
   title: string;
-  value: string;
+  value: React.ReactNode;
   change?: string;
   icon: LucideIcon;
   color?: 'blue' | 'cyan' | 'emerald' | 'purple' | 'rose' | 'amber';

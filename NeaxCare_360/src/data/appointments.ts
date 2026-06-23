@@ -11,6 +11,7 @@ export interface Appointment {
   type: 'Consultation' | 'Follow-up' | 'Lab Test' | 'Surgery' | 'Emergency';
   room: string;
   notes: string;
+  symptoms?: string;
   documentId?: number | null;
   document?: {
     id?: number;
@@ -88,12 +89,29 @@ export const queuePatients = [
 
 export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentNameLookups): Appointment {
   let patientName = '';
-  if (item.patient) {
-    patientName = formatPatientName(item.patient);
-  } else if (item.patient_name) {
-    patientName = String(item.patient_name).trim();
-  } else if (lookups?.patientsById?.[String(item.patient_id)]) {
-    patientName = formatPatientName(lookups.patientsById[String(item.patient_id)]);
+
+  // Extract real patient name if booked via AI Voice Agent/portal
+  const textToParse = `${item.notes || ''} | ${item.symptoms || ''}`;
+  if (textToParse.includes('Patient:')) {
+    const parts = textToParse.split('|');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      if (trimmed.includes('Patient:')) {
+        patientName = trimmed.split('Patient:')[1]?.trim();
+        break;
+      }
+    }
+  }
+
+  // Fallback to standard patient name checks
+  if (!patientName) {
+    if (item.patient) {
+      patientName = formatPatientName(item.patient);
+    } else if (item.patient_name) {
+      patientName = String(item.patient_name).trim();
+    } else if (lookups?.patientsById?.[String(item.patient_id)]) {
+      patientName = formatPatientName(lookups.patientsById[String(item.patient_id)]);
+    }
   }
 
   let doctorName = '';
@@ -145,6 +163,7 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     type: item.appointment_type || item.type || 'Consultation',
     room: item.room || 'Room 102',
     notes: item.notes || '',
+    symptoms: item.symptoms || '',
     documentId: item.document_id || item.document?.id || null,
     document: item.document || (item.file_url ? { id: item.document_id, file_name: item.file_name, file_url: item.file_url } : null),
   };

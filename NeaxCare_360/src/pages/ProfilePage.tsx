@@ -2,16 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { ROLE_LABELS } from '../data/roles';
 import { motion } from 'framer-motion';
-import { 
-  User, 
-  Mail, 
-  Phone, 
-  MapPin, 
-  Shield, 
-  Hospital, 
-  Clock, 
-  Camera, 
-  Check, 
+import {
+  User,
+  Mail,
+  Phone,
+  MapPin,
+  Shield,
+  Hospital,
+  Clock,
+  Camera,
+  Check,
   Edit3,
   Award,
   Fingerprint,
@@ -95,7 +95,7 @@ const getFallbackProfileDetails = (role: string, specialty?: string) => {
 export const ProfilePage: React.FC = () => {
   const { theme, currentUser, activeRole } = useApp();
   const userKey = `profile_override_${currentUser?.email || 'guest'}`;
-  
+
   const fallback = getFallbackProfileDetails(activeRole, currentUser?.specialty);
 
   // Helper to load initial values from localStorage override if exists
@@ -106,7 +106,7 @@ export const ProfilePage: React.FC = () => {
         const parsed = JSON.parse(saved);
         if (parsed[key] !== undefined && parsed[key] !== null) return parsed[key];
       }
-    } catch {}
+    } catch { }
     return defaultVal;
   };
 
@@ -121,7 +121,7 @@ export const ProfilePage: React.FC = () => {
   const [showSaved, setShowSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
-  
+
   const [customAvatar, setCustomAvatar] = useState(() => getInitialVal('avatar', ''));
 
   const [profileData, setProfileData] = useState<ProfileData | null>(null);
@@ -164,7 +164,7 @@ export const ProfilePage: React.FC = () => {
         profile_image: profileImagePayload
       };
 
-      const response = await fetch('http://13.51.235.51:8000/api/v1/auth/profile', {
+      const response = await fetch('https://api-testing.nexacare360.com/api/v1/auth/profile', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -241,7 +241,7 @@ export const ProfilePage: React.FC = () => {
         if (res && res.success && res.data) {
           const data = res.data as any;
           setProfileData(data);
-          
+
           // Only update UI states if no user-defined local storage override exists
           const hasLocal = localStorage.getItem(userKey);
           if (!hasLocal) {
@@ -286,7 +286,7 @@ export const ProfilePage: React.FC = () => {
     setShowSaved(true);
     setApiError(null);
     setIsSaving(true);
-    
+
     // Always persist to localStorage as cache/fallback
     try {
       const payload = {
@@ -307,7 +307,7 @@ export const ProfilePage: React.FC = () => {
     // Call API to save changes on backend
     try {
       const token = localStorage.getItem('access_token') || '';
-      
+
       let profileImagePayload = '';
       if (customAvatar === 'removed') {
         profileImagePayload = '';
@@ -327,7 +327,7 @@ export const ProfilePage: React.FC = () => {
         profile_image: profileImagePayload
       };
 
-      const response = await fetch('http://13.51.235.51:8000/api/v1/auth/profile', {
+      const response = await fetch('https://api-testing.nexacare360.com/api/v1/auth/profile', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -409,20 +409,20 @@ export const ProfilePage: React.FC = () => {
   const cleanCustom = customAvatar && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanProfile = profileData?.profile_image && profileData.profile_image !== 'string' && profileData.profile_image !== 'null' && !profileData.profile_image.includes('/media/null') ? profileData.profile_image : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
-  
+
   const avatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
 
   return (
     <div className="space-y-8 text-left max-w-4xl">
-      
+
       {/* Profile Header Card */}
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         className="p-8 rounded-2xl border bg-[#0b0f19]/70 border-white/5 relative overflow-hidden"
       >
         <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-r from-indigo-600/20 via-purple-600/20 to-emerald-600/20" />
-        
+
         <div className="relative flex flex-col sm:flex-row items-start sm:items-end gap-6 pt-16">
           <div className="relative group">
             <input
@@ -433,9 +433,9 @@ export const ProfilePage: React.FC = () => {
               onChange={handlePhotoUpload}
             />
             {avatarSrc && avatarSrc !== 'removed' ? (
-              <img 
-                src={avatarSrc} 
-                alt="Profile" 
+              <img
+                src={avatarSrc}
+                alt="Profile"
                 className="h-24 w-24 rounded-2xl object-cover ring-4 ring-[#0b0f19] shadow-2xl"
               />
             ) : (
@@ -443,9 +443,8 @@ export const ProfilePage: React.FC = () => {
                 <User size={40} />
               </div>
             )}
-            <span className={`absolute bottom-1 right-1 h-4 w-4 rounded-full ring-2 ring-[#0b0f19] ${
-              (profileData?.is_active ?? true) ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
-            }`} />
+            <span className={`absolute bottom-1 right-1 h-4 w-4 rounded-full ring-2 ring-[#0b0f19] ${(profileData?.is_active ?? true) ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'
+              }`} />
           </div>
 
           <div className="flex-1">
@@ -459,11 +458,10 @@ export const ProfilePage: React.FC = () => {
                 <Hospital size={12} />
                 {currentUser?.hospitalName || 'NexaCare Network'}
               </span>
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                (profileData?.is_verified ?? true)
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${(profileData?.is_verified ?? true)
                   ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
                   : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
-              }`}>
+                }`}>
                 <Award size={12} />
                 {(profileData?.is_verified ?? true) ? 'Verified Professional' : 'Verification Pending'}
               </span>
@@ -518,11 +516,11 @@ export const ProfilePage: React.FC = () => {
 
       {/* Profile Details Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        
+
         {/* Personal Information */}
         <div className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-5">
           <h4 className="font-bold text-sm uppercase tracking-wider text-white">Personal Information</h4>
-          
+
           <div className="space-y-4">
             <div className="space-y-1.5">
               <label className="text-[9px] uppercase font-bold text-slate-400 flex items-center gap-1.5"><User size={10} /> Full Name</label>
@@ -643,11 +641,10 @@ export const ProfilePage: React.FC = () => {
                     </span>
                   </div>
                 </div>
-                <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${
-                  (profileData?.is_active ?? true)
+                <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${(profileData?.is_active ?? true)
                     ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
                     : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-                }`}>
+                  }`}>
                   {(profileData?.is_active ?? true) ? 'Active' : 'Inactive'}
                 </span>
               </div>
@@ -664,7 +661,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[9px] font-bold">Online</span>
               </div>
-              
+
               <div className="p-3 rounded-xl bg-black/20 border border-white/5 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <Shield size={16} className="text-indigo-400" />

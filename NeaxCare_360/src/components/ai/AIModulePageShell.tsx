@@ -24,6 +24,8 @@ interface AIModulePageShellProps {
   sidebar: ReactNode;
   empty?: boolean;
   emptyMessage?: string;
+  mainColSpan?: string;
+  sidebarColSpan?: string;
 }
 
 const colorMap: Record<string, string> = {
@@ -50,6 +52,8 @@ export function AIModulePageShell({
   sidebar,
   empty,
   emptyMessage = 'No data available for this module.',
+  mainColSpan = 'lg:col-span-7',
+  sidebarColSpan = 'lg:col-span-5',
 }: AIModulePageShellProps) {
   const [loading, setLoading] = useState(true);
 
@@ -145,8 +149,8 @@ export function AIModulePageShell({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 space-y-6">{main}</div>
-          <div className="lg:col-span-5 space-y-6">{sidebar}</div>
+          <div className={`${mainColSpan} space-y-6`}>{main}</div>
+          <div className={`${sidebarColSpan} space-y-6`}>{sidebar}</div>
         </div>
       )}
     </div>

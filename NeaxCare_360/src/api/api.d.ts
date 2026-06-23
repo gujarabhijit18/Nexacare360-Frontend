@@ -1280,6 +1280,7 @@ export declare const listLabCriticalAlertsApi: (params?: {
   pages: number;
 } | LabCriticalAlert[]>>;
 
+<<<<<<< HEAD
 export interface VitalsPayload {
   temperature: number;
   blood_pressure: string;
@@ -1345,12 +1346,53 @@ export interface Nurse {
 
 export interface PaginatedNurses {
   items: Nurse[];
+=======
+export interface Staff {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  staff_code: string;
+  department_id: number;
+  role_name: string;
+  status: number;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  department?: Department | null;
+  role?: any;
+}
+
+export interface StaffCreatePayload {
+  full_name: string;
+  email: string;
+  phone?: string;
+  staff_code: string;
+  department_id: number;
+  role_name: string;
+  status?: number;
+}
+
+export interface StaffUpdatePayload {
+  full_name?: string;
+  phone?: string;
+  email?: string;
+  staff_code?: string;
+  department_id?: number;
+  role_name?: string;
+  status?: number;
+}
+
+export interface PaginatedStaff {
+  items: Staff[];
+>>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
   total: number;
   page: number;
   size: number;
   pages: number;
 }
 
+<<<<<<< HEAD
 export declare const listNursesApi: (params?: {
   page?: number;
   size?: number;
@@ -1374,6 +1416,281 @@ export interface CreateNursePayload {
 export declare const createNurseApi: (
   payload: CreateNursePayload
 ) => Promise<ApiResponse<Nurse>>;
+=======
+export interface StaffDashboardStats {
+  total_staff: number;
+  active_staff: number;
+  inactive_staff: number;
+}
+
+export declare const listStaffApi: (params?: {
+  page?: number;
+  size?: number;
+  q?: string;
+  department_id?: number;
+  status?: number;
+}) => Promise<ApiResponse<PaginatedStaff>>;
+
+export declare const getStaffDashboardStatsApi: () => Promise<ApiResponse<StaffDashboardStats>>;
+
+export declare const getStaffByDepartmentApi: (
+  department_id: number | string
+) => Promise<ApiResponse<Staff[]>>;
+
+export declare const getStaffByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<Staff>>;
+
+export declare const createStaffApi: (
+  payload: StaffCreatePayload
+) => Promise<ApiResponse<Staff>>;
+
+export declare const updateStaffApi: (
+  id: number | string,
+  payload: StaffUpdatePayload
+) => Promise<ApiResponse<Staff>>;
+
+export declare const deleteStaffApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export declare const updateStaffStatusApi: (
+  id: number | string,
+  payload: { status: number }
+) => Promise<ApiResponse<Staff>>;
+
+export interface TransactionHistoryEntry {
+  id: number;
+  event_type: string;
+  reference_no: string;
+  description: string;
+  amount: number;
+  status: string;
+  source_module: string;
+  source_id: number;
+  event_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedTransactionHistories {
+  items: TransactionHistoryEntry[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface TransactionHistorySummary {
+  total_income: number;
+  total_expense: number;
+  net_cash_flow: number;
+  total_refunds: number;
+  total_receivables: number;
+  event_counts?: Record<string, number>;
+}
+
+export declare const listTransactionHistoriesApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+}) => Promise<ApiResponse<PaginatedTransactionHistories>>;
+
+export declare const getTransactionHistorySummaryApi: () => Promise<ApiResponse<TransactionHistorySummary>>;
+
+export declare const getTransactionHistoryByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<TransactionHistoryEntry>>;
+
+export interface AccountantDashboardData {
+  total_bills: number;
+  paid_bills: number;
+  pending_bills: number;
+  overdue_bills: number;
+  total_revenue: number;
+  total_billed: number;
+  pending_amount: number;
+  today_collection: number;
+  monthly_revenue: number;
+  yearly_revenue: number;
+  total_payments: number;
+  total_refunds: number;
+  insurance_claims: number;
+  pending_claims: number;
+  approved_claims: number;
+}
+
+export declare const getAccountantDashboardApi: () => Promise<ApiResponse<AccountantDashboardData>>;
+
+export interface CreateExpensePayload {
+  category_id: number;
+  vendor_id: number | null;
+  amount: number;
+  description: string;
+  expense_date: string;
+  status: string;
+}
+
+export declare const createExpenseApi: (
+  payload: CreateExpensePayload
+) => Promise<ApiResponse<any>>;
+
+export interface ExpenseCategoryBackend {
+  id: number;
+  name: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExpenseVendorBackend {
+  id: number;
+  name: string;
+  vendor_type?: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  gst_number?: string;
+  service_type?: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PaginatedExpenseCategories {
+  items: ExpenseCategoryBackend[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listExpenseCategoriesApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedExpenseCategories>>;
+
+export declare const listExpenseVendorsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{ items: ExpenseVendorBackend[], total: number } | ExpenseVendorBackend[]>>;
+
+export interface ExpenseBackend {
+  id: number;
+  category_id: number;
+  vendor_id?: number | null;
+  amount: number;
+  description: string;
+  expense_date: string;
+  status: string;
+  category?: ExpenseCategoryBackend;
+  vendor?: ExpenseVendorBackend;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedExpenses {
+  items: ExpenseBackend[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listExpensesApi: (params?: {
+  page?: number;
+  size?: number;
+  sort_by?: string;
+  sort_order?: string;
+}) => Promise<ApiResponse<PaginatedExpenses>>;
+
+export declare const getExpenseByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<ExpenseBackend>>;
+
+export declare const updateExpenseApi: (
+  id: number | string,
+  payload: Partial<CreateExpensePayload>
+) => Promise<ApiResponse<ExpenseBackend>>;
+
+export declare const deleteExpenseApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const getExpenseCategoryByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
+export declare const updateExpenseCategoryApi: (
+  id: number | string,
+  payload: Partial<CreateExpenseCategoryPayload>
+) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
+export declare const deleteExpenseCategoryApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export interface VendorPaymentBackend {
+  id: number;
+  vendor_id: number;
+  expense_id?: number | null;
+  amount: number;
+  payment_method: string;
+  payment_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaginatedVendorPayments {
+  items: VendorPaymentBackend[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listVendorPaymentsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedVendorPayments>>;
+
+export interface CreateExpenseCategoryPayload {
+  name: string;
+  description: string;
+}
+
+export declare const createExpenseCategoryApi: (
+  payload: CreateExpenseCategoryPayload
+) => Promise<ApiResponse<ExpenseCategoryBackend>>;
+
+export interface CreateVendorPaymentPayload {
+  vendor_id: number;
+  expense_id: number;
+  amount: number;
+  payment_method: string;
+}
+
+export declare const createVendorPaymentApi: (
+  payload: CreateVendorPaymentPayload
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export interface CreateExpenseVendorPayload {
+  name: string;
+  vendor_type: string;
+  contact_person?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  gst_number?: string;
+  service_type?: string;
+}
+
+export declare const createExpenseVendorApi: (
+  payload: CreateExpenseVendorPayload
+) => Promise<ApiResponse<ExpenseVendorBackend>>;
+>>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
 
 declare const api: any;
 export default api;

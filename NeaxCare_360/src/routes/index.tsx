@@ -32,19 +32,9 @@ import { LabReportsPage } from '@/pages/LabReportsPage';
 import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
-import { AIBillingSuggestionsPage } from '@/pages/ai/AIBillingSuggestionsPage';
-import { AISmartReportsPage } from '@/pages/ai/AISmartReportsPage';
-import { AIPatientFollowupPage } from '@/pages/ai/AIPatientFollowupPage';
-import { AIPrescriptionOCRPage } from '@/pages/ai/AIPrescriptionOCRPage';
-import { AIClaimVerificationPage } from '@/pages/ai/AIClaimVerificationPage';
-import { AIBedOccupancyPage } from '@/pages/ai/AIBedOccupancyPage';
-import { AIDemandForecastPage } from '@/pages/ai/AIDemandForecastPage';
-import { AISentimentAnalysisPage } from '@/pages/ai/AISentimentAnalysisPage';
-import { AIDocumentScannerPage } from '@/pages/ai/AIDocumentScannerPage';
+import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
 import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
-import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
-import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
-import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
+import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
 import {
   PharmacyBillingPage,
   PharmacyDashboardPage,
@@ -167,19 +157,9 @@ export function AppRoutes() {
         <Route path="lab-analytics" element={<LabAnalyticsPage />} />
         <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
-        <Route path="ai-billing" element={<AIBillingSuggestionsPage />} />
-        <Route path="ai-smart-reports" element={<AISmartReportsPage />} />
-        <Route path="ai-followup" element={<AIPatientFollowupPage />} />
-        <Route path="ai-prescription-ocr" element={<AIPrescriptionOCRPage />} />
-        <Route path="ai-claims" element={<AIClaimVerificationPage />} />
-        <Route path="ai-bed-prediction" element={<AIBedOccupancyPage />} />
-        <Route path="ai-demand-forecast" element={<AIDemandForecastPage />} />
-        <Route path="ai-sentiment" element={<AISentimentAnalysisPage />} />
-        <Route path="ai-ocr" element={<AIDocumentScannerPage />} />
+        <Route path="ai-message-reminder" element={<AIMessageReminderPage />} />
         <Route path="ai-whatsapp" element={<AIWhatsAppAutoReplyPage />} />
-        <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
-        <Route path="ai-insights" element={<AIDashboardInsightsPage />} />
-        <Route path="ai-revenue-forecast" element={<AIRevenueForecastPage />} />
+        <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />
       </Route>
       <Route path="*" element={<RootRedirect />} />
     </Routes>

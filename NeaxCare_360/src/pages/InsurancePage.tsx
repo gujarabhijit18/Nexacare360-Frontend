@@ -9,7 +9,9 @@ import {
     FileCheck,
     Check,
     AlertCircle,
-    FileText
+    FileText,
+    Edit,
+    Ban
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 
@@ -20,7 +22,7 @@ interface InsuranceClaim {
     provider: string;
     date: string;
     amount: number;
-    status: 'Pending' | 'Approved' | 'Rejected';
+    status: 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
     settlementDate?: string;
     settlementAmount?: number;
     notes?: string;
@@ -62,6 +64,8 @@ export const InsurancePage: React.FC = () => {
     const [newClaimDate, setNewClaimDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [newClaimAmount, setNewClaimAmount] = useState('');
 
+    const [editingClaim, setEditingClaim] = useState<InsuranceClaim | null>(null);
+
     // Settlement Processing
     const [settleAmount, setSettleAmount] = useState('');
 
@@ -81,22 +85,59 @@ export const InsurancePage: React.FC = () => {
             return;
         }
 
-        const claim: InsuranceClaim = {
-            id: `CLM-${1000 + claims.length + 1}`,
-            patientName: newClaimPatient,
-            policyNumber: newClaimPolicy,
-            provider: newClaimProvider,
-            date: newClaimDate,
-            amount: Number(newClaimAmount),
-            status: 'Pending'
-        };
+        if (editingClaim) {
+            setClaims(prev => prev.map(c => c.id === editingClaim.id ? {
+                ...c,
+                patientName: newClaimPatient,
+                policyNumber: newClaimPolicy,
+                provider: newClaimProvider,
+                date: newClaimDate,
+                amount: Number(newClaimAmount)
+            } : c));
+            triggerToast('Claim updated successfully', 'success');
+        } else {
+            const claim: InsuranceClaim = {
+                id: `CLM-${1000 + claims.length + 1}`,
+                patientName: newClaimPatient,
+                policyNumber: newClaimPolicy,
+                provider: newClaimProvider,
+                date: newClaimDate,
+                amount: Number(newClaimAmount),
+                status: 'Pending'
+            };
 
-        setClaims(prev => [claim, ...prev]);
-        triggerToast('Claim recorded successfully', 'success');
+            setClaims(prev => [claim, ...prev]);
+            triggerToast('Claim recorded successfully', 'success');
+        }
+
         setShowClaimModal(false);
+        setEditingClaim(null);
         setNewClaimPatient('');
         setNewClaimPolicy('');
         setNewClaimAmount('');
+    };
+
+    const handleCloseClaimModal = () => {
+        setShowClaimModal(false);
+        setEditingClaim(null);
+        setNewClaimPatient('');
+        setNewClaimPolicy('');
+        setNewClaimAmount('');
+    };
+
+    const handleStartEditClaim = (claim: InsuranceClaim) => {
+        setEditingClaim(claim);
+        setNewClaimPatient(claim.patientName);
+        setNewClaimPolicy(claim.policyNumber);
+        setNewClaimProvider(claim.provider);
+        setNewClaimDate(claim.date);
+        setNewClaimAmount(String(claim.amount));
+        setShowClaimModal(true);
+    };
+
+    const handleCancelClaim = (id: string) => {
+        setClaims(prev => prev.map(c => c.id === id ? { ...c, status: 'Cancelled' as const } : c));
+        triggerToast('Claim cancelled successfully', 'success');
     };
 
     const handleProcessSettlement = (claimId: string, status: 'Approved' | 'Rejected', amount?: number) => {
@@ -215,18 +256,43 @@ export const InsurancePage: React.FC = () => {
                                             <td className="py-3 px-3">
                                                 <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${claim.status === 'Approved' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
                                                         claim.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                            'bg-rose-50 text-rose-600 border-rose-200'
+                                                        claim.status === 'Cancelled' ? 'bg-slate-100 text-slate-500 border-slate-200' :
+                                                        'bg-rose-50 text-rose-600 border-rose-200'
                                                     }`}>
                                                     {claim.status}
                                                 </span>
                                             </td>
                                             <td className="py-3 px-3 text-right">
-                                                <button
-                                                    onClick={() => setSelectedClaim(claim)}
-                                                    className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
-                                                >
-                                                    <Eye size={13} />
-                                                </button>
+                                                <div className="flex justify-end gap-1.5">
+                                                    <button
+                                                        onClick={() => {
+                                                            setSelectedClaim(claim);
+                                                            triggerToast('Viewing claim details', 'success');
+                                                        }}
+                                                        className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
+                                                        title="View Details"
+                                                    >
+                                                        <Eye size={13} />
+                                                    </button>
+                                                    {claim.status === 'Pending' && (
+                                                        <>
+                                                            <button
+                                                                onClick={() => handleStartEditClaim(claim)}
+                                                                className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                title="Edit Claim"
+                                                            >
+                                                                <Edit size={13} />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => handleCancelClaim(claim.id)}
+                                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                title="Cancel / Withdraw Claim"
+                                                            >
+                                                                <Ban size={13} />
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -246,14 +312,16 @@ export const InsurancePage: React.FC = () => {
             <AnimatePresence>
                 {showClaimModal && (
                     <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={() => setShowClaimModal(false)} />
+                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={handleCloseClaimModal} />
                         <motion.div
                             initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
                             className="fixed inset-0 m-auto w-[90%] md:w-[600px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 shadow-2xl"
                         >
                             <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">New Insurance Claim</h3>
-                                <button onClick={() => setShowClaimModal(false)} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
+                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
+                                    {editingClaim ? 'Edit Insurance Claim' : 'New Insurance Claim'}
+                                </h3>
+                                <button onClick={handleCloseClaimModal} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
                             </div>
                             <form onSubmit={handleRecordClaim} className="space-y-4">
                                 <div className="grid grid-cols-2 gap-4">
@@ -287,8 +355,10 @@ export const InsurancePage: React.FC = () => {
                                     <input type="number" required min="0.01" step="0.01" value={newClaimAmount} onChange={e => setNewClaimAmount(e.target.value)} className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 font-mono font-bold text-slate-900 mt-1" />
                                 </div>
                                 <div className="pt-4 flex gap-3">
-                                    <button type="button" onClick={() => setShowClaimModal(false)} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
-                                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">Submit Claim</button>
+                                    <button type="button" onClick={handleCloseClaimModal} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
+                                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
+                                        {editingClaim ? 'Save Changes' : 'Submit Claim'}
+                                    </button>
                                 </div>
                             </form>
                         </motion.div>

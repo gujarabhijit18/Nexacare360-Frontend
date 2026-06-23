@@ -886,63 +886,86 @@ export const downloadLabReportApi = async (id) => {
   }
 };
 
-export const recordPatientVitalsApi = async (nurseId, patientId, payload) => {
-  console.log("Mocked recordPatientVitalsApi", { nurseId, patientId, payload });
-  return {
-    success: true,
-    message: "Patient vitals recorded successfully",
-    data: {
-      id: Date.now(),
-      nurse_id: Number(nurseId),
-      patient_id: Number(patientId),
-      ...payload,
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }
-  };
-};
+// STAFF
+export const listStaffApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/staff", { params }));
 
-export const listNursesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/nurses", { params }));
+export const getStaffDashboardStatsApi = async () =>
+  handleApiRequest(() => api.get("/staff/dashboard/stats"));
 
-export const searchNursesApi = async (params = {}) => {
-  const { _retried, ...clean } = params;
-  try {
-    return await handleApiRequest(() =>
-      api.get("/nurses/search", {
-        params: { ...clean, q: clean.q ?? clean.search },
-      })
-    );
-  } catch (error) {
-    if (clean.q && !_retried) {
-      return searchNursesApi({
-        ...clean,
-        search: clean.q,
-        q: undefined,
-        _retried: true,
-      });
-    }
-    throw error;
-  }
-};
+export const getStaffByDepartmentApi = async (department_id) =>
+  handleApiRequest(() => api.get(`/staff/department/${department_id}`));
 
-export const createNurseApi = async (payload) =>
-  handleApiRequest(() => api.post("/nurses", payload));
+export const getStaffByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/staff/${id}`));
 
-export const listNurseTasksApi = async (nurseId) => {
-  console.log("Mocked listNurseTasksApi for nurseId", nurseId);
-  return {
-    success: true,
-    message: "Nurse tasks retrieved successfully",
-    data: {
-      items: [],
-      total: 0,
-      page: 1,
-      size: 20,
-      pages: 1
-    }
-  };
-};
+export const createStaffApi = async (payload) =>
+  handleApiRequest(() => api.post("/staff", payload));
+
+export const updateStaffApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/staff/${id}`, payload));
+
+export const deleteStaffApi = async (id) =>
+  handleApiRequest(() => api.delete(`/staff/${id}`));
+
+export const updateStaffStatusApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
+
+// TRANSACTION HISTORY ENDPOINTS
+export const listTransactionHistoriesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/transaction-history", { params }));
+
+export const getTransactionHistorySummaryApi = async () =>
+  handleApiRequest(() => api.get("/transaction-history/summary"));
+
+export const getTransactionHistoryByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/transaction-history/${id}`));
+
+// ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
+export const getAccountantDashboardApi = async () =>
+  handleApiRequest(() => api.get("/accountant/dashboard"));
+
+export const createExpenseApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses", payload));
+
+export const listExpenseCategoriesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/categories", { params }));
+
+export const listExpenseVendorsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/vendors", { params }));
+
+export const listExpensesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses", { params }));
+
+export const listVendorPaymentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/vendor-payments", { params }));
+
+export const createExpenseCategoryApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses/categories", payload));
+
+export const getExpenseByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/${id}`));
+
+export const updateExpenseApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/${id}`, payload));
+
+export const deleteExpenseApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/${id}`));
+
+export const getExpenseCategoryByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/categories/${id}`));
+
+export const updateExpenseCategoryApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/categories/${id}`, payload));
+
+export const deleteExpenseCategoryApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/categories/${id}`));
+
+export const createVendorPaymentApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses/vendor-payments", payload));
+
+export const createExpenseVendorApi = async (payload) =>
+  handleApiRequest(() => api.post("/vendors", payload));
 
 export default api;
 

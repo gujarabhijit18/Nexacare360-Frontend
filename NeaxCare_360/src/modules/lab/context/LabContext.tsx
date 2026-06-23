@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { TestOrder, Sample, TestResult, Report, ResultShareLog, CriticalAlert, TestRegistration, PatientInfo } from '../types';
 import { mockTestOrders, mockSamples, mockTestResults, mockReports, mockResultShares, mockCriticalAlerts } from '../data/mockData';
 import { useApp } from '@/context/AppContext';
@@ -35,10 +36,10 @@ const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[]): TestOrder
 
 const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]): Sample => {
   const matchedOrder = testOrdersList.find(o => Number(o.dbId) === Number(apiSample.test_order_id));
-  
+
   let orderId = `ORD-${apiSample.test_order_id}`;
   let patientName = `Patient #${apiSample.test_order_id}`;
-  
+
   if (matchedOrder) {
     orderId = matchedOrder.id;
     patientName = matchedOrder.patientName;
@@ -71,7 +72,7 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
       }
     }
   }
-  
+
   if (!collectedBy) {
     collectedBy = apiSample.collected_by ? `Technician #${apiSample.collected_by}` : 'System Migrated';
   }
@@ -130,10 +131,10 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
 
 const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]): TestResult => {
   const matchedOrder = testOrdersList.find(o => Number(o.dbId) === Number(apiResult.test_order_id));
-  
+
   let orderId = `ORD-${apiResult.test_order_id}`;
   let testName = apiResult.parameter_name || 'Lab Test';
-  
+
   if (matchedOrder) {
     orderId = matchedOrder.id;
     testName = matchedOrder.testType || testName;
@@ -143,7 +144,7 @@ const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]):
   const processedDate = apiResult.entered_at ? apiResult.entered_at.split('T')[0] : todayStr;
 
   const abnormalFlag = apiResult.is_critical ? 'Critical' : 'Normal';
-  
+
   return {
     id: `RES-${apiResult.id}`,
     orderId,
@@ -167,7 +168,7 @@ const mapApiLabReportToFrontend = (
   patientsList: any[]
 ): Report => {
   const matchedOrder = testOrdersList.find(o => Number(o.dbId) === Number(apiReport.test_order_id));
-  
+
   let orderId = `ORD-${apiReport.test_order_id}`;
   let patientId = '';
   let patientName = 'Unknown Patient';
@@ -176,14 +177,14 @@ const mapApiLabReportToFrontend = (
   let patientContact = '';
   let doctorName = 'Dr. Alexander Ross';
   let testName = 'Lab Test';
-  
+
   if (matchedOrder) {
     orderId = matchedOrder.id;
     patientId = matchedOrder.patientId;
     patientName = matchedOrder.patientName;
     doctorName = matchedOrder.doctorName;
     testName = matchedOrder.testType;
-    
+
     const patient = patientsList.find(p => String(p.id) === String(patientId));
     if (patient) {
       patientContact = patient.phone || '';
@@ -320,7 +321,7 @@ interface LabContextType {
 
   updateOrderStatus: (orderId: string, status: TestOrder['status']) => void;
   cancelOrder: (orderId: string) => void;
-  
+
   collectSample: (
     sampleId: string,
     collectedBy: string,
@@ -328,9 +329,9 @@ interface LabContextType {
     condition: Sample['condition'],
     sampleType: Sample['sampleType']
   ) => Promise<void>;
-  
+
   updateSampleStatus: (sampleId: string, status: Sample['status']) => void;
-  
+
   saveTestResult: (resultData: {
     orderId: string;
     testName: string;
@@ -344,12 +345,12 @@ interface LabContextType {
   }) => Promise<void>;
 
   submitForApproval: (orderId: string) => Promise<void>;
-  
+
   generateReport: (orderId: string, resultSummary: string) => Promise<void>;
   approveReport: (reportId: string, approvedBy: string) => Promise<void>;
   rejectReport: (reportId: string, rejectedBy: string, remarks?: string) => Promise<void>;
   downloadReport: (reportId: string) => Promise<void>;
-  
+
   shareReport: (shareData: {
     reportId: string;
     recipientName: string;
@@ -368,6 +369,7 @@ const LOCAL_STORAGE_PREFIX = 'nexacare_lab_';
 
 export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { addPatient, patients, currentUser } = useApp();
+  const location = useLocation();
 
   const [testOrders, setTestOrders] = useState<TestOrder[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}orders`);
@@ -403,6 +405,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [apiPatients, setApiPatients] = useState<any[]>([]);
   const [apiTests, setApiTests] = useState<any[]>([]);
 
+  const isLabPage = location.pathname.includes('lab') || (currentUser?.role === 'lab' && location.pathname.includes('dashboard'));
+
   useEffect(() => {
     const loadBackendData = async () => {
       if (!hasApiAccessToken()) {
@@ -423,7 +427,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const loadedTests = testsRes?.data?.items || [];
         setApiPatients(loadedPatients);
         setApiTests(loadedTests);
-        
+
         const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
           listLabOrdersApi({ page: 1, size: 200 }),
           listLabPendingTestsApi({ page: 1, size: 500 }),
@@ -454,7 +458,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             allLoadedOrders.push(co);
           }
         });
-        
+
         const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, loadedPatients));
         setTestOrders(mapped);
 
@@ -522,9 +526,11 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLoading(false);
       }
     };
-    
-    loadBackendData();
-  }, [currentUser]);
+
+    if (currentUser && isLabPage) {
+      loadBackendData();
+    }
+  }, [currentUser, isLabPage]);
 
   // Sync to localStorage
   useEffect(() => {
@@ -578,7 +584,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const names = patientData.name.trim().split(/\s+/);
         const firstName = names[0] || 'Patient';
         const lastName = names.slice(1).join(' ') || '';
-        
+
         const birthYear = new Date().getFullYear() - patientData.age;
         const dobStr = `${birthYear}-01-01`;
 
@@ -759,7 +765,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }) => {
     const todayStr = new Date().toISOString().split('T')[0];
     const orderId = `ORD-${1000 + testOrders.length + 1}`;
-    
+
     // Find patient ID if patientName matches
     const matchPatient = apiPatients.find(p => {
       const fName = p.first_name || '';
@@ -767,9 +773,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const fullName = `${fName} ${lName}`.trim().toLowerCase();
       return fullName === orderData.patientName.toLowerCase() || p.name?.toLowerCase() === orderData.patientName.toLowerCase();
     });
-    
+
     const backendPatientId = matchPatient ? matchPatient.id : 5;
-    
+
     const matchTest = apiTests.find(
       t => t.test_name.toLowerCase() === orderData.testType.toLowerCase()
     );
@@ -1052,7 +1058,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const summaryText = result
             ? `Patient ${order.testType} test completed. Parameter: ${result.testName}, Value: ${result.resultValue} ${result.unit || ''}, Normal Range: ${result.normalRange || 'N/A'}.${result.remarks ? ' Remarks: ' + result.remarks : ''}`
             : `Patient ${order.testType} test completed. Results recorded.`;
-          
+
           const payload = {
             test_order_id: Number(dbOrderId),
             summary: summaryText
@@ -1291,7 +1297,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const downloadReport = async (reportId: string) => {
     const reportObj = reports.find(r => r.id === reportId);
     if (!reportObj) throw new Error('Report not found');
-    
+
     if (hasApiAccessToken()) {
       const dbId = reportObj.dbId;
       if (dbId && !isNaN(Number(dbId))) {
@@ -1312,7 +1318,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
     }
-    
+
     // Fallback local mock download:
     const dummyContent = `<html><body><h1>Lab Report ${reportObj.id}</h1><p>Patient: ${reportObj.patientName}</p><p>Summary: ${reportObj.resultSummary}</p></body></html>`;
     const blob = new Blob([dummyContent], { type: 'text/html' });
@@ -1408,7 +1414,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
         setSamples(prev => {
           const merged = [...prev];
-          
+
           mappedSamples.forEach((ms: Sample) => {
             const idx = merged.findIndex(s => s.id === ms.id || s.orderId === ms.orderId);
             if (idx >= 0) {

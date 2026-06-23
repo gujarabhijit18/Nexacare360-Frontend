@@ -193,7 +193,7 @@ export function LabReportsPage() {
 
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // Simple Validation
     const errors: Record<string, string> = {};
     if (!testName.trim()) errors.testName = 'Test name is required';
@@ -218,7 +218,7 @@ export function LabReportsPage() {
         normal_range: normalRange,
         is_active: isActive
       };
-      
+
       if (editTest) {
         const res = await updateLabTestApi(editTest.id, payload);
         if (res?.success && res?.data) {
@@ -271,16 +271,14 @@ export function LabReportsPage() {
     try {
       const res = await deleteLabTestApi(deleteConfirm.id);
       if (res?.success) {
-        setTests((prev) => prev.filter((t) => t.id !== deleteConfirm.id));
-        showToast('Lab test deleted successfully.', 'success');
+        showToast('Report deleted successfully', 'success');
+        fetchTests();
       } else {
-        // Fallback local deletion
-        setTests((prev) => prev.filter((t) => t.id !== deleteConfirm.id));
-        showToast('Lab test deleted locally.', 'success');
+        showToast('Failed to delete report. Please try again.', 'error');
       }
     } catch (err) {
       console.error('Failed to delete lab test:', err);
-      showToast(getApiErrorMessage(err), 'error');
+      showToast('Failed to delete report. Please try again.', 'error');
     } finally {
       setDeleteConfirm(null);
     }
@@ -623,9 +621,8 @@ export function LabReportsPage() {
                     <select
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
-                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${
-                        formErrors.category ? 'border-rose-400' : 'border-slate-200'
-                      }`}
+                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.category ? 'border-rose-400' : 'border-slate-200'
+                        }`}
                       required
                     >
                       <option value="">Select Category</option>
@@ -765,11 +762,10 @@ export function LabReportsPage() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
-        }`}>
+        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
+          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
+          : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
+          }`}>
           {toast.type === 'error' && <AlertCircle size={14} />}
           <span>{toast.message}</span>
         </div>
