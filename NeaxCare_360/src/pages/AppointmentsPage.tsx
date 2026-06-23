@@ -195,7 +195,7 @@ export const AppointmentsPage: React.FC = () => {
   useEffect(() => {
     const loadDropdownData = async () => {
       try {
-        const patientsRes = await listPatientsApi({ page: 1, size: 100 });
+        const patientsRes = await listPatientsApi({ page: 1, size: 500 });
         if (patientsRes?.success && patientsRes?.data?.items) {
           setDbPatients(patientsRes.data.items);
           if (patientsRes.data.items.length > 0) {
@@ -203,7 +203,7 @@ export const AppointmentsPage: React.FC = () => {
           }
         }
 
-        const doctorsRes = await listDoctorsApi({ page: 1, size: 100 });
+        const doctorsRes = await listDoctorsApi({ page: 1, size: 500 });
         if (doctorsRes?.success && doctorsRes?.data?.items) {
           setDbDoctors(doctorsRes.data.items);
           if (doctorsRes.data.items.length > 0) {
@@ -344,11 +344,11 @@ export const AppointmentsPage: React.FC = () => {
       setLoading(true);
       const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
       if (res?.success) {
-        showStatus('Appointment confirmed successfully!', 'success');
+        showStatus('Appointment visit completed successfully!', 'success');
         if (selectedApptDetails && selectedApptDetails.id === apptId) {
           setSelectedApptDetails({
             ...selectedApptDetails,
-            status: 'Scheduled',
+            status: 'Completed',
           });
         }
         fetchAppointmentsData();
@@ -432,10 +432,22 @@ export const AppointmentsPage: React.FC = () => {
       });
       if (res?.success) {
         showStatus('Appointment rescheduled successfully!', 'success');
+
+        let displayTime = formattedTime;
+        if (displayTime.includes(':')) {
+          const parts = displayTime.split(':');
+          let hr = parseInt(parts[0], 10);
+          const min = parts[1];
+          const ampm = hr >= 12 ? 'PM' : 'AM';
+          hr = hr % 12;
+          if (hr === 0) hr = 12;
+          displayTime = `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
+        }
+
         setSelectedApptDetails({
           ...selectedApptDetails,
           date: rescheduleDate,
-          time: rescheduleTime,
+          time: displayTime,
           notes: rescheduleNotes,
         });
         setShowRescheduleModal(false);
@@ -808,8 +820,8 @@ export const AppointmentsPage: React.FC = () => {
                     key={idx}
                     onClick={() => setSelectedDate(day)}
                     className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all hover:bg-slate-50 hover:border-indigo-400 ${isSelected
-                        ? 'border-indigo-500 bg-indigo-50/20 ring-2 ring-indigo-500/10'
-                        : 'border-slate-200 bg-white'
+                      ? 'border-indigo-500 bg-indigo-50/20 ring-2 ring-indigo-500/10'
+                      : 'border-slate-200 bg-white'
                       }`}
                   >
                     <span className={`text-[9px] uppercase font-extrabold tracking-wider ${isToday ? 'text-indigo-600 font-black' : 'text-slate-400'
@@ -861,14 +873,14 @@ export const AppointmentsPage: React.FC = () => {
                               key={appt.id}
                               onClick={() => setSelectedApptDetails(appt)}
                               className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${isSurgery
-                                  ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
-                                  : isLab
-                                    ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
-                                    : isEmergency
-                                      ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
-                                      : isFollowUp
-                                        ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
-                                        : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
+                                ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
+                                : isLab
+                                  ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
+                                  : isEmergency
+                                    ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
+                                    : isFollowUp
+                                      ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
+                                      : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
                                 }`}
                             >
                               <div className="space-y-0.5">
@@ -883,8 +895,8 @@ export const AppointmentsPage: React.FC = () => {
                               <div className="flex items-center justify-between mt-1 pt-1 border-t border-black/[0.03]">
                                 <span className="text-[7.5px] uppercase tracking-wider font-semibold text-slate-500 truncate">{appt.doctorName}</span>
                                 <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${appt.status === 'Completed' ? 'bg-emerald-500' :
-                                    appt.status === 'In-Progress' ? 'bg-amber-500 animate-pulse' :
-                                      appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
+                                  appt.status === 'In-Progress' ? 'bg-amber-500 animate-pulse' :
+                                    appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
                                   }`} />
                               </div>
                             </div>
@@ -938,8 +950,8 @@ export const AppointmentsPage: React.FC = () => {
                       {dayName}
                     </span>
                     <span className={`text-[10px] font-black px-1.5 py-0.5 rounded-full ${isToday
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-800'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-800'
                       }`}>
                       {monthRelation} {cell.date.getDate()}
                     </span>
@@ -950,12 +962,12 @@ export const AppointmentsPage: React.FC = () => {
                       <div
                         key={appt.id}
                         className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${appt.type === 'Surgery'
-                            ? 'bg-rose-50 border-rose-200 text-rose-900'
-                            : appt.type === 'Lab Test'
-                              ? 'bg-purple-50 border-purple-200 text-purple-900'
-                              : appt.type === 'Follow-up'
-                                ? 'bg-amber-50 border-amber-200 text-amber-900'
-                                : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                          ? 'bg-rose-50 border-rose-200 text-rose-900'
+                          : appt.type === 'Lab Test'
+                            ? 'bg-purple-50 border-purple-200 text-purple-900'
+                            : appt.type === 'Follow-up'
+                              ? 'bg-amber-50 border-amber-200 text-amber-900'
+                              : 'bg-indigo-50 border-indigo-200 text-indigo-900'
                           }`}
                       >
                         {appt.time} - {appt.patientName}
@@ -1002,8 +1014,15 @@ export const AppointmentsPage: React.FC = () => {
                   {filteredAppts.map((appt) => (
                     <tr key={appt.id} className="hover:bg-slate-50/40 transition-colors">
                       <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
-                      <td className="py-4 px-4 font-bold text-slate-900">
-                        {appt.patientName}
+                      <td className="py-4 px-4">
+                        <div>
+                          <span className="font-bold text-slate-900 block">{appt.patientName}</span>
+                          {appt.symptoms && (
+                            <span className="text-[10px] text-rose-500 block mt-0.5 max-w-[200px] truncate" title={appt.symptoms}>
+                              🤒 {appt.symptoms}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-4 px-4">
                         <div>
@@ -1146,14 +1165,19 @@ export const AppointmentsPage: React.FC = () => {
                             {appt.time}
                           </span>
                           <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                              appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 font-bold' :
-                                appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                                  'bg-indigo-50 border-indigo-100 text-indigo-600'
+                            appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 font-bold' :
+                              appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                                'bg-indigo-50 border-indigo-100 text-indigo-600'
                             }`}>
                             {appt.status}
                           </span>
                         </div>
                         <h5 className="text-xs font-black text-slate-800 truncate">{appt.patientName}</h5>
+                        {appt.symptoms && (
+                          <p className="text-[10px] text-rose-500 truncate mt-0.5" title={appt.symptoms}>
+                            🤒 {appt.symptoms}
+                          </p>
+                        )}
                         <p className="text-[10px] text-slate-400 truncate mt-0.5">
                           {appt.doctorName} • {appt.room}
                         </p>
@@ -1221,9 +1245,9 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${selectedApptDetails.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                      selectedApptDetails.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 animate-pulse' :
-                        selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                          'bg-indigo-50 border-indigo-100 text-indigo-600'
+                    selectedApptDetails.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 animate-pulse' :
+                      selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                        'bg-indigo-50 border-indigo-100 text-indigo-600'
                     }`}>
                     {selectedApptDetails.status}
                   </span>
@@ -1272,8 +1296,8 @@ export const AppointmentsPage: React.FC = () => {
                   {/* Scheduled Step */}
                   <div className="flex flex-col items-center z-10">
                     <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Scheduled'
-                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
-                        : 'bg-white border-slate-200 text-slate-500'
+                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
+                      : 'bg-white border-slate-200 text-slate-500'
                       }`}>
                       1
                     </div>
@@ -1283,10 +1307,10 @@ export const AppointmentsPage: React.FC = () => {
                   {/* Checked In Step */}
                   <div className="flex flex-col items-center z-10">
                     <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${selectedApptDetails.status === 'In-Progress'
-                        ? 'bg-amber-500 border-amber-500 text-white shadow-sm ring-2 ring-amber-100 animate-pulse'
-                        : selectedApptDetails.status === 'Completed'
-                          ? 'bg-indigo-600 border-indigo-600 text-white'
-                          : 'bg-white border-slate-200 text-slate-500'
+                      ? 'bg-amber-500 border-amber-500 text-white shadow-sm ring-2 ring-amber-100 animate-pulse'
+                      : selectedApptDetails.status === 'Completed'
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white border-slate-200 text-slate-500'
                       }`}>
                       2
                     </div>
@@ -1296,8 +1320,8 @@ export const AppointmentsPage: React.FC = () => {
                   {/* Completed Step */}
                   <div className="flex flex-col items-center z-10">
                     <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Completed'
-                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
-                        : 'bg-white border-slate-200 text-slate-500'
+                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
+                      : 'bg-white border-slate-200 text-slate-500'
                       }`}>
                       3
                     </div>
@@ -1305,6 +1329,15 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {selectedApptDetails.symptoms && (
+                <div className="p-3 rounded-xl border bg-rose-50/20 border-rose-100">
+                  <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">Symptoms</span>
+                  <p className="text-[10px] leading-relaxed font-sans text-slate-700">
+                    {selectedApptDetails.symptoms}
+                  </p>
+                </div>
+              )}
 
               <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                 <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
@@ -1829,8 +1862,8 @@ export const AppointmentsPage: React.FC = () => {
                     type="button"
                     onClick={() => setStatusMessage(null)}
                     className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${statusMessage.type === 'success'
-                        ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
-                        : 'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
+                      ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                      : 'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
                       }`}
                   >
                     OK

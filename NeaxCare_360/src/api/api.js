@@ -86,7 +86,7 @@ export const getApiErrorMessage = (error) => {
   const status = error?.response?.status ?? error?.status;
   if (status === 403) {
     const detail = typeof data?.detail === "string" ? data.detail : data?.message;
-    return detail || "Access denied. Please sign in with a role that has permission for this pharmacy module.";
+    return detail || "Access denied. Please sign in with a role that has permission for this module.";
   }
   if (typeof data?.detail === "string") return data.detail;
   if (Array.isArray(data?.detail)) {
@@ -761,61 +761,91 @@ export const updateLabTestApi = async (id, payload) =>
 export const deleteLabTestApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/tests/${id}`));
 
-// TRANSACTION HISTORY ENDPOINTS
-export const listTransactionHistoriesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/transaction-history", { params }));
+export const createLabTestApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/tests", payload));
 
-export const getTransactionHistorySummaryApi = async () =>
-  handleApiRequest(() => api.get("/transaction-history/summary"));
+// LAB ORDERS
+export const listLabOrdersApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/orders", { params }));
 
-export const getTransactionHistoryByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/transaction-history/${id}`));
+export const createLabOrderApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/orders", payload));
 
-export const getAccountantDashboardApi = async () =>
-  handleApiRequest(() => api.get("/accountant/dashboard"));
+export const getLabOrderByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/lab/orders/${id}`));
 
-export const createExpenseApi = async (payload) =>
-  handleApiRequest(() => api.post("/expenses", payload));
+// LAB SAMPLES
+export const collectSampleApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/samples", payload));
 
-export const listExpenseCategoriesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/expenses/categories", { params }));
+export const listLabSamplesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/samples", { params }));
 
-export const listExpenseVendorsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/vendors", { params }));
+// LAB RESULTS
+export const enterLabResultApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/results", payload));
 
-export const listExpensesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/expenses", { params }));
+export const listLabResultsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/results", { params }));
 
-export const listVendorPaymentsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/expenses/vendor-payments", { params }));
+// LAB REPORTS
+export const createLabReportApi = async (payload) =>
+  handleApiRequest(() => api.post("/lab/reports", payload));
 
-export const createExpenseCategoryApi = async (payload) =>
-  handleApiRequest(() => api.post("/expenses/categories", payload));
+export const listLabReportsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/reports", { params }));
 
-export const getExpenseByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/expenses/${id}`));
+export const listLabPendingTestsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/pending-tests", { params }));
 
-export const updateExpenseApi = async (id, payload) =>
-  handleApiRequest(() => api.patch(`/expenses/${id}`, payload));
+export const listLabCompletedTestsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/completed-tests", { params }));
 
-export const deleteExpenseApi = async (id) =>
-  handleApiRequest(() => api.delete(`/expenses/${id}`));
+export const listLabCriticalAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/critical-alerts", { params }));
 
-export const getExpenseCategoryByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/expenses/categories/${id}`));
+export const approveLabReportApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));
 
-export const updateExpenseCategoryApi = async (id, payload) =>
-  handleApiRequest(() => api.patch(`/expenses/categories/${id}`, payload));
+export const downloadLabReportApi = async (id) => {
+  try {
+    const response = await api.get(`/lab/reports/${id}/download`, {
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (error) {
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
 
-export const deleteExpenseCategoryApi = async (id) =>
-  handleApiRequest(() => api.delete(`/expenses/categories/${id}`));
+// STAFF
+export const listStaffApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/staff", { params }));
 
-export const createVendorPaymentApi = async (payload) =>
-  handleApiRequest(() => api.post("/expenses/vendor-payments", payload));
+export const getStaffDashboardStatsApi = async () =>
+  handleApiRequest(() => api.get("/staff/dashboard/stats"));
 
-export const createExpenseVendorApi = async (payload) =>
-  handleApiRequest(() => api.post("/vendors", payload));
+export const getStaffByDepartmentApi = async (department_id) =>
+  handleApiRequest(() => api.get(`/staff/department/${department_id}`));
+
+export const getStaffByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/staff/${id}`));
+
+export const createStaffApi = async (payload) =>
+  handleApiRequest(() => api.post("/staff", payload));
+
+export const updateStaffApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/staff/${id}`, payload));
+
+export const deleteStaffApi = async (id) =>
+  handleApiRequest(() => api.delete(`/staff/${id}`));
+
+export const updateStaffStatusApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
 
 export default api;
+
+
 
 

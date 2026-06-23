@@ -8,7 +8,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export function LabReportApprovalPage() {
-  const { reports, approveReport, rejectReport } = useLab();
+  const { reports, approveReport, rejectReport, downloadReport } = useLab();
 
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'decided'>('pending');
@@ -31,32 +31,36 @@ export function LabReportApprovalPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleApprove = () => {
+  const handleApprove = async () => {
     if (!selectedReport) return;
     try {
-      approveReport(selectedReport.id, reviewerName);
+      await approveReport(selectedReport.id, reviewerName);
       showToast(`Report ${selectedReport.id} successfully approved by ${reviewerName}.`, 'success');
       setShowReviewModal(false);
       setSelectedReport(null);
-    } catch (err) {
-      showToast('Failed to approve report.', 'error');
+    } catch (err: any) {
+      console.error(err);
+      const msg = err?.message || 'Failed to approve report.';
+      showToast(msg, 'error');
     }
   };
 
-  const handleReject = () => {
+  const handleReject = async () => {
     if (!selectedReport || !rejectionRemarks) {
       showToast('Rejection remarks are required.', 'error');
       return;
     }
     try {
-      rejectReport(selectedReport.id, reviewerName, rejectionRemarks);
+      await rejectReport(selectedReport.id, reviewerName, rejectionRemarks);
       showToast(`Report ${selectedReport.id} rejected.`, 'success');
       setShowRejectModal(false);
       setShowReviewModal(false);
       setSelectedReport(null);
       setRejectionRemarks('');
-    } catch (err) {
-      showToast('Failed to reject report.', 'error');
+    } catch (err: any) {
+      console.error(err);
+      const msg = err?.message || 'Failed to reject report.';
+      showToast(msg, 'error');
     }
   };
 
@@ -65,6 +69,17 @@ export function LabReportApprovalPage() {
     setTimeout(() => {
       window.print();
     }, 500);
+  };
+
+  const handleDownload = async (report: any) => {
+    try {
+      showToast(`Downloading report ${report.id}...`, 'success');
+      await downloadReport(report.id);
+    } catch (err: any) {
+      console.error(err);
+      const msg = err?.message || 'Failed to download report.';
+      showToast(msg, 'error');
+    }
   };
 
   const filteredReports = useMemo(() => {
@@ -184,9 +199,16 @@ export function LabReportApprovalPage() {
                         <button
                           onClick={() => handlePrint(row)}
                           className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                          title="Print / Download PDF"
+                          title="Print Report"
                         >
                           <Printer size={12} />
+                        </button>
+                        <button
+                          onClick={() => handleDownload(row)}
+                          className="p-1 hover:bg-white/10 rounded-lg text-emerald-400"
+                          title="Download File"
+                        >
+                          <Download size={12} />
                         </button>
                       </>
                     )}
@@ -314,14 +336,24 @@ export function LabReportApprovalPage() {
                       </Button>
                     </>
                   ) : (
-                    <Button
-                      size="sm"
-                      onClick={() => handlePrint(selectedReport)}
-                      className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
-                    >
-                      <Printer size={14} className="mr-1" />
-                      Print / Download PDF
-                    </Button>
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() => handlePrint(selectedReport)}
+                        className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
+                      >
+                        <Printer size={14} className="mr-1" />
+                        Print Report
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => handleDownload(selectedReport)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                      >
+                        <Download size={14} className="mr-1" />
+                        Download File
+                      </Button>
+                    </>
                   )}
                 </div>
               </div>

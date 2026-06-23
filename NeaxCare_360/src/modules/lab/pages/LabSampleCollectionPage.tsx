@@ -8,7 +8,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export function LabSampleCollectionPage() {
-  const { samples, collectSample, updateSampleStatus } = useLab();
+  const { samples, collectSample, updateSampleStatus, refreshOrders, loading } = useLab();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,12 +33,12 @@ export function LabSampleCollectionPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleCollect = (e: React.FormEvent) => {
+  const handleCollect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSample) return;
 
     try {
-      collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
+      await collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
       showToast(`Sample ${selectedSample.id} collected successfully!`, 'success');
       setShowCollectModal(false);
       
@@ -101,9 +101,20 @@ export function LabSampleCollectionPage() {
 
   return (
     <div className="space-y-6 text-slate-100">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
-        <p className="text-slate-400 text-sm mt-0.5">Collect specimen tubes, label vials, and track clinical lab logistics.</p>
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Collect specimen tubes, label vials, and track clinical lab logistics.</p>
+        </div>
+        <Button
+          onClick={refreshOrders}
+          disabled={loading}
+          variant="outline"
+          className="bg-white/5 border-white/10 hover:bg-[#151b2c] hover:border-white/20 text-slate-300 hover:text-white text-xs font-semibold py-1.5 px-3 flex items-center gap-1.5 rounded-xl transition-all"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          {loading ? 'Refreshing...' : 'Refresh'}
+        </Button>
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>

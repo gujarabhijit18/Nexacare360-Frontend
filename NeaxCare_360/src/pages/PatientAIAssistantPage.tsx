@@ -484,6 +484,28 @@ export function PatientAIAssistantPage() {
   const [chatbotInput, setChatbotInput] = useState('');
   const [isChatbotTyping, setIsChatbotTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatbotRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (chatbotRef.current && !chatbotRef.current.contains(event.target as Node)) {
+        setShowChatbot(false);
+      }
+    }
+    function handleTouchOutside(event: TouchEvent) {
+      if (chatbotRef.current && !chatbotRef.current.contains(event.target as Node)) {
+        setShowChatbot(false);
+      }
+    }
+    if (showChatbot) {
+      document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('touchstart', handleTouchOutside);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleTouchOutside);
+    };
+  }, [showChatbot]);
 
   // Simulated Voice Waveform state
   const [isVoiceActive, setIsVoiceActive] = useState(false);
@@ -615,6 +637,31 @@ export function PatientAIAssistantPage() {
         if (activeDate) {
           params.date = activeDate;
         }
+
+        if (bookingMode === 'quick') {
+          const manual = simpleSymptomManual.trim();
+          if (manual) {
+            const match = patientSymptoms.find((s) =>
+              s.keywords.some((kw) => manual.toLowerCase().includes(kw))
+            );
+            const mapping = match ?? fallbackSymptomMapping(manual);
+            if (mapping.department) params.department = mapping.department;
+            if (mapping.specialty) params.specialty = mapping.specialty;
+          } else if (simpleSymptomType) {
+            const deptName = SYMPTOM_TYPE_TO_DEPARTMENT[simpleSymptomType];
+            if (deptName) {
+              params.department = deptName;
+              const match = patientSymptoms.find((s) => s.department === deptName);
+              if (match?.specialty) params.specialty = match.specialty;
+            }
+          }
+        } else {
+          if (analysisResult) {
+            if (analysisResult.department) params.department = analysisResult.department;
+            if (analysisResult.specialty) params.specialty = analysisResult.specialty;
+          }
+        }
+
         const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
           const convert24hTo12h = (timeStr: string): string => {
@@ -639,6 +686,24 @@ export function PatientAIAssistantPage() {
 
           // day_of_week: 0=Sun,1=Mon,...,6=Sat  → short names
           const DOW_TO_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+          const API_DOW_TO_DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+          const dayNameMapping: Record<string, string> = {
+            'MONDAY': 'Mon',
+            'TUESDAY': 'Tue',
+            'WEDNESDAY': 'Wed',
+            'THURSDAY': 'Thu',
+            'FRIDAY': 'Fri',
+            'SATURDAY': 'Sat',
+            'SUNDAY': 'Sun',
+            'MON': 'Mon',
+            'TUE': 'Tue',
+            'WED': 'Wed',
+            'THU': 'Thu',
+            'FRI': 'Fri',
+            'SAT': 'Sat',
+            'SUN': 'Sun'
+          };
 
           const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
             const availability = Array.isArray(doc.availability_slots)
@@ -647,7 +712,21 @@ export function PatientAIAssistantPage() {
 
             // available_days can come as day numbers [1,3,5] or day names ['Monday','Wed']
             let availableDays: string[] | undefined;
-            if (Array.isArray(doc.available_days) && doc.available_days.length > 0) {
+            if (Array.isArray(doc.working_days) && doc.working_days.length > 0) {
+              availableDays = doc.working_days
+                .map((d: any) => typeof d === 'string' ? dayNameMapping[d.toUpperCase()] : '')
+                .filter(Boolean);
+            } else if (Array.isArray(doc.weekly_schedule) && doc.weekly_schedule.length > 0) {
+              availableDays = doc.weekly_schedule.map((s: any) => {
+                if (s.day_name) {
+                  return dayNameMapping[s.day_name.toUpperCase()] ?? '';
+                }
+                if (typeof s.day_of_week === 'number') {
+                  return API_DOW_TO_DAY[s.day_of_week] ?? '';
+                }
+                return '';
+              }).filter(Boolean);
+            } else if (Array.isArray(doc.available_days) && doc.available_days.length > 0) {
               availableDays = doc.available_days.map((d: any) => {
                 if (typeof d === 'number') return DOW_TO_DAY[d] ?? '';
                 if (typeof d === 'string') {
@@ -664,6 +743,8 @@ export function PatientAIAssistantPage() {
 
             if (!availableDays || availableDays.length === 0) {
               availableDays = getFallbackAvailableDays(doc.department, doc.specialty, doc.name);
+            } else {
+              availableDays = Array.from(new Set(availableDays));
             }
 
             return {
@@ -671,8 +752,10 @@ export function PatientAIAssistantPage() {
               name: doc.name,
               specialty: doc.specialty || 'General Physician',
               department: doc.department || 'General Medicine',
-              experience: `${doc.experience || 5} years`,
-              rating: 4.5 + (doc.id % 5) * 0.1,
+              experience: typeof doc.experience === 'number'
+                ? `${doc.experience} years`
+                : (doc.experience ? (String(doc.experience).toLowerCase().includes('years') ? doc.experience : `${doc.experience} years`) : '5 years'),
+              rating: typeof doc.rating === 'number' ? doc.rating : (4.5 + (doc.id % 5) * 0.1),
               patientsServed: 500 + doc.id * 120,
               availability,
               availableDays,
@@ -693,7 +776,7 @@ export function PatientAIAssistantPage() {
       }
     };
     fetchDoctors();
-  }, [simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
+  }, [simpleBookingDate, bookingDate, bookingMode, simpleSymptomType, simpleSymptomManual, analysisResult, refreshTrigger]);
 
   // Keep selected slots in sync with the new fetched availabilities
   useEffect(() => {
@@ -1627,8 +1710,8 @@ export function PatientAIAssistantPage() {
                 <Check className="h-4 w-4 text-indigo-600" />
               </div>
               <p className="text-base font-semibold text-slate-800 text-left">{toastMessage}</p>
-              <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-slate-650">
-                <X className="h-4. w-4" />
+              <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="h-4 w-4" />
               </button>
             </motion.div>
           )}
@@ -2234,7 +2317,7 @@ export function PatientAIAssistantPage() {
                           >
                             <div className="flex items-center gap-3">
                               <div className="h-8 w-8 rounded-lg bg-indigo-500/10 flex items-center justify-center shrink-0 border border-indigo-500/20">
-                                <Activity className="h-4. w-4 text-indigo-605" />
+                                <Activity className="h-4 w-4 text-indigo-600" />
                               </div>
                               <div>
                                 <h4 className="text-base font-black text-slate-900">{copy.booking.assessmentTitle}</h4>
@@ -2910,11 +2993,11 @@ export function PatientAIAssistantPage() {
               >
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <h4 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                    <Clock className="h-4. w-4 text-indigo-500" />
+                    <Clock className="h-4 w-4 text-indigo-500" />
                     {copy.rescheduleModal.title}
                   </h4>
                   <button onClick={() => setReschedulingAppointment(null)} className="text-slate-400 hover:text-slate-600">
-                    <X className="h-4. w-4" />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
 
@@ -2969,7 +3052,7 @@ export function PatientAIAssistantPage() {
       </main>
 
       {/* --- FLOATING CHAT WIDGET & PANEL --- */}
-      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end space-y-4">
+      <div ref={chatbotRef} className="fixed bottom-6 right-6 z-40 flex flex-col items-end space-y-4">
 
         {/* Floating Chat Panel */}
         <AnimatePresence>
@@ -2984,7 +3067,7 @@ export function PatientAIAssistantPage() {
               <div className="bg-gradient-to-r from-indigo-900 to-indigo-950 border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <div className="h-8 w-8 rounded-full bg-indigo-500/15 flex items-center justify-center relative">
-                    <Sparkles className="h-4. w-4 text-indigo-400" />
+                    <Sparkles className="h-4 w-4 !text-indigo-400" />
                     <span className="absolute bottom-0 right-0 h-2 w-2 rounded-full bg-emerald-500 border border-slate-905" />
                   </div>
                   <div>
@@ -3077,9 +3160,9 @@ export function PatientAIAssistantPage() {
         >
           <div className="h-full w-full rounded-full bg-white flex items-center justify-center relative">
             {showChatbot ? (
-              <X className="h-6 w-6 text-indigo-500" />
+              <X className="h-6 w-6 !text-indigo-600 transition-transform duration-200" />
             ) : (
-              <MessageSquare className="h-6 w-6 text-indigo-500" />
+              <Sparkles className="h-6 w-6 !text-indigo-600 animate-pulse" />
             )}
 
             {/* Pulsing online green point */}

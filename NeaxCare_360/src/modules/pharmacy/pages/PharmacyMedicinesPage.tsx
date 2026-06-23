@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2, Pencil } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
@@ -64,6 +64,7 @@ export function PharmacyMedicinesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Medicine | null>(null);
+  const [viewing, setViewing] = useState<Medicine | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
@@ -193,6 +194,13 @@ export function PharmacyMedicinesPage() {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setViewing(row)}
+                  className="p-1 rounded bg-teal-500/10 text-teal-300 border border-teal-500/20"
+                >
+                  <Eye size={12} />
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setEditing(row);
                     setModalOpen(true);
@@ -275,6 +283,94 @@ export function PharmacyMedicinesPage() {
                 {deleting && <Loader2 size={12} className="animate-spin" />}
                 {deleting ? 'Deleting' : 'Delete'}
               </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {viewing && (
+        <>
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setViewing(null)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[85vh] overflow-y-auto w-[92%] sm:w-[500px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-2 border-b border-white/5">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                Medicine Details
+              </h3>
+              <button type="button" onClick={() => setViewing(null)} className="p-1 rounded hover:bg-white/5 text-slate-300">
+                <X size={15} />
+              </button>
+            </div>
+            
+            <div className="space-y-4 text-xs">
+              {/* Medicine Basic Info Card */}
+              <div className="flex gap-4 items-start bg-white/5 p-3 rounded-xl border border-white/5">
+                <div className="h-16 w-16 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-slate-400 overflow-hidden shrink-0">
+                  {viewing.imageUrl ? (
+                    <img src={viewing.imageUrl} alt={viewing.name} className="h-full w-full object-cover" />
+                  ) : (
+                    'NO IMAGE'
+                  )}
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <h4 className="font-bold text-sm text-white truncate">{viewing.name}</h4>
+                  <p className="text-slate-400 truncate">Generic: <span className="text-slate-200">{viewing.genericName || '—'}</span></p>
+                  <p className="text-slate-400 truncate">Category: <span className="text-slate-200">{viewing.category}</span></p>
+                </div>
+              </div>
+
+              {/* Grid properties */}
+              <div className="grid grid-cols-2 gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Barcode/SKU</span>
+                  <span className="text-white font-semibold font-mono">{viewing.barcode || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-0.5">Status</span>
+                  <StatusBadge status={viewing.status} />
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Quantity</span>
+                  <span className="text-white font-semibold">{viewing.quantity} {viewing.unit}s</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Unit Price</span>
+                  <span className="text-white font-semibold">Rs. {viewing.price}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Batch Number</span>
+                  <span className="text-white font-semibold font-mono">{viewing.batchNumber}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Expiry Date</span>
+                  <span className="text-white font-semibold">{viewing.expiryDate}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Reorder Level</span>
+                  <span className="text-white font-semibold">{viewing.reorderLevel} {viewing.unit}s</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Manufacturer/Supplier</span>
+                  <span className="text-white font-semibold truncate block">{viewing.supplier}</span>
+                </div>
+              </div>
+
+              {/* Description */}
+              <div className="space-y-1">
+                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Description</span>
+                <p className="text-slate-300 leading-relaxed bg-white/5 p-2.5 rounded-lg border border-white/5">
+                  {viewing.description || 'No description provided.'}
+                </p>
+              </div>
+
+              <div className="flex justify-end pt-2 border-t border-white/5">
+                <button
+                  type="button"
+                  onClick={() => setViewing(null)}
+                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </>
