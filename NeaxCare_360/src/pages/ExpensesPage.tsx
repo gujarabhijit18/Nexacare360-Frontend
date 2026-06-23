@@ -43,6 +43,7 @@ interface ExpenseCategory {
 
 interface Vendor {
     id: string;
+    dbId?: number;
     name: string;
     contact: string;
     status: 'Active' | 'Inactive';
@@ -294,7 +295,7 @@ export const ExpensesPage: React.FC = () => {
             try {
                 const [allCatRes, venRes, payRes] = await Promise.all([
                     listExpenseCategoriesApi({ page: 1, size: 100 }),
-                    listExpenseVendorsApi({ page: 1, size: 100, vendor_type: 'expenses' }),
+                    listExpenseVendorsApi({ page: 1, size: 100 }),
                     listVendorPaymentsApi({ page: 1, size: 20 }),
                     fetchExpenses()
                 ]);
@@ -607,7 +608,7 @@ export const ExpensesPage: React.FC = () => {
                         id: `CAT-${updatedItem.id}`,
                         name: updatedItem.name,
                         description: updatedItem.description || '—',
-                        status: updatedItem.is_active === false ? 'Inactive' : 'Active'
+                        status: (updatedItem as any).is_active === false ? 'Inactive' : 'Active'
                     };
 
                     setCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
