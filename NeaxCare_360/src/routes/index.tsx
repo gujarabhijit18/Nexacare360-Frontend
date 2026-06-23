@@ -35,6 +35,7 @@ import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
 import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
 import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
+import { ConfirmVisitListPage } from '@/pages/ConfirmVisitListPage';
 import {
   PharmacyBillingPage,
   PharmacyDashboardPage,
@@ -136,6 +137,7 @@ export function AppRoutes() {
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
+        <Route path="confirm-visit-list" element={<ConfirmVisitListPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="expenses" element={<ExpensesPage />} />
         <Route path="insurance" element={<InsurancePage />} />

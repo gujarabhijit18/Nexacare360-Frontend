@@ -10,25 +10,53 @@ import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
 } from 'recharts';
 import {
-  listFloorsApi,
-  createFloorApi,
-  updateFloorApi,
-  deleteFloorApi,
-  createRoomApi,
-  updateRoomApi,
-  deleteRoomApi,
-  createBedApi,
-  updateBedApi,
-  deleteBedApi,
-  allocateBedApi,
-  transferBedApi,
-  releaseBedApi,
-  listBedActivityLogsApi,
-  getBedAnalyticsSummaryApi,
-  getBedIcuAnalyticsApi,
   listPatientsApi,
   getApiErrorMessage,
 } from '@/api/api';
+import axios from 'axios';
+
+const isNetlify = !import.meta.env.DEV && window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
+
+const localBedApi = axios.create({
+  baseURL: isNetlify ? '/.netlify/functions/proxy/%2E%2E' : '/api',
+  headers: {
+    'Content-Type': 'application/json',
+  }
+});
+
+localBedApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+const handleLocalRequest = async (requestFn: () => Promise<any>) => {
+  try {
+    const response = await requestFn();
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+};
+
+const listFloorsApi = () => handleLocalRequest(() => localBedApi.get('/floors'));
+const createFloorApi = (payload: any) => handleLocalRequest(() => localBedApi.post('/floors', payload));
+const updateFloorApi = (floorId: any, payload: any) => handleLocalRequest(() => localBedApi.put(`/floors/${floorId}`, payload));
+const deleteFloorApi = (floorId: any) => handleLocalRequest(() => localBedApi.delete(`/floors/${floorId}`));
+const createRoomApi = (floorId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/floors/${floorId}/rooms`, payload));
+const updateRoomApi = (roomId: any, payload: any) => handleLocalRequest(() => localBedApi.put(`/rooms/${roomId}`, payload));
+const deleteRoomApi = (roomId: any) => handleLocalRequest(() => localBedApi.delete(`/rooms/${roomId}`));
+const createBedApi = (roomId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/rooms/${roomId}/beds`, payload));
+const updateBedApi = (bedId: any, payload: any) => handleLocalRequest(() => localBedApi.put(`/beds/${bedId}`, payload));
+const deleteBedApi = (bedId: any) => handleLocalRequest(() => localBedApi.delete(`/beds/${bedId}`));
+const allocateBedApi = (bedId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/beds/${bedId}/allocate`, payload));
+const transferBedApi = (payload: any) => handleLocalRequest(() => localBedApi.post('/beds/transfer', payload));
+const releaseBedApi = (bedId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/beds/${bedId}/release`, payload));
+const listBedActivityLogsApi = (params = {}) => handleLocalRequest(() => localBedApi.get('/activity-logs', { params }));
+const getBedAnalyticsSummaryApi = () => handleLocalRequest(() => localBedApi.get('/bed-analytics/summary'));
+const getBedIcuAnalyticsApi = () => handleLocalRequest(() => localBedApi.get('/bed-analytics/icu'));
 import type {
   BedApiFloor,
   BedApiRoom,

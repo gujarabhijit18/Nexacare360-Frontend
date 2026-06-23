@@ -13,7 +13,7 @@
   --color-brand-500: #10b981;
   --color-brand-600: #059669;
   --color-brand-700: #047857;
-  
+
   --color-dark-bg: #030712;
   --color-dark-card: #0b0f19;
   --color-dark-border: rgba(255, 255, 255, 0.06);
@@ -87,16 +87,23 @@
 
   /* Improve text readability and contrast in default dark mode */
   .text-slate-500 {
-    color: #94a3b8; /* Raised from #64748b */
+    color: #94a3b8;
+    /* Raised from #64748b */
   }
+
   .text-slate-400 {
-    color: #cbd5e1; /* Raised from #94a3b8 */
+    color: #cbd5e1;
+    /* Raised from #94a3b8 */
   }
+
   .text-slate-300 {
-    color: #e2e8f0; /* Raised from #cbd5e1 */
+    color: #e2e8f0;
+    /* Raised from #cbd5e1 */
   }
+
   .text-slate-200 {
-    color: #f1f5f9; /* Raised from #e2e8f0 */
+    color: #f1f5f9;
+    /* Raised from #e2e8f0 */
   }
 
   /* Scale up extremely tiny font-size classes for better visibility */
@@ -104,14 +111,17 @@
     font-size: 10px !important;
     font-weight: 500 !important;
   }
+
   .text-\[9px\] {
     font-size: 11px !important;
     font-weight: 500 !important;
   }
+
   .text-\[9\.5px\] {
     font-size: 11.5px !important;
     font-weight: 500 !important;
   }
+
   .text-\[10px\] {
     font-size: 12px !important;
   }
@@ -132,6 +142,25 @@
     min-height: 100vh !important;
     display: block !important;
     background-color: transparent !important;
+  }
+
+  /* Unify all page and dashboard header titles */
+  h1 {
+    font-family: var(--font-heading), sans-serif !important;
+    font-size: 1.75rem !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.025em !important;
+    color: #ffffff !important;
+  }
+
+  @media (min-width: 768px) {
+    h1 {
+      font-size: 1.875rem !important;
+    }
+  }
+
+  html:not(.dark) h1 {
+    color: #0f172a !important;
   }
 }
 
@@ -160,8 +189,15 @@
 }
 
 @keyframes mesh-shift {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.85; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.85;
+  }
 }
 
 .animate-mesh {
@@ -210,14 +246,14 @@
 /* Animated Grid Background */
 .bg-grid-pattern {
   background-size: 50px 50px;
-  background-image: 
+  background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.015) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
 }
 
 .bg-grid-pattern-light {
   background-size: 50px 50px;
-  background-image: 
+  background-image:
     linear-gradient(to right, rgba(0, 0, 0, 0.02) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(0, 0, 0, 0.02) 1px, transparent 1px);
 }
@@ -267,9 +303,11 @@ html:not(.dark) {
   ::-webkit-scrollbar-track {
     background: #f1f5f9;
   }
+
   ::-webkit-scrollbar-thumb {
     background: #cbd5e1;
   }
+
   ::-webkit-scrollbar-thumb:hover {
     background: #94a3b8;
   }
@@ -322,7 +360,7 @@ html:not(.dark) {
     border-color: #e2e8f0 !important;
   }
 
-  .divide-white\/5 > * + * {
+  .divide-white\/5>*+* {
     border-color: #e2e8f0 !important;
   }
 
@@ -370,12 +408,15 @@ html:not(.dark) {
   .text-slate-400 {
     color: #64748b !important;
   }
+
   .text-slate-300 {
     color: #475569 !important;
   }
+
   .text-slate-200 {
     color: #334155 !important;
   }
+
   .text-slate-500 {
     color: #64748b !important;
   }
@@ -383,21 +424,27 @@ html:not(.dark) {
   .text-cyan-400 {
     color: #0891b2 !important;
   }
+
   .text-indigo-400 {
     color: #4f46e5 !important;
   }
+
   .text-emerald-400 {
     color: #059669 !important;
   }
+
   .text-rose-400 {
     color: #e11d48 !important;
   }
+
   .text-amber-400 {
     color: #d97706 !important;
   }
+
   .text-purple-400 {
     color: #7c3aed !important;
   }
+
   .text-blue-300,
   .text-blue-400 {
     color: #2563eb !important;
@@ -406,9 +453,11 @@ html:not(.dark) {
   .text-rose-200 {
     color: #b91c1c !important;
   }
+
   .text-amber-200 {
     color: #b45309 !important;
   }
+
   .text-indigo-200 {
     color: #4338ca !important;
   }
@@ -484,4 +533,3 @@ html:not(.dark) {
     fill: #64748b !important;
   }
 }
-

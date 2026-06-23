@@ -638,30 +638,6 @@ export function PatientAIAssistantPage() {
           params.date = activeDate;
         }
 
-        if (bookingMode === 'quick') {
-          const manual = simpleSymptomManual.trim();
-          if (manual) {
-            const match = patientSymptoms.find((s) =>
-              s.keywords.some((kw) => manual.toLowerCase().includes(kw))
-            );
-            const mapping = match ?? fallbackSymptomMapping(manual);
-            if (mapping.department) params.department = mapping.department;
-            if (mapping.specialty) params.specialty = mapping.specialty;
-          } else if (simpleSymptomType) {
-            const deptName = SYMPTOM_TYPE_TO_DEPARTMENT[simpleSymptomType];
-            if (deptName) {
-              params.department = deptName;
-              const match = patientSymptoms.find((s) => s.department === deptName);
-              if (match?.specialty) params.specialty = match.specialty;
-            }
-          }
-        } else {
-          if (analysisResult) {
-            if (analysisResult.department) params.department = analysisResult.department;
-            if (analysisResult.specialty) params.specialty = analysisResult.specialty;
-          }
-        }
-
         const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
           const convert24hTo12h = (timeStr: string): string => {
@@ -776,7 +752,7 @@ export function PatientAIAssistantPage() {
       }
     };
     fetchDoctors();
-  }, [simpleBookingDate, bookingDate, bookingMode, simpleSymptomType, simpleSymptomManual, analysisResult, refreshTrigger]);
+  }, [simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
 
   // Keep selected slots in sync with the new fetched availabilities
   useEffect(() => {

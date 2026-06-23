@@ -133,10 +133,13 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
   // Map backend status to frontend status
   let status: Appointment['status'] = 'Scheduled';
   const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
-  if (apiStatus === 'completed') status = 'Completed';
-  else if (apiStatus === 'cancelled') status = 'Cancelled';
-  else if (apiStatus === 'in-progress' || apiStatus === 'in_progress') status = 'In-Progress';
-  else if (apiStatus === 'confirmed' || apiStatus === 'scheduled') status = 'Scheduled';
+  if (apiStatus === 'completed' || apiStatus === 'confirmed' || apiStatus === 'in-progress' || apiStatus === 'in_progress') {
+    status = 'Completed';
+  } else if (apiStatus === 'cancelled') {
+    status = 'Cancelled';
+  } else {
+    status = 'Scheduled';
+  }
 
   // Map backend time format (e.g. "10:30:00" -> "10:30 AM")
   let timeStr = item.appointment_time || item.time || '09:00 AM';
