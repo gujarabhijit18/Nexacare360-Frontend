@@ -844,6 +844,62 @@ export const deleteStaffApi = async (id) =>
 export const updateStaffStatusApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
 
+// TRANSACTION HISTORY ENDPOINTS
+export const listTransactionHistoriesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/transaction-history", { params }));
+
+export const getTransactionHistorySummaryApi = async () =>
+  handleApiRequest(() => api.get("/transaction-history/summary"));
+
+export const getTransactionHistoryByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/transaction-history/${id}`));
+
+// ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
+export const getAccountantDashboardApi = async () =>
+  handleApiRequest(() => api.get("/accountant/dashboard"));
+
+export const createExpenseApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses", payload));
+
+export const listExpenseCategoriesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/categories", { params }));
+
+export const listExpenseVendorsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/vendors", { params }));
+
+export const listExpensesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses", { params }));
+
+export const listVendorPaymentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/expenses/vendor-payments", { params }));
+
+export const createExpenseCategoryApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses/categories", payload));
+
+export const getExpenseByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/${id}`));
+
+export const updateExpenseApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/${id}`, payload));
+
+export const deleteExpenseApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/${id}`));
+
+export const getExpenseCategoryByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/categories/${id}`));
+
+export const updateExpenseCategoryApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/categories/${id}`, payload));
+
+export const deleteExpenseCategoryApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/categories/${id}`));
+
+export const createVendorPaymentApi = async (payload) =>
+  handleApiRequest(() => api.post("/expenses/vendor-payments", payload));
+
+export const createExpenseVendorApi = async (payload) =>
+  handleApiRequest(() => api.post("/vendors", payload));
+
 export default api;
 
 
