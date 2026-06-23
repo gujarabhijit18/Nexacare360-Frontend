@@ -1,15 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-<<<<<<< HEAD
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check, Loader2
-=======
-  Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
-  Building, LayoutList, Grid, Calendar, CheckCircle2,
-  UserCheck, Shield, Bookmark, Check, Loader2, User, HelpCircle, ShieldAlert
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -261,49 +255,7 @@ export function StaffManagementPage() {
     });
   }, [staffList, roleFilter]);
 
-<<<<<<< HEAD
-  // Tab selections
-  const [activeTab, setActiveTab] = useState<'staff' | 'schedule'>('staff');
-
-  // Search & Filter
-  const [searchQuery, setSearchQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState('All');
-  const [deptFilter, setDeptFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
-
-  // Drawer selected staff
-  const [selectedStaff, setSelectedStaff] = useState<DoctorStaff | null>(null);
-
-  // Modals state
-  const [showStaffModal, setShowStaffModal] = useState(false);
-  const [staffModalMode, setStaffModalMode] = useState<'add' | 'edit'>('add');
-  const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
-
-  // Staff Form fields
-  const [staffIdInput, setStaffIdInput] = useState('');
-  const [staffName, setStaffName] = useState('');
-  const [staffSpecialization, setStaffSpecialization] = useState('');
-  const [staffPhone, setStaffPhone] = useState('');
-  const [staffEmail, setStaffEmail] = useState('');
-  const [staffDeptId, setStaffDeptId] = useState('');
-  const [staffRole, setStaffRole] = useState<'Doctor' | 'Nurse' | 'Reception' | 'Accountant' | 'Pharmacy' | 'Lab'>('Doctor');
-  const [staffShift, setStaffShift] = useState('07:00 - 15:00');
-  const [staffStatus, setStaffStatus] = useState<'on-duty' | 'off-duty' | 'break'>('on-duty');
-  const [staffAvailability, setStaffAvailability] = useState<string[]>(['Mon', 'Tue', 'Wed', 'Thu', 'Fri']);
-
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    id: string;
-    label: string;
-  } | null>(null);
-
-  const [staffFormErrors, setStaffFormErrors] = useState<{ phone?: string; email?: string }>({});
-
-  // Days list helper
-  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-=======
   // Form field validations
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
   const getPhoneError = (number: string): string | undefined => {
     if (number.trim() && !/^\d{10}$/.test(number)) {
       return 'Enter exactly 10 digits.';
@@ -370,25 +322,6 @@ export function StaffManagementPage() {
     if (!isAdmin) return;
     await fetchDepartments();
     setStaffModalMode('edit');
-<<<<<<< HEAD
-    setEditingStaffId(staff.doctor_id);
-    setStaffIdInput(staff.doctor_id);
-    setStaffName(staff.name);
-    setStaffSpecialization(staff.specialization);
-
-    // clean phone if needed
-    let cleanPhone = staff.phone.replace(/\D/g, '');
-    if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
-    setStaffPhone(cleanPhone);
-
-    setStaffEmail(staff.email);
-    setStaffDeptId(staff.department_id);
-    setStaffRole(staff.role);
-    setStaffShift(staff.shift);
-    setStaffStatus(staff.status);
-    setStaffAvailability(staff.availability);
-    setStaffFormErrors({});
-=======
     setEditingStaffId(staff.id);
     setStaffForm({
       fullName: staff.full_name,
@@ -400,7 +333,6 @@ export function StaffManagementPage() {
       status: staff.status,
     });
     setFormErrors({});
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
     setShowStaffModal(true);
   };
 
@@ -512,47 +444,8 @@ export function StaffManagementPage() {
     }
   };
 
-<<<<<<< HEAD
-  // Toggle availability days helper
-  const handleDayToggle = (day: string) => {
-    setStaffAvailability(prev =>
-      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
-    );
-  };
-
-  // ----------------------------------------------------
-  // Filtered Lists & KPIs
-  // ----------------------------------------------------
-  const scopedList = isDoctorPage
-    ? doctorsAndStaff.filter((s) => s.role === 'Doctor')
-    : doctorsAndStaff.filter((s) => s.role !== 'Doctor');
-
-  const filteredDoctorsStaff = scopedList.filter(staff => {
-    const query = searchQuery.toLowerCase();
-    const matchesSearch =
-      staff.name.toLowerCase().includes(query) ||
-      staff.doctor_id.toLowerCase().includes(query) ||
-      staff.specialization.toLowerCase().includes(query) ||
-      staff.phone.includes(query) ||
-      staff.email.toLowerCase().includes(query);
-
-    const matchesRole = roleFilter === 'All' || staff.role === roleFilter;
-    const matchesDept = deptFilter === 'All' || staff.department_id === String(deptFilter);
-    const matchesStatus = statusFilter === 'All' || staff.status === statusFilter;
-
-    return matchesSearch && matchesRole && matchesDept && matchesStatus;
-  });
-
-  const totalCliniciansOnDuty = scopedList.filter(s => s.status === 'on-duty').length;
-  const breakClinicians = scopedList.filter(s => s.status === 'break').length;
-
   return (
     <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
-
-=======
-  return (
-    <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -569,30 +462,6 @@ export function StaffManagementPage() {
           <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
         </div>
 
-<<<<<<< HEAD
-        {/* Tab Selection */}
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
-          {[
-            { id: 'staff', label: 'Roster Directory', icon: UserCheck },
-            { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                  ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-                  }`}
-              >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
-=======
         {/* View Mode & Actions */}
         <div className="flex items-center gap-3">
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
@@ -624,7 +493,6 @@ export function StaffManagementPage() {
               <Plus size={14} className="mr-1" /> Add Staff Member
             </Button>
           )}
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
         </div>
       </div>
 
@@ -664,138 +532,6 @@ export function StaffManagementPage() {
           </div>
         </BentoCell>
       </BentoGrid>
-
-<<<<<<< HEAD
-      {/* ======================================================================
-          TAB 1: STAFF ROSTER DIRECTORY
-          ====================================================================== */}
-      {activeTab === 'staff' && (
-        <div className="space-y-4">
-          {/* Filters Bar */}
-          <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-sm flex flex-wrap items-center gap-3">
-            <div className="relative flex-1 min-w-[240px]">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
-                placeholder={isDoctorPage ? 'Search doctors by ID, name, specialty, email...' : 'Search staff by ID, name, role, email...'}
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            {!isDoctorPage && (
-              <select
-                className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
-                value={roleFilter}
-                onChange={e => setRoleFilter(e.target.value)}
-              >
-                <option value="All">All Roles</option>
-                {STAFF_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-              </select>
-            )}
-
-            <select
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
-              value={deptFilter}
-              onChange={e => setDeptFilter(e.target.value)}
-            >
-              <option value="All">All Departments</option>
-              {departments.map(d => <option key={d.department_id} value={String(d.department_id)}>{d.department_name}</option>)}
-            </select>
-
-            <select
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
-              value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
-            >
-              <option value="All">All Statuses</option>
-              <option value="on-duty">On Duty</option>
-              <option value="off-duty">Off Duty</option>
-              <option value="break">On Break</option>
-            </select>
-
-            <Button onClick={openAddStaffModal} className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto">
-              <Plus size={14} className="mr-1" /> {isDoctorPage ? 'Add Doctor' : 'Add Staff Member'}
-            </Button>
-          </div>
-
-          {/* Grid Cards of Staff */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredDoctorsStaff.map(staff => {
-              const dept = departments.find(d => String(d.department_id) === staff.department_id);
-              return (
-                <div
-                  key={staff.doctor_id}
-                  onClick={() => handleSelectStaff(staff)}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-cyan-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
-                >
-                  <div className="flex justify-between items-start">
-                    <div className="flex gap-3">
-                      <div className="h-12 w-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold text-sm shrink-0 border border-cyan-100">
-                        {staff.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-slate-900 group-hover:text-cyan-600 transition-colors">{staff.name}</h4>
-                        <p className="text-[11px] text-slate-400 mt-0.5">{staff.doctor_id} • {staff.role}</p>
-                      </div>
-                    </div>
-
-                    <Badge
-                      variant={
-                        staff.status === 'on-duty'
-                          ? 'success'
-                          : staff.status === 'break'
-                            ? 'warning'
-                            : 'secondary'
-                      }
-                      className="capitalize"
-                    >
-                      {staff.status.replace('-', ' ')}
-                    </Badge>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
-                    <p className="flex items-center gap-2"><Building size={12} className="text-slate-400 shrink-0" /> <span className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</span></p>
-                    <p className="flex items-center gap-2"><Bookmark size={12} className="text-slate-400 shrink-0" /> <span>{staff.specialization || 'Clinical Generalist'}</span></p>
-                    <p className="flex items-center gap-2"><Phone size={12} className="text-slate-400 shrink-0" /> <span>{staff.phone}</span></p>
-                    <p className="flex items-center gap-2"><Mail size={12} className="text-slate-400 shrink-0" /> <span className="truncate">{staff.email}</span></p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center text-xs">
-                    <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                      <Clock size={12} />
-                      <span>{staff.shift}</span>
-                    </div>
-
-                    <div className="flex gap-1">
-                      <button
-                        onClick={(e) => openEditStaffModal(staff, e)}
-                        className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
-                        title="Edit Details"
-                      >
-                        <Edit2 size={13} />
-                      </button>
-                      <button
-                        onClick={(e) => requestStaffDelete(staff.doctor_id, e)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
-                        title="Delete Profile"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {filteredDoctorsStaff.length === 0 && (
-              <div className="col-span-full text-center py-16 bg-white border border-dashed border-slate-200 rounded-2xl text-slate-400">
-                <Search size={36} className="mx-auto text-slate-300 mb-2" />
-                <p className="italic">No roster members match your filters.</p>
-              </div>
-            )}
-          </div>
-=======
       {/* Filters Bar */}
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         {/* Search */}
@@ -807,7 +543,6 @@ export function StaffManagementPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
         </div>
 
         {/* Filters */}
@@ -926,37 +661,6 @@ export function StaffManagementPage() {
                           {ROLE_DISPLAY_NAMES[staff.role_name] || staff.role_name}
                         </Badge>
                       </td>
-<<<<<<< HEAD
-                      {DAYS.map(d => {
-                        const isAvailable = staff.availability.includes(d);
-                        return (
-                          <td key={d} className="p-4 text-center">
-                            <button
-                              onClick={() => {
-                                const newAvail = isAvailable
-                                  ? staff.availability.filter(day => day !== d)
-                                  : [...staff.availability, d];
-                                setDoctorsAndStaff(prev => prev.map(s => s.doctor_id === staff.doctor_id ? { ...s, availability: newAvail } : s));
-                              }}
-                              className={`h-7 w-7 rounded-full inline-flex items-center justify-center border transition-all ${isAvailable
-                                ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold'
-                                : 'bg-slate-50 border-slate-200 text-slate-300 hover:border-slate-300'
-                                }`}
-                            >
-                              {isAvailable ? <Check size={12} strokeWidth={3} /> : d[0]}
-                            </button>
-                          </td>
-                        );
-                      })}
-                      <td className="p-4 text-center">
-                        <select
-                          value={staff.status}
-                          onChange={(e) => {
-                            const newStatus = e.target.value as any;
-                            setDoctorsAndStaff(prev => prev.map(s => s.doctor_id === staff.doctor_id ? { ...s, status: newStatus } : s));
-                          }}
-                          className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700"
-=======
                       <td className="p-4">
                         <div className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</div>
                         <div className="text-[9px] text-slate-400">ID: {staff.department_id}</div>
@@ -971,7 +675,6 @@ export function StaffManagementPage() {
                               ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
                               : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
                           } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
                         >
                           <span className={`h-1.5 w-1.5 rounded-full ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                           {staff.status === 1 ? 'Active' : 'Inactive'}
@@ -1136,31 +839,6 @@ export function StaffManagementPage() {
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex justify-end">
             <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={() => setSelectedStaff(null)} />
 
-<<<<<<< HEAD
-            <motion.div initial={{ x: 450 }} animate={{ x: 0 }} exit={{ x: 450 }} className="relative w-full max-w-md h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-6 text-slate-800">
-
-              {/* Header */}
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-900">Roster Profile</h3>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEditStaffModal(selectedStaff)}
-                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
-                  >
-                    <Edit2 size={12} className="mr-1" /> Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => requestStaffDelete(selectedStaff.doctor_id)}
-                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
-                  >
-                    <Trash2 size={12} className="mr-1" /> Remove
-                  </Button>
-                  <button onClick={() => setSelectedStaff(null)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition">
-=======
             <motion.div
               initial={{ x: 450 }}
               animate={{ x: 0 }}
@@ -1195,7 +873,6 @@ export function StaffManagementPage() {
                     onClick={() => setSelectedStaff(null)}
                     className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
                   >
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
                     <X size={18} />
                   </button>
                 </div>
@@ -1203,13 +880,8 @@ export function StaffManagementPage() {
 
               {/* Bio Details */}
               <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-<<<<<<< HEAD
-                <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-sm">
-                  {selectedStaff.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
-=======
                 <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-xs">
                   {getInitials(selectedStaff.full_name)}
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
                 </div>
                 <div>
                   <h2 className="text-lg font-bold text-slate-900 leading-tight">{selectedStaff.full_name}</h2>
@@ -1245,32 +917,7 @@ export function StaffManagementPage() {
                 </div>
               </div>
 
-<<<<<<< HEAD
-              {/* Roster / Availability schedule */}
-              <div className="space-y-4">
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5"><Calendar size={12} /> Weekly Roster Days</h4>
-                <div className="grid grid-cols-7 gap-1 bg-slate-50 p-3 rounded-2xl border border-slate-100">
-                  {DAYS.map(day => {
-                    const isAvailable = selectedStaff.availability.includes(day);
-                    return (
-                      <div
-                        key={day}
-                        className={`py-2 text-center rounded-xl font-bold text-xs ${isAvailable
-                          ? 'bg-cyan-500/10 text-cyan-600 border border-cyan-500/20'
-                          : 'text-slate-400 bg-slate-100'
-                          }`}
-                      >
-                        {day}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Contact info card */}
-=======
               {/* Contact Info */}
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
               <div className="space-y-4">
                 <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Contact Records</h4>
                 <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
@@ -1309,10 +956,7 @@ export function StaffManagementPage() {
         {showStaffModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
             <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
-<<<<<<< HEAD
 
-=======
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">
                   {staffModalMode === 'add' ? 'Add Roster Member' : 'Edit Roster Member'}
@@ -1430,48 +1074,7 @@ export function StaffManagementPage() {
                   </div>
                 </div>
 
-<<<<<<< HEAD
-                {/* Status Assignment */}
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Roster Duty Status</label>
-                  <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
-                    value={staffStatus}
-                    onChange={e => setStaffStatus(e.target.value as any)}
-                  >
-                    <option value="on-duty">On Duty</option>
-                    <option value="off-duty">Off Duty</option>
-                    <option value="break">On Break</option>
-                  </select>
-                </div>
 
-                {/* Availability Checklist */}
-                <div className="space-y-2">
-                  <label className="font-semibold text-slate-500">Availability Days</label>
-                  <p className="text-[10px] text-slate-400">Tap a day to toggle — selected days are highlighted.</p>
-                  <div className="grid grid-cols-7 gap-2">
-                    {DAYS.map(day => {
-                      const selected = staffAvailability.includes(day);
-                      return (
-                        <button
-                          type="button"
-                          key={day}
-                          onClick={() => handleDayToggle(day)}
-                          aria-pressed={selected}
-                          className={`min-w-0 py-2.5 rounded-xl border text-[11px] font-bold transition-all duration-200 ${selected
-                            ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25 scale-[1.02]'
-                            : 'bg-white border-slate-200 text-slate-500 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700'
-                            }`}
-                        >
-                          {day}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-=======
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
                 {/* Submit footer */}
                 <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
                   <Button type="button" variant="outline" onClick={() => setShowStaffModal(false)} className="border-slate-200 text-slate-700">

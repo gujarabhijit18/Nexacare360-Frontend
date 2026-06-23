@@ -1280,7 +1280,6 @@ export declare const listLabCriticalAlertsApi: (params?: {
   pages: number;
 } | LabCriticalAlert[]>>;
 
-<<<<<<< HEAD
 export interface VitalsPayload {
   temperature: number;
   blood_pressure: string;
@@ -1346,7 +1345,36 @@ export interface Nurse {
 
 export interface PaginatedNurses {
   items: Nurse[];
-=======
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listNursesApi: (params?: {
+  page?: number;
+  size?: number;
+  department_id?: number;
+  shift?: string;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export declare const searchNursesApi: (params?: {
+  q: string;
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export interface CreateNursePayload {
+  user_id: number;
+  license_number: string;
+  department_id?: number;
+  shift?: string;
+}
+
+export declare const createNurseApi: (
+  payload: CreateNursePayload
+) => Promise<ApiResponse<Nurse>>;
+
 export interface Staff {
   id: number;
   full_name: string;
@@ -1385,38 +1413,12 @@ export interface StaffUpdatePayload {
 
 export interface PaginatedStaff {
   items: Staff[];
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
   total: number;
   page: number;
   size: number;
   pages: number;
 }
 
-<<<<<<< HEAD
-export declare const listNursesApi: (params?: {
-  page?: number;
-  size?: number;
-  department_id?: number;
-  shift?: string;
-}) => Promise<ApiResponse<PaginatedNurses>>;
-
-export declare const searchNursesApi: (params?: {
-  q: string;
-  page?: number;
-  size?: number;
-}) => Promise<ApiResponse<PaginatedNurses>>;
-
-export interface CreateNursePayload {
-  user_id: number;
-  license_number: string;
-  department_id?: number;
-  shift?: string;
-}
-
-export declare const createNurseApi: (
-  payload: CreateNursePayload
-) => Promise<ApiResponse<Nurse>>;
-=======
 export interface StaffDashboardStats {
   total_staff: number;
   active_staff: number;
@@ -1690,7 +1692,6 @@ export interface CreateExpenseVendorPayload {
 export declare const createExpenseVendorApi: (
   payload: CreateExpenseVendorPayload
 ) => Promise<ApiResponse<ExpenseVendorBackend>>;
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
 
 declare const api: any;
 export default api;
