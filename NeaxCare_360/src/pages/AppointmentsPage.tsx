@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -32,10 +33,11 @@ import {
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
-  const { refreshAppointments } = useApp();
+  const navigate = useNavigate();
+  const { currentUser, refreshAppointments } = useApp();
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'In-Progress' | 'Completed' | 'Cancelled'>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
   const [showAddModal, setShowAddModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -202,7 +204,7 @@ export const AppointmentsPage: React.FC = () => {
             setSelectedPatientId(String(patientsRes.data.items[0].id));
           }
         }
-        
+
         const doctorsRes = await listDoctorsApi({ page: 1, size: 1000 });
         if (doctorsRes?.success && doctorsRes?.data?.items) {
           setDbDoctors(doctorsRes.data.items);
@@ -598,6 +600,13 @@ export const AppointmentsPage: React.FC = () => {
             Refresh
           </button>
           <button
+            onClick={() => navigate(`/${currentUser?.role}/confirm-visit-list`)}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
+          >
+            <Check size={12} />
+            Confirm Visit List
+          </button>
+          <button
             onClick={() => setShowAddModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
           >
@@ -621,7 +630,7 @@ export const AppointmentsPage: React.FC = () => {
         </div>
 
         <div className="flex gap-1.5 overflow-x-auto w-full sm:w-auto p-1 rounded-xl border bg-white border-slate-200 shadow-sm">
-          {(['All', 'Scheduled', 'In-Progress', 'Completed', 'Cancelled'] as const).map((tab) => {
+          {(['All', 'Scheduled', 'Completed', 'Cancelled'] as const).map((tab) => {
             const isActive = statusFilter === tab;
             return (
               <button
@@ -747,19 +756,15 @@ export const AppointmentsPage: React.FC = () => {
         <div className="hidden lg:flex items-center gap-4 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-indigo-500" />
-            <span>Consultation</span>
+            <span>Scheduled</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            <span>Completed</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-rose-500" />
-            <span>Surgery</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-purple-500" />
-            <span>Lab Test</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-500" />
-            <span>Follow-up</span>
+            <span>Cancelled</span>
           </div>
         </div>
 

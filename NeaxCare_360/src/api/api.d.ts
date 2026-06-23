@@ -1351,6 +1351,30 @@ export interface PaginatedNurses {
   pages: number;
 }
 
+export declare const listNursesApi: (params?: {
+  page?: number;
+  size?: number;
+  department_id?: number;
+  shift?: string;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export declare const searchNursesApi: (params?: {
+  q: string;
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export interface CreateNursePayload {
+  user_id: number;
+  license_number: string;
+  department_id?: number;
+  shift?: string;
+}
+
+export declare const createNurseApi: (
+  payload: CreateNursePayload
+) => Promise<ApiResponse<Nurse>>;
+
 export interface Staff {
   id: number;
   full_name: string;
@@ -1395,29 +1419,6 @@ export interface PaginatedStaff {
   pages: number;
 }
 
-export declare const listNursesApi: (params?: {
-  page?: number;
-  size?: number;
-  department_id?: number;
-  shift?: string;
-}) => Promise<ApiResponse<PaginatedNurses>>;
-
-export declare const searchNursesApi: (params?: {
-  q: string;
-  page?: number;
-  size?: number;
-}) => Promise<ApiResponse<PaginatedNurses>>;
-
-export interface CreateNursePayload {
-  user_id: number;
-  license_number: string;
-  department_id?: number;
-  shift?: string;
-}
-
-export declare const createNurseApi: (
-  payload: CreateNursePayload
-) => Promise<ApiResponse<Nurse>>;
 export interface StaffDashboardStats {
   total_staff: number;
   active_staff: number;

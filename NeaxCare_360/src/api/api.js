@@ -967,7 +967,6 @@ export const createVendorPaymentApi = async (payload) =>
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
 
-// RESTORED NURSE APIS
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) => {
   console.log("Mocked recordPatientVitalsApi", { nurseId, patientId, payload });
   return {
@@ -988,24 +987,8 @@ export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
 
 export const searchNursesApi = async (params = {}) => {
-  const { _retried, ...clean } = params;
-  try {
-    return await handleApiRequest(() =>
-      api.get("/nurses/search", {
-        params: { ...clean, q: clean.q ?? clean.search },
-      })
-    );
-  } catch (error) {
-    if (clean.q && !_retried) {
-      return searchNursesApi({
-        ...clean,
-        search: clean.q,
-        q: undefined,
-        _retried: true,
-      });
-    }
-    throw error;
-  }
+  const { q, ...rest } = params;
+  return handleApiRequest(() => api.get("/nurses", { params: { q, ...rest } }));
 };
 
 export const createNurseApi = async (payload) =>
@@ -1025,9 +1008,6 @@ export const listNurseTasksApi = async (nurseId) => {
     }
   };
 };
-
-export const createHandoverNoteApi = async (nurseId, payload) =>
-  handleApiRequest(() => api.post(`/nurses/${nurseId}/handover-notes`, payload));
 
 export default api;
 

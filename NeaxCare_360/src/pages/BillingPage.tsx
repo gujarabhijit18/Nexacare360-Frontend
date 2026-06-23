@@ -318,7 +318,16 @@ export const BillingPage: React.FC = () => {
         setYearlyReport(res?.data ?? res);
       } else if (reportsTab === 'pending') {
         const res = await getPendingPaymentsApi();
-        setPendingPayments(res?.data ?? res ?? []);
+        const data = res?.data ?? res;
+        if (data && Array.isArray(data.items)) {
+          setPendingPayments(data.items);
+        } else if (data && Array.isArray(data.bills)) {
+          setPendingPayments(data.bills);
+        } else if (Array.isArray(data)) {
+          setPendingPayments(data);
+        } else {
+          setPendingPayments([]);
+        }
       }
     } catch (err) {
       console.error('Error fetching reports:', err);
@@ -1437,7 +1446,7 @@ export const BillingPage: React.FC = () => {
                         <p className="text-[10px] text-slate-500 mt-0.5">Active outstanding patient balances requiring immediate collection.</p>
                       </div>
 
-                      {pendingPayments.length === 0 ? (
+                      {(!Array.isArray(pendingPayments) || pendingPayments.length === 0) ? (
                         <div className="py-12 flex flex-col items-center justify-center text-slate-500 text-xs italic">
                           No pending collections on file.
                         </div>
@@ -1455,7 +1464,7 @@ export const BillingPage: React.FC = () => {
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                              {pendingPayments.map((item, idx) => {
+                              {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
                                 const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
                                 const balance = item.balance_amount ?? item.balanceAmount ?? 0;
                                 const status = item.status ?? item.payment_status ?? item.paymentStatus ?? 'Pending';
