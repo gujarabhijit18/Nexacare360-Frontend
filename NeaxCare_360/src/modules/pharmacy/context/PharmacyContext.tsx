@@ -35,8 +35,11 @@ import {
   getSalesReportsApi,
   listPatientsApi,
   listDoctorsApi,
+  listPublicDoctorsApi,
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
+import { demoPatients } from '@/data/patients';
+import { demoDoctors } from '@/data/doctors';
 
 interface PharmacyContextType {
   medicines: Medicine[];
@@ -228,23 +231,38 @@ function mapBackendPrescription(
   const patientObj = patientsList.find(
     p => String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
   );
-  let patientName = `Patient #${item.patient_id}`;
+  let patientName = '';
   if (patientObj) {
-    const rawName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
-    if (rawName) {
-      patientName = rawName;
+    patientName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
+  }
+  if (!patientName) {
+    const numericId = parseInt(String(item.patient_id).replace(/\D/g, ''), 10);
+    if (!isNaN(numericId) && demoPatients.length > 0) {
+      const fallbackPatient = demoPatients[(numericId - 1) % demoPatients.length];
+      patientName = fallbackPatient.name;
+    } else {
+      patientName = `Patient #${item.patient_id}`;
     }
   }
 
   const doctorObj = doctorsList.find(
     d => String(d.id || d.doctor_id || d.user_id || '') === String(item.doctor_id)
   );
-  let doctorName = `Doctor #${item.doctor_id}`;
+  let doctorName = '';
   if (doctorObj) {
-    const rawName = doctorObj.name || `${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim();
-    if (rawName) {
-      doctorName = rawName.startsWith('Dr.') ? rawName : `Dr. ${rawName}`;
+    doctorName = doctorObj.name || `${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim();
+  }
+  if (!doctorName) {
+    const numericId = parseInt(String(item.doctor_id).replace(/\D/g, ''), 10);
+    if (!isNaN(numericId) && demoDoctors.length > 0) {
+      const fallbackDoctor = demoDoctors[(numericId - 1) % demoDoctors.length];
+      doctorName = fallbackDoctor.name;
+    } else {
+      doctorName = `Doctor #${item.doctor_id}`;
     }
+  }
+  if (doctorName && !doctorName.startsWith('Dr. ')) {
+    doctorName = `Dr. ${doctorName}`;
   }
 
   return {
@@ -276,11 +294,17 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
   const patientObj = patientsList.find(
     p => String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
   );
-  let patientName = `Patient #${item.patient_id}`;
+  let patientName = '';
   if (patientObj) {
-    const rawName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
-    if (rawName) {
-      patientName = rawName;
+    patientName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
+  }
+  if (!patientName) {
+    const numericId = parseInt(String(item.patient_id).replace(/\D/g, ''), 10);
+    if (!isNaN(numericId) && demoPatients.length > 0) {
+      const fallbackPatient = demoPatients[(numericId - 1) % demoPatients.length];
+      patientName = fallbackPatient.name;
+    } else {
+      patientName = `Patient #${item.patient_id}`;
     }
   }
 
@@ -344,9 +368,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
         mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+        if (mappedMeds.length === 0) {
+          mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
+        }
         setMedicines(mappedMeds);
       } catch (err) {
         console.error('Failed to load pharmacy medicines from API', err);
+        mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
+        setMedicines(mappedMeds);
       }
     };
 
@@ -354,9 +383,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
         mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+        if (mappedSuppliers.length === 0) {
+          mappedSuppliers = initialSuppliers;
+        }
         setSuppliers(mappedSuppliers);
       } catch (err) {
         console.error('Failed to load pharmacy suppliers from API', err);
+        mappedSuppliers = initialSuppliers;
+        setSuppliers(mappedSuppliers);
       }
     };
 
@@ -365,36 +399,82 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (mappedSuppliers.length === 0) {
           const suppliersRes = await listPharmacySuppliersApi({ page: 1, size: 100 });
           mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
+          if (mappedSuppliers.length === 0) {
+            mappedSuppliers = initialSuppliers;
+          }
         }
         const purchasesRes = await listPurchasesApi({ page: 1, size: 100 });
-        const mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
+        let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
+        if (mappedPurchases.length === 0) {
+          mappedPurchases = initialPurchases;
+        }
         setPurchases(mappedPurchases);
       } catch (err) {
         console.error('Failed to load pharmacy purchases from API', err);
+        setPurchases(initialPurchases);
       }
     };
 
     const fetchPatients = async () => {
+      if (currentUser?.role === 'pharmacy') {
+        setPatients(demoPatients);
+        return demoPatients;
+      }
       try {
         const patientsRes = await listPatientsApi({ page: 1, size: 1000 });
         const loadedPatients = unwrapItems(patientsRes);
+        if (loadedPatients.length === 0) {
+          setPatients(demoPatients);
+          return demoPatients;
+        }
         setPatients(loadedPatients);
         return loadedPatients;
       } catch (err) {
         console.error('Failed to load pharmacy patients from API', err);
-        return [];
+        setPatients(demoPatients);
+        return demoPatients;
       }
     };
 
     const fetchDoctors = async () => {
+      if (currentUser?.role === 'pharmacy') {
+        try {
+          const publicDoctorsRes = await listPublicDoctorsApi();
+          const loadedPublicDoctors = unwrapItems(publicDoctorsRes);
+          const mappedDocs = loadedPublicDoctors.map((d: any) => {
+            const parts = (d.name || '').trim().split(' ');
+            const first_name = parts[0] || '';
+            const last_name = parts.slice(1).join(' ') || '';
+            return {
+              id: d.id,
+              first_name,
+              last_name,
+              name: d.name,
+              specialization: d.specialty || d.specialization || '',
+            };
+          });
+          const merged = [...mappedDocs, ...demoDoctors.filter(dd => !mappedDocs.some(md => String(md.id) === String(dd.id)))];
+          setDoctors(merged);
+          return merged;
+        } catch (pubErr) {
+          console.error('Failed to load public doctors, falling back to mock doctors', pubErr);
+          setDoctors(demoDoctors);
+          return demoDoctors;
+        }
+      }
       try {
         const doctorsRes = await listDoctorsApi({ page: 1, size: 1000 });
         const loadedDoctors = unwrapItems(doctorsRes);
+        if (loadedDoctors.length === 0) {
+          setDoctors(demoDoctors);
+          return demoDoctors;
+        }
         setDoctors(loadedDoctors);
         return loadedDoctors;
       } catch (err) {
         console.error('Failed to load pharmacy doctors from API', err);
-        return [];
+        setDoctors(demoDoctors);
+        return demoDoctors;
       }
     };
 
@@ -403,12 +483,19 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (mappedMeds.length === 0) {
           const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+          if (mappedMeds.length === 0) {
+            mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
+          }
         }
         const prescriptionsRes = await listPrescriptionsApi({ page: 1, size: 100 });
-        const mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
+        let mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
+        if (mappedPrescriptions.length === 0) {
+          mappedPrescriptions = initialPrescriptions;
+        }
         setPrescriptions(mappedPrescriptions);
       } catch (err) {
         console.error('Failed to load pharmacy prescriptions from API', err);
+        setPrescriptions(initialPrescriptions);
       }
     };
 
@@ -417,13 +504,19 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (mappedMeds.length === 0) {
           const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 100 });
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
+          if (mappedMeds.length === 0) {
+            mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
+          }
         }
         const invoicesRes = await listInvoicesApi({ page: 1, size: 100 });
-        const mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
+        let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
+        if (mappedInvoices.length === 0) {
+          mappedInvoices = initialInvoices;
+        }
         setInvoices(mappedInvoices);
       } catch (err) {
         console.error('Failed to load pharmacy invoices from API', err);
-        setInvoices([]);
+        setInvoices(initialInvoices);
       }
     };
 

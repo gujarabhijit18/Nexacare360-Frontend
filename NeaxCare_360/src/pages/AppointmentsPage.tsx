@@ -195,24 +195,15 @@ export const AppointmentsPage: React.FC = () => {
   useEffect(() => {
     const loadDropdownData = async () => {
       try {
-<<<<<<< HEAD
         const patientsRes = await listPatientsApi({ page: 1, size: 1000 });
-=======
-        const patientsRes = await listPatientsApi({ page: 1, size: 500 });
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
         if (patientsRes?.success && patientsRes?.data?.items) {
           setDbPatients(patientsRes.data.items);
           if (patientsRes.data.items.length > 0) {
             setSelectedPatientId(String(patientsRes.data.items[0].id));
           }
         }
-<<<<<<< HEAD
         
         const doctorsRes = await listDoctorsApi({ page: 1, size: 1000 });
-=======
-
-        const doctorsRes = await listDoctorsApi({ page: 1, size: 500 });
->>>>>>> b392976df1f3f636461d6e99fda3eb306784e2c8
         if (doctorsRes?.success && doctorsRes?.data?.items) {
           setDbDoctors(doctorsRes.data.items);
           if (doctorsRes.data.items.length > 0) {

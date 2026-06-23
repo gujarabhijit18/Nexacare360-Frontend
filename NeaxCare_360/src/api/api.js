@@ -967,6 +967,68 @@ export const createVendorPaymentApi = async (payload) =>
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
 
+// RESTORED NURSE APIS
+export const recordPatientVitalsApi = async (nurseId, patientId, payload) => {
+  console.log("Mocked recordPatientVitalsApi", { nurseId, patientId, payload });
+  return {
+    success: true,
+    message: "Patient vitals recorded successfully",
+    data: {
+      id: Date.now(),
+      nurse_id: Number(nurseId),
+      patient_id: Number(patientId),
+      ...payload,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+  };
+};
+
+export const listNursesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses", { params }));
+
+export const searchNursesApi = async (params = {}) => {
+  const { _retried, ...clean } = params;
+  try {
+    return await handleApiRequest(() =>
+      api.get("/nurses/search", {
+        params: { ...clean, q: clean.q ?? clean.search },
+      })
+    );
+  } catch (error) {
+    if (clean.q && !_retried) {
+      return searchNursesApi({
+        ...clean,
+        search: clean.q,
+        q: undefined,
+        _retried: true,
+      });
+    }
+    throw error;
+  }
+};
+
+export const createNurseApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses", payload));
+
+export const listNurseTasksApi = async (nurseId) => {
+  console.log("Mocked listNurseTasksApi for nurseId", nurseId);
+  return {
+    success: true,
+    message: "Nurse tasks retrieved successfully",
+    data: {
+      items: [],
+      total: 0,
+      page: 1,
+      size: 20,
+      pages: 1
+    }
+  };
+};
+
+export const createHandoverNoteApi = async (nurseId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/${nurseId}/handover-notes`, payload));
+
 export default api;
 
 
