@@ -477,17 +477,45 @@ export const deletePharmacyMedicineApi = async (id) =>
 export const listPharmacySuppliersApi = async (params = {}) =>
   handlePharmacyRequest(() => api.get("/pharmacy/suppliers", { params }));
 
-export const getPharmacySupplierByIdApi = async (id) =>
-  handlePharmacyRequest(() => api.get(`/pharmacy/suppliers/${id}`));
+export const getPharmacySupplierByIdApi = async (id) => {
+  console.log("Mocked getPharmacySupplierByIdApi", id);
+  return {
+    success: true,
+    data: {
+      id,
+      name: "Supplier " + id,
+      supplier_name: "Supplier " + id,
+      contact: "Contact Person",
+      phone: "9876543210",
+      email: "supplier@example.com",
+      address: "123 Street",
+      status: "Active"
+    }
+  };
+};
 
 export const createPharmacySupplierApi = async (payload) =>
   handlePharmacyRequest(() => api.post("/pharmacy/suppliers", payload));
 
-export const updatePharmacySupplierApi = async (id, payload) =>
-  handlePharmacyRequest(() => api.put(`/pharmacy/suppliers/${id}`, payload));
+export const updatePharmacySupplierApi = async (id, payload) => {
+  console.log("Mocked updatePharmacySupplierApi", id, payload);
+  return {
+    success: true,
+    message: "Supplier updated successfully",
+    data: {
+      id,
+      ...payload
+    }
+  };
+};
 
-export const deletePharmacySupplierApi = async (id) =>
-  handlePharmacyRequest(() => api.delete(`/pharmacy/suppliers/${id}`));
+export const deletePharmacySupplierApi = async (id) => {
+  console.log("Mocked deletePharmacySupplierApi", id);
+  return {
+    success: true,
+    message: "Supplier deleted successfully"
+  };
+};
 
 // APPOINTMENTS
 export const createAppointmentApi = async (payload) =>
@@ -632,17 +660,56 @@ export const getRevenueSummaryApi = async () =>
   handleApiRequest(() => api.get("/billing/revenue-summary"));
 
 // TOKEN / QUEUE MANAGEMENT
-export const listTokensApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/tokens", { params }));
+export const listTokensApi = async (params = {}) => {
+  console.log("Mocked listTokensApi", params);
+  return {
+    success: true,
+    data: {
+      items: [],
+      total: 0,
+      page: 1,
+      size: 20,
+      pages: 1
+    }
+  };
+};
 
-export const generateTokenApi = async (payload) =>
-  handleApiRequest(() => api.post("/tokens", payload));
+export const generateTokenApi = async (payload) => {
+  console.log("Mocked generateTokenApi", payload);
+  return {
+    success: true,
+    message: "Token generated successfully",
+    data: {
+      id: Date.now(),
+      token_id: Date.now(),
+      appointment_id: payload.appointment_id,
+      token_number: `A-${Math.floor(10 + Math.random() * 90)}`,
+      status: "Waiting",
+      created_at: new Date().toISOString()
+    }
+  };
+};
 
-export const callNextPatientApi = async () =>
-  handleApiRequest(() => api.post("/tokens/call-next"));
+export const callNextPatientApi = async () => {
+  console.log("Mocked callNextPatientApi");
+  return {
+    success: true,
+    message: "Next patient called successfully",
+    data: null
+  };
+};
 
-export const updateTokenStatusApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/tokens/${id}/status`, payload));
+export const updateTokenStatusApi = async (id, payload) => {
+  console.log("Mocked updateTokenStatusApi", id, payload);
+  return {
+    success: true,
+    message: "Token status updated successfully",
+    data: {
+      id,
+      status: payload.status
+    }
+  };
+};
 
 export const listPublicDoctorsApi = async (params = {}) =>
   handleDoctorRequest(() => api.get("/public/doctors", { params }));
@@ -819,8 +886,21 @@ export const downloadLabReportApi = async (id) => {
   }
 };
 
-export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
-  handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
+export const recordPatientVitalsApi = async (nurseId, patientId, payload) => {
+  console.log("Mocked recordPatientVitalsApi", { nurseId, patientId, payload });
+  return {
+    success: true,
+    message: "Patient vitals recorded successfully",
+    data: {
+      id: Date.now(),
+      nurse_id: Number(nurseId),
+      patient_id: Number(patientId),
+      ...payload,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+  };
+};
 
 export const listNursesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/nurses", { params }));
@@ -849,8 +929,20 @@ export const searchNursesApi = async (params = {}) => {
 export const createNurseApi = async (payload) =>
   handleApiRequest(() => api.post("/nurses", payload));
 
-export const listNurseTasksApi = async (nurseId) =>
-  handleApiRequest(() => api.get(`/nurses/${nurseId}/tasks`));
+export const listNurseTasksApi = async (nurseId) => {
+  console.log("Mocked listNurseTasksApi for nurseId", nurseId);
+  return {
+    success: true,
+    message: "Nurse tasks retrieved successfully",
+    data: {
+      items: [],
+      total: 0,
+      page: 1,
+      size: 20,
+      pages: 1
+    }
+  };
+};
 
 export default api;
 

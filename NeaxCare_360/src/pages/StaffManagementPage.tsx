@@ -444,8 +444,8 @@ export function StaffManagementPage() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as any)}
                 className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                    ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                  ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
+                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
                   }`}
               >
                 <Icon size={14} />
@@ -662,8 +662,8 @@ export function StaffManagementPage() {
                                 setDoctorsAndStaff(prev => prev.map(s => s.doctor_id === staff.doctor_id ? { ...s, availability: newAvail } : s));
                               }}
                               className={`h-7 w-7 rounded-full inline-flex items-center justify-center border transition-all ${isAvailable
-                                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold'
-                                  : 'bg-slate-50 border-slate-200 text-slate-300 hover:border-slate-300'
+                                ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold'
+                                : 'bg-slate-50 border-slate-200 text-slate-300 hover:border-slate-300'
                                 }`}
                             >
                               {isAvailable ? <Check size={12} strokeWidth={3} /> : d[0]}
@@ -778,8 +778,8 @@ export function StaffManagementPage() {
                       <div
                         key={day}
                         className={`py-2 text-center rounded-xl font-bold text-xs ${isAvailable
-                            ? 'bg-cyan-500/10 text-cyan-600 border border-cyan-500/20'
-                            : 'text-slate-400 bg-slate-100'
+                          ? 'bg-cyan-500/10 text-cyan-600 border border-cyan-500/20'
+                          : 'text-slate-400 bg-slate-100'
                           }`}
                       >
                         {day}
@@ -980,8 +980,8 @@ export function StaffManagementPage() {
                           onClick={() => handleDayToggle(day)}
                           aria-pressed={selected}
                           className={`min-w-0 py-2.5 rounded-xl border text-[11px] font-bold transition-all duration-200 ${selected
-                              ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25 scale-[1.02]'
-                              : 'bg-white border-slate-200 text-slate-500 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700'
+                            ? 'bg-cyan-600 border-cyan-600 text-white shadow-md shadow-cyan-600/25 scale-[1.02]'
+                            : 'bg-white border-slate-200 text-slate-500 hover:border-cyan-300 hover:bg-cyan-50 hover:text-cyan-700'
                             }`}
                         >
                           {day}
@@ -1014,8 +1014,8 @@ export function StaffManagementPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
             className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border-rose-200'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
               }`}
           >
             {toast.message}
