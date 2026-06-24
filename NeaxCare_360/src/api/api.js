@@ -900,6 +900,18 @@ export const createVendorPaymentApi = async (payload) =>
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
 
+export const downloadMedicalRecordReportApi = async (id) => {
+  try {
+    const response = await api.get(`/doctors/medical-records/${id}/download`, {
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (error) {
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
+
 export default api;
 
 

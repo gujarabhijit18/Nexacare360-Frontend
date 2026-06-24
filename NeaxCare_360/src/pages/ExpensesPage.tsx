@@ -43,6 +43,7 @@ interface ExpenseCategory {
 
 interface Vendor {
     id: string;
+    dbId?: number;
     name: string;
     contact: string;
     status: 'Active' | 'Inactive';

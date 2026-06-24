@@ -1130,6 +1130,8 @@ export declare const createLabOrderApi: (payload: {
   lab_test_id: number;
   priority: string;
   notes?: string;
+  doctor_id?: number | null;
+  appointment_id?: number | null;
 }) => Promise<ApiResponse<LabOrder>>;
 
 export declare const getLabOrderByIdApi: (
@@ -1447,6 +1449,7 @@ export interface ExpenseCategoryBackend {
   id: number;
   name: string;
   description: string;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1482,6 +1485,7 @@ export declare const listExpenseCategoriesApi: (params?: {
 export declare const listExpenseVendorsApi: (params?: {
   page?: number;
   size?: number;
+  vendor_type?: string;
 }) => Promise<ApiResponse<{ items: ExpenseVendorBackend[], total: number } | ExpenseVendorBackend[]>>;
 
 export interface ExpenseBackend {
@@ -1597,6 +1601,14 @@ export interface CreateExpenseVendorPayload {
 export declare const createExpenseVendorApi: (
   payload: CreateExpenseVendorPayload
 ) => Promise<ApiResponse<ExpenseVendorBackend>>;
+
+export declare const downloadMedicalRecordReportApi: (
+  id: number | string
+) => Promise<Blob>;
+
+export declare const downloadLabReportApi: (
+  id: number | string
+) => Promise<Blob>;
 
 declare const api: any;
 export default api;
