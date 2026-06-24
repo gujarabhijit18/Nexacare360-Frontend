@@ -24,11 +24,12 @@ export function CmsLiveMonitoringPage() {
     }
   }, [beds, selectedBedId]);
 
-  const lastUpdated = vitals?.recorded_at
-    ? formatVitalsTimestamp(vitals.recorded_at)
-    : dataUpdatedAt > 0
+  const lastUpdated =
+    dataUpdatedAt > 0
       ? new Date(dataUpdatedAt).toLocaleString()
-      : new Date().toLocaleString();
+      : vitals?.recorded_at
+        ? formatVitalsTimestamp(vitals.recorded_at)
+        : new Date().toLocaleString();
 
   return (
     <AIModulePageShell

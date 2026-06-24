@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Heart, Droplets, Thermometer, Wind, Gauge, Loader2 } from 'lucide-react';
 import { ECGLiveChart } from '@/components/clinical-monitoring/ECGLiveChart';
 import { VitalCard } from '@/components/clinical-monitoring/VitalCard';
@@ -53,6 +53,26 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
     dataUpdatedAt,
   } = useLiveVitals(selectedBedId);
 
+  const [ecgBuffer, setEcgBuffer] = useState<number[]>([]);
+
+  useEffect(() => {
+    setEcgBuffer([]);
+  }, [selectedBedId]);
+
+  useEffect(() => {
+    if (!vitals?.ecg_data?.samples?.length) return;
+
+    setEcgBuffer((previous) => {
+      const combined = [...previous, ...vitals.ecg_data.samples];
+      return combined.slice(-640);
+    });
+  }, [vitals?.id, vitals?.recorded_at, vitals?.ecg_data?.samples, dataUpdatedAt]);
+
+  const ecgSamples = useMemo(() => {
+    if (ecgBuffer.length > 0) return ecgBuffer;
+    return vitals?.ecg_data?.samples ?? [];
+  }, [ecgBuffer, vitals?.ecg_data?.samples]);
+
   const selectedBed = beds.find((bed) => bed.bedId === selectedBedId) ?? null;
   const isEmptyVitals =
     isError && error instanceof Error && error.message.includes('No live vitals available');
@@ -66,9 +86,14 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Source: <span className="font-semibold">Machine</span> · Refreshes every 2s (ICU)
+            {vitals?.recorded_at && (
+              <span className="block sm:inline sm:ml-2">
+                Reading time: {formatVitalsTimestamp(vitals.recorded_at)}
+              </span>
+            )}
             {dataUpdatedAt > 0 && (
               <span className="block sm:inline sm:ml-2">
-                Last updated: {formatVitalsTimestamp(vitals?.recorded_at ?? new Date(dataUpdatedAt).toISOString())}
+                Last sync: {formatVitalsTimestamp(new Date(dataUpdatedAt).toISOString())}
               </span>
             )}
           </p>
@@ -153,6 +178,7 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
         <div className="space-y-4">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             <VitalCard
+              key={`hr-${vitals.id}-${vitals.heart_rate}-${dataUpdatedAt}`}
               label="Heart Rate"
               value={Math.round(vitals.heart_rate)}
               unit="bpm"
@@ -160,6 +186,7 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
               status={getHeartRateStatus(vitals.heart_rate)}
             />
             <VitalCard
+              key={`bp-${vitals.id}-${vitals.systolic_bp}-${vitals.diastolic_bp}-${dataUpdatedAt}`}
               label="Blood Pressure"
               value={`${Math.round(vitals.systolic_bp)}/${Math.round(vitals.diastolic_bp)}`}
               unit="mmHg"
@@ -167,6 +194,7 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
               status={getBloodPressureStatus(vitals.systolic_bp, vitals.diastolic_bp)}
             />
             <VitalCard
+              key={`spo2-${vitals.id}-${vitals.spo2}-${dataUpdatedAt}`}
               label="SpO₂"
               value={Math.round(vitals.spo2)}
               unit="%"
@@ -174,6 +202,7 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
               status={getSpo2Status(vitals.spo2)}
             />
             <VitalCard
+              key={`temp-${vitals.id}-${vitals.temperature}-${dataUpdatedAt}`}
               label="Temperature"
               value={vitals.temperature.toFixed(1)}
               unit="°C"
@@ -181,6 +210,7 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
               status={getTemperatureStatus(vitals.temperature)}
             />
             <VitalCard
+              key={`rr-${vitals.id}-${vitals.respiratory_rate}-${dataUpdatedAt}`}
               label="Resp. Rate"
               value={Math.round(vitals.respiratory_rate)}
               unit="/min"
@@ -190,7 +220,8 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
           </div>
 
           <ECGLiveChart
-            samples={vitals.ecg_data?.samples ?? []}
+            key={`ecg-${selectedBedId}-${ecgSamples.length}`}
+            samples={ecgSamples}
             samplingHz={vitals.ecg_data?.sampling_hz ?? 250}
           />
         </div>

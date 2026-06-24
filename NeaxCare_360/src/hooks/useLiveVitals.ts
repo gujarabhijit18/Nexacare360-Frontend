@@ -9,6 +9,8 @@ export const LIVE_VITALS_QUERY_KEY = ['live-vitals'] as const;
 export const MONITORED_BEDS_QUERY_KEY = ['monitored-beds'] as const;
 export const ICU_DEVICES_QUERY_KEY = ['icu-devices'] as const;
 
+const LIVE_VITALS_POLL_MS = 2_000;
+
 export function useMonitoredBeds() {
   return useQuery({
     queryKey: MONITORED_BEDS_QUERY_KEY,
@@ -22,9 +24,11 @@ export function useLiveVitals(bedId: number | null) {
     queryKey: [...LIVE_VITALS_QUERY_KEY, bedId],
     queryFn: () => getLatestBedVitals(bedId as number),
     enabled: !!bedId,
-    refetchInterval: 2_000,
+    refetchInterval: LIVE_VITALS_POLL_MS,
     refetchIntervalInBackground: true,
-    staleTime: 1_000,
+    staleTime: 0,
+    gcTime: 30_000,
+    structuralSharing: false,
     retry: 1,
   });
 }

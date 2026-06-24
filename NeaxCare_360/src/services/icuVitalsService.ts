@@ -1,16 +1,104 @@
 import { getApiErrorMessage, getLatestBedVitalsApi, listIcuDevicesApi, listFloorsApi } from '@/api/api';
 import type { BedApiBed, BedApiFloor, BedApiRoom } from '@/api/api';
-import type { IcuDevice, LiveVitals, MonitoredBedOption } from '@/types/liveVitals';
+import type { IcuDevice, LiveVitals, LiveVitalsEcgData, MonitoredBedOption } from '@/types/liveVitals';
 
-function unwrapVitals(res: unknown): LiveVitals | null {
-  const root = res as { data?: LiveVitals };
-  if (root?.data && typeof root.data === 'object' && 'bed_id' in root.data) {
-    return root.data;
+function pickNumber(source: Record<string, unknown>, ...keys: string[]): number {
+  for (const key of keys) {
+    const value = source[key];
+    if (value != null && value !== '' && !Number.isNaN(Number(value))) {
+      return Number(value);
+    }
   }
-  if (res && typeof res === 'object' && 'bed_id' in res) {
-    return res as LiveVitals;
+  return 0;
+}
+
+function pickNullableNumber(source: Record<string, unknown>, ...keys: string[]): number | null {
+  for (const key of keys) {
+    const value = source[key];
+    if (value == null || value === '') continue;
+    const parsed = Number(value);
+    if (!Number.isNaN(parsed)) return parsed;
   }
   return null;
+}
+
+function normalizeEcgData(raw: unknown): LiveVitalsEcgData {
+  if (!raw || typeof raw !== 'object') {
+    return { samples: [], sampling_hz: 250 };
+  }
+
+  const ecg = raw as Record<string, unknown>;
+  const samplesRaw = ecg.samples ?? ecg.Samples ?? ecg.values ?? [];
+  const samples = Array.isArray(samplesRaw)
+    ? samplesRaw.map((value) => Number(value)).filter((value) => !Number.isNaN(value))
+    : [];
+  const sampling_hz =
+    pickNumber(ecg, 'sampling_hz', 'samplingHz', 'sampling_rate', 'samplingRate') || 250;
+
+  return { samples, sampling_hz };
+}
+
+function normalizeLiveVitals(raw: unknown): LiveVitals | null {
+  if (!raw || typeof raw !== 'object') return null;
+
+  let source = raw as Record<string, unknown>;
+
+  if (source.data && typeof source.data === 'object') {
+    const nested = source.data as Record<string, unknown>;
+    if (
+      'bed_id' in nested ||
+      'bedId' in nested ||
+      'heart_rate' in nested ||
+      'heartRate' in nested
+    ) {
+      source = nested;
+    } else if (nested.reading && typeof nested.reading === 'object') {
+      source = nested.reading as Record<string, unknown>;
+    } else if (nested.vitals && typeof nested.vitals === 'object') {
+      source = nested.vitals as Record<string, unknown>;
+    } else if (nested.latest && typeof nested.latest === 'object') {
+      source = nested.latest as Record<string, unknown>;
+    }
+  }
+
+  const bedId = pickNumber(source, 'bed_id', 'bedId');
+  const hasVitals =
+    bedId > 0 ||
+    source.heart_rate != null ||
+    source.heartRate != null ||
+    source.spo2 != null ||
+    source.sp_o2 != null;
+
+  if (!hasVitals) return null;
+
+  return {
+    id: pickNumber(source, 'id', 'reading_id', 'vital_reading_id', 'vitalReadingId'),
+    bed_id: bedId,
+    bed_name: String(source.bed_name ?? source.bedName ?? ''),
+    patient_id: pickNullableNumber(source, 'patient_id', 'patientId'),
+    patient_name: (source.patient_name ?? source.patientName ?? null) as string | null,
+    device_id: pickNumber(source, 'device_id', 'deviceId'),
+    recorded_at: String(source.recorded_at ?? source.recordedAt ?? new Date().toISOString()),
+    heart_rate: pickNumber(source, 'heart_rate', 'heartRate', 'pulse_rate', 'pulseRate'),
+    systolic_bp: pickNumber(source, 'systolic_bp', 'systolicBp', 'systolic', 'systolicBP'),
+    diastolic_bp: pickNumber(source, 'diastolic_bp', 'diastolicBp', 'diastolic', 'diastolicBP'),
+    spo2: pickNumber(source, 'spo2', 'sp_o2', 'SpO2', 'oxygen_saturation', 'oxygenSaturation'),
+    respiratory_rate: pickNumber(
+      source,
+      'respiratory_rate',
+      'respiratoryRate',
+      'resp_rate',
+      'respRate',
+      'rr'
+    ),
+    temperature: pickNumber(source, 'temperature', 'temp'),
+    has_active_alerts: Boolean(source.has_active_alerts ?? source.hasActiveAlerts ?? false),
+    ecg_data: normalizeEcgData(source.ecg_data ?? source.ecgData ?? source.ecg),
+  };
+}
+
+function unwrapVitals(res: unknown): LiveVitals | null {
+  return normalizeLiveVitals(res);
 }
 
 function unwrapDeviceList(res: unknown): IcuDevice[] {

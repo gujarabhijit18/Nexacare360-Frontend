@@ -1044,7 +1044,12 @@ export const acknowledgeIcuAlertApi = async (alertId) =>
 
 // ICU VITALS
 export const getLatestBedVitalsApi = async (bedId) =>
-  handleApiRequest(() => api.get(`/icu/vitals/beds/${bedId}/latest`));
+  handleApiRequest(() =>
+    api.get(`/icu/vitals/beds/${bedId}/latest`, {
+      params: { _t: Date.now() },
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    })
+  );
 
 export default api;
 
