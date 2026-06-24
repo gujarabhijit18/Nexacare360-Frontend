@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Plus, Trash2, AlertCircle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -34,6 +34,19 @@ export function PharmacyBillingPage() {
   const [discountPercent, setDiscountPercent] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (items.length === 0 && medicines.length > 0 && !prefilled) {
+      setItems([
+        {
+          medicineId: medicines[0].id,
+          medicineName: medicines[0].name,
+          unitPrice: medicines[0].price,
+          quantity: 1,
+        },
+      ]);
+    }
+  }, [medicines, prefilled, items.length]);
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),

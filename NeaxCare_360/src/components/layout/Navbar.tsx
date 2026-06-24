@@ -16,6 +16,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PageId } from '@/context/AppContext';
+import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
+import type { UserRole } from '@/data/roles';
 
 interface NavbarProps {
   onVoiceOpen: () => void;
@@ -104,21 +106,25 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
 
   const go = (page: PageId) => navigate(`/${role}/${page}`);
 
+  const userRole = role || currentUser?.role;
+  const hasPatientsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('patients');
+  const hasReportsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('reports');
+  const hasNotificationsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('notifications');
+
   const handleSearch = (q: string) => {
     setSearch(q);
     onSearch?.(q);
-    if (q.length > 1) go('patients');
+    if (q.length > 1 && hasPatientsAccess) go('patients');
   };
 
-  const userRole = role || currentUser?.role;
   const quickActions = [
     { id: 'patients', label: 'Patients', icon: User },
     { id: 'reports', label: 'AI Reports', icon: Zap },
     { id: 'notifications', label: 'Alerts', icon: Bell },
   ].filter((action) => {
-    if (userRole?.toLowerCase() === 'accountant') {
-      return action.id !== 'patients' && action.id !== 'reports';
-    }
+    if (action.id === 'patients') return hasPatientsAccess;
+    if (action.id === 'reports') return hasReportsAccess;
+    if (action.id === 'notifications') return hasNotificationsAccess;
     return true;
   });
 
@@ -148,16 +154,20 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-8 py-3">
-        <div className="flex items-center flex-1 min-w-[200px] max-w-md relative group">
-          <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400" />
-          <Input
-            className="pl-10"
-            placeholder="Search patients, records..."
-            value={search}
-            onChange={(e) => handleSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch(search)}
-          />
-        </div>
+        {hasPatientsAccess ? (
+          <div className="flex items-center flex-1 min-w-[200px] max-w-md relative group">
+            <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400" />
+            <Input
+              className="pl-10"
+              placeholder="Search patients, records..."
+              value={search}
+              onChange={(e) => handleSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSearch(search)}
+            />
+          </div>
+        ) : (
+          <div className="flex-1" />
+        )}
         <div className="flex items-center gap-2 md:gap-3 flex-wrap">
           <div
             className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${
