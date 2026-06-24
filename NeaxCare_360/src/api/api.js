@@ -1017,6 +1017,22 @@ export const createVendorPaymentApi = async (payload) =>
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
 
+// ICU DEVICE MAPPING
+export const registerIcuDeviceApi = async (payload) =>
+  handleApiRequest(() => api.post("/icu/devices", payload));
+
+export const listIcuDevicesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/devices", { params }));
+
+export const getIcuDeviceByBedApi = async (bedId) =>
+  handleApiRequest(() => api.get("/icu/devices", { params: { bed_id: bedId } }));
+
+export const updateIcuDeviceApi = async (deviceId, payload) =>
+  handleApiRequest(() => api.put(`/icu/devices/${deviceId}`, payload));
+
+export const deleteIcuDeviceApi = async (deviceId) =>
+  handleApiRequest(() => api.delete(`/icu/devices/${deviceId}`));
+
 // ICU ALERTS
 export const listIcuAlertsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/icu/alerts", { params }));

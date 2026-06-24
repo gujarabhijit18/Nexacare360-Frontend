@@ -100,9 +100,9 @@ export default defineConfig(async ({ mode }) => {
                 },
               }
             : {}),
-          configure: (proxy) => {
-            proxy.on('error', (err, _req, res) => {
-              console.error('[vite] http proxy error:', err.message)
+          configure: (proxy: any) => {
+            proxy.on('error', (err: any, _req: any, res: any) => {
+              console.error('[vite] http proxy error:', err?.message ?? String(err))
               const response = res as ServerResponse<IncomingMessage> | undefined
               if (response && !response.headersSent && typeof response.writeHead === 'function') {
                 response.writeHead(502, { 'Content-Type': 'application/json' })
