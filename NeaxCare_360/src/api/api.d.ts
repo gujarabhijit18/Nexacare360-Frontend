@@ -1192,6 +1192,8 @@ export declare const createLabOrderApi: (payload: {
   lab_test_id: number;
   priority: string;
   notes?: string;
+  doctor_id?: number | null;
+  appointment_id?: number | null;
 }) => Promise<ApiResponse<LabOrder>>;
 
 export declare const getLabOrderByIdApi: (
@@ -1604,6 +1606,7 @@ export interface ExpenseCategoryBackend {
   id: number;
   name: string;
   description: string;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1639,6 +1642,7 @@ export declare const listExpenseCategoriesApi: (params?: {
 export declare const listExpenseVendorsApi: (params?: {
   page?: number;
   size?: number;
+  vendor_type?: string;
 }) => Promise<ApiResponse<{ items: ExpenseVendorBackend[], total: number } | ExpenseVendorBackend[]>>;
 
 export interface ExpenseBackend {
@@ -1755,72 +1759,13 @@ export declare const createExpenseVendorApi: (
   payload: CreateExpenseVendorPayload
 ) => Promise<ApiResponse<ExpenseVendorBackend>>;
 
-export interface IcuAlertApi {
-  id: number;
-  bed_id: number;
-  bed_name: string;
-  patient_id: number | null;
-  patient_name: string | null;
-  vital_reading_id: number;
-  vital_type: string;
-  severity: 'warning' | 'critical';
-  status: 'active' | 'acknowledged' | 'resolved';
-  message: string;
-  value: number;
-  threshold_min: number | null;
-  threshold_max: number | null;
-  acknowledged_by: string | number | null;
-  acknowledged_at: string | null;
-  created_at: string;
-}
+export declare const downloadMedicalRecordReportApi: (
+  id: number | string
+) => Promise<Blob>;
 
-export declare const listIcuAlertsApi: (params?: Record<string, unknown>) => Promise<
-  ApiResponse<IcuAlertApi[]>
->;
-
-export declare const acknowledgeIcuAlertApi: (
-  alertId: number | string
-) => Promise<ApiResponse<IcuAlertApi>>;
-
-export interface LiveVitalsApi {
-  id: number;
-  bed_id: number;
-  bed_name: string;
-  patient_id: number | null;
-  patient_name: string | null;
-  device_id: number;
-  recorded_at: string;
-  heart_rate: number;
-  systolic_bp: number;
-  diastolic_bp: number;
-  spo2: number;
-  respiratory_rate: number;
-  temperature: number;
-  has_active_alerts: boolean;
-  ecg_data: {
-    samples: number[];
-    sampling_hz: number;
-  };
-}
-
-export interface IcuDeviceApi {
-  id: number;
-  bed_id: number;
-  bed_name?: string;
-  device_serial: string;
-  name: string;
-  is_active: boolean;
-  last_seen_at: string | null;
-  created_at: string;
-}
-
-export declare const getLatestBedVitalsApi: (
-  bedId: number | string
-) => Promise<ApiResponse<LiveVitalsApi>>;
-
-export declare const listIcuDevicesApi: (params?: {
-  bed_id?: number | string;
-}) => Promise<ApiResponse<IcuDeviceApi[]>>;
+export declare const downloadLabReportApi: (
+  id: number | string
+) => Promise<Blob>;
 
 declare const api: any;
 export default api;
