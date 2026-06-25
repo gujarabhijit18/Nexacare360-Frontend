@@ -31,7 +31,7 @@ interface Prescription {
 
 export function PrescriptionManagementPage() {
   const { theme } = useApp();
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [rawPrescriptions, setRawPrescriptions] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   
   // API option states
@@ -152,24 +152,7 @@ export function PrescriptionManagementPage() {
       });
       if (res?.success && res?.data) {
         const data = res.data;
-        const items = data.items || [];
-        const mapped = items.map((p: any) => {
-          const firstItem = p.items?.[0] || {};
-          const medicineNames = p.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || '—';
-          const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
-          const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
-          return {
-            id: p.prescription_number || `PRSC-${p.id}`,
-            patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
-            medicine: medicineNames,
-            dosage: dosages,
-            duration: durations,
-            notes: p.instructions || '—',
-            date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-            status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
-          };
-        });
-        setPrescriptions(mapped);
+        setRawPrescriptions(data.items || []);
         setPagination((prev) => ({
           ...prev,
           page: data.page || 1,
@@ -183,7 +166,7 @@ export function PrescriptionManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, patientsMap, medicinesMap]);
+  }, [pagination.page, pagination.size]);
 
   useEffect(() => {
     loadSelectorOptions();
@@ -192,6 +175,25 @@ export function PrescriptionManagementPage() {
   useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
+
+  const prescriptions = useMemo<Prescription[]>(() => {
+    return rawPrescriptions.map((p: any) => {
+      const firstItem = p.items?.[0] || {};
+      const medicineNames = p.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || '—';
+      const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
+      const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
+      return {
+        id: p.prescription_number || `PRSC-${p.id}`,
+        patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
+        medicine: medicineNames,
+        dosage: dosages,
+        duration: durations,
+        notes: p.instructions || '—',
+        date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+        status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
+      };
+    });
+  }, [rawPrescriptions, patientsMap, medicinesMap]);
 
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter(p => {
@@ -311,22 +313,7 @@ export function PrescriptionManagementPage() {
         const res = await createPrescriptionApi(payload);
         if (res?.success && res?.data) {
           const apiPresc = res.data as any;
-          const medicineNames = apiPresc.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || medicinesMap[String(selectedMedicineId)] || `Medicine #${selectedMedicineId}`;
-          const dosages = apiPresc.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || dosage.trim();
-          const durations = apiPresc.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || `${durationDays} Days`;
-
-          const mappedNewPrescription: Prescription = {
-            id: apiPresc.prescription_number || `PRSC-${apiPresc.id}`,
-            patientName: patientsMap[String(apiPresc.patient_id)] || `Patient #${apiPresc.patient_id}`,
-            medicine: medicineNames,
-            dosage: dosages,
-            duration: durations,
-            notes: apiPresc.instructions || notes.trim(),
-            date: apiPresc.created_at ? apiPresc.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-            status: 'Pending'
-          };
-
-          setPrescriptions(prev => [mappedNewPrescription, ...prev]);
+          setRawPrescriptions(prev => [apiPresc, ...prev]);
           showToast(res.message || 'Prescription created successfully', 'success');
           setShowModal(false);
           resetForm();
@@ -339,19 +326,25 @@ export function PrescriptionManagementPage() {
         setSubmitting(false);
       }
     } else if (editingId) {
-      setPrescriptions(prev => 
-        prev.map(p => 
-          p.id === editingId 
-            ? {
-                ...p,
-                patientName: patientName.trim(),
-                medicine: medicine.trim(),
-                dosage: dosage.trim(),
-                duration: duration.trim(),
-                notes: notes.trim()
-              }
-            : p
-        )
+      setRawPrescriptions(prev => 
+        prev.map(p => {
+          const matchedId = p.prescription_number || `PRSC-${p.id}`;
+          if (matchedId === editingId) {
+            return {
+              ...p,
+              instructions: notes.trim(),
+              items: [
+                {
+                  ...p.items?.[0],
+                  medicine_name: medicine.trim(),
+                  dosage: dosage.trim(),
+                  duration_days: parseInt(duration, 10) || 0
+                }
+              ]
+            };
+          }
+          return p;
+        })
       );
       showToast('Prescription updated successfully', 'success');
       setShowModal(false);
@@ -360,15 +353,23 @@ export function PrescriptionManagementPage() {
   };
 
   const handleSendToPharmacy = (id: string) => {
-    setPrescriptions(prev =>
-      prev.map(p => (p.id === id ? { ...p, status: 'Sent to Pharmacy' } : p))
+    setRawPrescriptions(prev =>
+      prev.map(p => {
+        const matchedId = p.prescription_number || `PRSC-${p.id}`;
+        return matchedId === id ? { ...p, status: 'sent' } : p;
+      })
     );
     showToast('Prescription sent to pharmacy successfully', 'success');
   };
 
   const executeConfirmedDelete = () => {
     if (!deleteConfirm) return;
-    setPrescriptions(prev => prev.filter(p => p.id !== deleteConfirm.id));
+    setRawPrescriptions(prev =>
+      prev.filter(p => {
+        const matchedId = p.prescription_number || `PRSC-${p.id}`;
+        return matchedId !== deleteConfirm.id;
+      })
+    );
     showToast('Prescription deleted successfully', 'success');
     setDeleteConfirm(null);
   };
