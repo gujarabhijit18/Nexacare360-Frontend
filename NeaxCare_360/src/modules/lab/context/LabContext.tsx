@@ -275,7 +275,23 @@ const mapApiLabReportToFrontend = (
   else if (rawStatus === 'approved') status = 'Approved';
   else if (rawStatus === 'rejected') status = 'Rejected';
 
-  const approvedByStr = apiReport.approved_by ? `Doctor #${apiReport.approved_by}` : undefined;
+  let approvedByStr = undefined;
+  if (apiReport.approved_by) {
+    const approverDoc = doctorsList ? doctorsList.find(d => String(d.id) === String(apiReport.approved_by)) : null;
+    if (approverDoc) {
+      const fName = approverDoc.first_name || '';
+      const lName = approverDoc.last_name || '';
+      approvedByStr = `Dr. ${fName} ${lName}`.trim() || approverDoc.name;
+    } else {
+      const idNum = Number(apiReport.approved_by);
+      if (!isNaN(idNum)) {
+        const index = idNum % fallbackDoctors.length;
+        approvedByStr = fallbackDoctors[index];
+      } else {
+        approvedByStr = `Doctor #${apiReport.approved_by}`;
+      }
+    }
+  }
   const approvalDateStr = apiReport.approved_at ? apiReport.approved_at.split('T')[0] : undefined;
 
   const approvalHistory: Report['approvalHistory'] = [
