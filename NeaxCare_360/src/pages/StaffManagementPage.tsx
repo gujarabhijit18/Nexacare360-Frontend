@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert,
+  RefreshCw
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -482,6 +483,18 @@ export function StaffManagementPage() {
               <Grid size={16} />
             </button>
           </div>
+
+          <button
+            onClick={() => {
+              fetchStaff();
+              fetchStats();
+            }}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
 
           {isAdmin && (
             <Button

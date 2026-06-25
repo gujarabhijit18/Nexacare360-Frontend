@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -321,6 +321,14 @@ export function MedicalRecordsPage() {
             Maintain and review comprehensive patient medical files
           </p>
         </div>
+        <button
+          onClick={loadOptionsAndRecords}
+          disabled={loadingOptions || loadingRecords}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={(loadingOptions || loadingRecords) ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       {/* Toolbar */}

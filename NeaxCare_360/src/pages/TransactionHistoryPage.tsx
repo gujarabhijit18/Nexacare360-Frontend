@@ -309,6 +309,12 @@ export const TransactionHistoryPage: React.FC = () => {
         triggerToast('Filters cleared', 'success');
     };
 
+    const handleManualRefresh = useCallback(() => {
+        fetchSummary();
+        fetchTransactionHistories();
+        triggerToast('Data refreshed', 'success');
+    }, [fetchSummary, fetchTransactionHistories]);
+
     return (
         <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
 
@@ -318,15 +324,25 @@ export const TransactionHistoryPage: React.FC = () => {
                     title="Transaction History"
                     subtitle="Complete financial audit log — invoices, payments, refunds, expenses, and insurance events."
                 />
-                <button
-                    id="txn-history-reset-btn"
-                    onClick={handleReset}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
-                    title="Reset all filters"
-                >
-                    <RefreshCw size={14} />
-                    Reset Filters
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={handleManualRefresh}
+                        disabled={loadingSummary || loadingHistory}
+                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
+                        <RefreshCw size={12} className={(loadingSummary || loadingHistory) ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
+                    <button
+                        id="txn-history-reset-btn"
+                        onClick={handleReset}
+                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
+                        title="Reset all filters"
+                    >
+                        <RefreshCw size={14} />
+                        Reset Filters
+                    </button>
+                </div>
             </div>
 
             {/* ── KPI Cards ──────────────────────────────────────────────────────── */}

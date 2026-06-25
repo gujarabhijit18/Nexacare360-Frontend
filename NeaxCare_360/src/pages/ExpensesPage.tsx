@@ -18,7 +18,8 @@ import {
     Ban,
     Loader2,
     ChevronLeft,
-    ChevronRight
+    ChevronRight,
+    RefreshCw
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi } from '@/api/api';
@@ -370,6 +371,85 @@ export const ExpensesPage: React.FC = () => {
             }
         };
         fetchAllData();
+    }, [fetchExpenses]);
+
+    const handleManualRefresh = useCallback(async () => {
+        setLoadingExpenses(true);
+        setLoadingPayments(true);
+        try {
+            const [allCatRes, venRes, payRes] = await Promise.all([
+                listExpenseCategoriesApi({ page: 1, size: 100 }),
+                listExpenseVendorsApi({ page: 1, size: 100 }),
+                listVendorPaymentsApi({ page: 1, size: 20 }),
+                fetchExpenses()
+            ]);
+            
+            if (allCatRes?.success && allCatRes?.data) {
+                const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
+                setDropdownCategories(items);
+                const mapped = items.map((c: any) => ({
+                    id: `CAT-${c.id}`,
+                    name: c.name,
+                    description: c.description || '—',
+                    status: c.is_active === false ? 'Inactive' as const : 'Active' as const
+                }));
+                setAllCategories(mapped);
+                if (mapped.length > 0) {
+                    setNewExpCategory(mapped[0].name);
+                }
+            }
+
+            let loadedVendors: any[] = [];
+            if (venRes?.success && venRes?.data) {
+                const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                if (items.length > 0) {
+                    loadedVendors = items.map((v: any) => ({
+                        id: `VND-${v.id}`,
+                        dbId: v.id,
+                        name: v.name,
+                        contact: v.email || v.phone || '—',
+                        status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                        totalPaid: 0
+                    }));
+                }
+            }
+
+            if (payRes?.success && payRes?.data) {
+                const items = Array.isArray(payRes.data) ? payRes.data : (payRes.data?.items || []);
+                const mappedPayments = items.map((p: any) => {
+                    const vendorObj = loadedVendors.find((v: any) => v.dbId === p.vendor_id);
+                    if (vendorObj) {
+                        vendorObj.totalPaid += Number(p.amount);
+                    }
+                    return {
+                        id: `VPM-${p.id}`,
+                        vendor: vendorObj ? vendorObj.name : `Vendor #${p.vendor_id}`,
+                        amount: Number(p.amount),
+                        date: p.payment_date?.split('T')[0] || p.payment_date || '—',
+                        status: 'Paid'
+                    };
+                });
+                setVendorPayments(mappedPayments);
+
+                if (payRes.data && !Array.isArray(payRes.data)) {
+                    setVendorPaymentsPage(payRes.data.page || 1);
+                    setTotalVendorPaymentsPages(payRes.data.pages || 1);
+                    setTotalVendorPaymentsCount(payRes.data.total || 0);
+                } else {
+                    setTotalVendorPaymentsPages(1);
+                    setTotalVendorPaymentsCount(items.length);
+                }
+            }
+
+            if (loadedVendors.length > 0) {
+                setVendors(loadedVendors);
+            }
+        } catch (err) {
+            console.error('Failed to manually refresh data:', err);
+        } finally {
+            setLoadingExpenses(false);
+            setLoadingPayments(false);
+        }
     }, [fetchExpenses]);
 
 
@@ -902,12 +982,22 @@ export const ExpensesPage: React.FC = () => {
                     title="Expense Management"
                     subtitle="Track and manage institutional outgoings, vendors, and categorical expenses."
                 />
-                <button
-                    onClick={() => setShowExpenseModal(true)}
-                    className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
-                >
-                    <Plus size={15} /> Record Expense
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={handleManualRefresh}
+                        disabled={loadingExpenses || loadingPayments}
+                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
+                        <RefreshCw size={12} className={(loadingExpenses || loadingPayments) ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
+                    <button
+                        onClick={() => setShowExpenseModal(true)}
+                        className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
+                    >
+                        <Plus size={15} /> Record Expense
+                    </button>
+                </div>
             </div>
 
             <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">

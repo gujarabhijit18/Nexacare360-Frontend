@@ -870,10 +870,10 @@ export const InventoryPage: React.FC = () => {
               }
             }}
             disabled={loading}
-            className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-500 hover:text-slate-800 cursor-pointer disabled:opacity-50"
-            title="Refresh Database"
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
+            Refresh
           </button>
 
           <button

@@ -1,0 +1,192 @@
+import { AnimatePresence, motion } from 'framer-motion';
+import { Check, X, Shield, Award, Sparkles, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+
+export interface SuccessPopupProps {
+  open: boolean;
+  title: string;
+  message?: string;
+  type?: 'create' | 'update' | 'delete';
+  doctorInfo?: {
+    first_name: string;
+    last_name: string;
+    doctor_code?: string;
+    specialization: string;
+    department?: string;
+    profile_image?: string | null;
+  } | null;
+  onClose: () => void;
+}
+
+export function SuccessPopup({
+  open,
+  title,
+  message,
+  type = 'update',
+  doctorInfo,
+  onClose,
+}: SuccessPopupProps) {
+  const isCreate = type === 'create';
+  const isDelete = type === 'delete';
+
+  // Theme configuration based on action type
+  const theme = {
+    sparkleColor: isDelete ? 'bg-rose-400' : 'bg-emerald-400',
+    badgeGradient: isDelete 
+      ? 'from-rose-400 to-pink-500 shadow-rose-500/30' 
+      : 'from-emerald-400 to-teal-500 shadow-emerald-500/30',
+    pulseBorder: isDelete ? 'border-rose-400/40' : 'border-emerald-400/40',
+    buttonGradient: isDelete
+      ? 'from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700'
+      : 'from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700',
+    cardBg: isDelete ? 'bg-rose-50/50 border-rose-100/50' : 'bg-slate-50 border-slate-100',
+    codeBadge: isDelete
+      ? 'text-rose-600 bg-rose-50 border-rose-100'
+      : 'text-emerald-600 bg-emerald-50 border-emerald-100',
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"
+          onClick={onClose}
+        >
+          {/* Background sparkles */}
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            {[...Array(6)].map((_, i) => (
+              <motion.div
+                key={i}
+                className={`absolute w-2 h-2 ${theme.sparkleColor} rounded-full opacity-60`}
+                initial={{
+                  x: '50vw',
+                  y: '50vh',
+                  scale: 0,
+                }}
+                animate={{
+                  x: `${Math.random() * 100}vw`,
+                  y: `${Math.random() * 100}vh`,
+                  scale: [0, 1.2, 0],
+                }}
+                transition={{
+                  duration: 2 + Math.random() * 2,
+                  repeat: Infinity,
+                  delay: i * 0.4,
+                }}
+              />
+            ))}
+          </div>
+
+          <motion.div
+            initial={{ scale: 0.9, y: 20, opacity: 0 }}
+            animate={{ scale: 1, y: 0, opacity: 1 }}
+            exit={{ scale: 0.9, y: 20, opacity: 0 }}
+            transition={{ type: 'spring', damping: 25, stiffness: 350 }}
+            className="relative w-full max-w-md bg-white border border-slate-100 dark:border-slate-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Top Close Button */}
+            <button
+              onClick={onClose}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors"
+            >
+              <X size={18} />
+            </button>
+
+            {/* Glowing Success/Action Badge */}
+            <div className="relative flex justify-center mb-6">
+              <motion.div
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 0.1, type: 'spring', stiffness: 200 }}
+                className={`relative z-10 w-20 h-20 bg-gradient-to-tr ${theme.badgeGradient} rounded-full flex items-center justify-center shadow-lg`}
+              >
+                {isDelete ? (
+                  <Trash2 size={36} className="text-white stroke-[2.5px]" />
+                ) : (
+                  <Check size={40} className="text-white stroke-[3px]" />
+                )}
+              </motion.div>
+              {/* Outer pulsing ring */}
+              <motion.div
+                animate={{ scale: [1, 1.3, 1], opacity: [0.4, 0, 0.4] }}
+                transition={{ duration: 2, repeat: Infinity }}
+                className={`absolute inset-0 m-auto w-24 h-24 border-2 ${theme.pulseBorder} rounded-full pointer-events-none`}
+              />
+            </div>
+
+            {/* Title & Subtitle */}
+            <h3 className="text-2xl font-bold bg-gradient-to-r from-slate-900 to-slate-700 bg-clip-text text-transparent">
+              {title}
+            </h3>
+            <p className="text-sm text-slate-500 mt-2 font-medium">
+              {message || (
+                isCreate 
+                  ? 'The doctor record has been created successfully.' 
+                  : isDelete 
+                    ? 'The doctor profile has been deleted and removed successfully.'
+                    : 'The doctor profile was updated successfully.'
+              )}
+            </p>
+
+            {/* Doctor Info Card */}
+            {doctorInfo && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className={`mt-6 p-4 border rounded-2xl text-left flex items-center gap-4 ${theme.cardBg}`}
+              >
+                {/* Doctor Avatar */}
+                <div className="relative shrink-0 w-16 h-16 rounded-xl bg-slate-200 border border-slate-300 overflow-hidden flex items-center justify-center">
+                  {doctorInfo.profile_image ? (
+                    <img
+                      src={doctorInfo.profile_image}
+                      alt={`${doctorInfo.first_name} ${doctorInfo.last_name}`}
+                      className={`w-full h-full object-cover ${isDelete ? 'grayscale opacity-70' : ''}`}
+                    />
+                  ) : (
+                    <div className="font-bold text-lg text-slate-500">
+                      {`${doctorInfo.first_name?.[0] ?? ''}${doctorInfo.last_name?.[0] ?? ''}`.toUpperCase()}
+                    </div>
+                  )}
+                </div>
+
+                {/* Details */}
+                <div className="min-w-0 flex-1">
+                  <h4 className={`text-base font-bold text-slate-800 flex items-center gap-1.5 leading-snug ${isDelete ? 'line-through text-slate-500' : ''}`}>
+                    Dr. {doctorInfo.first_name} {doctorInfo.last_name}
+                    {!isDelete && <Sparkles size={14} className="text-amber-500 fill-amber-500 shrink-0" />}
+                  </h4>
+                  <p className="text-xs font-semibold text-slate-500 mt-0.5 flex items-center gap-1">
+                    <Award size={12} className="text-indigo-500" />
+                    {doctorInfo.specialization}
+                  </p>
+                  {doctorInfo.doctor_code && (
+                    <p className={`text-[11px] font-mono font-bold border px-1.5 py-0.5 rounded-md mt-1.5 w-max ${theme.codeBadge}`}>
+                      {doctorInfo.doctor_code}
+                    </p>
+                  )}
+                </div>
+              </motion.div>
+            )}
+
+            {/* Action Buttons */}
+            <div className="mt-8 flex justify-center">
+              <Button
+                type="button"
+                onClick={onClose}
+                className={`w-full bg-gradient-to-r ${theme.buttonGradient} text-white font-bold text-sm py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all`}
+              >
+                Awesome, Continue
+              </Button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

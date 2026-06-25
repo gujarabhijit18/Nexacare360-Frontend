@@ -124,6 +124,14 @@ function getPhoneError(number: string): string | undefined {
   return undefined;
 }
 
+function getEmergencyPhoneError(number: string): string | undefined {
+  const trimmed = number.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d{10}$/.test(trimmed)) return 'Enter exactly 10 digits.';
+  if (!/^[6-9]/.test(trimmed)) return 'Number must start with 6, 7, 8, or 9.';
+  return undefined;
+}
+
 function getEmailError(email: string): string | undefined {
   const trimmed = email.trim();
   if (!trimmed) return undefined;
@@ -450,6 +458,7 @@ export function PatientsPage() {
       email: getEmailError(email),
       pincode: getPincodeError(pincode),
       dob: !dob ? 'Date of birth is required.' : undefined,
+      emergencyPhone: getEmergencyPhoneError(emergencyPhone),
     };
     if (dob && new Date(dob) > new Date()) {
       errors.dob = 'Date of birth cannot be in the future.';
@@ -673,28 +682,38 @@ export function PatientsPage() {
             Manage, track and register patient clinical profiles
           </p>
         </div>
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
-          {[
-            { id: 'table', label: 'List View', icon: LayoutList },
-            { id: 'card', label: 'Card View', icon: Grid },
-            { id: 'grid', label: 'Grid View', icon: LayoutGrid },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeView === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveView(tab.id as typeof activeView)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                  ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
-                  }`}
-              >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchPatients}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
+            {[
+              { id: 'table', label: 'List View', icon: LayoutList },
+              { id: 'card', label: 'Card View', icon: Grid },
+              { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveView(tab.id as typeof activeView)}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
+                    ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
+                    }`}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1493,7 +1512,7 @@ export function PatientsPage() {
                     </label>
                     <Input
                       value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
+                      onChange={(e) => setFirstName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
                       className={`bg-slate-50 ${formErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
                       required
                     />
@@ -1507,7 +1526,7 @@ export function PatientsPage() {
                     </label>
                     <Input
                       value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
+                      onChange={(e) => setLastName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
                       className={`bg-slate-50 ${formErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
                       required
                     />
@@ -1591,12 +1610,17 @@ export function PatientsPage() {
                   </div>
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
-                    <Input
+                    <select
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
                       value={maritalStatus}
                       onChange={(e) => setMaritalStatus(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                      placeholder="Married"
-                    />
+                    >
+                      <option value="">Select Marital Status</option>
+                      <option value="Single">Single</option>
+                      <option value="Married">Married</option>
+                      <option value="Divorced">Divorced</option>
+                      <option value="Widowed">Widowed</option>
+                    </select>
                   </div>
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">Status</label>
@@ -1667,8 +1691,11 @@ export function PatientsPage() {
                         const d = e.target.value.replace(/\D/g, '').slice(0, 10);
                         if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setEmergencyPhone(d);
                       }}
-                      className="bg-slate-50 border-slate-200"
+                      className={`bg-slate-50 ${formErrors.emergencyPhone ? 'border-rose-400' : 'border-slate-200'}`}
                     />
+                    {formErrors.emergencyPhone && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.emergencyPhone}</p>
+                    )}
                   </div>
                   <div className="md:col-span-2">
                     <label className="font-semibold text-slate-500 block mb-1">Allergies</label>

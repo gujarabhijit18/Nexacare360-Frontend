@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye,
+  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye, RefreshCw
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,8 @@ import {
   updateDepartmentApi,
   deleteDepartmentApi,
   getApiErrorMessage,
+  listDoctorsApi,
+  listStaffApi,
 } from '@/api/api';
 import type { Department, PaginatedDepartments } from '@/api/api';
 
@@ -41,16 +43,6 @@ function formatDateTime(iso?: string) {
   }
 }
 
-function getStaffCountForDepartment(departmentId: number): number {
-  try {
-    const local = localStorage.getItem('nexacare_local_doctors_staff');
-    if (!local) return 0;
-    const staff = JSON.parse(local) as { department_id: string }[];
-    return staff.filter((s) => s.department_id === String(departmentId)).length;
-  } catch {
-    return 0;
-  }
-}
 
 export function DepartmentManagementPage() {
   const pageBg = 'bg-violet-50';
@@ -58,6 +50,8 @@ export function DepartmentManagementPage() {
   const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
 
   const [departments, setDepartments] = useState<Department[]>([]);
+  const [allDoctors, setAllDoctors] = useState<any[]>([]);
+  const [allStaff, setAllStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pagination, setPagination] = useState({
@@ -110,10 +104,15 @@ export function DepartmentManagementPage() {
   const fetchDepartments = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listDepartmentsApi({
-        page: pagination.page,
-        size: pagination.size,
-      });
+      const [res, docsRes, staffRes] = await Promise.all([
+        listDepartmentsApi({
+          page: pagination.page,
+          size: pagination.size,
+        }),
+        listDoctorsApi({ size: 999 }).catch(() => null),
+        listStaffApi({ size: 999 }).catch(() => null),
+      ]);
+
       const paginated = unwrapDepartmentsPaginated(res);
       setDepartments(paginated.items);
       setPagination((p) => ({
@@ -123,6 +122,11 @@ export function DepartmentManagementPage() {
         page: paginated.page,
         size: paginated.size,
       }));
+
+      const docs = docsRes?.data?.items || docsRes?.data || [];
+      const staff = staffRes?.data?.items || staffRes?.data || [];
+      setAllDoctors(Array.isArray(docs) ? docs : []);
+      setAllStaff(Array.isArray(staff) ? staff : []);
     } catch (err) {
       setDepartments([]);
       const msg = getApiErrorMessage(err);
@@ -257,6 +261,31 @@ export function DepartmentManagementPage() {
   const selectedDept =
     deptDetail ?? departments.find((d) => d.department_id === selectedDeptId) ?? null;
 
+  const getStaffCountForDepartment = useCallback((departmentId: number): number => {
+    const dept = departments.find((d) => d.department_id === departmentId);
+    const deptName = dept?.department_name || '';
+
+    const docCount = allDoctors.filter((d) => {
+      const dDeptId = (d as any).department_id;
+      const dDeptName = d.department;
+      return (
+        (dDeptId != null && Number(dDeptId) === departmentId) ||
+        (dDeptName && String(dDeptName).toLowerCase() === deptName.toLowerCase())
+      );
+    }).length;
+
+    const staffCount = allStaff.filter((s) => {
+      const sDeptId = (s as any).department_id;
+      const sDeptName = s.department;
+      return (
+        (sDeptId != null && Number(sDeptId) === departmentId) ||
+        (sDeptName && String(sDeptName).toLowerCase() === deptName.toLowerCase())
+      );
+    }).length;
+
+    return docCount + staffCount;
+  }, [departments, allDoctors, allStaff]);
+
   const totalStaffLinked = departments.reduce(
     (sum, d) => sum + getStaffCountForDepartment(d.department_id),
     0
@@ -271,6 +300,14 @@ export function DepartmentManagementPage() {
           </h1>
           <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
         </div>
+        <button
+          onClick={fetchDepartments}
+          disabled={loading}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       <BentoGrid>
@@ -284,19 +321,6 @@ export function DepartmentManagementPage() {
                 Total Departments
               </p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{pagination.total}</h3>
-            </div>
-          </div>
-        </BentoCell>
-        <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-cyan-50 text-cyan-600 rounded-xl">
-              <Building size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                On This Page
-              </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{departments.length}</h3>
             </div>
           </div>
         </BentoCell>
@@ -585,11 +609,13 @@ export function DepartmentManagementPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setShowDeptModal(false)}
           >
             <motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0.95 }}
+              onClick={(e) => e.stopPropagation()}
               className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl p-6"
             >
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban } from 'lucide-react';
+import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -524,7 +524,33 @@ export function LabReportsPage() {
             Manage test templates and process patient lab orders
           </p>
         </div>
-        {activeTab === 'templates' ? (
+{activeTab === 'templates' ? (
+  <div className="flex items-center gap-2">
+    <button
+      onClick={fetchTests}
+      disabled={loading}
+      className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+    >
+      <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+      Refresh
+    </button>
+    <Button
+      onClick={openCreateModal}
+      className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
+    >
+      <Plus size={16} />
+      Create Lab Test
+    </Button>
+  </div>
+) : (
+  <Button
+    onClick={handleOpenOrderModal}
+    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
+  >
+    <Plus size={16} />
+    Order Lab Test
+  </Button>
+)}
           <Button
             onClick={openCreateModal}
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
@@ -532,15 +558,6 @@ export function LabReportsPage() {
             <Plus size={16} />
             Create Lab Test
           </Button>
-        ) : (
-          <Button
-            onClick={handleOpenOrderModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
-          >
-            <Plus size={16} />
-            Order Lab Test
-          </Button>
-        )}
       </div>
 
       {/* Navigation Tabs */}
@@ -565,6 +582,7 @@ export function LabReportsPage() {
         >
           Order Lab Test
         </button>
+      </div>
       </div>
 
       {activeTab === 'templates' ? (

@@ -700,7 +700,7 @@ export const BillingPage: React.FC = () => {
           title="Billing & Payment Ledger"
           subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
         />
-        <div className="flex flex-wrap gap-3 w-full md:w-auto">
+        <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
           <button
             onClick={() => {
               fetchRevenueSummary();
@@ -708,10 +708,11 @@ export const BillingPage: React.FC = () => {
               fetchReports();
               triggerToast('Data refreshed from APIs', 'success');
             }}
-            className="flex items-center justify-center p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 transition-all cursor-pointer"
-            title="Refresh All Data"
+            disabled={loadingBills || loadingSummary || loadingReports}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={12} className={(loadingBills || loadingSummary || loadingReports) ? 'animate-spin' : ''} />
+            Refresh
           </button>
           <button
             onClick={() => setShowCreateModal(true)}

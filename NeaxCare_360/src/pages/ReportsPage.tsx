@@ -8,6 +8,7 @@ import {
   TrendingDown,
   DollarSign,
   BarChart2,
+  RefreshCw,
 } from 'lucide-react';
 import { monthlyFinancials, departmentEarnings } from '../data/revenue';
 import { systemHospitals } from '../data/users';
@@ -117,6 +118,14 @@ export const ReportsPage: React.FC = () => {
     return (((cur - prev) / prev) * 100).toFixed(1);
   }, [period]);
 
+  const [loading, setLoading] = useState(false);
+  const handleRefresh = () => {
+    setLoading(true);
+    setTimeout(() => {
+      setLoading(false);
+    }, 600);
+  };
+
   const handleDownload = (format: string) => {
     alert(`Generating ${PERIOD_LABELS[period]} financial report in ${format} format...`);
   };
@@ -128,7 +137,15 @@ export const ReportsPage: React.FC = () => {
         <div>
           <PageHeader title="Reports & Analytics" subtitle="AI smart reports & hospital KPI dashboards" />
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <button
+            onClick={handleRefresh}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-bold text-slate-200 transition-all cursor-pointer shadow-inner disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
           <button
             onClick={() => handleDownload('PDF')}
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 text-xs font-bold text-slate-200 transition-all cursor-pointer shadow-inner"

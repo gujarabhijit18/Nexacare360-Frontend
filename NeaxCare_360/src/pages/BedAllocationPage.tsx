@@ -4,7 +4,7 @@ import {
   Bed, Layers, Home, Search, Filter, Download, Plus, Edit2, Trash2,
   ChevronDown, ChevronRight, CheckCircle2, AlertTriangle, Wrench,
   Info, UserPlus, UserMinus, Move, X,
-  TrendingUp, Activity, BadgeCheck, Clock, Loader2
+  TrendingUp, Activity, BadgeCheck, Clock, Loader2, RefreshCw
 } from 'lucide-react';
 import {
   ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend
@@ -1088,6 +1088,14 @@ export function BedAllocationPage() {
 
         {/* Top actions */}
         <div className="flex items-center gap-2">
+          <button
+            onClick={refreshAll}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
           <button
             onClick={() => openFloorModal('add')}
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#5B2D6E] hover:bg-[#4a2459] text-white text-sm font-bold shadow-md shadow-[#5B2D6E]/10 transition-all cursor-pointer"

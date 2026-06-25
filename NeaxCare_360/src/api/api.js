@@ -386,7 +386,40 @@ export const createDoctorApi = async (payload) => {
 
 export const updateDoctorApi = async (id, payload) => {
   clearApiCache("/doctors");
-  return handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
+
+  const formData = new FormData();
+  
+  for (const key in payload) {
+    if (payload[key] !== undefined && payload[key] !== null) {
+      if (key === "profile_image") {
+        const val = payload[key];
+        if (typeof val === "string") {
+          if (val.startsWith("data:")) {
+            try {
+              const response = await fetch(val);
+              const blob = await response.blob();
+              formData.append(key, blob, "profile_image.jpg");
+            } catch (err) {
+              console.error("Failed to convert base64 profile_image to blob", err);
+            }
+          }
+          // If profile_image is an HTTP URL, skip submission.
+        } else if (val instanceof Blob || val instanceof File) {
+          formData.append(key, val);
+        }
+      } else {
+        formData.append(key, payload[key]);
+      }
+    }
+  }
+
+  return handleDoctorRequest(() =>
+    api.put(`/doctors/${id}`, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    })
+  );
 };
 
 export const deleteDoctorApi = async (id) => {
@@ -402,6 +435,10 @@ export const getDoctorScheduleApi = async (id) =>
 
 export const addDoctorScheduleApi = async (id, payload) =>
   handleDoctorRequest(() => api.post(`/doctors/${id}/schedule`, payload));
+
+/** @param {number} id - Doctor ID */
+export const deleteDoctorScheduleApi = async (id) =>
+  handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
 
 // DEPARTMENTS
 const handleDepartmentRequest = handleApiRequest;
