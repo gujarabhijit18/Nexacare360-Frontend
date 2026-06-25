@@ -23,6 +23,7 @@ export interface TestOrder {
   patientId: string;
   patientName: string;
   doctorName: string;
+  doctorId?: string;
   testType: string;
   orderDate: string;
   priority: 'Normal' | 'Urgent' | 'Critical';

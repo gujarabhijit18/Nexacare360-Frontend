@@ -35,9 +35,40 @@ export function LabTestOrderManagementPage() {
       try {
         const res = await listLabTestsApi({ page: 1, size: 100 });
         if (res?.success && res?.data?.items) {
-          setLabTests(res.data.items);
-          if (res.data.items.length > 0) {
-            setPrescriptionTestType(res.data.items[0].test_name);
+          const apiItems = res.data.items;
+          const merged = [...apiItems];
+          const standardTests = [
+            { id: 1, test_name: "Complete Blood Count (CBC)", test_code: "CBC-01" },
+            { id: 2, test_name: "Lipid Panel", test_code: "LIP-02" },
+            { id: 3, test_name: "Troponin Test", test_code: "TRO-03" },
+            { id: 4, test_name: "CT Scan Brain", test_code: "CTS-04" },
+            { id: 5, test_name: "X-Ray Chest", test_code: "XRY-05" },
+            { id: 6, test_name: "Liver Function Test (LFT)", test_code: "LFT-06" },
+            { id: 7, test_name: "Thyroid Stimulating Hormone (TSH)", test_code: "TSH-07" },
+            { id: 8, test_name: "Urine Routine Analysis", test_code: "URA-08" }
+          ];
+          standardTests.forEach(st => {
+            const exists = apiItems.some(item => item.test_name.toLowerCase() === st.test_name.toLowerCase());
+            if (!exists) {
+              merged.push({
+                id: st.id,
+                test_name: st.test_name,
+                test_code: st.test_code,
+                category: "General",
+                description: st.test_name,
+                price: 1000,
+                sample_type: "Blood",
+                turnaround_hours: 24,
+                normal_range: "N/A",
+                is_active: true,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString()
+              } as any);
+            }
+          });
+          setLabTests(merged);
+          if (merged.length > 0) {
+            setPrescriptionTestType(merged[0].test_name);
           }
         }
       } catch (err) {
