@@ -17,6 +17,7 @@ import { StaffManagementPage } from '@/pages/StaffManagementPage';
 import { DepartmentManagementPage } from '@/pages/DepartmentManagementPage';
 import { BedAllocationPage } from '@/pages/BedAllocationPage';
 import { AppointmentsPage } from '@/pages/AppointmentsPage';
+import { ConfirmVisitListPage } from '@/pages/ConfirmVisitListPage';
 import { BillingPage } from '@/pages/BillingPage';
 import { ExpensesPage } from '@/pages/ExpensesPage';
 import { InsurancePage } from '@/pages/InsurancePage';
@@ -34,7 +35,16 @@ import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
 import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
-import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
+import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
+import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
+import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
+import {
+  CmsICUDashboardPage,
+  CmsLiveMonitoringPage,
+  CmsCriticalAlertsPage,
+  CmsVitalHistoryPage,
+  CmsReportsPage,
+} from '@/pages/clinical-monitoring';
 import {
   PharmacyBillingPage,
   PharmacyDashboardPage,
@@ -136,6 +146,7 @@ export function AppRoutes() {
         <Route path="staff-management" element={<StaffManagementPage />} />
         <Route path="bed-allocation" element={<BedAllocationPage />} />
         <Route path="appointments" element={<AppointmentsPage />} />
+        <Route path="confirm-visit-list" element={<ConfirmVisitListPage />} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="expenses" element={<ExpensesPage />} />
         <Route path="insurance" element={<InsurancePage />} />
@@ -159,7 +170,14 @@ export function AppRoutes() {
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-message-reminder" element={<AIMessageReminderPage />} />
         <Route path="ai-whatsapp" element={<AIWhatsAppAutoReplyPage />} />
-        <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />
+        <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
+        <Route path="ai-insights" element={<AIDashboardInsightsPage />} />
+        <Route path="ai-revenue-forecast" element={<AIRevenueForecastPage />} />
+        <Route path="cms-icu-dashboard" element={<CmsICUDashboardPage />} />
+        <Route path="cms-live-monitoring" element={<CmsLiveMonitoringPage />} />
+        <Route path="cms-critical-alerts" element={<CmsCriticalAlertsPage />} />
+        <Route path="cms-vital-history" element={<CmsVitalHistoryPage />} />
+        <Route path="cms-reports" element={<CmsReportsPage />} />
       </Route>
       <Route path="*" element={<RootRedirect />} />
     </Routes>

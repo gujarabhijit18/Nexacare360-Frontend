@@ -39,6 +39,7 @@ import {
   ClipboardList as ClipboardListIcon,
 } from 'lucide-react';
 import { AI_HEALTHCARE_MODULES } from '@/config/aiModules';
+import { CLINICAL_MONITORING_MODULES } from '@/config/clinicalMonitoringModules';
 
 const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   dashboard: LayoutDashboard,
@@ -147,6 +148,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const navigate = useNavigate();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [aiModulesExpanded, setAiModulesExpanded] = useState(true);
+  const [cmsExpanded, setCmsExpanded] = useState(true);
 
   const userKey = currentUser ? `profile_override_${currentUser.email}` : 'profile_override_guest';
   const [customAvatar, setCustomAvatar] = useState('');
@@ -197,11 +199,14 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
   const userRole = (role || currentUser?.role || 'admin') as UserRole;
   const showAiModules = userRole === 'admin' || userRole === 'reception';
+  const showClinicalMonitoring = userRole === 'admin' || userRole === 'doctor' || userRole === 'nurse';
   const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;
   const unread = notifications.filter((n) => !n.read).length;
 
   const currentPage = location.pathname.split('/').pop() as PageId || 'dashboard';
   const isAiModuleActive = AI_HEALTHCARE_MODULES.some((m) => location.pathname.endsWith(m.path));
+  const isCmsModuleActive = CLINICAL_MONITORING_MODULES.some((m) => location.pathname.endsWith(m.path));
+  const isModuleDropdownActive = isAiModuleActive || isCmsModuleActive;
 
   const go = (id: PageId) => {
     navigate(id === 'dashboard' ? `/${userRole}/dashboard` : `/${userRole}/${id}`);
@@ -268,7 +273,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-white/20">
         <nav className="px-3 py-2 space-y-0.5">
           {menuItems.map((id) => {
-            const isActive = currentPage === id && !isAiModuleActive;
+            const isActive = currentPage === id && !isModuleDropdownActive;
             const Icon = ICONS[id];
             return (
               <button
@@ -316,6 +321,58 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
             {aiModulesExpanded && (
               <nav className="mt-1 space-y-0.5 pl-1">
                 {AI_HEALTHCARE_MODULES.map((mod) => {
+                  const isActive = location.pathname.endsWith(mod.path);
+                  const ModIcon = mod.icon;
+                  return (
+                    <button
+                      key={mod.path}
+                      type="button"
+                      title={mod.label}
+                      onClick={() => {
+                        navigate(`/${userRole}/${mod.path}`);
+                        onNavigate?.();
+                      }}
+                      className={`${navBtnAi} ${isActive ? activeCls : idleCls}`}
+                    >
+                      <span className="shrink-0"><ModIcon size={16} /></span>
+                      {(!isCollapsed || mobile) && (
+                        <span className="truncate text-left leading-tight">{mod.label}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
+        )}
+
+        {showClinicalMonitoring && (
+          <div className={`px-3 pb-3 ${!isCollapsed || mobile ? 'pt-2' : 'pt-1'}`}>
+            <button
+              type="button"
+              onClick={() => setCmsExpanded(!cmsExpanded)}
+              title="Clinical Monitoring System"
+              className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                theme === 'dark' ? 'text-slate-400 hover:text-slate-200' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <span className="relative flex h-2 w-2 shrink-0">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
+              </span>
+              {(!isCollapsed || mobile) && (
+                <>
+                  <span className="flex-1 text-left truncate">Clinical Monitoring System</span>
+                  <span className="shrink-0">
+                    {cmsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </span>
+                </>
+              )}
+            </button>
+
+            {cmsExpanded && (
+              <nav className="mt-1 space-y-0.5 pl-1">
+                {CLINICAL_MONITORING_MODULES.map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;
                   return (

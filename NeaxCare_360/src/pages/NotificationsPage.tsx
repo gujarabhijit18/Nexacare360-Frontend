@@ -158,26 +158,26 @@ export const NotificationsPage: React.FC = () => {
         </div>
 
         {/* Alarm Simulator Console - Right panel */}
-        <div className="p-6 rounded-2xl border bg-rose-950/20 border-rose-500/20 text-left flex flex-col justify-between h-fit space-y-4">
+        <div className="p-6 rounded-2xl border bg-rose-950/30 border-rose-400/35 text-left flex flex-col justify-between h-fit space-y-4">
           <div className="space-y-2">
-            <div className="flex items-center gap-2 text-rose-400">
+            <div className="flex items-center gap-2 text-rose-200">
               <Zap size={18} className="animate-bounce" />
               <h4 className="font-bold text-sm uppercase tracking-wider">Triage T-Shell Alarm Simulator</h4>
             </div>
-            <p className="text-xs text-rose-200/70 leading-relaxed font-sans">
+            <p className="text-xs text-rose-100 leading-relaxed font-sans">
               Test distributed alerts routing. Transmit a code medical alarm instantly to verify that clinical personnel dashboards receive immediate push overlays.
             </p>
 
             <form onSubmit={handleTriggerSimulatedAlert} className="space-y-3.5 pt-2">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-rose-300">Diagnostic Distress Alarm Payload</label>
+                <label className="text-[9px] uppercase font-bold text-rose-200">Diagnostic Distress Alarm Payload</label>
                 <textarea
                   rows={3}
                   required
                   placeholder="e.g. Code Red - Fire telemetry reported in Pharmacy Refrigerator Suite B..."
                   value={customMsg}
                   onChange={(e) => setCustomMsg(e.target.value)}
-                  className="w-full bg-black/60 border border-rose-500/30 rounded-xl p-3 text-xs text-rose-100 placeholder-rose-950 outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500/20 font-sans"
+                  className="w-full bg-black/65 border border-rose-400/45 rounded-xl p-3 text-xs text-rose-50 placeholder-rose-300/70 outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400/30 font-sans"
                 />
               </div>
 
@@ -190,7 +190,7 @@ export const NotificationsPage: React.FC = () => {
             </form>
           </div>
 
-          <div className="pt-3 border-t border-rose-500/20 flex gap-2 items-center text-[10px] text-rose-300 font-bold uppercase tracking-wider font-mono">
+          <div className="pt-3 border-t border-rose-400/35 flex gap-2 items-center text-[10px] text-rose-200 font-bold uppercase tracking-wider font-mono">
             <Server size={12} className="shrink-0" />
             <span>ALARM EDGE SERVER IS LIVE</span>
           </div>

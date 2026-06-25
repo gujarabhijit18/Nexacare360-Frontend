@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
-  Building, LayoutList, Grid, Calendar, CheckCircle2,
-  UserCheck, Shield, Bookmark, Check, Loader2, User, HelpCircle, ShieldAlert
+  Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
+  User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -94,7 +94,7 @@ export function StaffManagementPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+
   const [stats, setStats] = useState<StaffDashboardStats>({
     total_staff: 0,
     active_staff: 0,
@@ -240,12 +240,12 @@ export function StaffManagementPage() {
     if (roleFilter === 'All') return staffList;
     const filterLower = roleFilter.toLowerCase();
     const filterDisplayLower = (ROLE_DISPLAY_NAMES[roleFilter] || roleFilter).toLowerCase();
-    
+
     return staffList.filter((s) => {
       if (!s.role_name) return false;
       const dbRoleLower = s.role_name.toLowerCase();
       const displayRoleLower = (ROLE_DISPLAY_NAMES[s.role_name] || s.role_name).toLowerCase();
-      
+
       return (
         dbRoleLower === filterLower ||
         dbRoleLower === filterDisplayLower ||
@@ -467,18 +467,16 @@ export function StaffManagementPage() {
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
             <button
               onClick={() => setViewMode('table')}
-              className={`p-2 rounded-lg transition-all ${
-                viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
-              }`}
+              className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
+                }`}
               title="Table View"
             >
               <LayoutList size={16} />
             </button>
             <button
               onClick={() => setViewMode('grid')}
-              className={`p-2 rounded-lg transition-all ${
-                viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
-              }`}
+              className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
+                }`}
               title="Grid View"
             >
               <Grid size={16} />
@@ -532,7 +530,6 @@ export function StaffManagementPage() {
           </div>
         </BentoCell>
       </BentoGrid>
-
       {/* Filters Bar */}
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         {/* Search */}
@@ -671,11 +668,10 @@ export function StaffManagementPage() {
                         <button
                           onClick={(e) => handleToggleStatus(staff, e)}
                           disabled={!isAdmin}
-                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${
-                            staff.status === 1
+                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${staff.status === 1
                               ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
                               : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
-                          } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
+                            } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
                         >
                           <span className={`h-1.5 w-1.5 rounded-full ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                           {staff.status === 1 ? 'Active' : 'Inactive'}
@@ -746,11 +742,10 @@ export function StaffManagementPage() {
                   <button
                     onClick={(e) => handleToggleStatus(staff, e)}
                     disabled={!isAdmin}
-                    className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
-                      staff.status === 1
+                    className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${staff.status === 1
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
                         : 'bg-slate-100 border-slate-200 text-slate-400'
-                    }`}
+                      }`}
                   >
                     {staff.status === 1 ? 'Active' : 'Inactive'}
                   </button>
@@ -957,6 +952,7 @@ export function StaffManagementPage() {
         {showStaffModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
             <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
+
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">
                   {staffModalMode === 'add' ? 'Add Roster Member' : 'Edit Roster Member'}
@@ -1073,6 +1069,7 @@ export function StaffManagementPage() {
                     </select>
                   </div>
                 </div>
+
 
                 {/* Submit footer */}
                 <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">

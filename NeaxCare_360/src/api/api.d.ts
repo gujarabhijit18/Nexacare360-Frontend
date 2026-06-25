@@ -1004,6 +1004,68 @@ export declare const listBedActivityLogsApi: (params?: Record<string, unknown>) 
 export declare const getBedAnalyticsSummaryApi: () => Promise<ApiResponse<BedAnalyticsSummary>>;
 export declare const getBedIcuAnalyticsApi: () => Promise<ApiResponse<BedIcuAnalytics>>;
 
+export interface IcuDeviceApi {
+  id: number;
+  bed_id: number;
+  bed_name?: string;
+  device_serial: string;
+  name: string;
+  is_active: boolean;
+  last_seen_at: string | null;
+  created_at: string;
+  api_key?: string;
+}
+
+export declare const registerIcuDeviceApi: (payload: {
+  bed_id: number;
+  device_serial: string;
+  name: string;
+}) => Promise<ApiResponse<IcuDeviceApi>>;
+
+export declare const listIcuDevicesApi: (params?: {
+  bed_id?: number | string;
+}) => Promise<ApiResponse<IcuDeviceApi[]>>;
+
+export declare const getIcuDeviceByBedApi: (
+  bedId: number | string
+) => Promise<ApiResponse<IcuDeviceApi | IcuDeviceApi[]>>;
+
+export declare const updateIcuDeviceApi: (
+  deviceId: number | string,
+  payload: { device_serial: string; name: string }
+) => Promise<ApiResponse<IcuDeviceApi>>;
+
+export declare const deleteIcuDeviceApi: (
+  deviceId: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export interface IcuAlertApi {
+  id: number;
+  bed_id: number;
+  bed_name: string;
+  patient_id: number | null;
+  patient_name: string | null;
+  vital_reading_id: number;
+  vital_type: string;
+  severity: 'warning' | 'critical';
+  status: 'active' | 'acknowledged' | 'resolved';
+  message: string;
+  value: number;
+  threshold_min: number | null;
+  threshold_max: number | null;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  created_at: string;
+}
+
+export declare const listIcuAlertsApi: (params?: Record<string, unknown>) => Promise<
+  ApiResponse<IcuAlertApi[]>
+>;
+
+export declare const acknowledgeIcuAlertApi: (
+  alertId: number | string
+) => Promise<ApiResponse<IcuAlertApi>>;
+
 // Billing & Payments API declarations
 export declare const createBillApi: (payload: any) => Promise<ApiResponse<any>>;
 export declare const listBillsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
@@ -1351,6 +1413,30 @@ export interface PaginatedNurses {
   pages: number;
 }
 
+export declare const listNursesApi: (params?: {
+  page?: number;
+  size?: number;
+  department_id?: number;
+  shift?: string;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export declare const searchNursesApi: (params?: {
+  q: string;
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<PaginatedNurses>>;
+
+export interface CreateNursePayload {
+  user_id: number;
+  license_number: string;
+  department_id?: number;
+  shift?: string;
+}
+
+export declare const createNurseApi: (
+  payload: CreateNursePayload
+) => Promise<ApiResponse<Nurse>>;
+
 export interface Staff {
   id: number;
   full_name: string;
@@ -1395,29 +1481,6 @@ export interface PaginatedStaff {
   pages: number;
 }
 
-export declare const listNursesApi: (params?: {
-  page?: number;
-  size?: number;
-  department_id?: number;
-  shift?: string;
-}) => Promise<ApiResponse<PaginatedNurses>>;
-
-export declare const searchNursesApi: (params?: {
-  q: string;
-  page?: number;
-  size?: number;
-}) => Promise<ApiResponse<PaginatedNurses>>;
-
-export interface CreateNursePayload {
-  user_id: number;
-  license_number: string;
-  department_id?: number;
-  shift?: string;
-}
-
-export declare const createNurseApi: (
-  payload: CreateNursePayload
-) => Promise<ApiResponse<Nurse>>;
 export interface StaffDashboardStats {
   total_staff: number;
   active_staff: number;
@@ -1691,6 +1754,73 @@ export interface CreateExpenseVendorPayload {
 export declare const createExpenseVendorApi: (
   payload: CreateExpenseVendorPayload
 ) => Promise<ApiResponse<ExpenseVendorBackend>>;
+
+export interface IcuAlertApi {
+  id: number;
+  bed_id: number;
+  bed_name: string;
+  patient_id: number | null;
+  patient_name: string | null;
+  vital_reading_id: number;
+  vital_type: string;
+  severity: 'warning' | 'critical';
+  status: 'active' | 'acknowledged' | 'resolved';
+  message: string;
+  value: number;
+  threshold_min: number | null;
+  threshold_max: number | null;
+  acknowledged_by: string | number | null;
+  acknowledged_at: string | null;
+  created_at: string;
+}
+
+export declare const listIcuAlertsApi: (params?: Record<string, unknown>) => Promise<
+  ApiResponse<IcuAlertApi[]>
+>;
+
+export declare const acknowledgeIcuAlertApi: (
+  alertId: number | string
+) => Promise<ApiResponse<IcuAlertApi>>;
+
+export interface LiveVitalsApi {
+  id: number;
+  bed_id: number;
+  bed_name: string;
+  patient_id: number | null;
+  patient_name: string | null;
+  device_id: number;
+  recorded_at: string;
+  heart_rate: number;
+  systolic_bp: number;
+  diastolic_bp: number;
+  spo2: number;
+  respiratory_rate: number;
+  temperature: number;
+  has_active_alerts: boolean;
+  ecg_data: {
+    samples: number[];
+    sampling_hz: number;
+  };
+}
+
+export interface IcuDeviceApi {
+  id: number;
+  bed_id: number;
+  bed_name?: string;
+  device_serial: string;
+  name: string;
+  is_active: boolean;
+  last_seen_at: string | null;
+  created_at: string;
+}
+
+export declare const getLatestBedVitalsApi: (
+  bedId: number | string
+) => Promise<ApiResponse<LiveVitalsApi>>;
+
+export declare const listIcuDevicesApi: (params?: {
+  bed_id?: number | string;
+}) => Promise<ApiResponse<IcuDeviceApi[]>>;
 
 declare const api: any;
 export default api;
