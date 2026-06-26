@@ -38,6 +38,7 @@ import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
 import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
 import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
 import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
+import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
 import {
   CmsICUDashboardPage,
   CmsLiveMonitoringPage,
@@ -173,6 +174,7 @@ export function AppRoutes() {
         <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
         <Route path="ai-insights" element={<AIDashboardInsightsPage />} />
         <Route path="ai-revenue-forecast" element={<AIRevenueForecastPage />} />
+        <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />
         <Route path="cms-icu-dashboard" element={<CmsICUDashboardPage />} />
         <Route path="cms-live-monitoring" element={<CmsLiveMonitoringPage />} />
         <Route path="cms-critical-alerts" element={<CmsCriticalAlertsPage />} />

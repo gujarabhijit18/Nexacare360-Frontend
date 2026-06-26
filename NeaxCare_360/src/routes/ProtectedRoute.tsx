@@ -25,8 +25,20 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const page = pathParts[2] || 'dashboard';
 
   if (page !== 'dashboard') {
-    const allowedItems = ROLE_NAV_ITEMS[currentUser.role as UserRole] || [];
-    if (!allowedItems.includes(page as any)) {
+    const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-voice-reminder', 'ai-incoming-call'].includes(page);
+    const isCmsModule = ['cms-icu-dashboard', 'cms-live-monitoring', 'cms-critical-alerts', 'cms-vital-history', 'cms-reports'].includes(page);
+
+    let isAllowed = false;
+    if (isAiModule) {
+      isAllowed = currentUser.role === 'admin' || currentUser.role === 'reception';
+    } else if (isCmsModule) {
+      isAllowed = currentUser.role === 'admin' || currentUser.role === 'doctor' || currentUser.role === 'nurse';
+    } else {
+      const allowedItems = ROLE_NAV_ITEMS[currentUser.role as UserRole] || [];
+      isAllowed = allowedItems.includes(page as any);
+    }
+
+    if (!isAllowed) {
       return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
     }
   }
