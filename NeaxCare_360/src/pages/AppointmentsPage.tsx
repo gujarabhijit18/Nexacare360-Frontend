@@ -35,6 +35,9 @@ import {
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
   const { currentUser, refreshAppointments } = useApp();
+  const canConfirmVisit = ['admin', 'doctor'].includes(
+    (currentUser?.role || '').toLowerCase()
+  );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
@@ -1382,7 +1385,7 @@ export const AppointmentsPage: React.FC = () => {
               )}
 
               <div className="flex flex-wrap gap-2 pt-1">
-                {selectedApptDetails.status === 'Scheduled' && (
+                {canConfirmVisit && selectedApptDetails.status === 'Scheduled' && (
                   <button
                     onClick={() => handleConfirm(selectedApptDetails.id)}
                     className="flex-1 min-w-[100px] py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"

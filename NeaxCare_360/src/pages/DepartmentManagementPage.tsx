@@ -589,9 +589,15 @@ export function DepartmentManagementPage() {
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-slate-500">Linked Clinicians:</span>
-                        <Badge variant="secondary">
-                          {getStaffCountForDepartment(selectedDept.department_id)} staff
-                        </Badge>
+                        {getStaffCountForDepartment(selectedDept.department_id) === 0 ? (
+                          <span className="text-xs font-semibold text-slate-400 italic">
+                            No Staff Assigned
+                          </span>
+                        ) : (
+                          <Badge variant="secondary">
+                            {getStaffCountForDepartment(selectedDept.department_id)} staff
+                          </Badge>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -616,23 +622,23 @@ export function DepartmentManagementPage() {
               animate={{ scale: 1 }}
               exit={{ scale: 0.95 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl p-6"
+              className="w-full max-w-sm bg-white dark:bg-[#0b0f19] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
             >
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-950">
+              <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-3">
+                <h3 className="font-bold text-base text-slate-950 dark:text-white">
                   {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
                 </h3>
                 <button
                   onClick={() => setShowDeptModal(false)}
-                  className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
+                  className="p-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition"
                 >
                   <X size={18} />
                 </button>
               </div>
 
-              <form onSubmit={handleDeptSubmit} className="space-y-4 pt-4 text-xs">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">
+              <form onSubmit={handleDeptSubmit} className="space-y-4 pt-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
                     Department ID (department_id PK)
                   </label>
                   <Input
@@ -640,28 +646,30 @@ export function DepartmentManagementPage() {
                     value={deptIdInput}
                     onChange={(e) => setDeptIdInput(e.target.value)}
                     disabled={deptModalMode === 'edit'}
-                    className="bg-slate-50 border-slate-200 font-mono"
+                    className="h-10 text-xs font-medium bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:opacity-100"
                     required
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Department Name</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Department Name
+                  </label>
                   <Input
                     placeholder="e.g. Oncology, Nephrology..."
                     value={deptNameInput}
                     onChange={(e) => setDeptNameInput(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    className="h-10 text-xs font-medium bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:opacity-100"
                     required
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/10">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => setShowDeptModal(false)}
-                    className="border-slate-200 text-slate-700"
+                    className="border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/5"
                   >
                     Cancel
                   </Button>

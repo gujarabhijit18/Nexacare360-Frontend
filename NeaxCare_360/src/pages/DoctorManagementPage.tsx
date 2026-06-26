@@ -1574,7 +1574,7 @@ export function DoctorManagementPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
+              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
                 <div className="flex flex-col items-center gap-3 pb-1 border-b border-slate-100">
                   <div className="relative group">
                     <button

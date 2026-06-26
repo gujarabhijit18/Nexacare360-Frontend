@@ -258,9 +258,12 @@ export function StaffManagementPage() {
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
-    if (number.trim() && !/^\d{10}$/.test(number)) {
+    if (!number.trim()) return 'Mobile number is required.';
+    if (!/^\d{10}$/.test(number)) {
+      if (!/^\d+$/.test(number)) return 'Only digits allowed — no letters or symbols.';
       return 'Enter exactly 10 digits.';
     }
+    if (!/^[6-9]/.test(number)) return 'Number must start with 6, 7, 8, or 9.';
     return undefined;
   };
 
@@ -268,7 +271,7 @@ export function StaffManagementPage() {
     const trimmed = email.trim();
     if (!trimmed) return 'Email address is required.';
     const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(trimmed)) return 'Enter a valid email address.';
+    if (!emailRegex.test(trimmed)) return 'Enter a valid email address (e.g. name@gmail.com).';
     return undefined;
   };
 
@@ -364,7 +367,7 @@ export function StaffManagementPage() {
         const payload: StaffCreatePayload = {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || undefined,
+          phone: staffForm.phone.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -376,7 +379,7 @@ export function StaffManagementPage() {
         const payload: StaffUpdatePayload = {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || undefined,
+          phone: staffForm.phone.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -978,7 +981,7 @@ export function StaffManagementPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
+              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
                 {/* ID and Role Row */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
@@ -1030,11 +1033,31 @@ export function StaffManagementPage() {
                     <label className="font-semibold text-slate-500">Phone (10 digits)</label>
                     <Input
                       type="tel"
+                      inputMode="numeric"
                       placeholder="e.g. 9876543210"
                       value={staffForm.phone}
+                      maxLength={10}
                       onChange={(e) => {
                         const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                        if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
+                          setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                          if (formErrors.phone) {
+                            setFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.phone;
+                              return next;
+                            });
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        const phoneErr = getPhoneError(staffForm.phone);
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          if (phoneErr) next.phone = phoneErr;
+                          else delete next.phone;
+                          return next;
+                        });
                       }}
                       className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
                     />
@@ -1046,9 +1069,26 @@ export function StaffManagementPage() {
                       type="email"
                       placeholder="e.g. name@gmail.com"
                       value={staffForm.email}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, email: e.target.value }))}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, email: e.target.value }));
+                        if (formErrors.email) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.email;
+                            return next;
+                          });
+                        }
+                      }}
+                      onBlur={() => {
+                        const emailErr = getEmailError(staffForm.email);
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          if (emailErr) next.email = emailErr;
+                          else delete next.email;
+                          return next;
+                        });
+                      }}
                       className={`bg-slate-50 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
-                      required
                     />
                     {formErrors.email && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.email}</p>}
                   </div>
@@ -1059,16 +1099,29 @@ export function StaffManagementPage() {
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Department Assign</label>
                     <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
+                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-slate-200'}`}
                       value={staffForm.departmentId}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }))}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }));
+                        if (formErrors.departmentId) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.departmentId;
+                            return next;
+                          });
+                        }
+                      }}
                     >
+                      <option value="">Select department</option>
                       {departments.map((dept) => (
                         <option key={dept.department_id} value={String(dept.department_id)}>
                           {dept.department_name} ({dept.department_id})
                         </option>
                       ))}
                     </select>
+                    {formErrors.departmentId && (
+                      <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.departmentId}</p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Status</label>

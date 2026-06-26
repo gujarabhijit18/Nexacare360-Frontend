@@ -5,12 +5,10 @@ import {
   Search,
   Clock,
   User,
-  Check,
   ChevronLeft,
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  Calendar,
   Eye,
   Download,
   Printer,
@@ -20,7 +18,6 @@ import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, 
 import { PageHeader } from '@/components/layout/PageHeader';
 import {
   getTodayAppointmentsApi,
-  confirmAppointmentApi,
   listPatientsApi,
   listDoctorsApi
 } from '../api/api';
@@ -270,12 +267,11 @@ const generateReportHtml = (appt: Appointment, pat: any): string => {
 
 export const ConfirmVisitListPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser, refreshAppointments } = useApp();
+  const { currentUser } = useApp();
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Modal View state
   const [selectedReportAppointment, setSelectedReportAppointment] = useState<Appointment | null>(null);
@@ -334,8 +330,13 @@ export const ConfirmVisitListPage: React.FC = () => {
     [appointmentsList, nameLookups]
   );
 
+  const confirmedVisits = useMemo(
+    () => enrichedAppointments.filter((a) => a.status === 'Completed'),
+    [enrichedAppointments]
+  );
+
   const filteredAppointments = useMemo(() => {
-    return enrichedAppointments.filter((a) => {
+    return confirmedVisits.filter((a) => {
       const matchesSearch =
         a.patientName.toLowerCase().includes(search.toLowerCase()) ||
         a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
@@ -344,34 +345,7 @@ export const ConfirmVisitListPage: React.FC = () => {
 
       return matchesSearch;
     });
-  }, [enrichedAppointments, search]);
-
-  const showSuccess = (msg: string) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(null), 3000);
-  };
-
-  const handleConfirmVisit = async (apptId: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
-      if (res?.success) {
-        showSuccess('Visit confirmed and completed successfully!');
-        // Update local status immediately
-        setAppointmentsList((prev) =>
-          prev.map((appt) => (appt.id === apptId ? { ...appt, status: 'Completed' } : appt))
-        );
-        refreshAppointments();
-      } else {
-        setError(res?.message || 'Failed to confirm visit.');
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to confirm visit.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [confirmedVisits, search]);
 
   const handlePrintReport = (appt: Appointment) => {
     const pat = dbPatients.find((p) => String(p.id) === String(appt.patientId));
@@ -413,7 +387,10 @@ export const ConfirmVisitListPage: React.FC = () => {
           >
             <ChevronLeft size={16} />
           </button>
-          <PageHeader title="Confirm Visit List" subtitle="Verify patient arrivals and complete scheduled visits" />
+          <PageHeader
+            title="Confirm Visit List"
+            subtitle="View and download reports for visits confirmed from the Appointments page"
+          />
         </div>
         <button
           onClick={fetchTodayAppointments}
@@ -426,13 +403,6 @@ export const ConfirmVisitListPage: React.FC = () => {
       </div>
 
       {/* Success/Error Banners */}
-      {successMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-600 font-semibold animate-fadeIn">
-          <CheckCircle2 size={14} className="text-emerald-500" />
-          {successMsg}
-        </div>
-      )}
-
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 font-semibold">
           <div className="flex items-center gap-2">
@@ -485,7 +455,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400 font-semibold">
                     <User size={20} className="mx-auto mb-2 text-slate-300" />
-                    No visits match the criteria.
+                    No confirmed visits yet. Confirm visits from the Appointments page.
                   </td>
                 </tr>
               ) : (
@@ -528,15 +498,6 @@ export const ConfirmVisitListPage: React.FC = () => {
                     </td>
                     <td className="py-4 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        {appt.status === 'Scheduled' && (
-                          <button
-                            onClick={() => handleConfirmVisit(appt.id)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 transition-all font-bold text-[10px] text-white shadow-sm shadow-emerald-600/10 cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <Check size={10} />
-                            Confirm Visit
-                          </button>
-                        )}
                         <button
                           onClick={() => setSelectedReportAppointment(appt)}
                           className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer inline-flex items-center gap-1 font-bold text-[10px]"
