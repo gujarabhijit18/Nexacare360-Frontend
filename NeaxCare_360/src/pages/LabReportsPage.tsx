@@ -551,13 +551,6 @@ export function LabReportsPage() {
     Order Lab Test
   </Button>
 )}
-          <Button
-            onClick={openCreateModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
-          >
-            <Plus size={16} />
-            Create Lab Test
-          </Button>
       </div>
 
       {/* Navigation Tabs */}
@@ -582,7 +575,6 @@ export function LabReportsPage() {
         >
           Order Lab Test
         </button>
-      </div>
       </div>
 
       {activeTab === 'templates' ? (

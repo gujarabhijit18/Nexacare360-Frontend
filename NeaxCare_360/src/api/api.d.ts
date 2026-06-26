@@ -234,6 +234,10 @@ export declare const addDoctorScheduleApi: (
   }
 ) => Promise<ApiResponse<DoctorScheduleSlot>>;
 
+export declare const deleteDoctorScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export interface Department {
   department_id: number;
   department_name: string;
@@ -1161,7 +1165,9 @@ export interface LabOrder {
   id: number;
   order_number: string;
   patient_id: number;
+  patient_name?: string;
   doctor_id: number | null;
+  doctor_name?: string | null;
   lab_test_id: number;
   appointment_id: number | null;
   status: string;
@@ -1766,6 +1772,41 @@ export declare const downloadMedicalRecordReportApi: (
 export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;
+
+export declare const listIcuAlertsApi: (params?: {
+  page?: number;
+  size?: number;
+  status?: string;
+}) => Promise<ApiResponse<any>>;
+
+export declare const acknowledgeIcuAlertApi: (
+  alertId: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const getLatestBedVitalsApi: (
+  bedId: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const listIcuDevicesApi: (params?: {
+  bed_id?: number | string;
+}) => Promise<ApiResponse<any>>;
+
+export declare const registerIcuDeviceApi: (
+  payload: any
+) => Promise<ApiResponse<any>>;
+
+export declare const getIcuDeviceByBedApi: (
+  bedId: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const updateIcuDeviceApi: (
+  deviceId: number | string,
+  payload: any
+) => Promise<ApiResponse<any>>;
+
+export declare const deleteIcuDeviceApi: (
+  deviceId: number | string
+) => Promise<ApiResponse<any>>;
 
 declare const api: any;
 export default api;
