@@ -82,7 +82,7 @@ export interface PatientInfo {
 }
 
 export type BedStatus = 'Available' | 'Occupied' | 'Reserved' | 'Cleaning' | 'Maintenance';
-export type BedType = 'Standard' | 'ICU' | 'Ventilator' | 'Pediatric' | 'Emergency';
+export type BedType = 'Standard' | 'ICU' | 'Ventilator' | 'Pediatric' | 'Emergency' | 'General';
 export type RoomType = 'General' | 'ICU' | 'Emergency' | 'Deluxe' | 'Private' | 'Semi-Private';
 
 export interface Bed {
@@ -151,11 +151,14 @@ export interface ActivityLog {
 }
 
 function unwrapList<T>(res: unknown): T[] {
-  const r = res as { data?: T[] | { items?: T[] } };
+  const r = res as { data?: T[] | { items?: T[]; total?: number } };
   if (Array.isArray(r?.data)) return r.data;
-  const nested = r?.data as { items?: T[] } | undefined;
+  const nested = r?.data as { items?: T[]; total?: number } | undefined;
   if (Array.isArray(nested?.items)) return nested.items;
   if (Array.isArray(res)) return res as T[];
+  // Handle paginated response at top level: { items: [], total: N }
+  const topLevel = res as { items?: T[] };
+  if (Array.isArray(topLevel?.items)) return topLevel.items;
   return [];
 }
 
@@ -197,7 +200,7 @@ function normalizeBedStatus(status?: string): BedStatus {
 }
 
 function normalizeBedType(type?: string): BedType {
-  const valid: BedType[] = ['Standard', 'ICU', 'Ventilator', 'Pediatric', 'Emergency'];
+  const valid: BedType[] = ['Standard', 'ICU', 'Ventilator', 'Pediatric', 'Emergency', 'General'];
   return valid.includes(type as BedType) ? (type as BedType) : 'Standard';
 }
 
@@ -207,21 +210,31 @@ function normalizeRoomType(type?: string): RoomType {
 }
 
 function mapApiPatientToInfo(p: ApiPatient): PatientInfo {
+  // Clean up medical_history which may contain bed allocation log entries like "[Bed Admission]: ..."
+  const rawHistory = p.medical_history ?? '';
+  const cleanHistory = rawHistory.startsWith('[Bed ')
+    ? 'General admission'
+    : rawHistory.split('\n')[0].substring(0, 80) || 'General admission';
+
   return {
     id: String(p.id),
     name: `${p.first_name} ${p.last_name}`.trim(),
     age: calcAgeFromDob(p.dob),
-    disease: p.chronic_disease || p.medical_history || 'General admission',
+    disease: p.chronic_disease || cleanHistory,
   };
 }
 
 function mapApiBedToBed(apiBed: BedApiBed): Bed {
+  // patient_id may exist even when patient object is null (e.g. after allocate response)
   const patientId = apiBed.patient_id ?? apiBed.patient?.id ?? apiBed.patient?.patient_id;
   const patientName =
     apiBed.patient_name ??
     apiBed.patient?.name ??
     apiBed.patient?.patient_name ??
-    apiBed.patient?.full_name;
+    apiBed.patient?.full_name ??
+    (apiBed.patient?.first_name
+      ? `${apiBed.patient.first_name} ${apiBed.patient.last_name ?? ''}`.trim()
+      : undefined);
   const bed: Bed = {
     id: String(apiBed.id),
     name: apiBed.name,
@@ -230,12 +243,18 @@ function mapApiBedToBed(apiBed: BedApiBed): Bed {
     allocationTime: apiBed.allocation_time,
     admissionDate: apiBed.admission_date,
   };
-  if (patientId || patientName) {
+  // Only attach patient info when the bed is actually occupied & we have some identifier
+  if (normalizeBedStatus(apiBed.status) === 'Occupied' && (patientId || patientName)) {
     bed.patient = {
       id: String(patientId ?? ''),
-      name: patientName ?? 'Patient',
-      age: apiBed.patient?.age ?? 0,
-      disease: apiBed.patient?.disease ?? '—',
+      name: patientName ?? `Patient #${patientId}`,
+      age: apiBed.patient?.age ?? calcAgeFromDob(apiBed.patient?.dob),
+      disease:
+        apiBed.patient?.disease ??
+        apiBed.patient?.chronic_disease ??
+        (apiBed.patient?.medical_history
+          ? apiBed.patient.medical_history.substring(0, 60)
+          : '—'),
       notes: apiBed.notes ?? apiBed.patient?.notes,
       admissionDate: apiBed.admission_date,
     };
@@ -325,6 +344,22 @@ export function BedAllocationPage() {
 
   const toggleFloor = (id: string) => {
     setExpandedFloors(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const expandAllFloors = () => {
+    const next: Record<string, boolean> = {};
+    floors.forEach(f => {
+      next[f.id] = true;
+    });
+    setExpandedFloors(next);
+  };
+
+  const collapseAllFloors = () => {
+    const next: Record<string, boolean> = {};
+    floors.forEach(f => {
+      next[f.id] = false;
+    });
+    setExpandedFloors(next);
   };
 
   const refreshFloors = useCallback(async (): Promise<Floor[]> => {
@@ -1445,6 +1480,26 @@ export function BedAllocationPage() {
             </div>
 
             {/* Tree Hierarchy Structure - Floors list */}
+            <div className="flex justify-between items-center px-1">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                Floor Directory
+              </span>
+              <div className="flex gap-2">
+                <button
+                  onClick={expandAllFloors}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-705 shadow-sm cursor-pointer"
+                >
+                  Expand All
+                </button>
+                <button
+                  onClick={collapseAllFloors}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-705 shadow-sm cursor-pointer"
+                >
+                  Collapse All
+                </button>
+              </div>
+            </div>
+
             {filteredFloors.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-3xl p-12 text-center shadow-sm space-y-3">
                 <div className="h-16 w-16 rounded-full bg-slate-50 flex items-center justify-center text-slate-400 mx-auto border border-slate-100">
@@ -1756,10 +1811,14 @@ export function BedAllocationPage() {
 
                                                   {/* Allocation controls */}
                                                   <div className="flex gap-1">
-                                                    {bed.status === 'Available' ? (
+                                                    {(bed.status === 'Available' || bed.status === 'Reserved') ? (
                                                       <button
                                                         onClick={() => openAllocationModal(floor.id, room.id, bed.id)}
-                                                        className="px-2 py-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-lg font-bold text-[10px] transition-colors cursor-pointer shadow-sm"
+                                                        className={`px-2 py-1 text-white rounded-lg font-bold text-[10px] transition-colors cursor-pointer shadow-sm ${
+                                                          bed.status === 'Reserved'
+                                                            ? 'bg-amber-500 hover:bg-amber-600'
+                                                            : 'bg-emerald-500 hover:bg-emerald-600'
+                                                        }`}
                                                       >
                                                         Allocate
                                                       </button>
@@ -2013,7 +2072,6 @@ export function BedAllocationPage() {
                             <input
                               type="number"
                               min={1}
-                              max={6}
                               value={draft.bedCount}
                               onChange={(e) => updateFloorRoomDraft(idx, 'bedCount', Number(e.target.value))}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none"
@@ -2108,7 +2166,6 @@ export function BedAllocationPage() {
                   <input
                     type="number"
                     min={1}
-                    max={6}
                     value={roomCapacity}
                     onChange={(e) => setRoomCapacity(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
@@ -2244,7 +2301,12 @@ export function BedAllocationPage() {
               <div>
                 <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location</label>
                 <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold text-slate-600">
-                  Bed: {allocationModal.bedId} | Room: {allocationModal.roomId}
+                  {(() => {
+                    const fl = floors.find(f => f.rooms.some(r => r.beds.some(b => b.id === allocationModal.bedId)));
+                    const rm = fl?.rooms.find(r => r.id === allocationModal.roomId);
+                    const bd = rm?.beds.find(b => b.id === allocationModal.bedId);
+                    return <span>{bd?.name ?? `Bed #${allocationModal.bedId}`} &mdash; Room {rm?.number} {rm?.name ?? allocationModal.roomId}</span>;
+                  })()}
                 </div>
               </div>
 
@@ -2416,9 +2478,20 @@ export function BedAllocationPage() {
               <AlertTriangle className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-base font-extrabold text-slate-905">Release Patient</h3>
-              <p className="text-slate-450 text-xs font-semibold px-2">
-                Are you sure you want to release <strong>{releaseConfirm.patientName}</strong> from bed <strong>{releaseConfirm.bedId}</strong>?
+              <h3 className="text-base font-extrabold text-slate-900">Release Patient</h3>
+              <p className="text-slate-500 text-xs font-semibold px-2">
+                Are you sure you want to release <strong>{releaseConfirm.patientName}</strong> from bed{' '}
+                <strong>
+                  {(() => {
+                    for (const f of floors) {
+                      for (const r of f.rooms) {
+                        const b = r.beds.find(b => b.id === releaseConfirm.bedId);
+                        if (b) return b.name;
+                      }
+                    }
+                    return `#${releaseConfirm.bedId}`;
+                  })()}
+                </strong>?
               </p>
               <span className="text-[10px] text-amber-500 font-bold block pt-1 bg-amber-50 rounded-lg p-1.5 mt-2 border border-amber-200">
                 Patient will be returned to the waiting registry for outpatient checkup or recovery!

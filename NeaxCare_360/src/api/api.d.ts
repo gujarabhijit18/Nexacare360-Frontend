@@ -889,8 +889,13 @@ export interface BedApiPatient {
   name?: string;
   patient_name?: string;
   full_name?: string;
+  first_name?: string;
+  last_name?: string;
   age?: number;
+  dob?: string;
   disease?: string;
+  chronic_disease?: string;
+  medical_history?: string;
   notes?: string;
   admission_date?: string;
 }
