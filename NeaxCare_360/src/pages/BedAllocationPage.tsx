@@ -18,7 +18,16 @@ import axios from 'axios';
 const isNetlify = !import.meta.env.DEV && window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
 
 const localBedApi = axios.create({
-  baseURL: isNetlify ? '/.netlify/functions/proxy/%2E%2E' : '/api',
+  baseURL: (() => {
+    if (isNetlify) {
+      const envUrl = import.meta.env.VITE_API_BASE_URL;
+      if (envUrl && envUrl.startsWith('http')) {
+        return envUrl.replace(/\/v1\/?$/, '');
+      }
+      return 'https://api-testing.nexacare360.com/api';
+    }
+    return '/api';
+  })(),
   headers: {
     'Content-Type': 'application/json',
   }
