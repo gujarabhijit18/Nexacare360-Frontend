@@ -22,6 +22,7 @@ import {
     RefreshCw
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi } from '@/api/api';
 
 
@@ -1215,44 +1216,15 @@ export const ExpensesPage: React.FC = () => {
                     )}
                 </div>
 
-                {/* Pagination for Categories */}
-                {totalCategoriesPages > 1 && (
-                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-200">
-                        <button
-                            id="cat-prev-page"
-                            onClick={() => setCategoriesPage((p) => Math.max(1, p - 1))}
-                            disabled={categoriesPage === 1}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                        >
-                            <ChevronLeft size={14} /> Previous
-                        </button>
-                        <div className="flex gap-1.5">
-                            {Array.from({ length: Math.min(totalCategoriesPages, 5) }, (_, i) => {
-                                const p = i + 1;
-                                return (
-                                    <button
-                                        key={p}
-                                        id={`cat-page-${p}`}
-                                        onClick={() => setCategoriesPage(p)}
-                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === categoriesPage
-                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'
-                                            }`}
-                                    >
-                                        {p}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button
-                            id="cat-next-page"
-                            onClick={() => setCategoriesPage((p) => Math.min(totalCategoriesPages, p + 1))}
-                            disabled={categoriesPage === totalCategoriesPages}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                        >
-                            Next <ChevronRight size={14} />
-                        </button>
-                    </div>
+                {totalCategoriesCount > 0 && (
+                    <Pagination
+                        page={categoriesPage}
+                        totalPages={totalCategoriesPages}
+                        totalItems={totalCategoriesCount}
+                        pageSize={20}
+                        onPageChange={setCategoriesPage}
+                        className="mt-5 rounded-2xl border border-slate-200"
+                    />
                 )}
             </>
         )}
@@ -1408,44 +1380,15 @@ export const ExpensesPage: React.FC = () => {
                                         </tbody>
                                     </table>
                                 </div>
-                                {/* Pagination for Vendor Payments */}
-                                {totalVendorPaymentsPages > 1 && (
-                                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-200">
-                                        <button
-                                            id="pay-prev-page"
-                                            onClick={() => setVendorPaymentsPage((p) => Math.max(1, p - 1))}
-                                            disabled={vendorPaymentsPage === 1}
-                                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                                        >
-                                            <ChevronLeft size={14} /> Previous
-                                        </button>
-                                        <div className="flex gap-1.5">
-                                            {Array.from({ length: Math.min(totalVendorPaymentsPages, 5) }, (_, i) => {
-                                                const p = i + 1;
-                                                return (
-                                                    <button
-                                                        key={p}
-                                                        id={`pay-page-${p}`}
-                                                        onClick={() => setVendorPaymentsPage(p)}
-                                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === vendorPaymentsPage
-                                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'
-                                                            }`}
-                                                    >
-                                                        {p}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        <button
-                                            id="pay-next-page"
-                                            onClick={() => setVendorPaymentsPage((p) => Math.min(totalVendorPaymentsPages, p + 1))}
-                                            disabled={vendorPaymentsPage === totalVendorPaymentsPages}
-                                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                                        >
-                                            Next <ChevronRight size={14} />
-                                        </button>
-                                    </div>
+                                {totalVendorPaymentsCount > 0 && (
+                                    <Pagination
+                                        page={vendorPaymentsPage}
+                                        totalPages={totalVendorPaymentsPages}
+                                        totalItems={totalVendorPaymentsCount}
+                                        pageSize={20}
+                                        onPageChange={setVendorPaymentsPage}
+                                        className="mt-5 rounded-2xl border border-slate-200"
+                                    />
                                 )}
                             </div>
                         </div>

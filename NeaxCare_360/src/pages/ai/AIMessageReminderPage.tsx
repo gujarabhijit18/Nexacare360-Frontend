@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { MessageSquare, Send, CheckCircle, Clock, Users, Loader2, RefreshCw, AlertCircle, Eye, Calendar } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
@@ -492,29 +493,15 @@ export function AIMessageReminderPage() {
                 </div>
               )}
 
-              {/* Simple client/server pagination */}
-              {totalMessages > pageSize && (
-                <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-4 text-[11px] text-slate-500">
-                  <span>
-                    Showing page {page} of {Math.ceil(totalMessages / pageSize)}
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => p - 1)}
-                      className="px-2.5 py-1 rounded border hover:bg-slate-50 disabled:opacity-40"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={page >= Math.ceil(totalMessages / pageSize)}
-                      onClick={() => setPage((p) => p + 1)}
-                      className="px-2.5 py-1 rounded border hover:bg-slate-50 disabled:opacity-40"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+              {totalMessages > 0 && (
+                <Pagination
+                  page={page}
+                  totalPages={Math.max(1, Math.ceil(totalMessages / pageSize))}
+                  totalItems={totalMessages}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  className="border-t border-slate-100 pt-3 mt-4"
+                />
               )}
             </div>
 

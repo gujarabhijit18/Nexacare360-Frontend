@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye, RefreshCw
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   listDepartmentsApi,
   getDepartmentByIdApi,
@@ -49,7 +50,7 @@ export function DepartmentManagementPage() {
   const pageTitle = 'Department Management';
   const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
 
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [allDepartments, setAllDepartments] = useState<Department[]>([]);
   const [allDoctors, setAllDoctors] = useState<any[]>([]);
   const [allStaff, setAllStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -106,21 +107,18 @@ export function DepartmentManagementPage() {
     try {
       const [res, docsRes, staffRes] = await Promise.all([
         listDepartmentsApi({
-          page: pagination.page,
-          size: pagination.size,
+          page: 1,
+          size: 1000,
         }),
         listDoctorsApi({ size: 999 }).catch(() => null),
         listStaffApi({ size: 999 }).catch(() => null),
       ]);
 
       const paginated = unwrapDepartmentsPaginated(res);
-      setDepartments(paginated.items);
+      setAllDepartments(paginated.items);
       setPagination((p) => ({
         ...p,
-        total: paginated.total,
-        pages: paginated.pages,
-        page: paginated.page,
-        size: paginated.size,
+        total: paginated.total || paginated.items.length,
       }));
 
       const docs = docsRes?.data?.items || docsRes?.data || [];
@@ -128,7 +126,7 @@ export function DepartmentManagementPage() {
       setAllDoctors(Array.isArray(docs) ? docs : []);
       setAllStaff(Array.isArray(staff) ? staff : []);
     } catch (err) {
-      setDepartments([]);
+      setAllDepartments([]);
       const msg = getApiErrorMessage(err);
       showToast(
         msg.toLowerCase().includes('authenticated')
@@ -139,20 +137,34 @@ export function DepartmentManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchDepartments();
   }, [fetchDepartments]);
 
-  const filteredDepartments = departments.filter((dept) => {
-    if (!debouncedSearch.trim()) return true;
-    const q = debouncedSearch.toLowerCase();
-    return (
-      dept.department_name.toLowerCase().includes(q) ||
-      String(dept.department_id).includes(q)
+  const filteredDepartments = useMemo(() => {
+    if (!debouncedSearch.trim()) return allDepartments;
+    const q = debouncedSearch.toLowerCase().trim();
+    return allDepartments.filter(
+      (dept) =>
+        dept.department_name.toLowerCase().includes(q) ||
+        String(dept.department_id).includes(q)
     );
-  });
+  }, [allDepartments, debouncedSearch]);
+
+  const paginatedDepartments = useMemo(() => {
+    const total = filteredDepartments.length;
+    const pages = Math.max(1, Math.ceil(total / pagination.size));
+    const page = Math.min(pagination.page, pages);
+    const startIdx = (page - 1) * pagination.size;
+    return {
+      items: filteredDepartments.slice(startIdx, startIdx + pagination.size),
+      total,
+      pages,
+      page,
+    };
+  }, [filteredDepartments, pagination.page, pagination.size]);
 
   const openViewDept = async (dept: Department) => {
     setSelectedDeptId(dept.department_id);
@@ -173,7 +185,7 @@ export function DepartmentManagementPage() {
   const openAddDeptModal = () => {
     setDeptModalMode('add');
     setEditingDeptId(null);
-    setDeptIdInput(`DEP-${101 + departments.length}`);
+    setDeptIdInput(`DEP-${101 + allDepartments.length}`);
     setDeptNameInput('');
     setShowDeptModal(true);
   };
@@ -202,7 +214,7 @@ export function DepartmentManagementPage() {
     if (!deptNameInput || !deptIdInput) return;
 
     if (deptModalMode === 'add') {
-      if (departments.some((d) => String(d.department_id).toLowerCase() === deptIdInput.toLowerCase())) {
+      if (allDepartments.some((d) => String(d.department_id).toLowerCase() === deptIdInput.toLowerCase())) {
         alert('Department ID already exists. Please use a unique ID.');
         return;
       }
@@ -234,7 +246,7 @@ export function DepartmentManagementPage() {
       alert(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
       return;
     }
-    const dept = departments.find((d) => d.department_id === id);
+    const dept = allDepartments.find((d) => d.department_id === id);
     setDeleteConfirm({
       id,
       label: dept?.department_name ?? String(id),
@@ -259,10 +271,10 @@ export function DepartmentManagementPage() {
   };
 
   const selectedDept =
-    deptDetail ?? departments.find((d) => d.department_id === selectedDeptId) ?? null;
+    deptDetail ?? allDepartments.find((d) => d.department_id === selectedDeptId) ?? null;
 
   const getStaffCountForDepartment = useCallback((departmentId: number): number => {
-    const dept = departments.find((d) => d.department_id === departmentId);
+    const dept = allDepartments.find((d) => d.department_id === departmentId);
     const deptName = dept?.department_name || '';
 
     const docCount = allDoctors.filter((d) => {
@@ -284,9 +296,9 @@ export function DepartmentManagementPage() {
     }).length;
 
     return docCount + staffCount;
-  }, [departments, allDoctors, allStaff]);
+  }, [allDepartments, allDoctors, allStaff]);
 
-  const totalStaffLinked = departments.reduce(
+  const totalStaffLinked = allDepartments.reduce(
     (sum, d) => sum + getStaffCountForDepartment(d.department_id),
     0
   );
@@ -320,7 +332,7 @@ export function DepartmentManagementPage() {
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
                 Total Departments
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{pagination.total}</h3>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{allDepartments.length}</h3>
             </div>
           </div>
         </BentoCell>
@@ -379,7 +391,7 @@ export function DepartmentManagementPage() {
                     </span>
                   </td>
                 </tr>
-              ) : filteredDepartments.length === 0 ? (
+              ) : paginatedDepartments.items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-400 italic">
                     {debouncedSearch.trim()
@@ -388,7 +400,7 @@ export function DepartmentManagementPage() {
                   </td>
                 </tr>
               ) : (
-                filteredDepartments.map((dept) => {
+                paginatedDepartments.items.map((dept) => {
                   const staffCount = getStaffCountForDepartment(dept.department_id);
                   return (
                     <tr
@@ -445,40 +457,18 @@ export function DepartmentManagementPage() {
               )}
             </tbody>
           </table>
+          {!loading && paginatedDepartments.total > 0 && (
+            <Pagination
+              page={paginatedDepartments.page}
+              totalPages={paginatedDepartments.pages}
+              totalItems={paginatedDepartments.total}
+              pageSize={pagination.size}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+            />
+          )}
         </div>
-
-        {!loading && pagination.pages > 1 && (
-          <div className="flex items-center justify-center gap-3 pt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page <= 1}
-              onClick={() =>
-                setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))
-              }
-              className="border-slate-200 text-xs"
-            >
-              Previous
-            </Button>
-            <span className="text-xs text-slate-500 font-medium">
-              Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page >= pagination.pages}
-              onClick={() =>
-                setPagination((p) => ({
-                  ...p,
-                  page: Math.min(p.pages, p.page + 1),
-                }))
-              }
-              className="border-slate-200 text-xs"
-            >
-              Next
-            </Button>
-          </div>
-        )}
       </div>
 
       <AnimatePresence>

@@ -66,6 +66,9 @@ Desktop.ini
 *.seed
 *.pid.lock
 
+# Expo (not used in this Vite project)
+.expo/
+
 # Misc
 *.tgz
 .vercel

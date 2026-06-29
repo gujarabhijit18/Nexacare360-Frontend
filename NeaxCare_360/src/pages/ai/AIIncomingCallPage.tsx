@@ -17,6 +17,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
@@ -783,34 +784,18 @@ export function AIIncomingCallPage() {
                   )}
                 </div>
 
-                {!loadingHistory && totalPages > 1 && (
-                  <div className="flex items-center justify-center gap-3 mt-4 pt-4 border-t border-slate-100">
-                    <button
-                      type="button"
-                      disabled={currentPage <= 1}
-                      onClick={() => {
-                        setExpandedCallId(null);
-                        setCurrentPage((p) => Math.max(1, p - 1));
-                      }}
-                      className="px-3 py-1.5 border border-slate-200 rounded-lg text-[10px] font-bold bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-[10px] text-slate-500 font-bold">
-                      Page {currentPage} of {totalPages} ({filteredHistory.length} total)
-                    </span>
-                    <button
-                      type="button"
-                      disabled={currentPage >= totalPages}
-                      onClick={() => {
-                        setExpandedCallId(null);
-                        setCurrentPage((p) => Math.min(totalPages, p + 1));
-                      }}
-                      className="px-3 py-1.5 border border-slate-200 rounded-lg text-[10px] font-bold bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-all"
-                    >
-                      Next
-                    </button>
-                  </div>
+                {!loadingHistory && filteredHistory.length > 0 && (
+                  <Pagination
+                    page={currentPage}
+                    totalPages={totalPages}
+                    totalItems={filteredHistory.length}
+                    pageSize={15}
+                    onPageChange={(nextPage) => {
+                      setExpandedCallId(null);
+                      setCurrentPage(nextPage);
+                    }}
+                    className="mt-4 pt-4 border-t border-slate-100"
+                  />
                 )}
               </div>
             </>

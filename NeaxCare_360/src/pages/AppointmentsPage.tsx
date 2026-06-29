@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   listAppointmentsApi,
   createAppointmentApi,
@@ -1164,29 +1165,15 @@ export const AppointmentsPage: React.FC = () => {
                 </tbody>
               </table>
 
-              {/* Pagination Controls */}
-              {displayTotalPages > 1 && (
-                <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
-                  <span className="text-slate-500 text-xs">
-                    Showing Page {page} of {displayTotalPages} ({displayTotalItems} items)
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={page <= 1}
-                      onClick={() => setPage(p => Math.max(p - 1, 1))}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={page >= displayTotalPages}
-                      onClick={() => setPage(p => Math.min(p + 1, displayTotalPages))}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+              {displayTotalItems > 0 && (
+                <Pagination
+                  page={page}
+                  totalPages={displayTotalPages}
+                  totalItems={displayTotalItems}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  className="mt-0 border-t-0 bg-transparent px-0"
+                />
               )}
             </div>
           )}

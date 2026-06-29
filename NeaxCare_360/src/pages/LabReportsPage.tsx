@@ -10,6 +10,7 @@ import { useApp } from '@/context/AppContext';
 import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, listLabOrdersApi, createLabOrderApi } from '@/api/api';
 import type { LabTest } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 
 interface TestOrder {
   id: number;
@@ -678,31 +679,16 @@ export function LabReportsPage() {
             )}
           </div>
 
-          {/* Pagination */}
-          {!loading && pagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page <= 1}
-                onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page >= pagination.pages}
-                onClick={() =>
-                  setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-                }
-              >
-                Next
-              </Button>
-            </div>
+          {!loading && pagination.total > 0 && (
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.pages}
+              totalItems={pagination.total}
+              pageSize={pagination.size}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+            />
           )}
         </>
       ) : (
@@ -843,31 +829,17 @@ export function LabReportsPage() {
               </div>
             )}
           </div>
-          {/* Pagination for Orders */}
-          {!loadingLists && ordersPagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ordersPagination.page <= 1}
-                onClick={() => setOrdersPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {ordersPagination.page} of {ordersPagination.pages} ({ordersPagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ordersPagination.page >= ordersPagination.pages}
-                onClick={() =>
-                  setOrdersPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-                }
-              >
-                Next
-              </Button>
-            </div>
+          {!loadingLists && ordersPagination.total > 0 && (
+            <Pagination
+              page={ordersPagination.page}
+              totalPages={ordersPagination.pages}
+              totalItems={ordersPagination.total}
+              pageSize={ordersPagination.size}
+              onPageChange={(nextPage) =>
+                setOrdersPagination((p) => ({ ...p, page: nextPage }))
+              }
+              className="mt-4 rounded-2xl border border-slate-200"
+            />
           )}
         </>
       )}

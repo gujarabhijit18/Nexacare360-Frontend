@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   listInventoryItemsApi,
   getInventoryItemByIdApi,
@@ -1153,29 +1154,15 @@ export const InventoryPage: React.FC = () => {
                 </table>
               </div>
 
-              {/* Pagination UI Controls */}
-              {pages > 1 && (
-                <div className="flex items-center justify-between pt-4 border-t border-slate-100 mt-4 text-xs text-slate-500 select-none">
-                  <div>
-                    Showing page <span className="font-semibold text-slate-800">{page}</span> of <span className="font-semibold text-slate-800">{pages}</span> ({total} total items)
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={page === 1}
-                      onClick={() => setPage(prev => Math.max(1, prev - 1))}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={page === pages}
-                      onClick={() => setPage(prev => Math.min(pages, prev + 1))}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+              {total > 0 && (
+                <Pagination
+                  page={page}
+                  totalPages={pages}
+                  totalItems={total}
+                  pageSize={20}
+                  onPageChange={setPage}
+                  className="pt-4 mt-4 border-t border-slate-100"
+                />
               )}
             </div>
 
@@ -1226,29 +1213,15 @@ export const InventoryPage: React.FC = () => {
               )}
             </div>
 
-            {/* Warehouse Pagination Controls */}
-            {whPages > 1 && (
-              <div className="flex items-center justify-between pt-4 border-t border-slate-100 mt-4 text-xs text-slate-500 select-none">
-                <div>
-                  Showing page <span className="font-semibold text-slate-800">{whPage}</span> of <span className="font-semibold text-slate-800">{whPages}</span> ({whTotal} total warehouses)
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    disabled={whPage === 1}
-                    onClick={() => setWhPage(prev => Math.max(1, prev - 1))}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    disabled={whPage === whPages}
-                    onClick={() => setWhPage(prev => Math.min(whPages, prev + 1))}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
+            {whTotal > 0 && (
+              <Pagination
+                page={whPage}
+                totalPages={whPages}
+                totalItems={whTotal}
+                pageSize={20}
+                onPageChange={setWhPage}
+                className="pt-4 mt-4 border-t border-slate-100"
+              />
             )}
 
           </div>
@@ -1322,29 +1295,15 @@ export const InventoryPage: React.FC = () => {
                 </table>
               </div>
 
-              {/* Vendor Pagination Controls */}
-              {vendPages > 1 && (
-                <div className="flex items-center justify-between pt-4 border-t border-slate-100 mt-4 text-xs text-slate-500 select-none">
-                  <div>
-                    Showing page <span className="font-semibold text-slate-800">{vendPage}</span> of <span className="font-semibold text-slate-800">{vendPages}</span> ({vendTotal} total supply partners)
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={vendPage === 1}
-                      onClick={() => setVendPage(prev => Math.max(1, prev - 1))}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={vendPage === vendPages}
-                      onClick={() => setVendPage(prev => Math.min(vendPages, prev + 1))}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+              {vendTotal > 0 && (
+                <Pagination
+                  page={vendPage}
+                  totalPages={vendPages}
+                  totalItems={vendTotal}
+                  pageSize={20}
+                  onPageChange={setVendPage}
+                  className="pt-4 mt-4 border-t border-slate-100"
+                />
               )}
             </div>
 
@@ -1486,29 +1445,15 @@ export const InventoryPage: React.FC = () => {
                     </table>
                   </div>
 
-                  {/* Transactions Pagination Controls */}
-                  {txPages > 1 && (
-                    <div className="flex items-center justify-between pt-4 border-t border-slate-100 mt-4 text-xs text-slate-500 select-none">
-                      <div>
-                        Showing page <span className="font-semibold text-slate-800">{txPage}</span> of <span className="font-semibold text-slate-800">{txPages}</span> ({txTotal} total transactions)
-                      </div>
-                      <div className="flex gap-2">
-                        <button
-                          disabled={txPage === 1}
-                          onClick={() => setTxPage(prev => Math.max(1, prev - 1))}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                        >
-                          Previous
-                        </button>
-                        <button
-                          disabled={txPage === txPages}
-                          onClick={() => setTxPage(prev => Math.min(txPages, prev + 1))}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-50 font-semibold cursor-pointer"
-                        >
-                          Next
-                        </button>
-                      </div>
-                    </div>
+                  {txTotal > 0 && (
+                    <Pagination
+                      page={txPage}
+                      totalPages={txPages}
+                      totalItems={txTotal}
+                      pageSize={20}
+                      onPageChange={setTxPage}
+                      className="pt-4 mt-4 border-t border-slate-100"
+                    />
                   )}
                 </div>
 

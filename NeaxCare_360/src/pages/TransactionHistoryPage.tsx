@@ -16,6 +16,7 @@ import {
     ChevronRight,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import { recentTransactions, demoInsuranceClaims } from '@/data/revenue';
 import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi } from '../api/api';
@@ -532,44 +533,15 @@ export const TransactionHistoryPage: React.FC = () => {
                     </table>
                 </div>
 
-                {/* Pagination */}
-                {totalPages > 1 && (
-                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-100">
-                        <button
-                            id="txn-history-prev"
-                            onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            disabled={page === 1}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
-                        >
-                            <ChevronLeft size={14} /> Previous
-                        </button>
-                        <div className="flex gap-1.5">
-                            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                                const p = i + 1;
-                                return (
-                                    <button
-                                        key={p}
-                                        id={`txn-history-page-${p}`}
-                                        onClick={() => setPage(p)}
-                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === page
-                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                                            }`}
-                                    >
-                                        {p}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button
-                            id="txn-history-next"
-                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            disabled={page === totalPages}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
-                        >
-                            Next <ChevronRight size={14} />
-                        </button>
-                    </div>
+                {totalHistoryItems > 0 && (
+                    <Pagination
+                        page={page}
+                        totalPages={totalPages}
+                        totalItems={totalHistoryItems}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setPage}
+                        className="mt-5 rounded-2xl border border-slate-200"
+                    />
                 )}
             </motion.div>
 

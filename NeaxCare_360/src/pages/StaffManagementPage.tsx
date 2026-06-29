@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import {
   listStaffApi,
@@ -812,37 +813,16 @@ export function StaffManagementPage() {
       )}
 
       {/* Pagination */}
-      {!loading && filteredStaffList.length > 0 && (
-        <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-xs text-slate-500">
-          <div>
-            Showing <span className="font-semibold text-slate-700">{((pagination.page - 1) * pagination.size) + 1}</span> to{' '}
-            <span className="font-semibold text-slate-700">
-              {Math.min(pagination.page * pagination.size, pagination.total)}
-            </span>{' '}
-            of <span className="font-semibold text-slate-700">{pagination.total}</span> members
-          </div>
-
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page <= 1}
-              onClick={() => setPagination((p) => ({ ...p, page: p.page - 1 }))}
-              className="border-slate-200 text-slate-700 text-xs py-1"
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page >= pagination.pages}
-              onClick={() => setPagination((p) => ({ ...p, page: p.page + 1 }))}
-              className="border-slate-200 text-slate-700 text-xs py-1"
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+      {!loading && pagination.total > 0 && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages}
+          totalItems={pagination.total}
+          pageSize={pagination.size}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       )}
 
       {/* Profile Details Sliding Side Drawer */}
