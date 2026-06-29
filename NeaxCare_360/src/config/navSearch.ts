@@ -28,7 +28,6 @@ export const PAGE_LABELS: Record<PageId, string> = {
   notifications: 'Notifications',
   profile: 'Profile',
   settings: 'Settings',
-  'ai-assistant': 'AI Assistant',
   'nurse-vitals': 'Vitals Monitoring',
   'nurse-medications': 'Medications',
   'nurse-tasks': 'Tasks',
@@ -77,7 +76,6 @@ const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
   notifications: ['notification', 'alert'],
   profile: ['profile', 'account'],
   settings: ['settings', 'preference'],
-  'ai-assistant': ['ai', 'assistant', 'bot'],
 };
 
 export interface NavSearchResult {

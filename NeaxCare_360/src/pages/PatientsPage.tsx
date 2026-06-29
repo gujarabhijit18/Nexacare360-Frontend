@@ -1775,7 +1775,7 @@ export function PatientsPage() {
                     <Input
                       list="city-suggestions"
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => setCity(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
                       className="bg-slate-50 border-slate-200"
                     />
                     <datalist id="city-suggestions">
@@ -1807,7 +1807,7 @@ export function PatientsPage() {
                     <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Name</label>
                     <Input
                       value={emergencyName}
-                      onChange={(e) => setEmergencyName(e.target.value)}
+                      onChange={(e) => setEmergencyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
                       className="bg-slate-50 border-slate-200"
                     />
                   </div>

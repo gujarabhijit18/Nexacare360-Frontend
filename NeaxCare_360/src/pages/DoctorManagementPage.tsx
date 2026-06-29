@@ -372,37 +372,43 @@ export function DoctorManagementPage() {
         });
       setAllDoctors(allItems);
 
-      // Fetch the page-specific results for display
-      const params = { page: pagination.page, size: pagination.size };
-      let res;
-      if (debouncedSearch.trim()) {
-        res = await searchDoctorsApi({ ...params, q: debouncedSearch.trim() });
-      } else {
-        res = await listDoctorsApi(params);
-      }
+      // Perform local search and filters
+      let filtered = [...allItems];
 
-      const paginated = unwrapPaginated(res);
-      let items: Doctor[] = paginated.items
-        .filter((d) => !d.is_deleted)
-        .map((doctor) => {
-          const dept = depts.find((d) => d.department_id === (doctor as { department_id?: number }).department_id);
-          return { ...doctor, department: dept ? dept.department_name : '' };
-        });
+      // Search filter
+      if (debouncedSearch.trim()) {
+        const query = debouncedSearch.toLowerCase().trim();
+        filtered = filtered.filter(d => 
+          `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().includes(query) ||
+          (d.specialization || '').toLowerCase().includes(query) ||
+          (d.department || '').toLowerCase().includes(query) ||
+          (d.phone || '').includes(query) ||
+          (d.email || '').toLowerCase().includes(query) ||
+          (d.doctor_code || '').toLowerCase().includes(query)
+        );
+      }
 
       // Apply status and department filters client-side
       if (statusFilter !== 'All') {
-        items = items.filter((d) => d.availability_status === statusFilter);
+        filtered = filtered.filter((d) => d.availability_status === statusFilter);
       }
       if (deptFilter !== 'All') {
-        items = items.filter((d) => d.department === deptFilter);
+        filtered = filtered.filter((d) => d.department === deptFilter);
       }
 
-      setDoctors(items);
+      // Paginate locally
+      const total = filtered.length;
+      const pages = Math.ceil(total / pagination.size) || 1;
+      const currentPage = Math.min(pagination.page, pages);
+      const startIdx = (currentPage - 1) * pagination.size;
+      const paginatedItems = filtered.slice(startIdx, startIdx + pagination.size);
+
+      setDoctors(paginatedItems);
       setPagination((p) => ({
         ...p,
-        total: paginated.total,
-        pages: paginated.pages,
-        page: paginated.page,
+        total,
+        pages,
+        page: currentPage,
       }));
     } catch (err) {
       const msg = getApiErrorMessage(err);
@@ -1809,11 +1815,9 @@ export function DoctorManagementPage() {
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Consultation Fee (₹)</label>
                     <Input
-                      type="number"
-                      min={0}
                       placeholder="700"
                       value={consultationFee}
-                      onChange={(e) => setConsultationFee(e.target.value)}
+                      onChange={(e) => setConsultationFee(e.target.value.replace(/\D/g, ''))}
                       className="bg-slate-50 border-slate-200"
                     />
                   </div>

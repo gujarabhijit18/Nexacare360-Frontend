@@ -17,7 +17,7 @@ export function useRoleNav() {
 }
 
 export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
-  admin: ['dashboard', 'patients', 'doctor-management', 'department-management', 'staff-management', 'bed-allocation', 'appointments', 'billing', 'inventory', 'reports', 'notifications', 'profile', 'settings', 'ai-assistant'],
+  admin: ['dashboard', 'patients', 'doctor-management', 'department-management', 'staff-management', 'bed-allocation', 'appointments', 'billing', 'inventory', 'reports', 'notifications', 'profile', 'settings'],
   doctor: [
     'dashboard',
     'patients',
