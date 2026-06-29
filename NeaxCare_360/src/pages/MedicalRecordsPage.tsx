@@ -463,7 +463,7 @@ export function MedicalRecordsPage() {
                         <option value="">Select Patient</option>
                         {patientsList.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`} (ID: {p.id})
+                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
                           </option>
                         ))}
                       </select>

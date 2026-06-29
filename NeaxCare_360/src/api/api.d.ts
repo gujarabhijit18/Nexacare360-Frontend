@@ -1053,6 +1053,7 @@ export interface LabTest {
   test_code: string;
   test_name: string;
   category: string;
+  department?: string;
   description: string;
   price: number;
   sample_type: string;
