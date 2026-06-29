@@ -9,7 +9,8 @@ export function PharmacyPurchasesPage() {
   const { medicines, purchases, suppliers, createPurchaseOrder, receivePurchaseOrder, error } = usePharmacy();
   const [supplierIndex, setSupplierIndex] = useState(0);
   const [medIndex, setMedIndex] = useState(0);
-  const [quantity, setQuantity] = useState(50);
+  const [quantity, setQuantity] = useState<number | ''>(50);
+  const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
   const selectedSupplier = suppliers[supplierIndex];
   const supplierMeds = selectedSupplier
@@ -30,16 +31,20 @@ export function PharmacyPurchasesPage() {
 
   const [pageError, setPageError] = useState<string | null>(null);
 
-  const totalAmount = selectedMed ? selectedMed.price * quantity : 0;
+  const totalAmount = selectedMed ? selectedMed.price * Number(quantity) : 0;
 
   const handleCreateOrder = async () => {
     if (!selectedSupplier || !selectedMed) return;
+    if (Number(quantity) <= 0 || !Number.isInteger(Number(quantity))) {
+      setPageError('Please add only positive values for Quantity.');
+      return;
+    }
     setPageError(null);
     try {
       await createPurchaseOrder(selectedSupplier.name, [
         {
           medicineId: selectedMed.id,
-          quantity,
+          quantity: Number(quantity),
           price: selectedMed.price,
         },
       ]);
@@ -97,16 +102,28 @@ export function PharmacyPurchasesPage() {
                   </select>
                 </label>
 
-                <label className="text-[10px] text-slate-450 uppercase font-bold block">
-                  Quantity
-                  <input
-                    type="number"
-                    min={1}
-                    value={quantity}
-                    onChange={(e) => setQuantity(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-205 focus:outline-none"
-                  />
-                </label>
+                <div className="flex flex-col">
+                  <label className="text-[10px] text-slate-450 uppercase font-bold block">
+                    Quantity
+                    <input
+                      type="number"
+                      min={1}
+                      value={quantity}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setQuantity(val === '' ? '' : Number(val));
+                      }}
+                      className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-slate-205 focus:outline-none ${
+                        quantityWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+                      }`}
+                    />
+                  </label>
+                  {quantityWarning && (
+                    <span className="text-[9px] text-rose-400 font-semibold mt-1">
+                      {quantityWarning}
+                    </span>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-slate-350">

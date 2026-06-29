@@ -327,6 +327,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     paymentMethod: 'UPI', // Default
     paymentStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Paid',
     date: String(item.created_at ?? '').split('T')[0],
+    discount: Number(item.discount_amount ?? 0),
   };
 }
 

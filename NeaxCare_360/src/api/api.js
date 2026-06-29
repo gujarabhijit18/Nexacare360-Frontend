@@ -720,6 +720,33 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+// ICU DEVICES
+export const registerIcuDeviceApi = async (payload) =>
+  handleBedRequest(() => bedApi.post("/icu-devices", payload));
+
+export const listIcuDevicesApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/icu-devices", { params }));
+
+export const getIcuDeviceByBedApi = async (bedId) =>
+  handleBedRequest(() => bedApi.get(`/icu-devices/bed/${bedId}`));
+
+export const updateIcuDeviceApi = async (deviceId, payload) =>
+  handleBedRequest(() => bedApi.put(`/icu-devices/${deviceId}`, payload));
+
+export const deleteIcuDeviceApi = async (deviceId) =>
+  handleBedRequest(() => bedApi.delete(`/icu-devices/${deviceId}`));
+
+// ICU ALERTS
+export const listIcuAlertsApi = async (params = {}) =>
+  handleBedRequest(() => bedApi.get("/icu-alerts", { params }));
+
+export const acknowledgeIcuAlertApi = async (alertId, payload) =>
+  handleBedRequest(() => bedApi.post(`/icu-alerts/${alertId}/acknowledge`, payload));
+
+// ICU VITALS
+export const getLatestBedVitalsApi = async (bedId) =>
+  handleBedRequest(() => bedApi.get(`/beds/${bedId}/vitals`));
+
 // BILLING & PAYMENTS
 export const createBillApi = async (payload) =>
   handleApiRequest(() => api.post("/billing", payload));

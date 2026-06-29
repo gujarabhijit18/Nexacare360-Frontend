@@ -1039,6 +1039,10 @@ export declare const deleteIcuDeviceApi: (
   deviceId: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export declare const getLatestBedVitalsApi: (
+  bedId: number | string
+) => Promise<ApiResponse<any>>;
+
 export interface IcuAlertApi {
   id: number;
   bed_id: number;
