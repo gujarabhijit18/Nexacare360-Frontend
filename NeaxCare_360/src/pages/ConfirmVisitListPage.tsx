@@ -267,7 +267,7 @@ const generateReportHtml = (appt: Appointment, pat: any): string => {
 
 export const ConfirmVisitListPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser } = useApp();
+  const { currentUser, activeRole } = useApp();
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
@@ -381,7 +381,7 @@ export const ConfirmVisitListPage: React.FC = () => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate(`/${currentUser?.role}/appointments`)}
+            onClick={() => navigate(`/${activeRole}/appointments`)}
             className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer"
             title="Back to Appointments"
           >

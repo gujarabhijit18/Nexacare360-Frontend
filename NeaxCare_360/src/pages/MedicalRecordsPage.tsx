@@ -355,21 +355,13 @@ export function MedicalRecordsPage() {
         <AISmartTable
           title=""
           columns={[
-            {
-              key: 'patientName',
-              label: 'Patient Name',
-              render: (row: MedicalRecord) => (
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {row.patientName}
-                </span>
-              )
-            },
+            { key: 'patientName', label: 'Patient Name' },
             { key: 'diagnosis', label: 'Diagnosis' },
             {
               key: 'treatmentNotes',
               label: 'Treatment Notes',
               render: (row: MedicalRecord) => (
-                <span className="truncate max-w-[200px] block text-slate-550 dark:text-slate-400" title={row.treatmentNotes}>
+                <span className="truncate max-w-[200px] block text-slate-300" title={row.treatmentNotes}>
                   {row.treatmentNotes}
                 </span>
               )

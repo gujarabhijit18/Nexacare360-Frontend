@@ -33,6 +33,9 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'reception';
     } else if (isCmsModule) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'doctor' || currentUser.role === 'nurse';
+    } else if (page === 'confirm-visit-list') {
+      const allowedItems = ROLE_NAV_ITEMS[currentUser.role as UserRole] || [];
+      isAllowed = allowedItems.includes('appointments');
     } else {
       const allowedItems = ROLE_NAV_ITEMS[currentUser.role as UserRole] || [];
       isAllowed = allowedItems.includes(page as any);

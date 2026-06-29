@@ -602,24 +602,8 @@ export function LabReportsPage() {
             <AISmartTable
               title=""
               columns={[
-                {
-                  key: 'test_code',
-                  label: 'Test Code',
-                  render: (row: LabTest) => (
-                    <span className="font-mono text-slate-600 font-semibold text-xs">
-                      {row.test_code}
-                    </span>
-                  )
-                },
-                {
-                  key: 'test_name',
-                  label: 'Test Name',
-                  render: (row: LabTest) => (
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      {row.test_name}
-                    </span>
-                  )
-                },
+                { key: 'test_code', label: 'Test Code' },
+                { key: 'test_name', label: 'Test Name' },
                 {
                   key: 'category',
                   label: 'Category',
@@ -629,31 +613,19 @@ export function LabReportsPage() {
                     </Badge>
                   )
                 },
-                {
-                  key: 'sample_type',
-                  label: 'Sample Type',
-                  render: (row: LabTest) => (
-                    <span className="capitalize text-slate-600 font-medium">
-                      {row.sample_type}
-                    </span>
-                  )
-                },
+                { key: 'sample_type', label: 'Sample Type' },
                 {
                   key: 'price',
                   label: 'Price',
                   render: (row: LabTest) => (
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      ₹{row.price}
-                    </span>
+                    <span>₹{row.price}</span>
                   )
                 },
                 {
                   key: 'turnaround_hours',
                   label: 'Turnaround',
                   render: (row: LabTest) => (
-                    <span className="font-medium text-slate-700">
-                      {row.turnaround_hours} hrs
-                    </span>
+                    <span>{row.turnaround_hours} hrs</span>
                   )
                 },
                 {
@@ -745,43 +717,27 @@ export function LabReportsPage() {
             <AISmartTable
               title=""
               columns={[
-                {
-                  key: 'order_number',
-                  label: 'Order Number',
-                  render: (row: TestOrder) => (
-                    <span className="font-mono text-slate-600 font-semibold text-xs">
-                      {row.order_number}
-                    </span>
-                  )
-                },
+                { key: 'order_number', label: 'Order Number' },
                 {
                   key: 'patient_name',
                   label: 'Patient',
                   render: (row: TestOrder) => {
                     const pat = patientsList.find(p => p.id === row.patient_id);
                     return (
-                      <span className="font-semibold text-slate-900">
+                      <span>
                         {pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : row.patient_name || `Patient #${row.patient_id}`}
                       </span>
                     );
                   }
                 },
-                {
-                  key: 'lab_test_name',
-                  label: 'Lab Test',
-                  render: (row: TestOrder) => (
-                    <span className="font-medium text-slate-700">
-                      {row.lab_test_name}
-                    </span>
-                  )
-                },
+                { key: 'lab_test_name', label: 'Lab Test' },
                 {
                   key: 'doctor_name',
                   label: 'Referring Doctor',
                   render: (row: TestOrder) => {
                     const doc = doctorsList.find(d => d.id === row.doctor_id);
                     return (
-                      <span className="text-slate-600">
+                      <span>
                         {doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : row.doctor_name || (row.doctor_id ? `Doctor #${row.doctor_id}` : '—')}
                       </span>
                     );
@@ -820,11 +776,10 @@ export function LabReportsPage() {
                 {
                   key: 'ordered_at',
                   label: 'Ordered At',
-                  render: (row: TestOrder) => (
-                    <span>
-                      {row.ordered_at.split('T')[0]}
-                    </span>
-                  )
+                  render: (row: TestOrder) => {
+                    const dateVal = row.ordered_at || row.created_at || '';
+                    return <span>{dateVal ? dateVal.split('T')[0] : '—'}</span>;
+                  }
                 },
                 {
                   key: 'actions',

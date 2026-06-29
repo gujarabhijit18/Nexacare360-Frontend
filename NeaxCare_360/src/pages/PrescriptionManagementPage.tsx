@@ -125,16 +125,20 @@ export function PrescriptionManagementPage() {
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        setPatientsList(patientsRes.value.data?.items || []);
+        const data = patientsRes.value.data as any;
+        setPatientsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        setDoctorsList(doctorsRes.value.data?.items || []);
+        const data = doctorsRes.value.data as any;
+        setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
-        setAppointmentsList(appointmentsRes.value.data?.items || []);
+        const data = appointmentsRes.value.data as any;
+        setAppointmentsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (medicinesRes.status === 'fulfilled' && medicinesRes.value?.success) {
-        setMedicinesList(medicinesRes.value.data?.items || []);
+        const data = medicinesRes.value.data as any;
+        setMedicinesList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
     } catch (err) {
       console.error('Error loading API options:', err);
@@ -184,7 +188,7 @@ export function PrescriptionManagementPage() {
       const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
       return {
         id: p.prescription_number || `PRSC-${p.id}`,
-        patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
+        patientName: p.patient_name || p.patient?.name || (p.patient ? `${p.patient.first_name || ''} ${p.patient.last_name || ''}`.trim() : '') || patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
         medicine: medicineNames,
         dosage: dosages,
         duration: durations,
@@ -425,24 +429,8 @@ export function PrescriptionManagementPage() {
         <AISmartTable
           title=""
           columns={[
-            {
-              key: 'id',
-              label: 'ID',
-              render: (row: Prescription) => (
-                <span className="font-semibold text-indigo-500 dark:text-cyan-400">
-                  {row.id}
-                </span>
-              )
-            },
-            {
-              key: 'patientName',
-              label: 'Patient Name',
-              render: (row: Prescription) => (
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {row.patientName}
-                </span>
-              )
-            },
+            { key: 'id', label: 'ID' },
+            { key: 'patientName', label: 'Patient Name' },
             { key: 'medicine', label: 'Medicine' },
             { key: 'dosage', label: 'Dosage' },
             { key: 'duration', label: 'Duration' },
@@ -450,7 +438,7 @@ export function PrescriptionManagementPage() {
               key: 'notes', 
               label: 'Notes', 
               render: (row: Prescription) => (
-                <span className="truncate max-w-[150px] block text-slate-500 dark:text-slate-400" title={row.notes}>
+                <span className="truncate max-w-[150px] block text-slate-300" title={row.notes}>
                   {row.notes || '—'}
                 </span>
               ) 
