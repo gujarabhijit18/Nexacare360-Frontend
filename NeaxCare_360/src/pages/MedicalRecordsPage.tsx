@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, RefreshCw, Download } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -321,6 +321,14 @@ export function MedicalRecordsPage() {
             Maintain and review comprehensive patient medical files
           </p>
         </div>
+        <button
+          onClick={loadOptionsAndRecords}
+          disabled={loadingOptions || loadingRecords}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={(loadingOptions || loadingRecords) ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       {/* Toolbar */}
@@ -347,21 +355,13 @@ export function MedicalRecordsPage() {
         <AISmartTable
           title=""
           columns={[
-            {
-              key: 'patientName',
-              label: 'Patient Name',
-              render: (row: MedicalRecord) => (
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {row.patientName}
-                </span>
-              )
-            },
+            { key: 'patientName', label: 'Patient Name' },
             { key: 'diagnosis', label: 'Diagnosis' },
             {
               key: 'treatmentNotes',
               label: 'Treatment Notes',
               render: (row: MedicalRecord) => (
-                <span className="truncate max-w-[200px] block text-slate-550 dark:text-slate-400" title={row.treatmentNotes}>
+                <span className="truncate max-w-[200px] block text-slate-300" title={row.treatmentNotes}>
                   {row.treatmentNotes}
                 </span>
               )

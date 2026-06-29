@@ -10,11 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import {
   listDoctorsApi,
   searchDoctorsApi,
-  getAvailableDoctorsApi,
   getDoctorByIdApi,
   createDoctorApi,
   updateDoctorApi,
@@ -22,9 +22,11 @@ import {
   getDoctorAppointmentsApi,
   getDoctorScheduleApi,
   addDoctorScheduleApi,
+  deleteDoctorScheduleApi,
   listDepartmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
+import { getUpdateSuccessMessage, showUpdateSuccessToast, SuccessPopup } from '@/utils/updateSuccess';
 import type {
   Doctor,
   AvailabilityStatus,
@@ -217,6 +219,7 @@ export function DoctorManagementPage() {
   const { currentUser } = useApp();
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [allDoctors, setAllDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pagination, setPagination] = useState({
@@ -292,6 +295,20 @@ export function DoctorManagementPage() {
     type: 'success' | 'error';
   } | null>(null);
 
+  const [successPopupOpen, setSuccessPopupOpen] = useState(false);
+  const [successPopupConfig, setSuccessPopupConfig] = useState<{
+    title: string;
+    type: 'create' | 'update' | 'delete';
+    doctorInfo: {
+      first_name: string;
+      last_name: string;
+      doctor_code?: string;
+      specialization: string;
+      department?: string;
+      profile_image?: string | null;
+    } | null;
+  } | null>(null);
+
   const profilePhotoInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
@@ -309,6 +326,7 @@ export function DoctorManagementPage() {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
   }, [debouncedSearch, statusFilter, deptFilter]);
@@ -339,38 +357,65 @@ export function DoctorManagementPage() {
     setLoading(true);
     setError(null);
     try {
-      const params = { page: pagination.page, size: pagination.size };
-      let res;
+      const deptsRes = await listDepartmentsApi({ page: 1, size: 100 });
+      const deptsPaginated = unwrapDepartmentsPaginated(deptsRes);
+      const depts = deptsPaginated.items;
+      setDepartments(depts);
 
+      // Always fetch full list for accurate stat counts
+      const allRes = await listDoctorsApi({ page: 1, size: 999 });
+      const allPaginated = unwrapPaginated(allRes);
+      const allItems: Doctor[] = allPaginated.items
+        .filter((d) => !d.is_deleted)
+        .map((doctor) => {
+          const dept = depts.find((d) => d.department_id === (doctor as { department_id?: number }).department_id);
+          return { ...doctor, department: dept ? dept.department_name : '' };
+        });
+      setAllDoctors(allItems);
+
+      // Perform local search and filters
+      let filtered = [...allItems];
+
+      // Search filter
       if (debouncedSearch.trim()) {
-        res = await searchDoctorsApi({ ...params, q: debouncedSearch.trim() });
-      } else if (statusFilter !== 'All') {
-        res = await getAvailableDoctorsApi(params);
-      } else {
-        res = await listDoctorsApi(params);
+        const query = debouncedSearch.toLowerCase().trim();
+        filtered = filtered.filter(d => 
+          `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().includes(query) ||
+          (d.specialization || '').toLowerCase().includes(query) ||
+          (d.department || '').toLowerCase().includes(query) ||
+          (d.phone || '').includes(query) ||
+          (d.email || '').toLowerCase().includes(query) ||
+          (d.doctor_code || '').toLowerCase().includes(query)
+        );
       }
 
-      let paginated = unwrapPaginated(res);
-      let items = paginated.items.filter((d) => !d.is_deleted);
-
-      if (statusFilter !== 'All' && !debouncedSearch.trim()) {
-        items = items.filter((d) => d.availability_status === statusFilter);
+      // Apply status and department filters client-side
+      if (statusFilter !== 'All') {
+        filtered = filtered.filter((d) => d.availability_status === statusFilter);
       }
       if (deptFilter !== 'All') {
-        items = items.filter((d) => d.department === deptFilter);
+        filtered = filtered.filter((d) => d.department === deptFilter);
       }
 
-      setDoctors(items);
+      // Paginate locally
+      const total = filtered.length;
+      const pages = Math.ceil(total / pagination.size) || 1;
+      const currentPage = Math.min(pagination.page, pages);
+      const startIdx = (currentPage - 1) * pagination.size;
+      const paginatedItems = filtered.slice(startIdx, startIdx + pagination.size);
+
+      setDoctors(paginatedItems);
       setPagination((p) => ({
         ...p,
-        total: paginated.total,
-        pages: paginated.pages,
-        page: paginated.page,
+        total,
+        pages,
+        page: currentPage,
       }));
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
       setDoctors([]);
+      setAllDoctors([]);
       if (msg.toLowerCase().includes('authenticated')) {
         showToast('Please log in to view doctors.', 'error');
       }
@@ -386,6 +431,7 @@ export function DoctorManagementPage() {
     showToast,
   ]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     fetchDoctors();
   }, [fetchDoctors]);
@@ -414,6 +460,7 @@ export function DoctorManagementPage() {
     }
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
     if (activeTab === 'schedule' && doctors.length > 0) {
       loadSchedulesForDoctors(doctors);
@@ -538,7 +585,7 @@ export function DoctorManagementPage() {
 
   const openEditStaffModal = async (doctor: Doctor, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    await fetchDepartments();
+    const depts = await fetchDepartments();
     setStaffModalMode('edit');
     setEditingDoctorId(doctor.id);
     setFirstName(doctor.first_name);
@@ -550,7 +597,8 @@ export function DoctorManagementPage() {
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
     setStaffPhone(cleanPhone);
     setStaffEmail(doctor.email);
-    setDepartment(doctor.department);
+    const doctorDept = depts.find((d) => d.department_id === (doctor as { department_id?: number }).department_id);
+    setDepartment(doctor.department || (doctorDept ? doctorDept.department_name : ''));
     setConsultationFee(
       doctor.consultation_fee != null ? String(doctor.consultation_fee) : ''
     );
@@ -594,10 +642,30 @@ export function DoctorManagementPage() {
     try {
       if (staffModalMode === 'add') {
         const res = await createDoctorApi(buildCreatePayload());
-        showToast(res?.message ?? 'Doctor added successfully', 'success');
+        const doctor = res?.data;
+        if (doctor) {
+          setSuccessPopupConfig({
+            title: 'Doctor Onboarded Successfully!',
+            type: 'create',
+            doctorInfo: doctor,
+          });
+          setSuccessPopupOpen(true);
+        } else {
+          showToast(res?.message ?? 'Doctor added successfully', 'success');
+        }
       } else if (editingDoctorId != null) {
         const res = await updateDoctorApi(editingDoctorId, buildUpdatePayload());
-        showToast(res?.message ?? 'Doctor updated successfully', 'success');
+        const doctor = res?.data;
+        if (doctor) {
+          setSuccessPopupConfig({
+            title: 'Doctor Profile Updated!',
+            type: 'update',
+            doctorInfo: doctor,
+          });
+          setSuccessPopupOpen(true);
+        } else {
+          showToast(res?.message ?? getUpdateSuccessMessage('Doctor'), 'success');
+        }
       }
       setShowStaffModal(false);
       resetStaffForm();
@@ -623,6 +691,7 @@ export function DoctorManagementPage() {
 
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
+    const targetDoctor = doctors.find((d) => d.id === deleteConfirm.id);
     try {
       const res = await deleteDoctorApi(deleteConfirm.id);
       setDoctors((prev) => prev.filter((d) => d.id !== deleteConfirm.id));
@@ -630,7 +699,16 @@ export function DoctorManagementPage() {
         setSelectedDoctorId(null);
         setDoctorDetail(null);
       }
-      showToast(res?.message ?? 'Doctor removed', 'success');
+      if (targetDoctor) {
+        setSuccessPopupConfig({
+          title: 'Doctor Removed Successfully!',
+          type: 'delete',
+          doctorInfo: targetDoctor,
+        });
+        setSuccessPopupOpen(true);
+      } else {
+        showToast(res?.message ?? 'Doctor removed', 'success');
+      }
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
     } finally {
@@ -645,13 +723,18 @@ export function DoctorManagementPage() {
     setAppointments([]);
     setDrawerSchedule([]);
     try {
-      const [detailRes, apptRes, schedRes] = await Promise.all([
+      const [detailRes, apptRes, schedRes, depts] = await Promise.all([
         getDoctorByIdApi(id),
         getDoctorAppointmentsApi(id),
         getDoctorScheduleApi(id),
         fetchDepartments(),
       ]);
-      if (detailRes?.data) setDoctorDetail(detailRes.data);
+      if (detailRes?.data) {
+        const doctor = detailRes.data;
+        const dept = depts.find((d) => d.department_id === (doctor as { department_id?: number }).department_id);
+        doctor.department = dept ? dept.department_name : '';
+        setDoctorDetail(doctor);
+      }
       const appts = apptRes?.data;
       setAppointments(Array.isArray(appts) ? appts : []);
       const slots = schedRes?.data;
@@ -673,23 +756,63 @@ export function DoctorManagementPage() {
     doctorId: number,
     newStatus: AvailabilityStatus
   ) => {
+    // Capture previous state for rollback
+    const prevDoctors = doctors;
+    const prevAllDoctors = allDoctors;
+    const prevDoctorDetail = doctorDetail;
+
+    // Optimistically update UI immediately
+    const updater = (d: typeof doctors[0]) =>
+      d.id === doctorId ? { ...d, availability_status: newStatus } : d;
+
+    setDoctors((prev) => prev.map(updater));
+    setAllDoctors((prev) => prev.map(updater));
+    if (doctorDetail && doctorDetail.id === doctorId) {
+      setDoctorDetail({ ...doctorDetail, availability_status: newStatus });
+    }
+
     try {
-      await updateDoctorApi(doctorId, { availability_status: newStatus });
-      setDoctors((prev) =>
-        prev.map((d) =>
-          d.id === doctorId ? { ...d, availability_status: newStatus } : d
-        )
-      );
-      showToast('Availability updated', 'success');
+      // Find the full doctor data to send a complete payload.
+      // Sending only availability_status causes a 409 Conflict because the
+      // backend's multipart/form-data PUT interprets missing fields as "clear them".
+      const fullDoctor =
+        (doctorDetail?.id === doctorId ? doctorDetail : null) ??
+        allDoctors.find((d) => d.id === doctorId) ??
+        doctors.find((d) => d.id === doctorId);
+
+      const fullPayload = fullDoctor
+        ? {
+          first_name: fullDoctor.first_name,
+          last_name: fullDoctor.last_name,
+          specialization: fullDoctor.specialization,
+          qualification: fullDoctor.qualification ?? undefined,
+          experience: fullDoctor.experience ?? undefined,
+          phone: fullDoctor.phone,
+          email: fullDoctor.email,
+          department: fullDoctor.department,
+          consultation_fee: fullDoctor.consultation_fee ?? undefined,
+          license_number: fullDoctor.license_number ?? undefined,
+          bio: fullDoctor.bio ?? undefined,
+          availability_status: newStatus,
+        }
+        : { availability_status: newStatus };
+
+      await updateDoctorApi(doctorId, fullPayload);
+      showUpdateSuccessToast('Availability', showToast);
     } catch (err) {
+      // Revert optimistic update on failure
+      setDoctors(prevDoctors);
+      setAllDoctors(prevAllDoctors);
+      setDoctorDetail(prevDoctorDetail);
       showToast(getApiErrorMessage(err), 'error');
     }
   };
 
-  const openScheduleModal = (doctorId: number, e?: React.MouseEvent) => {
+  const openScheduleModal = (doctorId: number, e?: React.MouseEvent, dayName?: string) => {
     if (e) e.stopPropagation();
     setScheduleDoctorId(doctorId);
-    setScheduleDay(1);
+    // Pre-select the clicked day; fall back to Monday if none provided
+    setScheduleDay(dayName ? (DAY_TO_API[dayName] ?? 1) : 1);
     setScheduleStart('09:00');
     setScheduleEnd('17:00');
     setScheduleSlotMinutes(30);
@@ -713,10 +836,15 @@ export function DoctorManagementPage() {
       });
       showToast('Schedule slot added', 'success');
       setShowScheduleModal(false);
-      await loadSchedulesForDoctors(doctors);
+
+      // Only reload this one doctor's slots — no full page reload
+      const schedRes = await getDoctorScheduleApi(scheduleDoctorId);
+      const updatedSlots = Array.isArray(schedRes?.data) ? schedRes.data : [];
+      setSchedulesByDoctorId((prev) => ({ ...prev, [String(scheduleDoctorId)]: updatedSlots }));
+
+      // Also update drawer schedule if this doctor is open in drawer
       if (selectedDoctorId === scheduleDoctorId) {
-        const schedRes = await getDoctorScheduleApi(scheduleDoctorId);
-        setDrawerSchedule(Array.isArray(schedRes?.data) ? schedRes.data : []);
+        setDrawerSchedule(updatedSlots);
       }
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
@@ -725,8 +853,21 @@ export function DoctorManagementPage() {
     }
   };
 
-  const availableCount = doctors.filter((d) => d.availability_status === 'available').length;
-  const onLeaveCount = doctors.filter((d) => d.availability_status === 'on_leave').length;
+  const handleRemoveAllSlots = async (doctorId: number) => {
+    try {
+      await deleteDoctorScheduleApi(doctorId);
+      setSchedulesByDoctorId((prev) => ({ ...prev, [String(doctorId)]: [] }));
+      if (selectedDoctorId === doctorId) setDrawerSchedule([]);
+      showToast('All schedule slots removed', 'success');
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    }
+  };
+
+  // Stats always computed from the full unfiltered list
+  const totalDoctorsCount = allDoctors.length;
+  const availableCount = allDoctors.filter((d) => d.availability_status === 'available').length;
+  const onLeaveCount = allDoctors.filter((d) => d.availability_status === 'on_leave').length;
   const selectedDoctor =
     doctorDetail ?? doctors.find((d) => d.id === selectedDoctorId) ?? null;
 
@@ -741,28 +882,37 @@ export function DoctorManagementPage() {
           <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
         </div>
 
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
-          {[
-            { id: 'staff', label: 'Doctor Directory', icon: UserCheck },
-            { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as typeof activeTab)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  active
-                    ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
-                }`}
-              >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchDoctors}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
+            {[
+              { id: 'staff', label: 'Doctor Directory', icon: UserCheck },
+              { id: 'schedule', label: 'Duty Schedule', icon: Calendar },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
+                      ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                    }`}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -777,7 +927,7 @@ export function DoctorManagementPage() {
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
                 {totalCountLabel}
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{pagination.total}</h3>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{totalDoctorsCount}</h3>
             </div>
           </div>
         </BentoCell>
@@ -845,7 +995,6 @@ export function DoctorManagementPage() {
             >
               <option value="All">All Statuses</option>
               <option value="available">Available</option>
-              <option value="unavailable">Unavailable</option>
               <option value="on_leave">On Leave</option>
             </select>
 
@@ -971,47 +1120,65 @@ export function DoctorManagementPage() {
 
             {!loading && doctors.length === 0 && (
               <div className="col-span-full text-center py-16 bg-white border border-dashed border-slate-200 rounded-2xl text-slate-400">
-                <Search size={36} className="mx-auto text-slate-300 mb-2" />
-                <p className="italic">
-                  {debouncedSearch.trim()
-                    ? 'No doctors match your search.'
-                    : 'No doctors found. Add your first doctor to get started.'}
-                </p>
+                {statusFilter !== 'All' ? (
+                  <>
+                    <div className={`mx-auto mb-3 w-14 h-14 rounded-2xl flex items-center justify-center ${statusFilter === 'available' ? 'bg-emerald-50 text-emerald-400' : 'bg-amber-50 text-amber-400'}`}>
+                      {statusFilter === 'available' ? (
+                        <CheckCircle2 size={28} />
+                      ) : (
+                        <Clock size={28} />
+                      )}
+                    </div>
+                    <p className="font-semibold text-slate-600 text-sm">
+                      No {statusFilter === 'available' ? 'Available' : 'On Leave'} Doctors
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1 italic">
+                      {statusFilter === 'available'
+                        ? 'All doctors are currently on leave or unavailable.'
+                        : 'No doctors are currently on leave.'}
+                    </p>
+                    <button
+                      onClick={() => setStatusFilter('All')}
+                      className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+                    >
+                      Show All Doctors
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Search size={36} className="mx-auto text-slate-300 mb-2" />
+                    <p className="italic">
+                      {debouncedSearch.trim()
+                        ? `No doctors match "${debouncedSearch}".`
+                        : deptFilter !== 'All'
+                          ? `No doctors found in the "${deptFilter}" department.`
+                          : 'No doctors found. Add your first doctor to get started.'}
+                    </p>
+                    {(debouncedSearch.trim() || deptFilter !== 'All') && (
+                      <button
+                        onClick={() => { setSearchQuery(''); setDeptFilter('All'); }}
+                        className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+                      >
+                        Clear Filters
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>
 
-          {!loading && pagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page <= 1}
-                onClick={() =>
-                  setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))
-                }
-                className="border-slate-200 text-xs"
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page >= pagination.pages}
-                onClick={() =>
-                  setPagination((p) => ({
-                    ...p,
-                    page: Math.min(p.pages, p.page + 1),
-                  }))
-                }
-                className="border-slate-200 text-xs"
-              >
-                Next
-              </Button>
-            </div>
+          {!loading && pagination.total > 0 && (
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.pages}
+              totalItems={pagination.total}
+              pageSize={pagination.size}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+              className="rounded-b-2xl"
+            />
           )}
         </div>
       )}
@@ -1079,47 +1246,48 @@ export function DoctorManagementPage() {
                               const isAvailable = scheduleHasDay(slots, d);
                               return (
                                 <td key={d} className="p-4 text-center">
-                                  <span
-                                    className={`h-7 w-7 rounded-full inline-flex items-center justify-center border ${
-                                      isAvailable
-                                        ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold'
-                                        : 'bg-slate-50 border-slate-200 text-slate-300'
-                                    }`}
+                                  <button
+                                    type="button"
+                                    title={isAvailable ? `Add another slot for ${d}` : `Add slot for ${d}`}
+                                    onClick={(e) => openScheduleModal(doctor.id, e, d)}
+                                    className={`group h-7 w-7 rounded-full inline-flex items-center justify-center border transition-all duration-150 ${isAvailable
+                                        ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold hover:bg-cyan-500/20 hover:border-cyan-500/60'
+                                        : 'bg-slate-50 border-slate-200 text-slate-300 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-500'
+                                      }`}
                                   >
                                     {isAvailable ? (
-                                      <Check size={12} strokeWidth={3} />
+                                      <span className="group-hover:hidden"><Check size={12} strokeWidth={3} /></span>
                                     ) : (
-                                      d[0]
+                                      <span className="group-hover:hidden text-[11px] font-semibold">{d[0]}</span>
                                     )}
-                                  </span>
+                                    <Plus size={11} strokeWidth={3} className={`${isAvailable ? 'hidden group-hover:inline' : 'hidden group-hover:inline'} text-emerald-500`} />
+                                  </button>
                                 </td>
                               );
                             })}
                             <td className="p-4 text-center">
-                              <select
-                                value={doctor.availability_status}
-                                onChange={(e) =>
-                                  handleAvailabilityChange(
-                                    doctor.id,
-                                    e.target.value as AvailabilityStatus
-                                  )
-                                }
-                                className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700"
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${doctor.availability_status === 'available'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                    : 'bg-amber-50 border-amber-200 text-amber-700'
+                                  }`}
                               >
-                                <option value="available">Available</option>
-                                <option value="unavailable">Unavailable</option>
-                                <option value="on_leave">On Leave</option>
-                              </select>
+                                {doctor.availability_status === 'available' ? 'Available' : 'On Leave'}
+                              </span>
                             </td>
                             <td className="p-4 text-right">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="text-[10px] h-7 border-slate-200"
-                                onClick={(e) => openScheduleModal(doctor.id, e)}
-                              >
-                                <Plus size={12} className="mr-0.5" /> Add slot
-                              </Button>
+                              {(schedulesByDoctorId[String(doctor.id)] ?? []).length > 0 ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="text-[10px] h-7 border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300"
+                                  onClick={() => handleRemoveAllSlots(doctor.id)}
+                                >
+                                  <Trash2 size={11} className="mr-0.5" /> Remove All
+                                </Button>
+                              ) : (
+                                <span className="text-[10px] text-slate-300 italic">No slots</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -1228,6 +1396,41 @@ export function DoctorManagementPage() {
                     </div>
                   </div>
 
+                  {/* Availability Toggle */}
+                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 shrink-0">
+                      Status
+                    </span>
+                    <div className="flex gap-1.5 ml-auto">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectedDoctor.availability_status !== 'available' &&
+                          handleAvailabilityChange(selectedDoctor.id, 'available')
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'available'
+                            ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105'
+                            : 'bg-white border border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200'
+                          }`}
+                      >
+                        ✓ Available
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          selectedDoctor.availability_status !== 'on_leave' &&
+                          handleAvailabilityChange(selectedDoctor.id, 'on_leave')
+                        }
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'on_leave'
+                            ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-105'
+                            : 'bg-white border border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200'
+                          }`}
+                      >
+                        ⏸ On Leave
+                      </button>
+                    </div>
+                  </div>
+
                   {selectedDoctor.bio && (
                     <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
                       {selectedDoctor.bio}
@@ -1305,38 +1508,7 @@ export function DoctorManagementPage() {
                     )}
                   </div>
 
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Appointments
-                    </h4>
-                    {appointments.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        No appointments scheduled for this doctor.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {appointments.map((appt, idx) => (
-                          <div
-                            key={appt.id ?? idx}
-                            className="text-xs bg-slate-50 border border-slate-100 p-3 rounded-xl"
-                          >
-                            <p className="font-semibold text-slate-800">
-                              {getAppointmentPatientName(appt)}
-                            </p>
-                            <p className="text-slate-500 mt-0.5">
-                              {formatDate(appt.appointment_date ?? appt.date)}{' '}
-                              {appt.time ?? formatTime(appt.start_time)}
-                            </p>
-                            {appt.status && (
-                              <Badge variant="secondary" className="mt-1 capitalize text-[10px]">
-                                {appt.status}
-                              </Badge>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+
 
                   <div className="space-y-4">
                     <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -1368,12 +1540,14 @@ export function DoctorManagementPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setShowStaffModal(false)}
           >
             <motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0.95 }}
               className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]"
+              onClick={(e) => e.stopPropagation()}
             >
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">
@@ -1387,7 +1561,7 @@ export function DoctorManagementPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
+              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
                 <div className="flex flex-col items-center gap-3 pb-1 border-b border-slate-100">
                   <div className="relative group">
                     <button
@@ -1529,9 +1703,8 @@ export function DoctorManagementPage() {
                     <select
                       value={department}
                       onChange={(e) => setDepartment(e.target.value)}
-                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${
-                        staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'
-                      }`}
+                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'
+                        }`}
                       required
                     >
                       <option value="">Select department</option>
@@ -1623,11 +1796,9 @@ export function DoctorManagementPage() {
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Consultation Fee (₹)</label>
                     <Input
-                      type="number"
-                      min={0}
                       placeholder="700"
                       value={consultationFee}
-                      onChange={(e) => setConsultationFee(e.target.value)}
+                      onChange={(e) => setConsultationFee(e.target.value.replace(/\D/g, ''))}
                       className="bg-slate-50 border-slate-200"
                     />
                   </div>
@@ -1652,7 +1823,6 @@ export function DoctorManagementPage() {
                     }
                   >
                     <option value="available">Available</option>
-                    <option value="unavailable">Unavailable</option>
                     <option value="on_leave">On Leave</option>
                   </select>
                 </div>
@@ -1707,12 +1877,14 @@ export function DoctorManagementPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setShowScheduleModal(false)}
           >
             <motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0.95 }}
               className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl p-6"
+              onClick={(e) => e.stopPropagation()}
             >
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">Add Schedule Slot</h3>
@@ -1809,14 +1981,21 @@ export function DoctorManagementPage() {
         onCancel={() => setDeleteConfirm(null)}
       />
 
+      <SuccessPopup
+        open={successPopupOpen}
+        title={successPopupConfig?.title || 'Success'}
+        type={successPopupConfig?.type}
+        doctorInfo={successPopupConfig?.doctorInfo}
+        onClose={() => setSuccessPopupOpen(false)}
+      />
+
       {toast && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
           <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${
-              toast.type === 'success'
+            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
+              }`}
           >
             {toast.message}
           </div>

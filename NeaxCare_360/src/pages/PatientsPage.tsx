@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
+import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
 import {
   listPatientsApi,
   searchPatientsApi,
@@ -124,11 +126,25 @@ function getPhoneError(number: string): string | undefined {
   return undefined;
 }
 
+function getEmergencyPhoneError(number: string): string | undefined {
+  const trimmed = number.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d{10}$/.test(trimmed)) return 'Enter exactly 10 digits.';
+  if (!/^[6-9]/.test(trimmed)) return 'Number must start with 6, 7, 8, or 9.';
+  return undefined;
+}
+
 function getEmailError(email: string): string | undefined {
   const trimmed = email.trim();
   if (!trimmed) return undefined;
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
   if (!emailRegex.test(trimmed)) return 'Enter a valid email address.';
+  return undefined;
+}
+
+function getFamilyNameError(name: string): string | undefined {
+  if (!name.trim()) return 'Full name is required.';
+  if (!/^[a-zA-Z\s]+$/.test(name.trim())) return 'Name must contain letters only.';
   return undefined;
 }
 
@@ -198,6 +214,13 @@ export function PatientsPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  const [successPopupOpen, setSuccessPopupOpen] = useState(false);
+  const [successPopupConfig, setSuccessPopupConfig] = useState<{
+    title: string;
+    type: 'create' | 'update' | 'delete';
+    patientInfo: PatientApi | null;
+  } | null>(null);
+
   const documentInputRef = useRef<HTMLInputElement>(null);
 
   const [firstName, setFirstName] = useState('');
@@ -226,6 +249,7 @@ export function PatientsPage() {
   const [familyPhone, setFamilyPhone] = useState('');
   const [familyEmail, setFamilyEmail] = useState('');
   const [familySubmitting, setFamilySubmitting] = useState(false);
+  const [familyFormErrors, setFamilyFormErrors] = useState<Record<string, string | undefined>>({});
 
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
 
@@ -450,6 +474,7 @@ export function PatientsPage() {
       email: getEmailError(email),
       pincode: getPincodeError(pincode),
       dob: !dob ? 'Date of birth is required.' : undefined,
+      emergencyPhone: getEmergencyPhoneError(emergencyPhone),
     };
     if (dob && new Date(dob) > new Date()) {
       errors.dob = 'Date of birth cannot be in the future.';
@@ -467,10 +492,30 @@ export function PatientsPage() {
       const payload = buildPatientFields();
       if (modalMode === 'add') {
         const res = await createPatientApi(payload);
-        showToast(res?.message ?? 'Patient registered successfully', 'success');
+        const patient = res?.data;
+        if (patient) {
+          setSuccessPopupConfig({
+            title: 'Patient Registered Successfully!',
+            type: 'create',
+            patientInfo: patient,
+          });
+          setSuccessPopupOpen(true);
+        } else {
+          showToast(res?.message ?? 'Patient registered successfully', 'success');
+        }
       } else if (editingPatientId != null) {
         const res = await updatePatientApi(editingPatientId, payload);
-        showToast(res?.message ?? 'Patient updated successfully', 'success');
+        const patient = res?.data;
+        if (patient) {
+          setSuccessPopupConfig({
+            title: 'Patient Record Updated!',
+            type: 'update',
+            patientInfo: patient,
+          });
+          setSuccessPopupOpen(true);
+        } else {
+          showToast(res?.message ?? getUpdateSuccessMessage('Patient'), 'success');
+        }
       }
       setShowModal(false);
       resetForm();
@@ -495,6 +540,7 @@ export function PatientsPage() {
 
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
+    const targetPatient = patients.find((p) => p.id === deleteConfirm.id);
     try {
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
@@ -502,7 +548,16 @@ export function PatientsPage() {
         setSelectedPatientId(null);
         setPatientDetail(null);
       }
-      showToast(res?.message ?? 'Patient removed', 'success');
+      if (targetPatient) {
+        setSuccessPopupConfig({
+          title: 'Patient Removed Successfully!',
+          type: 'delete',
+          patientInfo: targetPatient,
+        });
+        setSuccessPopupOpen(true);
+      } else {
+        showToast(res?.message ?? 'Patient removed', 'success');
+      }
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
     } finally {
@@ -561,6 +616,11 @@ export function PatientsPage() {
     setHistory([]);
     setDocuments([]);
     setFamilyMembers([]);
+    setFamilyFormErrors({});
+    setFamilyName('');
+    setFamilyPhone('');
+    setFamilyEmail('');
+    setFamilyRelationship('Spouse');
     try {
       const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
         getPatientByIdApi(id),
@@ -625,12 +685,18 @@ export function PatientsPage() {
 
   const handleAddFamilyMember = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPatientId || !familyName.trim() || !familyPhone.trim()) return;
-    const phoneErr = getPhoneError(familyPhone);
-    if (phoneErr) {
-      showToast(phoneErr, 'error');
+    if (!selectedPatientId) return;
+
+    const errors: Record<string, string | undefined> = {
+      fullName: getFamilyNameError(familyName),
+      phone: getPhoneError(familyPhone),
+      email: getEmailError(familyEmail),
+    };
+    if (Object.values(errors).some(Boolean)) {
+      setFamilyFormErrors(errors);
       return;
     }
+
     setFamilySubmitting(true);
     try {
       await addFamilyMemberApi(selectedPatientId, {
@@ -643,6 +709,7 @@ export function PatientsPage() {
       setFamilyName('');
       setFamilyPhone('');
       setFamilyEmail('');
+      setFamilyFormErrors({});
       await refreshDrawerData(selectedPatientId);
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
@@ -673,28 +740,38 @@ export function PatientsPage() {
             Manage, track and register patient clinical profiles
           </p>
         </div>
-        <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
-          {[
-            { id: 'table', label: 'List View', icon: LayoutList },
-            { id: 'card', label: 'Card View', icon: Grid },
-            { id: 'grid', label: 'Grid View', icon: LayoutGrid },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeView === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveView(tab.id as typeof activeView)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                  ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
-                  }`}
-              >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchPatients}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+          <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
+            {[
+              { id: 'table', label: 'List View', icon: LayoutList },
+              { id: 'card', label: 'Card View', icon: Grid },
+              { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveView(tab.id as typeof activeView)}
+                  className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
+                    ? 'bg-white text-cyan-600 shadow-xs border border-slate-200/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/40'
+                    }`}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -1122,30 +1199,16 @@ export function PatientsPage() {
         </motion.div>
       </AnimatePresence>
 
-      {!loading && pagination.pages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pagination.page <= 1}
-            onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-          >
-            Previous
-          </Button>
-          <span className="text-xs text-slate-500">
-            Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pagination.page >= pagination.pages}
-            onClick={() =>
-              setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-            }
-          >
-            Next
-          </Button>
-        </div>
+      {!loading && pagination.total > 0 && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages}
+          totalItems={pagination.total}
+          pageSize={pagination.size}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       )}
 
       <AnimatePresence>
@@ -1364,39 +1427,82 @@ export function PatientsPage() {
                     )}
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
                       <UsersRound size={11} /> Family Members
+                      {familyMembers.length > 0 && (
+                        <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cyan-50 text-cyan-700 text-[9px] font-bold normal-case">
+                          {familyMembers.length}
+                        </span>
+                      )}
                     </h4>
                     {familyMembers.length === 0 ? (
                       <p className="text-xs text-slate-400 italic">No family members listed.</p>
                     ) : (
-                      <div className="space-y-1">
+                      <div className="space-y-2">
                         {familyMembers.map((fm, i) => (
                           <div
                             key={fm.id ?? i}
-                            className="text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                            className="flex items-start gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
                           >
-                            <p className="font-semibold text-slate-800">{fm.full_name}</p>
-                            <p className="text-slate-500">
-                              {fm.relationship_type} · {fm.phone}
-                            </p>
-                            {fm.email && <p className="text-slate-400">{fm.email}</p>}
+                            <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
+                              {fm.full_name
+                                .split(/\s+/)
+                                .map((n) => n[0])
+                                .join('')
+                                .slice(0, 2)
+                                .toUpperCase() || 'FM'}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <p className="font-bold text-slate-800 text-xs">{fm.full_name}</p>
+                                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                                  {fm.relationship_type}
+                                </span>
+                              </div>
+                              <p className="text-[10px] text-slate-500 flex items-center gap-1 mt-1">
+                                <Phone size={10} className="shrink-0" />
+                                {fm.phone}
+                              </p>
+                              {fm.email && (
+                                <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                  <Mail size={10} className="shrink-0" />
+                                  {fm.email}
+                                </p>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
                     )}
-                    <form onSubmit={handleAddFamilyMember} className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <form
+                      noValidate
+                      onSubmit={handleAddFamilyMember}
+                      className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-100"
+                    >
                       <p className="text-[9px] font-bold text-slate-400 uppercase">Add family member</p>
-                      <Input
-                        placeholder="Full name"
-                        value={familyName}
-                        onChange={(e) => setFamilyName(e.target.value)}
-                        className="text-xs bg-white"
-                        required
-                      />
+                      <div>
+                        <Input
+                          placeholder="Full name"
+                          value={familyName}
+                          onChange={(e) => {
+                            setFamilyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''));
+                            if (familyFormErrors.fullName) {
+                              setFamilyFormErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.fullName;
+                                return next;
+                              });
+                            }
+                          }}
+                          className={`text-xs bg-white ${familyFormErrors.fullName ? 'border-rose-400' : ''}`}
+                        />
+                        {familyFormErrors.fullName && (
+                          <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.fullName}</p>
+                        )}
+                      </div>
                       <select
-                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs bg-white"
                         value={familyRelationship}
                         onChange={(e) => setFamilyRelationship(e.target.value)}
                       >
@@ -1406,22 +1512,51 @@ export function PatientsPage() {
                           </option>
                         ))}
                       </select>
-                      <Input
-                        placeholder="Phone"
-                        value={familyPhone}
-                        onChange={(e) => {
-                          const d = e.target.value.replace(/\D/g, '').slice(0, 10);
-                          if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setFamilyPhone(d);
-                        }}
-                        className="text-xs bg-white"
-                        required
-                      />
-                      <Input
-                        placeholder="Email (optional)"
-                        value={familyEmail}
-                        onChange={(e) => setFamilyEmail(e.target.value)}
-                        className="text-xs bg-white"
-                      />
+                      <div>
+                        <Input
+                          type="tel"
+                          placeholder="Phone (10 digits)"
+                          value={familyPhone}
+                          onChange={(e) => {
+                            const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                            if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
+                              setFamilyPhone(d);
+                              if (familyFormErrors.phone) {
+                                setFamilyFormErrors((prev) => {
+                                  const next = { ...prev };
+                                  delete next.phone;
+                                  return next;
+                                });
+                              }
+                            }
+                          }}
+                          className={`text-xs bg-white ${familyFormErrors.phone ? 'border-rose-400' : ''}`}
+                        />
+                        {familyFormErrors.phone && (
+                          <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.phone}</p>
+                        )}
+                      </div>
+                      <div>
+                        <Input
+                          type="email"
+                          placeholder="Email (optional)"
+                          value={familyEmail}
+                          onChange={(e) => {
+                            setFamilyEmail(e.target.value);
+                            if (familyFormErrors.email) {
+                              setFamilyFormErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.email;
+                                return next;
+                              });
+                            }
+                          }}
+                          className={`text-xs bg-white ${familyFormErrors.email ? 'border-rose-400' : ''}`}
+                        />
+                        {familyFormErrors.email && (
+                          <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.email}</p>
+                        )}
+                      </div>
                       <Button
                         type="submit"
                         size="sm"
@@ -1485,7 +1620,7 @@ export function PatientsPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <form noValidate onSubmit={handleSubmit} className="space-y-4 text-xs">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">
@@ -1493,7 +1628,7 @@ export function PatientsPage() {
                     </label>
                     <Input
                       value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
+                      onChange={(e) => setFirstName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
                       className={`bg-slate-50 ${formErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
                       required
                     />
@@ -1507,7 +1642,7 @@ export function PatientsPage() {
                     </label>
                     <Input
                       value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
+                      onChange={(e) => setLastName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
                       className={`bg-slate-50 ${formErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
                       required
                     />
@@ -1591,12 +1726,17 @@ export function PatientsPage() {
                   </div>
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
-                    <Input
+                    <select
+                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
                       value={maritalStatus}
                       onChange={(e) => setMaritalStatus(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                      placeholder="Married"
-                    />
+                    >
+                      <option value="">Select Marital Status</option>
+                      <option value="Single">Single</option>
+                      <option value="Married">Married</option>
+                      <option value="Divorced">Divorced</option>
+                      <option value="Widowed">Widowed</option>
+                    </select>
                   </div>
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">Status</label>
@@ -1622,7 +1762,7 @@ export function PatientsPage() {
                     <Input
                       list="city-suggestions"
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => setCity(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
                       className="bg-slate-50 border-slate-200"
                     />
                     <datalist id="city-suggestions">
@@ -1654,7 +1794,7 @@ export function PatientsPage() {
                     <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Name</label>
                     <Input
                       value={emergencyName}
-                      onChange={(e) => setEmergencyName(e.target.value)}
+                      onChange={(e) => setEmergencyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
                       className="bg-slate-50 border-slate-200"
                     />
                   </div>
@@ -1667,8 +1807,11 @@ export function PatientsPage() {
                         const d = e.target.value.replace(/\D/g, '').slice(0, 10);
                         if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setEmergencyPhone(d);
                       }}
-                      className="bg-slate-50 border-slate-200"
+                      className={`bg-slate-50 ${formErrors.emergencyPhone ? 'border-rose-400' : 'border-slate-200'}`}
                     />
+                    {formErrors.emergencyPhone && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.emergencyPhone}</p>
+                    )}
                   </div>
                   <div className="md:col-span-2">
                     <label className="font-semibold text-slate-500 block mb-1">Allergies</label>
@@ -1752,6 +1895,15 @@ export function PatientsPage() {
         confirmLabel="Delete patient"
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
+      />
+
+      <SuccessPopup
+        open={successPopupOpen}
+        title={successPopupConfig?.title || 'Success'}
+        type={successPopupConfig?.type}
+        entityType="patient"
+        patientInfo={successPopupConfig?.patientInfo}
+        onClose={() => setSuccessPopupOpen(false)}
       />
 
       {toast && (

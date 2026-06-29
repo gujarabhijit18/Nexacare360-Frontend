@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban } from 'lucide-react';
+import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ import { useApp } from '@/context/AppContext';
 import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, listLabOrdersApi, createLabOrderApi } from '@/api/api';
 import type { LabTest } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 
 interface TestOrder {
   id: number;
@@ -524,23 +525,33 @@ export function LabReportsPage() {
             Manage test templates and process patient lab orders
           </p>
         </div>
-        {activeTab === 'templates' ? (
-          <Button
-            onClick={openCreateModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
-          >
-            <Plus size={16} />
-            Create Lab Test
-          </Button>
-        ) : (
-          <Button
-            onClick={handleOpenOrderModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
-          >
-            <Plus size={16} />
-            Order Lab Test
-          </Button>
-        )}
+{activeTab === 'templates' ? (
+  <div className="flex items-center gap-2">
+    <button
+      onClick={fetchTests}
+      disabled={loading}
+      className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+    >
+      <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+      Refresh
+    </button>
+    <Button
+      onClick={openCreateModal}
+      className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
+    >
+      <Plus size={16} />
+      Create Lab Test
+    </Button>
+  </div>
+) : (
+  <Button
+    onClick={handleOpenOrderModal}
+    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
+  >
+    <Plus size={16} />
+    Order Lab Test
+  </Button>
+)}
       </div>
 
       {/* Navigation Tabs */}
@@ -592,24 +603,8 @@ export function LabReportsPage() {
             <AISmartTable
               title=""
               columns={[
-                {
-                  key: 'test_code',
-                  label: 'Test Code',
-                  render: (row: LabTest) => (
-                    <span className="font-mono text-slate-600 font-semibold text-xs">
-                      {row.test_code}
-                    </span>
-                  )
-                },
-                {
-                  key: 'test_name',
-                  label: 'Test Name',
-                  render: (row: LabTest) => (
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      {row.test_name}
-                    </span>
-                  )
-                },
+                { key: 'test_code', label: 'Test Code' },
+                { key: 'test_name', label: 'Test Name' },
                 {
                   key: 'category',
                   label: 'Category',
@@ -619,31 +614,19 @@ export function LabReportsPage() {
                     </Badge>
                   )
                 },
-                {
-                  key: 'sample_type',
-                  label: 'Sample Type',
-                  render: (row: LabTest) => (
-                    <span className="capitalize text-slate-600 font-medium">
-                      {row.sample_type}
-                    </span>
-                  )
-                },
+                { key: 'sample_type', label: 'Sample Type' },
                 {
                   key: 'price',
                   label: 'Price',
                   render: (row: LabTest) => (
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      ₹{row.price}
-                    </span>
+                    <span>₹{row.price}</span>
                   )
                 },
                 {
                   key: 'turnaround_hours',
                   label: 'Turnaround',
                   render: (row: LabTest) => (
-                    <span className="font-medium text-slate-700">
-                      {row.turnaround_hours} hrs
-                    </span>
+                    <span>{row.turnaround_hours} hrs</span>
                   )
                 },
                 {
@@ -696,31 +679,16 @@ export function LabReportsPage() {
             )}
           </div>
 
-          {/* Pagination */}
-          {!loading && pagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page <= 1}
-                onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page >= pagination.pages}
-                onClick={() =>
-                  setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-                }
-              >
-                Next
-              </Button>
-            </div>
+          {!loading && pagination.total > 0 && (
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.pages}
+              totalItems={pagination.total}
+              pageSize={pagination.size}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+            />
           )}
         </>
       ) : (
@@ -735,43 +703,27 @@ export function LabReportsPage() {
             <AISmartTable
               title=""
               columns={[
-                {
-                  key: 'order_number',
-                  label: 'Order Number',
-                  render: (row: TestOrder) => (
-                    <span className="font-mono text-slate-600 font-semibold text-xs">
-                      {row.order_number}
-                    </span>
-                  )
-                },
+                { key: 'order_number', label: 'Order Number' },
                 {
                   key: 'patient_name',
                   label: 'Patient',
                   render: (row: TestOrder) => {
                     const pat = patientsList.find(p => p.id === row.patient_id);
                     return (
-                      <span className="font-semibold text-slate-900">
+                      <span>
                         {pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : row.patient_name || `Patient #${row.patient_id}`}
                       </span>
                     );
                   }
                 },
-                {
-                  key: 'lab_test_name',
-                  label: 'Lab Test',
-                  render: (row: TestOrder) => (
-                    <span className="font-medium text-slate-700">
-                      {row.lab_test_name}
-                    </span>
-                  )
-                },
+                { key: 'lab_test_name', label: 'Lab Test' },
                 {
                   key: 'doctor_name',
                   label: 'Referring Doctor',
                   render: (row: TestOrder) => {
                     const doc = doctorsList.find(d => d.id === row.doctor_id);
                     return (
-                      <span className="text-slate-600">
+                      <span>
                         {doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : row.doctor_name || (row.doctor_id ? `Doctor #${row.doctor_id}` : '—')}
                       </span>
                     );
@@ -810,11 +762,10 @@ export function LabReportsPage() {
                 {
                   key: 'ordered_at',
                   label: 'Ordered At',
-                  render: (row: TestOrder) => (
-                    <span>
-                      {row.ordered_at.split('T')[0]}
-                    </span>
-                  )
+                  render: (row: TestOrder) => {
+                    const dateVal = row.ordered_at || row.created_at || '';
+                    return <span>{dateVal ? dateVal.split('T')[0] : '—'}</span>;
+                  }
                 },
                 {
                   key: 'actions',
@@ -878,31 +829,17 @@ export function LabReportsPage() {
               </div>
             )}
           </div>
-          {/* Pagination for Orders */}
-          {!loadingLists && ordersPagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ordersPagination.page <= 1}
-                onClick={() => setOrdersPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {ordersPagination.page} of {ordersPagination.pages} ({ordersPagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ordersPagination.page >= ordersPagination.pages}
-                onClick={() =>
-                  setOrdersPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-                }
-              >
-                Next
-              </Button>
-            </div>
+          {!loadingLists && ordersPagination.total > 0 && (
+            <Pagination
+              page={ordersPagination.page}
+              totalPages={ordersPagination.pages}
+              totalItems={ordersPagination.total}
+              pageSize={ordersPagination.size}
+              onPageChange={(nextPage) =>
+                setOrdersPagination((p) => ({ ...p, page: nextPage }))
+              }
+              className="mt-4 rounded-2xl border border-slate-200"
+            />
           )}
         </>
       )}

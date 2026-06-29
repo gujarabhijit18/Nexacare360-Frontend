@@ -234,6 +234,10 @@ export declare const addDoctorScheduleApi: (
   }
 ) => Promise<ApiResponse<DoctorScheduleSlot>>;
 
+export declare const deleteDoctorScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export interface Department {
   department_id: number;
   department_name: string;
@@ -885,8 +889,13 @@ export interface BedApiPatient {
   name?: string;
   patient_name?: string;
   full_name?: string;
+  first_name?: string;
+  last_name?: string;
   age?: number;
+  dob?: string;
   disease?: string;
+  chronic_disease?: string;
+  medical_history?: string;
   notes?: string;
   admission_date?: string;
 }
@@ -1165,7 +1174,9 @@ export interface LabOrder {
   id: number;
   order_number: string;
   patient_id: number;
+  patient_name?: string;
   doctor_id: number | null;
+  doctor_name?: string | null;
   lab_test_id: number;
   appointment_id: number | null;
   status: string;

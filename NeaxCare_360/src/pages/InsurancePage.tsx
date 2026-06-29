@@ -11,7 +11,8 @@ import {
     AlertCircle,
     FileText,
     Edit,
-    Ban
+    Ban,
+    RefreshCw
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 
@@ -156,6 +157,14 @@ export const InsurancePage: React.FC = () => {
         setSelectedClaim(null);
     };
 
+    const [loading, setLoading] = useState(false);
+    const handleRefresh = () => {
+        setLoading(true);
+        setTimeout(() => {
+            setLoading(false);
+        }, 600);
+    };
+
     return (
         <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
@@ -163,12 +172,22 @@ export const InsurancePage: React.FC = () => {
                     title="Insurance Management"
                     subtitle="Process claims, track status, and monitor insurance settlements."
                 />
-                <button
-                    onClick={() => setShowClaimModal(true)}
-                    className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
-                >
-                    <Plus size={15} /> New Claim
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={handleRefresh}
+                        disabled={loading}
+                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
+                        <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
+                    <button
+                        onClick={() => setShowClaimModal(true)}
+                        className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
+                    >
+                        <Plus size={15} /> New Claim
+                    </button>
+                </div>
             </div>
 
             <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
