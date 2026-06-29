@@ -7,7 +7,9 @@ import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, 
 
 const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsList: any[], fallbackDoctorName?: string): TestOrder => {
   const patient = patientsList.find(p => String(p.id) === String(apiOrder.patient_id));
-  let patientName = `Patient #${apiOrder.patient_id}`;
+  let patientName = apiOrder.patient_name || 
+                    (apiOrder.patient ? `${apiOrder.patient.first_name || ''} ${apiOrder.patient.last_name || ''}`.trim() || apiOrder.patient.name : '') || 
+                    `Patient #${apiOrder.patient_id}`;
   if (patient) {
     const fName = patient.first_name || '';
     const lName = patient.last_name || '';
@@ -1610,14 +1612,16 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!hasApiAccessToken()) return;
     setLoading(true);
     try {
-      const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes] = await Promise.all([
+      const [ordersRes, pendingRes, completedRes, samplesRes, resultsRes, reportsRes, alertsRes, patientsRes, doctorsRes] = await Promise.all([
         listLabOrdersApi({ page: 1, size: 200 }),
         listLabPendingTestsApi({ page: 1, size: 500 }),
         listLabCompletedTestsApi({ page: 1, size: 500 }),
         listLabSamplesApi({ page: 1, size: 500 }),
         listLabResultsApi({ page: 1, size: 500 }),
         listLabReportsApi({ page: 1, size: 500 }),
-        listLabCriticalAlertsApi({ page: 1, size: 500 })
+        listLabCriticalAlertsApi({ page: 1, size: 500 }),
+        listPatientsApi({ page: 1, size: 500 }).catch(() => null),
+        listDoctorsApi({ page: 1, size: 500 }).catch(() => null)
       ]);
       const loadedOrders = ordersRes?.data?.items || [];
       const loadedPending = pendingRes?.data?.items || [];
@@ -1626,6 +1630,16 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const loadedApiResults = resultsRes?.data?.items || [];
       const loadedApiReports = reportsRes?.data?.items || [];
       const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
+      
+      const latestPatients = patientsRes?.data?.items || apiPatients;
+      const latestDoctors = doctorsRes?.data?.items || apiDoctors;
+
+      if (patientsRes?.data?.items) {
+        setApiPatients(patientsRes.data.items);
+      }
+      if (doctorsRes?.data?.items) {
+        setApiDoctors(doctorsRes.data.items);
+      }
 
       const allLoadedOrders = [...loadedOrders];
       loadedPending.forEach((po: any) => {
@@ -1642,7 +1656,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
 
       if (allLoadedOrders.length > 0) {
-        const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, apiPatients, apiDoctors));
+        const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, latestPatients, latestDoctors));
         setTestOrders(prev => {
           const merged = [...prev];
           mapped.forEach((m: TestOrder) => {

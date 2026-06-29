@@ -97,7 +97,6 @@ export function LabTestOrderManagementPage() {
   // Modals
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
-  const [showStatusModal, setShowStatusModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailedOrder, setDetailedOrder] = useState<any>(null);
@@ -199,15 +198,30 @@ export function LabTestOrderManagementPage() {
     }
   };
 
-  const handleUpdateStatus = (status: any) => {
-    if (!selectedOrder) return;
+  const handleFetchStatus = async (order: any) => {
+    const idToFetch = order.dbId;
+    if (!idToFetch || isNaN(Number(idToFetch))) {
+      showToast('Cannot fetch status for mock/local order.', 'error');
+      return;
+    }
+    if (!hasApiAccessToken()) {
+      showToast('Access token not found.', 'error');
+      return;
+    }
+
     try {
-      updateOrderStatus(selectedOrder.id, status);
-      showToast(`Order status updated to ${status}.`, 'success');
-      setShowStatusModal(false);
-      setSelectedOrder(null);
+      const res = await getLabOrderByIdApi(Number(idToFetch));
+      if (res?.success && res?.data) {
+        const statusRaw = String(res.data.status).toLowerCase();
+        const status = statusRaw === 'approved' ? 'Approved' : statusRaw === 'completed' ? 'Completed' : statusRaw === 'processing' ? 'In Progress' : 'Pending';
+        updateOrderStatus(order.id, status);
+        showToast(`Fetched latest status from API: ${status}`, 'success');
+      } else {
+        showToast('Failed to fetch status from API.', 'error');
+      }
     } catch (err) {
-      showToast('Failed to update status.', 'error');
+      console.error('Failed to fetch status from API:', err);
+      showToast('Failed to fetch status from API.', 'error');
     }
   };
 
@@ -324,11 +338,9 @@ export function LabTestOrderManagementPage() {
                 label: 'Status',
                 render: (row) => (
                   <button
-                    onClick={() => {
-                      setSelectedOrder(row);
-                      setShowStatusModal(true);
-                    }}
-                    className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold text-left flex items-center gap-1 ${getStatusBadgeClass(row.status)}`}
+                    onClick={() => handleFetchStatus(row)}
+                    className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold text-left flex items-center gap-1 ${getStatusBadgeClass(row.status)} hover:opacity-80 transition-opacity`}
+                    title="Click to fetch latest status from API"
                   >
                     {row.status}
                     <RefreshCw size={8} />
@@ -590,46 +602,7 @@ export function LabTestOrderManagementPage() {
         )}
       </AnimatePresence>
 
-      {/* Update Status Modal */}
-      <AnimatePresence>
-        {showStatusModal && selectedOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl p-5 space-y-4"
-            >
-              <div>
-                <h4 className="font-bold text-sm text-white">Update Status for {selectedOrder.id}</h4>
-                <p className="text-slate-400 text-xs mt-1">Select current state of diagnostics workflow.</p>
-              </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                {['Pending', 'In Progress', 'Completed', 'Approved'].map(status => (
-                  <button
-                    key={status}
-                    onClick={() => handleUpdateStatus(status)}
-                    className={`p-3 rounded-xl border text-center font-bold flex flex-col items-center justify-center gap-1.5 transition-all ${
-                      selectedOrder.status === status
-                        ? 'bg-cyan-500/10 border-cyan-500 text-cyan-400'
-                        : 'bg-white/5 border-white/5 text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="text-xs">{status}</span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex justify-end text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowStatusModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
-                  Close
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
 
       {/* Detailed Order View Modal */}
       <AnimatePresence>
@@ -683,16 +656,16 @@ export function LabTestOrderManagementPage() {
                         
                         <div className="space-y-3 text-slate-300">
                           <div>
-                            <span className="text-[9px] font-semibold text-slate-500 block">Patient Identifier</span>
-                            <span className="font-semibold text-white">Patient #{detailedOrder.patient_id || selectedOrder.patientId}</span>
-                          </div>
-                          <div>
                             <span className="text-[9px] font-semibold text-slate-500 block">Patient Name</span>
                             <span className="font-semibold text-white">{selectedOrder.patientName}</span>
                           </div>
                           <div>
                             <span className="text-[9px] font-semibold text-slate-500 block">Ordering Physician</span>
-                            <span className="font-semibold text-white">{detailedOrder.doctor_id ? `Doctor #${detailedOrder.doctor_id}` : selectedOrder.doctorName}</span>
+                            <span className="font-semibold text-white">
+                              {detailedOrder?.doctor 
+                                ? `Dr. ${detailedOrder.doctor.first_name || ''} ${detailedOrder.doctor.last_name || ''}`.trim() || detailedOrder.doctor.name 
+                                : selectedOrder?.doctorName || (detailedOrder?.doctor_id ? `Doctor #${detailedOrder.doctor_id}` : 'N/A')}
+                            </span>
                           </div>
                           <div>
                             <span className="text-[9px] font-semibold text-slate-500 block">Order Placed At</span>
