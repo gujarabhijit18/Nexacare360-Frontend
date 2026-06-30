@@ -36,7 +36,7 @@ export function AssignDoctorModal({
             Patient: <span className="font-bold text-white">{visit.patientName}</span>
           </p>
           <p>
-            Appointment: <span className="text-white">{visit.appointmentId}</span>
+            Appointment Number: <span className="text-white">{visit.appointmentNumber || visit.appointmentId}</span>
           </p>
           <div>
             <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Select Doctor</label>

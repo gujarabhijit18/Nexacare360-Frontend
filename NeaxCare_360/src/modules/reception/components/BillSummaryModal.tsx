@@ -17,7 +17,9 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
       <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
       <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Bill Summary</h3>
+          <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+            Bill Summary {bill && `#${bill.billNumber || bill.billId}`}
+          </h3>
           <button type="button" onClick={onClose} className="p-1 rounded hover:bg-white/5 text-slate-300 text-xs">
             Close
           </button>

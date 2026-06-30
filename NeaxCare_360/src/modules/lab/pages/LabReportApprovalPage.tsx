@@ -4,11 +4,13 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
+import { useApp } from '@/context/AppContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export function LabReportApprovalPage() {
   const { reports, approveReport, rejectReport, downloadReport } = useLab();
+  const { currentUser } = useApp();
 
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'decided'>('pending');
@@ -20,7 +22,20 @@ export function LabReportApprovalPage() {
   const [selectedReport, setSelectedReport] = useState<any>(null);
 
   // Form State
-  const [reviewerName, setReviewerName] = useState('Dr. Alexander Ross');
+  const [reviewerName, setReviewerName] = useState(() => {
+    if (currentUser) {
+      const userKey = `profile_override_${currentUser.email}`;
+      try {
+        const saved = localStorage.getItem(userKey);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.displayName) return parsed.displayName;
+        }
+      } catch {}
+      return currentUser.name || 'Dr. Alexander Ross';
+    }
+    return 'Dr. Alexander Ross';
+  });
   const [rejectionRemarks, setRejectionRemarks] = useState('');
 
   // Toast
@@ -182,7 +197,7 @@ export function LabReportApprovalPage() {
                         className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
                       >
                         <FileSignature size={10} className="mr-1" />
-                        Verify & Sign
+                        Verify
                       </Button>
                     ) : (
                       <>
@@ -270,22 +285,7 @@ export function LabReportApprovalPage() {
                   </div>
                 </div>
 
-                {/* Signee/Reviewer selection if Awaiting Approval */}
-                {selectedReport.status === 'Pending Approval' && (
-                  <div className="space-y-1">
-                    <label className="text-[9px] font-semibold text-slate-400">Signing Physician / Approver</label>
-                    <select
-                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      value={reviewerName}
-                      onChange={(e) => setReviewerName(e.target.value)}
-                    >
-                      <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
-                      <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
-                      <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
-                      <option className="bg-[#0b0f19]" value="David Miller (Senior Lab Technician)">David Miller (Senior Lab Technician)</option>
-                    </select>
-                  </div>
-                )}
+                {/* Signee/Reviewer selection has been removed per requirements */}
 
                 {/* History timeline */}
                 {selectedReport.approvalHistory && (
@@ -332,7 +332,7 @@ export function LabReportApprovalPage() {
                         className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
                       >
                         <ShieldCheck size={14} className="mr-1" />
-                        Approve & Sign
+                        Approve
                       </Button>
                     </>
                   ) : (
