@@ -1974,7 +1974,7 @@ export function BedAllocationPage() {
               <h3 className="text-lg font-black text-slate-900">
                 {floorModal.mode === 'add' ? 'Add Hospital Floor' : 'Edit Floor Details'}
               </h3>
-              <button onClick={() => setFloorModal(null)} className="text-slate-400 hover:text-slate-650">
+              <button type="button" onClick={() => setFloorModal(null)} className="text-slate-400 hover:text-slate-600">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -1985,7 +1985,15 @@ export function BedAllocationPage() {
                   type="text"
                   placeholder="e.g. General Ward, Intensive Care Unit"
                   value={floorName}
-                  onChange={(e) => setFloorName(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFloorName(val.startsWith(' ') ? val.trimStart() : val);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
+                      e.preventDefault();
+                    }
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#5B2D6E]"
                 />
               </div>
@@ -1996,7 +2004,8 @@ export function BedAllocationPage() {
                   <input
                     type="number"
                     value={floorNum}
-                    onChange={(e) => setFloorNum(Number(e.target.value))}
+                    onChange={(e) => setFloorNum(Number(e.target.value.replace(/\s/g, '')))}
+                    onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   />
                 </div>
@@ -2021,7 +2030,15 @@ export function BedAllocationPage() {
                 <textarea
                   placeholder="Enter short description of department/floor purpose..."
                   value={floorDesc}
-                  onChange={(e) => setFloorDesc(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFloorDesc(val.startsWith(' ') ? val.trimStart() : val);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
+                      e.preventDefault();
+                    }
+                  }}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none"
                 />
               </div>
@@ -2034,7 +2051,8 @@ export function BedAllocationPage() {
                       type="number"
                       min={0}
                       value={floorRoomCount}
-                      onChange={(e) => handleFloorRoomCountChange(Number(e.target.value))}
+                      onChange={(e) => handleFloorRoomCountChange(Number(e.target.value.replace(/\s/g, '')))}
+                      onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                     />
                     <span className="text-[10px] text-slate-400 font-semibold block mt-1">Set how many rooms to create on this floor</span>
@@ -2052,7 +2070,15 @@ export function BedAllocationPage() {
                                 type="text"
                                 placeholder="e.g. 101"
                                 value={draft.number}
-                                onChange={(e) => updateFloorRoomDraft(idx, 'number', e.target.value)}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  updateFloorRoomDraft(idx, 'number', val.startsWith(' ') ? val.trimStart() : val);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
+                                    e.preventDefault();
+                                  }
+                                }}
                                 className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-[#5B2D6E]"
                               />
                             </div>
@@ -2062,7 +2088,15 @@ export function BedAllocationPage() {
                                 type="text"
                                 placeholder="e.g. Isolation Ward A"
                                 value={draft.name}
-                                onChange={(e) => updateFloorRoomDraft(idx, 'name', e.target.value)}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  updateFloorRoomDraft(idx, 'name', val.startsWith(' ') ? val.trimStart() : val);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
+                                    e.preventDefault();
+                                  }
+                                }}
                                 className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-[#5B2D6E]"
                               />
                             </div>
@@ -2072,7 +2106,15 @@ export function BedAllocationPage() {
                             <textarea
                               placeholder="Room facilities and details..."
                               value={draft.description}
-                              onChange={(e) => updateFloorRoomDraft(idx, 'description', e.target.value)}
+                              onChange={(e) => {
+                                  const val = e.target.value;
+                                  updateFloorRoomDraft(idx, 'description', val.startsWith(' ') ? val.trimStart() : val);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
+                                  e.preventDefault();
+                                }
+                              }}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none h-14 resize-none"
                             />
                           </div>
@@ -2082,7 +2124,8 @@ export function BedAllocationPage() {
                               type="number"
                               min={1}
                               value={draft.bedCount}
-                              onChange={(e) => updateFloorRoomDraft(idx, 'bedCount', Number(e.target.value))}
+                              onChange={(e) => updateFloorRoomDraft(idx, 'bedCount', Number(e.target.value.replace(/\s/g, '')))}
+                              onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none"
                             />
                             <span className="text-[10px] text-slate-400 font-semibold block mt-1">Beds will be auto-generated for this room</span>

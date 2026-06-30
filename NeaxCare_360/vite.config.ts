@@ -36,6 +36,15 @@ async function resolveProxyTargetWithRetry(
     return { target }
   }
 
+  // IMPORTANT:
+  // Resolving the hostname to a single IP and proxying to that IP can cause
+  // intermittent "socket hang up" when the upstream uses load balancers/CDNs.
+  // Prefer proxying to the hostname (with ipv4first), and only resolve to IP
+  // when explicitly enabled via env.
+  if (process.env.VITE_API_PROXY_RESOLVE_IP !== 'true') {
+    return { target }
+  }
+
   const hostname = url.hostname
   let lastError: unknown
 

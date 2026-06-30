@@ -111,6 +111,7 @@ export const BillingPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
@@ -156,6 +157,7 @@ export const BillingPage: React.FC = () => {
   // CREATE BILL FORM STATES
   const [newBillPatientId, setNewBillPatientId] = useState('');
   const [newBillDueDate, setNewBillDueDate] = useState('');
+  const [newBillDueDateError, setNewBillDueDateError] = useState<string | null>(null);
   const [newBillNotes, setNewBillNotes] = useState('');
   const [newBillGstRate, setNewBillGstRate] = useState(18);
   const [newBillDiscount, setNewBillDiscount] = useState(0);
@@ -193,6 +195,12 @@ export const BillingPage: React.FC = () => {
       setToast(null);
     }, 4000);
   };
+
+  const todayDateString = useMemo(() => {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    return now.toISOString().split('T')[0];
+  }, []);
 
   // Helper Formatter
   const formatCurrency = (amount: number | string | undefined) => {
@@ -244,6 +252,14 @@ export const BillingPage: React.FC = () => {
 
   // Fetch Bills List
   const fetchBills = useCallback(async () => {
+    if (startDate && endDate && startDate > endDate) {
+      const validationMsg = 'From Date cannot be greater than To Date.';
+      setDateRangeError(validationMsg);
+      setErrorBills(validationMsg);
+      return;
+    }
+
+    setDateRangeError(null);
     setLoadingBills(true);
     setErrorBills(null);
     try {
@@ -253,10 +269,6 @@ export const BillingPage: React.FC = () => {
         sort_by: sortBy,
         sort_order: sortOrder,
       };
-      if (searchQuery.trim()) {
-        params.q = searchQuery.trim();
-        params.search = searchQuery.trim();
-      }
       if (statusFilter !== 'All') {
         params.status = statusFilter;
       }
@@ -435,18 +447,26 @@ export const BillingPage: React.FC = () => {
       triggerToast('Please select a patient', 'error');
       return;
     }
+    const effectiveDueDate = newBillDueDate || todayDateString;
+    if (effectiveDueDate < todayDateString) {
+      const msg = 'Due Date cannot be earlier than today.';
+      setNewBillDueDateError(msg);
+      triggerToast(msg, 'error');
+      return;
+    }
     if (newBillItems.some((item) => !item.description.trim() || Number(item.unit_price) < 0 || Number(item.quantity) <= 0)) {
       triggerToast('Please verify all items have descriptions, valid quantity, and price', 'error');
       return;
     }
 
+    setNewBillDueDateError(null);
     setSubmittingBill(true);
     try {
       const payload = {
         patient_id: newBillPatientId,
         patientId: newBillPatientId,
-        due_date: newBillDueDate || new Date().toISOString().split('T')[0],
-        dueDate: newBillDueDate || new Date().toISOString().split('T')[0],
+        due_date: effectiveDueDate,
+        dueDate: effectiveDueDate,
         notes: newBillNotes,
         gst_rate: Number(newBillGstRate),
         gstRate: Number(newBillGstRate),
@@ -473,6 +493,7 @@ export const BillingPage: React.FC = () => {
       // Reset form
       setNewBillPatientId('');
       setNewBillDueDate('');
+      setNewBillDueDateError(null);
       setNewBillNotes('');
       setNewBillGstRate(18);
       setNewBillDiscount(0);
@@ -661,6 +682,28 @@ export const BillingPage: React.FC = () => {
     const last = pat.last_name || pat.lastName || '';
     return `${first} ${last}`.trim();
   };
+
+  const visibleBills = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return bills;
+
+    return bills.filter((bill) => {
+      const billIdStr = String(bill.id ?? '');
+      const billNum = String(
+        bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr
+      ).toLowerCase();
+      const patientId = String(bill.patient_id ?? bill.patientId ?? '').toLowerCase();
+      const patientNameFromBill = String(bill.patient_name ?? bill.patientName ?? '').toLowerCase();
+      const patientDisplay = getPatientDisplay(bill.patient_id ?? bill.patientId).toLowerCase();
+
+      return (
+        billNum.includes(query) ||
+        patientId.includes(query) ||
+        patientNameFromBill.includes(query) ||
+        patientDisplay.includes(query)
+      );
+    });
+  }, [bills, searchQuery, patientsList]);
 
   const getStatusBadgeStyle = (statusStr: string | undefined) => {
     const s = (statusStr || 'Pending').toLowerCase().replace(/\s+/g, '');
@@ -955,10 +998,10 @@ export const BillingPage: React.FC = () => {
             className="space-y-5"
           >
             {/* Filters Bar */}
-            <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+            <div className="p-4 pr-6 md:pr-10 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-3 md:gap-4 items-start md:items-center">
 
               {/* Search */}
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 min-w-[240px]">
                 <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
                 <input
                   type="text"
@@ -968,12 +1011,26 @@ export const BillingPage: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setPage(1);
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
                 />
+                {searchQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setPage(1);
+                    }}
+                    className="absolute right-2.5 top-2.5 p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all cursor-pointer"
+                    aria-label="Clear search"
+                    title="Clear search"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </div>
 
               {/* Status Filter */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 whitespace-nowrap">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status</span>
                 <select
                   value={statusFilter}
@@ -993,29 +1050,36 @@ export const BillingPage: React.FC = () => {
               </div>
 
               {/* Date Filters */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date Range</span>
-                <div className="flex items-center gap-1.5">
+              <div className="flex flex-col gap-1.5 min-w-[300px] md:mr-6">
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date Range</span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <input
                     type="date"
                     value={startDate}
                     onChange={(e) => {
+                      setDateRangeError(null);
                       setStartDate(e.target.value);
                       setPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-[140px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                   <span className="text-slate-500 text-xs">to</span>
                   <input
                     type="date"
                     value={endDate}
                     onChange={(e) => {
+                      setDateRangeError(null);
                       setEndDate(e.target.value);
                       setPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-[140px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
+                {dateRangeError && (
+                  <p className="w-full text-[11px] font-semibold text-rose-600">{dateRangeError}</p>
+                )}
               </div>
 
               {/* Clear button */}
@@ -1026,6 +1090,7 @@ export const BillingPage: React.FC = () => {
                     setStatusFilter('All');
                     setStartDate('');
                     setEndDate('');
+                    setDateRangeError(null);
                     setPage(1);
                   }}
                   className="text-xs text-rose-600 hover:text-rose-700 font-bold transition-all ml-auto flex items-center gap-1 cursor-pointer"
@@ -1055,7 +1120,7 @@ export const BillingPage: React.FC = () => {
                     Retry Fetching
                   </button>
                 </div>
-              ) : bills.length === 0 ? (
+              ) : visibleBills.length === 0 ? (
                 <div className="py-20 flex flex-col items-center justify-center space-y-3 text-slate-500">
                   <Wallet size={40} className="stroke-1" />
                   <p className="text-xs italic">No invoice records match the current filters.</p>
@@ -1078,7 +1143,7 @@ export const BillingPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {bills.map((bill) => {
+                        {visibleBills.map((bill) => {
                           const billIdStr = String(bill.id);
                           const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
                           const patId = bill.patient_id ?? bill.patientId;
@@ -1779,7 +1844,13 @@ export const BillingPage: React.FC = () => {
                   <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
                     Generate Patient Bill
                   </h3>
-                  <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
+                  <button
+                    onClick={() => {
+                      setShowCreateModal(false);
+                      setNewBillDueDateError(null);
+                    }}
+                    className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  >
                     <X size={16} />
                   </button>
                 </div>
@@ -1814,9 +1885,26 @@ export const BillingPage: React.FC = () => {
                         type="date"
                         required
                         value={newBillDueDate}
-                        onChange={(e) => setNewBillDueDate(e.target.value)}
+                        min={todayDateString}
+                        onChange={(e) => {
+                          const nextValue = e.target.value;
+                          if (!nextValue) {
+                            setNewBillDueDate('');
+                            setNewBillDueDateError(null);
+                            return;
+                          }
+                          if (nextValue < todayDateString) {
+                            setNewBillDueDateError('Due Date cannot be earlier than today.');
+                            return;
+                          }
+                          setNewBillDueDate(nextValue);
+                          setNewBillDueDateError(null);
+                        }}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
+                      {newBillDueDateError && (
+                        <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
+                      )}
                     </div>
 
                     <div className="space-y-1">
