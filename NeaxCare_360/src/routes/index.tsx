@@ -35,6 +35,7 @@ import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
 import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
+import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
 import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
 import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
 import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
@@ -169,6 +170,7 @@ export function AppRoutes() {
         <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-message-reminder" element={<AIMessageReminderPage />} />
+        <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />
         <Route path="ai-whatsapp" element={<AIWhatsAppAutoReplyPage />} />
         <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
         <Route path="ai-insights" element={<AIDashboardInsightsPage />} />

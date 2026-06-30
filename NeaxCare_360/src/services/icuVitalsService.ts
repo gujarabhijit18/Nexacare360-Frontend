@@ -1,5 +1,7 @@
 import { getApiErrorMessage, getLatestBedVitalsApi, listIcuDevicesApi, listFloorsApi } from '@/api/api';
 import type { BedApiBed, BedApiFloor, BedApiRoom } from '@/api/api';
+import type { AIModuleKpi } from '@/components/ai/AIModulePageShell';
+import { Activity, AlertTriangle, Monitor, Stethoscope, Users } from 'lucide-react';
 import type { IcuDevice, LiveVitals, LiveVitalsEcgData, MonitoredBedOption } from '@/types/liveVitals';
 
 function pickNumber(source: Record<string, unknown>, ...keys: string[]): number {
@@ -112,12 +114,82 @@ function unwrapDeviceList(res: unknown): IcuDevice[] {
 }
 
 function unwrapFloorList(res: unknown): BedApiFloor[] {
-  const root = res as { data?: BedApiFloor[] | { items?: BedApiFloor[] } };
-  if (Array.isArray(root?.data)) return root.data;
-  const nested = root?.data as { items?: BedApiFloor[] } | undefined;
-  if (Array.isArray(nested?.items)) return nested.items;
   if (Array.isArray(res)) return res as BedApiFloor[];
+
+  const root = res as Record<string, unknown>;
+  const data = root?.data;
+
+  if (Array.isArray(data)) return data as BedApiFloor[];
+
+  if (data && typeof data === 'object') {
+    const nested = data as Record<string, unknown>;
+    if (Array.isArray(nested.items)) return nested.items as BedApiFloor[];
+    if (Array.isArray(nested.floors)) return nested.floors as BedApiFloor[];
+    if (Array.isArray(nested.results)) return nested.results as BedApiFloor[];
+  }
+
+  if (Array.isArray(root.floors)) return root.floors as BedApiFloor[];
+
   return [];
+}
+
+function extractBedsFromFloors(floors: BedApiFloor[]): MonitoredBedOption[] {
+  const beds: MonitoredBedOption[] = [];
+
+  floors.forEach((floor) => {
+    (floor.rooms ?? []).forEach((room: BedApiRoom) => {
+      (room.beds ?? []).forEach((bed: BedApiBed) => {
+        const patientName =
+          bed.patient_name ?? bed.patient?.name ?? bed.patient?.patient_name ?? null;
+        const patientId = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id ?? null;
+        const isOccupied = bed.status === 'Occupied' || Boolean(patientName || patientId);
+
+        beds.push({
+          bedId: bed.id,
+          bedName: bed.name,
+          patientName: patientName ? String(patientName) : null,
+          patientId: patientId != null ? Number(patientId) : null,
+          floorName: floor.name,
+          roomName: room.name,
+          isOccupied,
+          label: patientName
+            ? `${patientName} — ${bed.name}`
+            : `${bed.name} — ${room.name}`,
+        });
+      });
+    });
+  });
+
+  return beds.sort((a, b) => {
+    if (a.isOccupied !== b.isOccupied) return a.isOccupied ? -1 : 1;
+    return a.bedId - b.bedId;
+  });
+}
+
+async function listMonitoredBedsFromDevices(): Promise<MonitoredBedOption[]> {
+  const res = await listIcuDevicesApi();
+  const devices = unwrapDeviceList(res);
+  const bedMap = new Map<number, MonitoredBedOption>();
+
+  devices.forEach((device) => {
+    if (!device.bed_id) return;
+
+    const bedName = device.bed_name ?? `Bed ${device.bed_id}`;
+    const existing = bedMap.get(device.bed_id);
+
+    bedMap.set(device.bed_id, {
+      bedId: device.bed_id,
+      bedName,
+      patientName: existing?.patientName ?? null,
+      patientId: existing?.patientId ?? null,
+      floorName: existing?.floorName ?? 'ICU',
+      roomName: existing?.roomName ?? bedName,
+      isOccupied: existing?.isOccupied || device.is_active,
+      label: existing?.label ?? `${bedName} — ${device.name}`,
+    });
+  });
+
+  return Array.from(bedMap.values()).sort((a, b) => a.bedId - b.bedId);
 }
 
 function toServiceError(error: unknown): Error {
@@ -140,42 +212,82 @@ export async function getLatestBedVitals(bedId: number): Promise<LiveVitals> {
 }
 
 export async function listMonitoredBeds(): Promise<MonitoredBedOption[]> {
+  let floorsError: Error | null = null;
+
   try {
     const res = await listFloorsApi();
-    const floors = unwrapFloorList(res);
-    const beds: MonitoredBedOption[] = [];
-
-    floors.forEach((floor) => {
-      (floor.rooms ?? []).forEach((room: BedApiRoom) => {
-        (room.beds ?? []).forEach((bed: BedApiBed) => {
-          const patientName =
-            bed.patient_name ?? bed.patient?.name ?? bed.patient?.patient_name ?? null;
-          const patientId = bed.patient_id ?? bed.patient?.id ?? bed.patient?.patient_id ?? null;
-          const isOccupied = bed.status === 'Occupied' || Boolean(patientName || patientId);
-
-          beds.push({
-            bedId: bed.id,
-            bedName: bed.name,
-            patientName: patientName ? String(patientName) : null,
-            patientId: patientId != null ? Number(patientId) : null,
-            floorName: floor.name,
-            roomName: room.name,
-            isOccupied,
-            label: patientName
-              ? `${patientName} — ${bed.name}`
-              : `${bed.name} — ${room.name}`,
-          });
-        });
-      });
-    });
-
-    return beds.sort((a, b) => {
-      if (a.isOccupied !== b.isOccupied) return a.isOccupied ? -1 : 1;
-      return a.bedId - b.bedId;
-    });
+    const beds = extractBedsFromFloors(unwrapFloorList(res));
+    if (beds.length > 0) return beds;
   } catch (error) {
+    floorsError = toServiceError(error);
+  }
+
+  try {
+    const bedsFromDevices = await listMonitoredBedsFromDevices();
+    if (bedsFromDevices.length > 0) return bedsFromDevices;
+  } catch (error) {
+    if (floorsError) throw floorsError;
     throw toServiceError(error);
   }
+
+  if (floorsError) throw floorsError;
+  return [];
+}
+
+export function buildLiveMonitoringKpis(
+  beds: MonitoredBedOption[],
+  devices: IcuDevice[] = []
+): AIModuleKpi[] {
+  const occupiedBeds = beds.filter((bed) => bed.isOccupied);
+  const icuBeds = beds.filter(
+    (bed) =>
+      bed.floorName.toLowerCase().includes('icu') || bed.roomName.toLowerCase().includes('icu')
+  );
+  const machineBeds = devices.length > 0 ? devices.length : icuBeds.length;
+  const manualBeds = Math.max(occupiedBeds.length - machineBeds, 0);
+  const activeDevices = devices.filter((device) => device.is_active).length;
+  const totalDevices = devices.length;
+
+  return [
+    {
+      title: 'Monitored Patients',
+      value: occupiedBeds.length || beds.length,
+      trend: `${icuBeds.length} ICU · ${Math.max(beds.length - icuBeds.length, 0)} General`,
+      icon: Users,
+      color: 'indigo',
+    },
+    {
+      title: 'Machine-Fed',
+      value: machineBeds,
+      trend: machineBeds > 0 ? 'ICU continuous' : 'No devices linked',
+      icon: Monitor,
+      color: 'cyan',
+    },
+    {
+      title: 'Manual Entry',
+      value: manualBeds,
+      trend: manualBeds > 0 ? 'General ward' : 'All machine-fed',
+      icon: Stethoscope,
+      color: 'amber',
+    },
+    {
+      title: 'Critical Status',
+      value: 0,
+      trend: 'From live alerts',
+      icon: AlertTriangle,
+      color: 'rose',
+    },
+    {
+      title: 'Devices Online',
+      value: totalDevices > 0 ? `${activeDevices}/${totalDevices}` : '0',
+      trend:
+        totalDevices > 0
+          ? `${Math.round((activeDevices / totalDevices) * 100)}% connectivity`
+          : 'No ICU devices registered',
+      icon: Activity,
+      color: 'emerald',
+    },
+  ];
 }
 
 export async function listDevicesByBed(bedId: number): Promise<IcuDevice[]> {
