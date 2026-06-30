@@ -30,7 +30,6 @@ import { TransactionHistoryPage } from '@/pages/TransactionHistoryPage';
 import { PrescriptionManagementPage } from '@/pages/PrescriptionManagementPage';
 import { MedicalRecordsPage } from '@/pages/MedicalRecordsPage';
 import { LabReportsPage } from '@/pages/LabReportsPage';
-import { AIAppointmentAssistantPage } from '@/pages/AIAppointmentAssistantPage';
 import { PatientAIAssistantPage } from '@/pages/PatientAIAssistantPage';
 import { AIVoiceReminderPage } from '@/pages/ai/AIVoiceReminderPage';
 import { AIMessageReminderPage } from '@/pages/ai/AIMessageReminderPage';
@@ -38,6 +37,7 @@ import { AIWhatsAppAutoReplyPage } from '@/pages/ai/AIWhatsAppAutoReplyPage';
 import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
 import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
 import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
+import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
 import {
   CmsICUDashboardPage,
   CmsLiveMonitoringPage,
@@ -98,19 +98,11 @@ function RootRedirect() {
   return <Navigate to={`/${currentUser.role}/dashboard`} replace />;
 }
 
-function AiAssistantRedirect() {
-  const { currentUser } = useApp();
-  if (!currentUser) return <Navigate to="/login" replace />;
-  const targetRole = (currentUser.role === 'admin' || currentUser.role === 'reception') ? currentUser.role : 'admin';
-  return <Navigate to={`/${targetRole}/ai-assistant`} replace />;
-}
-
 export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
       <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
-      <Route path="/ai-assistant" element={<AiAssistantRedirect />} />
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/" element={<RootRedirect />} />
       <Route
@@ -166,13 +158,13 @@ export function AppRoutes() {
         <Route path="lab-report-approval" element={<LabReportApprovalPage />} />
         <Route path="lab-result-sharing" element={<LabResultSharingPage />} />
         <Route path="lab-analytics" element={<LabAnalyticsPage />} />
-        <Route path="ai-assistant" element={<AIAppointmentAssistantPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-message-reminder" element={<AIMessageReminderPage />} />
         <Route path="ai-whatsapp" element={<AIWhatsAppAutoReplyPage />} />
         <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
         <Route path="ai-insights" element={<AIDashboardInsightsPage />} />
         <Route path="ai-revenue-forecast" element={<AIRevenueForecastPage />} />
+        <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />
         <Route path="cms-icu-dashboard" element={<CmsICUDashboardPage />} />
         <Route path="cms-live-monitoring" element={<CmsLiveMonitoringPage />} />
         <Route path="cms-critical-alerts" element={<CmsCriticalAlertsPage />} />

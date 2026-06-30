@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert,
+  RefreshCw
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import {
   listStaffApi,
@@ -257,9 +259,12 @@ export function StaffManagementPage() {
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
-    if (number.trim() && !/^\d{10}$/.test(number)) {
+    if (!number.trim()) return 'Mobile number is required.';
+    if (!/^\d{10}$/.test(number)) {
+      if (!/^\d+$/.test(number)) return 'Only digits allowed — no letters or symbols.';
       return 'Enter exactly 10 digits.';
     }
+    if (!/^[6-9]/.test(number)) return 'Number must start with 6, 7, 8, or 9.';
     return undefined;
   };
 
@@ -267,7 +272,7 @@ export function StaffManagementPage() {
     const trimmed = email.trim();
     if (!trimmed) return 'Email address is required.';
     const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(trimmed)) return 'Enter a valid email address.';
+    if (!emailRegex.test(trimmed)) return 'Enter a valid email address (e.g. name@gmail.com).';
     return undefined;
   };
 
@@ -363,7 +368,7 @@ export function StaffManagementPage() {
         const payload: StaffCreatePayload = {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || undefined,
+          phone: staffForm.phone.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -375,7 +380,7 @@ export function StaffManagementPage() {
         const payload: StaffUpdatePayload = {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || undefined,
+          phone: staffForm.phone.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -482,6 +487,18 @@ export function StaffManagementPage() {
               <Grid size={16} />
             </button>
           </div>
+
+          <button
+            onClick={() => {
+              fetchStaff();
+              fetchStats();
+            }}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
 
           {isAdmin && (
             <Button
@@ -796,37 +813,16 @@ export function StaffManagementPage() {
       )}
 
       {/* Pagination */}
-      {!loading && filteredStaffList.length > 0 && (
-        <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-xs text-slate-500">
-          <div>
-            Showing <span className="font-semibold text-slate-700">{((pagination.page - 1) * pagination.size) + 1}</span> to{' '}
-            <span className="font-semibold text-slate-700">
-              {Math.min(pagination.page * pagination.size, pagination.total)}
-            </span>{' '}
-            of <span className="font-semibold text-slate-700">{pagination.total}</span> members
-          </div>
-
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page <= 1}
-              onClick={() => setPagination((p) => ({ ...p, page: p.page - 1 }))}
-              className="border-slate-200 text-slate-700 text-xs py-1"
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page >= pagination.pages}
-              onClick={() => setPagination((p) => ({ ...p, page: p.page + 1 }))}
-              className="border-slate-200 text-slate-700 text-xs py-1"
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+      {!loading && pagination.total > 0 && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages}
+          totalItems={pagination.total}
+          pageSize={pagination.size}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       )}
 
       {/* Profile Details Sliding Side Drawer */}
@@ -965,7 +961,7 @@ export function StaffManagementPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
+              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
                 {/* ID and Role Row */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
@@ -1017,11 +1013,31 @@ export function StaffManagementPage() {
                     <label className="font-semibold text-slate-500">Phone (10 digits)</label>
                     <Input
                       type="tel"
+                      inputMode="numeric"
                       placeholder="e.g. 9876543210"
                       value={staffForm.phone}
+                      maxLength={10}
                       onChange={(e) => {
                         const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                        if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
+                          setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                          if (formErrors.phone) {
+                            setFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.phone;
+                              return next;
+                            });
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        const phoneErr = getPhoneError(staffForm.phone);
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          if (phoneErr) next.phone = phoneErr;
+                          else delete next.phone;
+                          return next;
+                        });
                       }}
                       className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
                     />
@@ -1033,9 +1049,26 @@ export function StaffManagementPage() {
                       type="email"
                       placeholder="e.g. name@gmail.com"
                       value={staffForm.email}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, email: e.target.value }))}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, email: e.target.value }));
+                        if (formErrors.email) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.email;
+                            return next;
+                          });
+                        }
+                      }}
+                      onBlur={() => {
+                        const emailErr = getEmailError(staffForm.email);
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          if (emailErr) next.email = emailErr;
+                          else delete next.email;
+                          return next;
+                        });
+                      }}
                       className={`bg-slate-50 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
-                      required
                     />
                     {formErrors.email && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.email}</p>}
                   </div>
@@ -1046,16 +1079,29 @@ export function StaffManagementPage() {
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Department Assign</label>
                     <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
+                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-slate-200'}`}
                       value={staffForm.departmentId}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }))}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }));
+                        if (formErrors.departmentId) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.departmentId;
+                            return next;
+                          });
+                        }
+                      }}
                     >
+                      <option value="">Select department</option>
                       {departments.map((dept) => (
                         <option key={dept.department_id} value={String(dept.department_id)}>
                           {dept.department_name} ({dept.department_id})
                         </option>
                       ))}
                     </select>
+                    {formErrors.departmentId && (
+                      <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.departmentId}</p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Status</label>

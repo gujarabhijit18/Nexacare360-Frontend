@@ -1,11 +1,12 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2 } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
 import {
@@ -125,16 +126,20 @@ export function PrescriptionManagementPage() {
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        setPatientsList(patientsRes.value.data?.items || []);
+        const data = patientsRes.value.data as any;
+        setPatientsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        setDoctorsList(doctorsRes.value.data?.items || []);
+        const data = doctorsRes.value.data as any;
+        setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
-        setAppointmentsList(appointmentsRes.value.data?.items || []);
+        const data = appointmentsRes.value.data as any;
+        setAppointmentsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (medicinesRes.status === 'fulfilled' && medicinesRes.value?.success) {
-        setMedicinesList(medicinesRes.value.data?.items || []);
+        const data = medicinesRes.value.data as any;
+        setMedicinesList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
     } catch (err) {
       console.error('Error loading API options:', err);
@@ -184,7 +189,7 @@ export function PrescriptionManagementPage() {
       const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
       return {
         id: p.prescription_number || `PRSC-${p.id}`,
-        patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
+        patientName: p.patient_name || p.patient?.name || (p.patient ? `${p.patient.first_name || ''} ${p.patient.last_name || ''}`.trim() : '') || patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
         medicine: medicineNames,
         dosage: dosages,
         duration: durations,
@@ -386,6 +391,14 @@ export function PrescriptionManagementPage() {
             Create, update, and manage patient clinical prescriptions
           </p>
         </div>
+        <button
+          onClick={fetchPrescriptions}
+          disabled={loading}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       {/* Toolbar */}
@@ -417,24 +430,8 @@ export function PrescriptionManagementPage() {
         <AISmartTable
           title=""
           columns={[
-            {
-              key: 'id',
-              label: 'ID',
-              render: (row: Prescription) => (
-                <span className="font-semibold text-indigo-500 dark:text-cyan-400">
-                  {row.id}
-                </span>
-              )
-            },
-            {
-              key: 'patientName',
-              label: 'Patient Name',
-              render: (row: Prescription) => (
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {row.patientName}
-                </span>
-              )
-            },
+            { key: 'id', label: 'ID' },
+            { key: 'patientName', label: 'Patient Name' },
             { key: 'medicine', label: 'Medicine' },
             { key: 'dosage', label: 'Dosage' },
             { key: 'duration', label: 'Duration' },
@@ -442,7 +439,7 @@ export function PrescriptionManagementPage() {
               key: 'notes', 
               label: 'Notes', 
               render: (row: Prescription) => (
-                <span className="truncate max-w-[150px] block text-slate-500 dark:text-slate-400" title={row.notes}>
+                <span className="truncate max-w-[150px] block text-slate-300" title={row.notes}>
                   {row.notes || '—'}
                 </span>
               ) 
@@ -507,31 +504,16 @@ export function PrescriptionManagementPage() {
         )}
       </div>
 
-      {/* Pagination */}
-      {!loading && pagination.pages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pagination.page <= 1}
-            onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-          >
-            Previous
-          </Button>
-          <span className="text-xs text-slate-500 font-medium">
-            Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pagination.page >= pagination.pages}
-            onClick={() =>
-              setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-            }
-          >
-            Next
-          </Button>
-        </div>
+      {!loading && pagination.total > 0 && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages}
+          totalItems={pagination.total}
+          pageSize={pagination.size}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       )}
 
       {/* Add/Edit Modal */}

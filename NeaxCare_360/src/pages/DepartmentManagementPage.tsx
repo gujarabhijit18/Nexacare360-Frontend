@@ -1,13 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye,
+  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye, RefreshCw
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   listDepartmentsApi,
   getDepartmentByIdApi,
@@ -15,6 +16,8 @@ import {
   updateDepartmentApi,
   deleteDepartmentApi,
   getApiErrorMessage,
+  listDoctorsApi,
+  listStaffApi,
 } from '@/api/api';
 import type { Department, PaginatedDepartments } from '@/api/api';
 
@@ -41,23 +44,15 @@ function formatDateTime(iso?: string) {
   }
 }
 
-function getStaffCountForDepartment(departmentId: number): number {
-  try {
-    const local = localStorage.getItem('nexacare_local_doctors_staff');
-    if (!local) return 0;
-    const staff = JSON.parse(local) as { department_id: string }[];
-    return staff.filter((s) => s.department_id === String(departmentId)).length;
-  } catch {
-    return 0;
-  }
-}
 
 export function DepartmentManagementPage() {
   const pageBg = 'bg-violet-50';
   const pageTitle = 'Department Management';
   const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
 
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [allDepartments, setAllDepartments] = useState<Department[]>([]);
+  const [allDoctors, setAllDoctors] = useState<any[]>([]);
+  const [allStaff, setAllStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pagination, setPagination] = useState({
@@ -110,21 +105,28 @@ export function DepartmentManagementPage() {
   const fetchDepartments = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listDepartmentsApi({
-        page: pagination.page,
-        size: pagination.size,
-      });
+      const [res, docsRes, staffRes] = await Promise.all([
+        listDepartmentsApi({
+          page: 1,
+          size: 1000,
+        }),
+        listDoctorsApi({ size: 999 }).catch(() => null),
+        listStaffApi({ size: 999 }).catch(() => null),
+      ]);
+
       const paginated = unwrapDepartmentsPaginated(res);
-      setDepartments(paginated.items);
+      setAllDepartments(paginated.items);
       setPagination((p) => ({
         ...p,
-        total: paginated.total,
-        pages: paginated.pages,
-        page: paginated.page,
-        size: paginated.size,
+        total: paginated.total || paginated.items.length,
       }));
+
+      const docs = docsRes?.data?.items || docsRes?.data || [];
+      const staff = staffRes?.data?.items || staffRes?.data || [];
+      setAllDoctors(Array.isArray(docs) ? docs : []);
+      setAllStaff(Array.isArray(staff) ? staff : []);
     } catch (err) {
-      setDepartments([]);
+      setAllDepartments([]);
       const msg = getApiErrorMessage(err);
       showToast(
         msg.toLowerCase().includes('authenticated')
@@ -135,20 +137,34 @@ export function DepartmentManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchDepartments();
   }, [fetchDepartments]);
 
-  const filteredDepartments = departments.filter((dept) => {
-    if (!debouncedSearch.trim()) return true;
-    const q = debouncedSearch.toLowerCase();
-    return (
-      dept.department_name.toLowerCase().includes(q) ||
-      String(dept.department_id).includes(q)
+  const filteredDepartments = useMemo(() => {
+    if (!debouncedSearch.trim()) return allDepartments;
+    const q = debouncedSearch.toLowerCase().trim();
+    return allDepartments.filter(
+      (dept) =>
+        dept.department_name.toLowerCase().includes(q) ||
+        String(dept.department_id).includes(q)
     );
-  });
+  }, [allDepartments, debouncedSearch]);
+
+  const paginatedDepartments = useMemo(() => {
+    const total = filteredDepartments.length;
+    const pages = Math.max(1, Math.ceil(total / pagination.size));
+    const page = Math.min(pagination.page, pages);
+    const startIdx = (page - 1) * pagination.size;
+    return {
+      items: filteredDepartments.slice(startIdx, startIdx + pagination.size),
+      total,
+      pages,
+      page,
+    };
+  }, [filteredDepartments, pagination.page, pagination.size]);
 
   const openViewDept = async (dept: Department) => {
     setSelectedDeptId(dept.department_id);
@@ -169,7 +185,7 @@ export function DepartmentManagementPage() {
   const openAddDeptModal = () => {
     setDeptModalMode('add');
     setEditingDeptId(null);
-    setDeptIdInput(`DEP-${101 + departments.length}`);
+    setDeptIdInput(`DEP-${101 + allDepartments.length}`);
     setDeptNameInput('');
     setShowDeptModal(true);
   };
@@ -198,7 +214,7 @@ export function DepartmentManagementPage() {
     if (!deptNameInput || !deptIdInput) return;
 
     if (deptModalMode === 'add') {
-      if (departments.some((d) => String(d.department_id).toLowerCase() === deptIdInput.toLowerCase())) {
+      if (allDepartments.some((d) => String(d.department_id).toLowerCase() === deptIdInput.toLowerCase())) {
         alert('Department ID already exists. Please use a unique ID.');
         return;
       }
@@ -230,7 +246,7 @@ export function DepartmentManagementPage() {
       alert(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
       return;
     }
-    const dept = departments.find((d) => d.department_id === id);
+    const dept = allDepartments.find((d) => d.department_id === id);
     setDeleteConfirm({
       id,
       label: dept?.department_name ?? String(id),
@@ -255,9 +271,34 @@ export function DepartmentManagementPage() {
   };
 
   const selectedDept =
-    deptDetail ?? departments.find((d) => d.department_id === selectedDeptId) ?? null;
+    deptDetail ?? allDepartments.find((d) => d.department_id === selectedDeptId) ?? null;
 
-  const totalStaffLinked = departments.reduce(
+  const getStaffCountForDepartment = useCallback((departmentId: number): number => {
+    const dept = allDepartments.find((d) => d.department_id === departmentId);
+    const deptName = dept?.department_name || '';
+
+    const docCount = allDoctors.filter((d) => {
+      const dDeptId = (d as any).department_id;
+      const dDeptName = d.department;
+      return (
+        (dDeptId != null && Number(dDeptId) === departmentId) ||
+        (dDeptName && String(dDeptName).toLowerCase() === deptName.toLowerCase())
+      );
+    }).length;
+
+    const staffCount = allStaff.filter((s) => {
+      const sDeptId = (s as any).department_id;
+      const sDeptName = s.department;
+      return (
+        (sDeptId != null && Number(sDeptId) === departmentId) ||
+        (sDeptName && String(sDeptName).toLowerCase() === deptName.toLowerCase())
+      );
+    }).length;
+
+    return docCount + staffCount;
+  }, [allDepartments, allDoctors, allStaff]);
+
+  const totalStaffLinked = allDepartments.reduce(
     (sum, d) => sum + getStaffCountForDepartment(d.department_id),
     0
   );
@@ -271,6 +312,14 @@ export function DepartmentManagementPage() {
           </h1>
           <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
         </div>
+        <button
+          onClick={fetchDepartments}
+          disabled={loading}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       <BentoGrid>
@@ -283,20 +332,7 @@ export function DepartmentManagementPage() {
               <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
                 Total Departments
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{pagination.total}</h3>
-            </div>
-          </div>
-        </BentoCell>
-        <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-cyan-50 text-cyan-600 rounded-xl">
-              <Building size={20} />
-            </div>
-            <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                On This Page
-              </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{departments.length}</h3>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{allDepartments.length}</h3>
             </div>
           </div>
         </BentoCell>
@@ -355,7 +391,7 @@ export function DepartmentManagementPage() {
                     </span>
                   </td>
                 </tr>
-              ) : filteredDepartments.length === 0 ? (
+              ) : paginatedDepartments.items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-400 italic">
                     {debouncedSearch.trim()
@@ -364,7 +400,7 @@ export function DepartmentManagementPage() {
                   </td>
                 </tr>
               ) : (
-                filteredDepartments.map((dept) => {
+                paginatedDepartments.items.map((dept) => {
                   const staffCount = getStaffCountForDepartment(dept.department_id);
                   return (
                     <tr
@@ -421,40 +457,18 @@ export function DepartmentManagementPage() {
               )}
             </tbody>
           </table>
+          {!loading && paginatedDepartments.total > 0 && (
+            <Pagination
+              page={paginatedDepartments.page}
+              totalPages={paginatedDepartments.pages}
+              totalItems={paginatedDepartments.total}
+              pageSize={pagination.size}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+            />
+          )}
         </div>
-
-        {!loading && pagination.pages > 1 && (
-          <div className="flex items-center justify-center gap-3 pt-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page <= 1}
-              onClick={() =>
-                setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))
-              }
-              className="border-slate-200 text-xs"
-            >
-              Previous
-            </Button>
-            <span className="text-xs text-slate-500 font-medium">
-              Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page >= pagination.pages}
-              onClick={() =>
-                setPagination((p) => ({
-                  ...p,
-                  page: Math.min(p.pages, p.page + 1),
-                }))
-              }
-              className="border-slate-200 text-xs"
-            >
-              Next
-            </Button>
-          </div>
-        )}
       </div>
 
       <AnimatePresence>
@@ -565,9 +579,15 @@ export function DepartmentManagementPage() {
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-slate-500">Linked Clinicians:</span>
-                        <Badge variant="secondary">
-                          {getStaffCountForDepartment(selectedDept.department_id)} staff
-                        </Badge>
+                        {getStaffCountForDepartment(selectedDept.department_id) === 0 ? (
+                          <span className="text-xs font-semibold text-slate-400 italic">
+                            No Staff Assigned
+                          </span>
+                        ) : (
+                          <Badge variant="secondary">
+                            {getStaffCountForDepartment(selectedDept.department_id)} staff
+                          </Badge>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -585,28 +605,30 @@ export function DepartmentManagementPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+            onClick={() => setShowDeptModal(false)}
           >
             <motion.div
               initial={{ scale: 0.95 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0.95 }}
-              className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl p-6"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white dark:bg-[#0b0f19] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
             >
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-950">
+              <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-3">
+                <h3 className="font-bold text-base text-slate-950 dark:text-white">
                   {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
                 </h3>
                 <button
                   onClick={() => setShowDeptModal(false)}
-                  className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
+                  className="p-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition"
                 >
                   <X size={18} />
                 </button>
               </div>
 
-              <form onSubmit={handleDeptSubmit} className="space-y-4 pt-4 text-xs">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">
+              <form onSubmit={handleDeptSubmit} className="space-y-4 pt-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
                     Department ID (department_id PK)
                   </label>
                   <Input
@@ -614,28 +636,30 @@ export function DepartmentManagementPage() {
                     value={deptIdInput}
                     onChange={(e) => setDeptIdInput(e.target.value)}
                     disabled={deptModalMode === 'edit'}
-                    className="bg-slate-50 border-slate-200 font-mono"
+                    className="h-10 text-xs font-medium bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:opacity-100"
                     required
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Department Name</label>
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Department Name
+                  </label>
                   <Input
                     placeholder="e.g. Oncology, Nephrology..."
                     value={deptNameInput}
                     onChange={(e) => setDeptNameInput(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    className="h-10 text-xs font-medium bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:opacity-100"
                     required
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/10">
                   <Button
                     type="button"
                     variant="outline"
                     onClick={() => setShowDeptModal(false)}
-                    className="border-slate-200 text-slate-700"
+                    className="border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/5"
                   >
                     Cancel
                   </Button>
