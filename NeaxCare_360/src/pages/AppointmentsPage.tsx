@@ -30,12 +30,14 @@ import {
   getUpcomingAppointmentsApi,
   getCalendarAppointmentsApi,
   listPatientsApi,
-  listDoctorsApi
+  listDoctorsApi,
+  getPatientByIdApi,
+  getDoctorByIdApi
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser, activeRole, refreshAppointments } = useApp();
+  const { currentUser, activeRole, refreshAppointments, patients: contextPatients, appointments: contextAppointments } = useApp();
   const canConfirmVisit = ['admin', 'doctor'].includes(
     (currentUser?.role || '').toLowerCase()
   );
@@ -259,6 +261,75 @@ export const AppointmentsPage: React.FC = () => {
     loadDropdownData();
   }, []);
 
+  // Fetch missing patient/doctor records referenced by appointments
+  useEffect(() => {
+    if (appointmentsList.length === 0) return;
+
+    const hydrateMissingLookups = async () => {
+      const missingPatientIds = [
+        ...new Set(
+          appointmentsList
+            .filter(
+              (appt) =>
+                appt.patientId &&
+                String(appt.patientId) !== 'undefined' &&
+                String(appt.patientId) !== 'null' &&
+                !String(appt.patientId).startsWith('P-') &&
+                (!appt.patientName || appt.patientName === 'Unknown Patient' || appt.patientName.startsWith('Patient #')) &&
+                !dbPatients.some((p) => String(p.id) === String(appt.patientId))
+            )
+            .map((appt) => String(appt.patientId))
+        ),
+      ];
+
+      const missingDoctorIds = [
+        ...new Set(
+          appointmentsList
+            .filter(
+              (appt) =>
+                appt.doctorId &&
+                String(appt.doctorId) !== 'undefined' &&
+                (!appt.doctorName || appt.doctorName === 'Unknown Doctor' || appt.doctorName.startsWith('Doctor #')) &&
+                !dbDoctors.some((d) => String(d.id) === String(appt.doctorId))
+            )
+            .map((appt) => String(appt.doctorId))
+        ),
+      ];
+
+      if (missingPatientIds.length === 0 && missingDoctorIds.length === 0) return;
+
+      const [patientResults, doctorResults] = await Promise.all([
+        Promise.allSettled(missingPatientIds.map((id) => getPatientByIdApi(id))),
+        Promise.allSettled(missingDoctorIds.map((id) => getDoctorByIdApi(id))),
+      ]);
+
+      const newPatients = patientResults
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      const newDoctors = doctorResults
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      if (newPatients.length > 0) {
+        setDbPatients((prev) => {
+          const existing = new Set(prev.map((p) => String(p.id)));
+          return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
+        });
+      }
+      if (newDoctors.length > 0) {
+        setDbDoctors((prev) => {
+          const existing = new Set(prev.map((d) => String(d.id)));
+          return [...prev, ...newDoctors.filter((d) => !existing.has(String(d.id)))];
+        });
+      }
+    };
+
+    hydrateMissingLookups();
+  }, [appointmentsList, dbPatients, dbDoctors]);
+
   // Fetch appointments data based on current page / view Type / dates
   const fetchAppointmentsData = async () => {
     setLoading(true);
@@ -290,7 +361,8 @@ export const AppointmentsPage: React.FC = () => {
       const res = await getCalendarAppointmentsApi(calParams);
 
       if (res?.success && res?.data) {
-        fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item));
+        const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+        fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
       } else {
         setError(res?.message || 'Failed to fetch appointments.');
       }
@@ -581,10 +653,60 @@ export const AppointmentsPage: React.FC = () => {
     [dbPatients, dbDoctors]
   );
 
-  const enrichedAppointments = useMemo(
-    () => enrichAppointmentsWithNames(appointmentsList, nameLookups),
-    [appointmentsList, nameLookups]
-  );
+  const enrichedAppointments = useMemo(() => {
+    const enriched = enrichAppointmentsWithNames(appointmentsList, nameLookups);
+    return enriched.map((appt) => {
+      let resolvedPatientName = appt.patientName;
+
+      if (!resolvedPatientName || resolvedPatientName === 'Unknown Patient' || resolvedPatientName.startsWith('Patient #')) {
+        // 1. Try to find the patient in contextPatients by id
+        const pid = String(appt.patientId || '');
+        if (pid && pid !== 'undefined' && pid !== 'null') {
+          const ctxPat = contextPatients?.find((p: any) => String(p.id) === pid || String(p.dbId) === pid);
+          if (ctxPat && ctxPat.name) {
+            resolvedPatientName = ctxPat.name;
+          }
+        }
+      }
+
+      if (!resolvedPatientName || resolvedPatientName === 'Unknown Patient' || resolvedPatientName.startsWith('Patient #')) {
+        // 2. Try to find matching appointment in contextAppointments by date, time, and doctor name
+        const cleanTime = (t: string) => (t || '').toLowerCase().replace(/\s+/g, '').replace(/:00$/, '');
+        const apptTime = cleanTime(appt.time);
+        const apptDate = appt.date;
+
+        const matchedCtxAppt = contextAppointments?.find((a: any) => {
+          const dateMatch = a.date === apptDate;
+          const timeMatch = cleanTime(a.time) === apptTime;
+          const docMatch = (a.doctorName || '').toLowerCase().includes((appt.doctorName || '').toLowerCase()) ||
+                           (appt.doctorName || '').toLowerCase().includes((a.doctorName || '').toLowerCase());
+          return dateMatch && timeMatch && docMatch;
+        });
+
+        if (matchedCtxAppt && matchedCtxAppt.patientName && matchedCtxAppt.patientName !== 'Unknown Patient') {
+          resolvedPatientName = matchedCtxAppt.patientName;
+        }
+      }
+
+      return {
+        ...appt,
+        patientName: resolvedPatientName
+      };
+    });
+  }, [appointmentsList, nameLookups, contextPatients, contextAppointments]);
+
+  // Keep open details panel in sync when patient/doctor names are resolved
+  useEffect(() => {
+    if (!selectedApptDetails) return;
+    const updated = enrichedAppointments.find((a) => a.id === selectedApptDetails.id);
+    if (
+      updated &&
+      (updated.patientName !== selectedApptDetails.patientName ||
+        updated.doctorName !== selectedApptDetails.doctorName)
+    ) {
+      setSelectedApptDetails(updated);
+    }
+  }, [enrichedAppointments, selectedApptDetails]);
 
   const filteredAppts = useMemo(() => {
     return enrichedAppointments.filter(a => {
