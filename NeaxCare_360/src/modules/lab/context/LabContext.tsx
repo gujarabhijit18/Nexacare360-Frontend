@@ -7,9 +7,9 @@ import { listLabOrdersApi, createLabOrderApi, listPatientsApi, listLabTestsApi, 
 
 const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsList: any[], fallbackDoctorName?: string): TestOrder => {
   const patient = patientsList.find(p => String(p.id) === String(apiOrder.patient_id));
-  let patientName = apiOrder.patient_name || 
-                    (apiOrder.patient ? `${apiOrder.patient.first_name || ''} ${apiOrder.patient.last_name || ''}`.trim() || apiOrder.patient.name : '') || 
-                    `Patient #${apiOrder.patient_id}`;
+  let patientName = apiOrder.patient_name ||
+    (apiOrder.patient ? `${apiOrder.patient.first_name || ''} ${apiOrder.patient.last_name || ''}`.trim() || apiOrder.patient.name : '') ||
+    `Patient #${apiOrder.patient_id}`;
   if (patient) {
     const fName = patient.first_name || '';
     const lName = patient.last_name || '';
@@ -1630,7 +1630,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const loadedApiResults = resultsRes?.data?.items || [];
       const loadedApiReports = reportsRes?.data?.items || [];
       const loadedApiAlerts = Array.isArray(alertsRes?.data) ? alertsRes.data : (alertsRes?.data as any)?.items || [];
-      
+
       const latestPatients = patientsRes?.data?.items || apiPatients;
       const latestDoctors = doctorsRes?.data?.items || apiDoctors;
 
