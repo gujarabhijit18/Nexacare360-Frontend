@@ -1,11 +1,12 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2 } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
 import {
@@ -29,11 +30,21 @@ interface Prescription {
   status: 'Pending' | 'Sent to Pharmacy';
 }
 
+interface AddedMedicine {
+  medicine_id: number;
+  medicine_name: string;
+  dosage: string;
+  frequency: string;
+  duration_days: number;
+  quantity: number;
+  instructions: string;
+}
+
 export function PrescriptionManagementPage() {
   const { theme } = useApp();
-  const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
+  const [rawPrescriptions, setRawPrescriptions] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // API option states
   const [patientsList, setPatientsList] = useState<any[]>([]);
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
@@ -60,6 +71,7 @@ export function PrescriptionManagementPage() {
   const [durationDays, setDurationDays] = useState('5');
   const [quantity, setQuantity] = useState('10');
   const [itemInstructions, setItemInstructions] = useState('Take after breakfast and dinner');
+  const [addedMedicines, setAddedMedicines] = useState<AddedMedicine[]>([]);
 
   // Modal states
   const [showModal, setShowModal] = useState(false);
@@ -125,16 +137,20 @@ export function PrescriptionManagementPage() {
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        setPatientsList(patientsRes.value.data?.items || []);
+        const data = patientsRes.value.data as any;
+        setPatientsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        setDoctorsList(doctorsRes.value.data?.items || []);
+        const data = doctorsRes.value.data as any;
+        setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
-        setAppointmentsList(appointmentsRes.value.data?.items || []);
+        const data = appointmentsRes.value.data as any;
+        setAppointmentsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
       if (medicinesRes.status === 'fulfilled' && medicinesRes.value?.success) {
-        setMedicinesList(medicinesRes.value.data?.items || []);
+        const data = medicinesRes.value.data as any;
+        setMedicinesList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
     } catch (err) {
       console.error('Error loading API options:', err);
@@ -152,24 +168,7 @@ export function PrescriptionManagementPage() {
       });
       if (res?.success && res?.data) {
         const data = res.data;
-        const items = data.items || [];
-        const mapped = items.map((p: any) => {
-          const firstItem = p.items?.[0] || {};
-          const medicineNames = p.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || '—';
-          const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
-          const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
-          return {
-            id: p.prescription_number || `PRSC-${p.id}`,
-            patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
-            medicine: medicineNames,
-            dosage: dosages,
-            duration: durations,
-            notes: p.instructions || '—',
-            date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-            status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
-          };
-        });
-        setPrescriptions(mapped);
+        setRawPrescriptions(data.items || []);
         setPagination((prev) => ({
           ...prev,
           page: data.page || 1,
@@ -183,7 +182,7 @@ export function PrescriptionManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, patientsMap, medicinesMap]);
+  }, [pagination.page, pagination.size]);
 
   useEffect(() => {
     loadSelectorOptions();
@@ -192,6 +191,25 @@ export function PrescriptionManagementPage() {
   useEffect(() => {
     fetchPrescriptions();
   }, [fetchPrescriptions]);
+
+  const prescriptions = useMemo<Prescription[]>(() => {
+    return rawPrescriptions.map((p: any) => {
+      const firstItem = p.items?.[0] || {};
+      const medicineNames = p.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || '—';
+      const dosages = p.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || firstItem.dosage || '—';
+      const durations = p.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || (firstItem.duration_days ? `${firstItem.duration_days} Days` : '—');
+      return {
+        id: p.prescription_number || `PRSC-${p.id}`,
+        patientName: patientsMap[String(p.patient_id)] || `Patient #${p.patient_id}`,
+        medicine: medicineNames,
+        dosage: dosages,
+        duration: durations,
+        notes: p.instructions || '—',
+        date: p.created_at ? p.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+        status: (p.status === 'dispensed' || p.status === 'sent' || p.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending') as 'Pending' | 'Sent to Pharmacy',
+      };
+    });
+  }, [rawPrescriptions, patientsMap, medicinesMap]);
 
   const filteredPrescriptions = useMemo(() => {
     return prescriptions.filter(p => {
@@ -219,6 +237,7 @@ export function PrescriptionManagementPage() {
     setDurationDays('5');
     setQuantity('10');
     setItemInstructions('Take after breakfast and dinner');
+    setAddedMedicines([]);
     setFormErrors({});
   };
 
@@ -249,19 +268,23 @@ export function PrescriptionManagementPage() {
 
   const validateForm = () => {
     const errors: Record<string, string | undefined> = {};
-    
+
     if (modalMode === 'add') {
       if (!selectedPatientId) errors.selectedPatientId = 'Patient is required.';
       if (!selectedDoctorId) errors.selectedDoctorId = 'Doctor is required.';
       if (!selectedAppointmentId) errors.selectedAppointmentId = 'Appointment is required.';
-      if (!selectedMedicineId) errors.selectedMedicineId = 'Medicine is required.';
-      if (!dosage.trim()) errors.dosage = 'Dosage is required.';
-      if (!frequency.trim()) errors.frequency = 'Frequency is required.';
-      if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
-        errors.durationDays = 'Duration must be a positive number.';
-      }
-      if (!quantity || isNaN(parseInt(quantity, 10)) || parseInt(quantity, 10) <= 0) {
-        errors.quantity = 'Quantity must be a positive number.';
+
+      // If there are no added medicines, current inputs must be valid.
+      if (addedMedicines.length === 0) {
+        if (!selectedMedicineId) errors.selectedMedicineId = 'Medicine is required.';
+        if (!dosage.trim()) errors.dosage = 'Dosage is required.';
+        if (!frequency.trim()) errors.frequency = 'Frequency is required.';
+        if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
+          errors.durationDays = 'Duration must be a positive number.';
+        }
+        if (!quantity || isNaN(parseInt(quantity, 10)) || parseInt(quantity, 10) <= 0) {
+          errors.quantity = 'Quantity must be a positive number.';
+        }
       }
     } else {
       if (!patientName.trim()) {
@@ -284,11 +307,75 @@ export function PrescriptionManagementPage() {
     return Object.keys(errors).length === 0;
   };
 
+  const handleAddMedicine = () => {
+    const errors: Record<string, string | undefined> = {};
+    if (!selectedMedicineId) errors.selectedMedicineId = 'Medicine is required.';
+    if (!dosage.trim()) errors.dosage = 'Dosage is required.';
+    if (!frequency.trim()) errors.frequency = 'Frequency is required.';
+    if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
+      errors.durationDays = 'Duration must be a positive number.';
+    }
+    if (!quantity || isNaN(parseInt(quantity, 10)) || parseInt(quantity, 10) <= 0) {
+      errors.quantity = 'Quantity must be a positive number.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(prev => ({ ...prev, ...errors }));
+      return;
+    }
+
+    const selectedMed = medicinesList.find((m: any) => String(m.id) === String(selectedMedicineId));
+    const newMed: AddedMedicine = {
+      medicine_id: parseInt(selectedMedicineId, 10),
+      medicine_name: selectedMed?.name || selectedMed?.medicine_name || `Medicine #${selectedMedicineId}`,
+      dosage: dosage.trim(),
+      frequency: frequency.trim(),
+      duration_days: parseInt(durationDays, 10),
+      quantity: parseInt(quantity, 10),
+      instructions: itemInstructions.trim()
+    };
+
+    setAddedMedicines(prev => [...prev, newMed]);
+
+    // Clear medicine-specific fields
+    if (medicinesList.length > 0) setSelectedMedicineId(String(medicinesList[0].id));
+    setDosage('');
+    setFrequency('Twice a day');
+    setDurationDays('5');
+    setQuantity('10');
+    setItemInstructions('Take after breakfast and dinner');
+
+    // Clear errors for medicine fields
+    setFormErrors(prev => {
+      const updated = { ...prev };
+      delete updated.selectedMedicineId;
+      delete updated.dosage;
+      delete updated.frequency;
+      delete updated.durationDays;
+      delete updated.quantity;
+      return updated;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
 
     if (modalMode === 'add') {
+      let finalMedicines = [...addedMedicines];
+      if (finalMedicines.length === 0) {
+        const selectedMed = medicinesList.find((m: any) => String(m.id) === String(selectedMedicineId));
+        finalMedicines.push({
+          medicine_id: parseInt(selectedMedicineId, 10),
+          medicine_name: selectedMed?.name || selectedMed?.medicine_name || `Medicine #${selectedMedicineId}`,
+          dosage: dosage.trim(),
+          frequency: frequency.trim(),
+          duration_days: parseInt(durationDays, 10),
+          quantity: parseInt(quantity, 10),
+          instructions: itemInstructions.trim()
+        });
+      }
+
       setSubmitting(true);
       try {
         const payload = {
@@ -296,37 +383,20 @@ export function PrescriptionManagementPage() {
           doctor_id: parseInt(selectedDoctorId, 10),
           appointment_id: parseInt(selectedAppointmentId, 10),
           instructions: notes.trim(),
-          items: [
-            {
-              medicine_id: parseInt(selectedMedicineId, 10),
-              dosage: dosage.trim(),
-              frequency: frequency.trim(),
-              duration_days: parseInt(durationDays, 10),
-              quantity: parseInt(quantity, 10),
-              instructions: itemInstructions.trim()
-            }
-          ]
+          items: finalMedicines.map(med => ({
+            medicine_id: med.medicine_id,
+            dosage: med.dosage,
+            frequency: med.frequency,
+            duration_days: med.duration_days,
+            quantity: med.quantity,
+            instructions: med.instructions
+          }))
         };
 
         const res = await createPrescriptionApi(payload);
         if (res?.success && res?.data) {
           const apiPresc = res.data as any;
-          const medicineNames = apiPresc.items?.map((item: any) => medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id || ''}`).join(', ') || medicinesMap[String(selectedMedicineId)] || `Medicine #${selectedMedicineId}`;
-          const dosages = apiPresc.items?.map((item: any) => item.dosage).filter(Boolean).join(', ') || dosage.trim();
-          const durations = apiPresc.items?.map((item: any) => item.duration_days ? `${item.duration_days} Days` : '').filter(Boolean).join(', ') || `${durationDays} Days`;
-
-          const mappedNewPrescription: Prescription = {
-            id: apiPresc.prescription_number || `PRSC-${apiPresc.id}`,
-            patientName: patientsMap[String(apiPresc.patient_id)] || `Patient #${apiPresc.patient_id}`,
-            medicine: medicineNames,
-            dosage: dosages,
-            duration: durations,
-            notes: apiPresc.instructions || notes.trim(),
-            date: apiPresc.created_at ? apiPresc.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
-            status: 'Pending'
-          };
-
-          setPrescriptions(prev => [mappedNewPrescription, ...prev]);
+          setRawPrescriptions(prev => [apiPresc, ...prev]);
           showToast(res.message || 'Prescription created successfully', 'success');
           setShowModal(false);
           resetForm();
@@ -339,19 +409,25 @@ export function PrescriptionManagementPage() {
         setSubmitting(false);
       }
     } else if (editingId) {
-      setPrescriptions(prev => 
-        prev.map(p => 
-          p.id === editingId 
-            ? {
-                ...p,
-                patientName: patientName.trim(),
-                medicine: medicine.trim(),
-                dosage: dosage.trim(),
-                duration: duration.trim(),
-                notes: notes.trim()
-              }
-            : p
-        )
+      setRawPrescriptions(prev =>
+        prev.map(p => {
+          const matchedId = p.prescription_number || `PRSC-${p.id}`;
+          if (matchedId === editingId) {
+            return {
+              ...p,
+              instructions: notes.trim(),
+              items: [
+                {
+                  ...p.items?.[0],
+                  medicine_name: medicine.trim(),
+                  dosage: dosage.trim(),
+                  duration_days: parseInt(duration, 10) || 0
+                }
+              ]
+            };
+          }
+          return p;
+        })
       );
       showToast('Prescription updated successfully', 'success');
       setShowModal(false);
@@ -360,15 +436,23 @@ export function PrescriptionManagementPage() {
   };
 
   const handleSendToPharmacy = (id: string) => {
-    setPrescriptions(prev =>
-      prev.map(p => (p.id === id ? { ...p, status: 'Sent to Pharmacy' } : p))
+    setRawPrescriptions(prev =>
+      prev.map(p => {
+        const matchedId = p.prescription_number || `PRSC-${p.id}`;
+        return matchedId === id ? { ...p, status: 'sent' } : p;
+      })
     );
     showToast('Prescription sent to pharmacy successfully', 'success');
   };
 
   const executeConfirmedDelete = () => {
     if (!deleteConfirm) return;
-    setPrescriptions(prev => prev.filter(p => p.id !== deleteConfirm.id));
+    setRawPrescriptions(prev =>
+      prev.filter(p => {
+        const matchedId = p.prescription_number || `PRSC-${p.id}`;
+        return matchedId !== deleteConfirm.id;
+      })
+    );
     showToast('Prescription deleted successfully', 'success');
     setDeleteConfirm(null);
   };
@@ -385,6 +469,14 @@ export function PrescriptionManagementPage() {
             Create, update, and manage patient clinical prescriptions
           </p>
         </div>
+        <button
+          onClick={fetchPrescriptions}
+          disabled={loading}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       {/* Toolbar */}
@@ -416,35 +508,19 @@ export function PrescriptionManagementPage() {
         <AISmartTable
           title=""
           columns={[
-            {
-              key: 'id',
-              label: 'ID',
-              render: (row: Prescription) => (
-                <span className="font-semibold text-indigo-500 dark:text-cyan-400">
-                  {row.id}
-                </span>
-              )
-            },
-            {
-              key: 'patientName',
-              label: 'Patient Name',
-              render: (row: Prescription) => (
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {row.patientName}
-                </span>
-              )
-            },
+            { key: 'id', label: 'ID' },
+            { key: 'patientName', label: 'Patient Name' },
             { key: 'medicine', label: 'Medicine' },
             { key: 'dosage', label: 'Dosage' },
             { key: 'duration', label: 'Duration' },
-            { 
-              key: 'notes', 
-              label: 'Notes', 
+            {
+              key: 'notes',
+              label: 'Notes',
               render: (row: Prescription) => (
-                <span className="truncate max-w-[150px] block text-slate-500 dark:text-slate-400" title={row.notes}>
+                <span className="truncate max-w-[150px] block text-slate-300" title={row.notes}>
                   {row.notes || '—'}
                 </span>
-              ) 
+              )
             },
             {
               key: 'status',
@@ -506,31 +582,16 @@ export function PrescriptionManagementPage() {
         )}
       </div>
 
-      {/* Pagination */}
-      {!loading && pagination.pages > 1 && (
-        <div className="flex items-center justify-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pagination.page <= 1}
-            onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-          >
-            Previous
-          </Button>
-          <span className="text-xs text-slate-500 font-medium">
-            Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={pagination.page >= pagination.pages}
-            onClick={() =>
-              setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-            }
-          >
-            Next
-          </Button>
-        </div>
+      {!loading && pagination.total > 0 && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages}
+          totalItems={pagination.total}
+          pageSize={pagination.size}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       )}
 
       {/* Add/Edit Modal */}
@@ -570,7 +631,7 @@ export function PrescriptionManagementPage() {
                           <option value="">Select Patient</option>
                           {patientsList.map((p: any) => (
                             <option key={p.id} value={p.id}>
-                              {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`} (ID: {p.id})
+                              {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`}
                             </option>
                           ))}
                         </select>
@@ -592,7 +653,7 @@ export function PrescriptionManagementPage() {
                           <option value="">Select Doctor</option>
                           {doctorsList.map((d: any) => (
                             <option key={d.id} value={d.id}>
-                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`} (ID: {d.id})
+                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
                             </option>
                           ))}
                         </select>
@@ -615,7 +676,7 @@ export function PrescriptionManagementPage() {
                         <option value="">Select Appointment</option>
                         {appointmentsList.map((a: any) => (
                           <option key={a.id} value={a.id}>
-                            Appt #{a.id} - Date: {a.appointment_date || a.date || 'N/A'} (ID: {a.id})
+                            Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
                           </option>
                         ))}
                       </select>
@@ -630,21 +691,53 @@ export function PrescriptionManagementPage() {
                       </h4>
                     </div>
 
+                    {addedMedicines.length > 0 && (
+                      <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl mb-3 space-y-2">
+                        <span className="font-semibold text-slate-700 block">Added Medicines ({addedMedicines.length})</span>
+                        <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
+                          {addedMedicines.map((med, index) => (
+                            <div key={index} className="flex justify-between items-center bg-white p-2.5 rounded-lg border border-slate-150 shadow-2xs">
+                              <div>
+                                <p className="font-bold text-slate-800">{med.medicine_name}</p>
+                                <p className="text-[10px] text-slate-500">
+                                  Dosage: <span className="font-medium text-slate-700">{med.dosage}</span> |
+                                  Freq: <span className="font-medium text-slate-700">{med.frequency}</span> |
+                                  Qty: <span className="font-medium text-slate-700">{med.quantity}</span> |
+                                  Days: <span className="font-medium text-slate-700">{med.duration_days}</span>
+                                </p>
+                                {med.instructions && (
+                                  <p className="text-[10px] text-slate-400 italic mt-0.5">
+                                    Inst: {med.instructions}
+                                  </p>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setAddedMedicines(prev => prev.filter((_, i) => i !== index))}
+                                className="p-1 hover:bg-rose-50 text-rose-500 rounded-md transition-colors"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Medicine <span className="text-rose-600">*</span>
+                          Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                         </label>
                         <select
                           value={selectedMedicineId}
                           onChange={(e) => setSelectedMedicineId(e.target.value)}
                           className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                          required
                         >
                           <option value="">Select Medicine</option>
                           {medicinesList.map((m: any) => (
                             <option key={m.id} value={m.id}>
-                              {m.name || m.medicine_name || `Medicine #${m.id}`} (ID: {m.id})
+                              {m.name || m.medicine_name || `Medicine #${m.id}`}
                             </option>
                           ))}
                         </select>
@@ -655,14 +748,13 @@ export function PrescriptionManagementPage() {
 
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Dosage <span className="text-rose-600">*</span>
+                          Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                         </label>
                         <Input
                           value={dosage}
                           onChange={(e) => setDosage(e.target.value)}
                           className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
                           placeholder="e.g. 500 mg"
-                          required
                         />
                         {formErrors.dosage && (
                           <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
@@ -673,14 +765,13 @@ export function PrescriptionManagementPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Frequency <span className="text-rose-600">*</span>
+                          Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                         </label>
                         <Input
                           value={frequency}
                           onChange={(e) => setFrequency(e.target.value)}
                           className={`bg-slate-50 ${formErrors.frequency ? 'border-rose-400' : 'border-slate-200'}`}
                           placeholder="e.g. Twice a day"
-                          required
                         />
                         {formErrors.frequency && (
                           <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
@@ -689,7 +780,7 @@ export function PrescriptionManagementPage() {
 
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Duration (Days) <span className="text-rose-600">*</span>
+                          Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                         </label>
                         <Input
                           type="number"
@@ -697,7 +788,6 @@ export function PrescriptionManagementPage() {
                           onChange={(e) => setDurationDays(e.target.value)}
                           className={`bg-slate-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-slate-200'}`}
                           placeholder="e.g. 5"
-                          required
                         />
                         {formErrors.durationDays && (
                           <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.durationDays}</p>
@@ -706,7 +796,7 @@ export function PrescriptionManagementPage() {
 
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Quantity <span className="text-rose-600">*</span>
+                          Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                         </label>
                         <Input
                           type="number"
@@ -714,7 +804,6 @@ export function PrescriptionManagementPage() {
                           onChange={(e) => setQuantity(e.target.value)}
                           className={`bg-slate-50 ${formErrors.quantity ? 'border-rose-400' : 'border-slate-200'}`}
                           placeholder="e.g. 10"
-                          required
                         />
                         {formErrors.quantity && (
                           <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
@@ -732,6 +821,17 @@ export function PrescriptionManagementPage() {
                         className="bg-slate-50 border-slate-200"
                         placeholder="e.g. Take after breakfast and dinner"
                       />
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <Button
+                        type="button"
+                        onClick={handleAddMedicine}
+                        variant="outline"
+                        className="border-cyan-600 text-cyan-600 hover:bg-cyan-50 text-xs py-1.5 px-3 h-8 flex items-center gap-1 font-semibold"
+                      >
+                        <Plus size={14} className="mr-1" /> Add Medicine
+                      </Button>
                     </div>
                   </>
                 ) : (
@@ -854,11 +954,10 @@ export function PrescriptionManagementPage() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20' 
+        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
             : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
-        }`}>
+          }`}>
           {toast.type === 'error' && <AlertCircle size={14} />}
           <span>{toast.message}</span>
         </div>

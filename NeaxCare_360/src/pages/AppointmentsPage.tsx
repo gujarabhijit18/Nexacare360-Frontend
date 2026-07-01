@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   listAppointmentsApi,
   createAppointmentApi,
@@ -29,12 +30,17 @@ import {
   getUpcomingAppointmentsApi,
   getCalendarAppointmentsApi,
   listPatientsApi,
-  listDoctorsApi
+  listDoctorsApi,
+  getPatientByIdApi,
+  getDoctorByIdApi
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser, refreshAppointments } = useApp();
+  const { currentUser, activeRole, refreshAppointments, patients: contextPatients, appointments: contextAppointments } = useApp();
+  const canConfirmVisit = ['admin', 'doctor'].includes(
+    (currentUser?.role || '').toLowerCase()
+  );
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Scheduled' | 'Completed' | 'Cancelled'>('All');
@@ -51,6 +57,44 @@ export const AppointmentsPage: React.FC = () => {
   // Lists for dropdown options
   const [dbPatients, setDbPatients] = useState<any[]>([]);
   const [dbDoctors, setDbDoctors] = useState<any[]>([]);
+
+  const loggedInDoctorId = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'doctor') return null;
+    const match = dbDoctors.find(
+      (d) =>
+        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+        `${d.first_name} ${d.last_name}`.toLowerCase() === (currentUser.name || '').toLowerCase()
+    );
+    return match ? String(match.id) : null;
+  }, [currentUser, dbDoctors]);
+
+  const isDocItemMatch = (item: any) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const docId = String(item.doctor_id || item.doctorId || '');
+    if (loggedInDoctorId && docId === loggedInDoctorId) return true;
+
+    const docObj = dbDoctors.find((d) => String(d.id) === docId);
+    if (docObj && (docObj.email || '').toLowerCase() === (currentUser.email || '').toLowerCase()) {
+      return true;
+    }
+
+    const docName = String(
+      item.doctorName ||
+        item.doctor_name ||
+        (item.doctor ? `${item.doctor.first_name} ${item.doctor.last_name}` : '') ||
+        ''
+    ).toLowerCase();
+    const curName = (currentUser.name || '').toLowerCase();
+    if (
+      docName &&
+      (docName.includes(curName) || curName.includes(docName.replace('dr.', '').trim()))
+    ) {
+      return true;
+    }
+
+    return false;
+  };
 
   // Selection states
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -81,8 +125,10 @@ export const AppointmentsPage: React.FC = () => {
   const [apptIdToDelete, setApptIdToDelete] = useState<string | null>(null);
 
   const [statusMessage, setStatusMessage] = useState<{
-    type: 'success' | 'error';
+    type: 'success' | 'error' | 'info';
     text: string;
+    title?: string;
+    subtitle?: string;
   } | null>(null);
 
   const showStatus = (text: string, type: 'success' | 'error' = 'success') => {
@@ -187,11 +233,7 @@ export const AppointmentsPage: React.FC = () => {
     return grid;
   };
 
-  const hours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
-  const formatHourLabel = (h: number): string => {
-    if (h === 12) return '12 PM';
-    return h > 12 ? `${h - 12} PM` : `${h} AM`;
-  };
+
 
   // Load patients and doctors on mount
   useEffect(() => {
@@ -219,50 +261,112 @@ export const AppointmentsPage: React.FC = () => {
     loadDropdownData();
   }, []);
 
+  // Fetch missing patient/doctor records referenced by appointments
+  useEffect(() => {
+    if (appointmentsList.length === 0) return;
+
+    const hydrateMissingLookups = async () => {
+      const missingPatientIds = [
+        ...new Set(
+          appointmentsList
+            .filter(
+              (appt) =>
+                appt.patientId &&
+                String(appt.patientId) !== 'undefined' &&
+                String(appt.patientId) !== 'null' &&
+                !String(appt.patientId).startsWith('P-') &&
+                (!appt.patientName || appt.patientName === 'Unknown Patient' || appt.patientName.startsWith('Patient #')) &&
+                !dbPatients.some((p) => String(p.id) === String(appt.patientId))
+            )
+            .map((appt) => String(appt.patientId))
+        ),
+      ];
+
+      const missingDoctorIds = [
+        ...new Set(
+          appointmentsList
+            .filter(
+              (appt) =>
+                appt.doctorId &&
+                String(appt.doctorId) !== 'undefined' &&
+                (!appt.doctorName || appt.doctorName === 'Unknown Doctor' || appt.doctorName.startsWith('Doctor #')) &&
+                !dbDoctors.some((d) => String(d.id) === String(appt.doctorId))
+            )
+            .map((appt) => String(appt.doctorId))
+        ),
+      ];
+
+      if (missingPatientIds.length === 0 && missingDoctorIds.length === 0) return;
+
+      const [patientResults, doctorResults] = await Promise.all([
+        Promise.allSettled(missingPatientIds.map((id) => getPatientByIdApi(id))),
+        Promise.allSettled(missingDoctorIds.map((id) => getDoctorByIdApi(id))),
+      ]);
+
+      const newPatients = patientResults
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      const newDoctors = doctorResults
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      if (newPatients.length > 0) {
+        setDbPatients((prev) => {
+          const existing = new Set(prev.map((p) => String(p.id)));
+          return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
+        });
+      }
+      if (newDoctors.length > 0) {
+        setDbDoctors((prev) => {
+          const existing = new Set(prev.map((d) => String(d.id)));
+          return [...prev, ...newDoctors.filter((d) => !existing.has(String(d.id)))];
+        });
+      }
+    };
+
+    hydrateMissingLookups();
+  }, [appointmentsList, dbPatients, dbDoctors]);
+
   // Fetch appointments data based on current page / view Type / dates
   const fetchAppointmentsData = async () => {
     setLoading(true);
     setError(null);
     try {
       let fetched: Appointment[] = [];
-      if (viewType === 'list') {
-        const params: any = {
-          page,
-          size: pageSize,
-        };
-        const res = await listAppointmentsApi(params);
-        if (res?.success && res?.data) {
-          fetched = (res.data.items || []).map((item: any) => mapApiAppointmentToFrontend(item));
-          setTotalPages(res.data.pages || 1);
-          setTotalItems(res.data.total || 0);
-        } else {
-          setError(res?.message || 'Failed to fetch appointments.');
-        }
+      
+      // Calendar/grid/list views range
+      let start: Date;
+      let end: Date;
+      if (viewType === 'week') {
+        start = currentWeekStart;
+        end = new Date(currentWeekStart);
+        end.setDate(end.getDate() + 6);
       } else {
-        // Calendar/grid views range
-        let start: Date;
-        let end: Date;
-        if (viewType === 'week') {
-          start = currentWeekStart;
-          end = new Date(currentWeekStart);
-          end.setDate(end.getDate() + 6);
-        } else {
-          const grid = getMonthDays(currentMonthDate);
-          start = grid[0].date;
-          end = grid[grid.length - 1].date;
-        }
-
-        const res = await getCalendarAppointmentsApi({
-          start_date: formatDateString(start),
-          end_date: formatDateString(end),
-        });
-
-        if (res?.success && res?.data) {
-          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item));
-        } else {
-          setError(res?.message || 'Failed to fetch calendar data.');
-        }
+        // Both month and list views fetch the current month date range
+        const grid = getMonthDays(currentMonthDate);
+        start = grid[0].date;
+        end = grid[grid.length - 1].date;
       }
+
+      const calParams: any = {
+        start_date: formatDateString(start),
+        end_date: formatDateString(end),
+      };
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        calParams.doctor_id = loggedInDoctorId;
+      }
+      const res = await getCalendarAppointmentsApi(calParams);
+
+      if (res?.success && res?.data) {
+        const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+        fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+      } else {
+        setError(res?.message || 'Failed to fetch appointments.');
+      }
+      
       setAppointmentsList(fetched);
     } catch (err: any) {
       setError(err?.message || 'An error occurred while fetching appointments.');
@@ -276,22 +380,35 @@ export const AppointmentsPage: React.FC = () => {
     try {
       const todayRes = await getTodayAppointmentsApi();
       if (todayRes?.success && todayRes?.data) {
-        setTodayCount(todayRes.data.length);
+        const filtered = todayRes.data.filter((item: any) => isDocItemMatch(item));
+        setTodayCount(filtered.length);
       }
 
-      const upcomingRes = await getUpcomingAppointmentsApi({ limit: 20 });
+      const upcomingRes = await getUpcomingAppointmentsApi({ limit: currentUser?.role === 'doctor' ? 100 : 20 });
       if (upcomingRes?.success && upcomingRes?.data) {
-        setUpcomingCount(upcomingRes.data.length);
+        const filtered = upcomingRes.data.filter((item: any) => isDocItemMatch(item));
+        setUpcomingCount(filtered.length);
       }
     } catch (err) {
       console.error('Failed to fetch counts:', err);
     }
   };
 
+  // Keep currentMonthDate in sync with selectedDate when in list view
+  useEffect(() => {
+    if (viewType === 'list') {
+      const yearStr = selectedDate.getFullYear();
+      const monthStr = selectedDate.getMonth();
+      if (currentMonthDate.getFullYear() !== yearStr || currentMonthDate.getMonth() !== monthStr) {
+        setCurrentMonthDate(new Date(yearStr, monthStr, 1));
+      }
+    }
+  }, [selectedDate, viewType, currentMonthDate]);
+
   useEffect(() => {
     fetchAppointmentsData();
     fetchCounts();
-  }, [viewType, page, pageSize, currentWeekStart, currentMonthDate]);
+  }, [viewType, page, pageSize, currentWeekStart, currentMonthDate, loggedInDoctorId]);
 
   // Operations handlers
   const handleBook = async (e: React.FormEvent) => {
@@ -536,13 +653,65 @@ export const AppointmentsPage: React.FC = () => {
     [dbPatients, dbDoctors]
   );
 
-  const enrichedAppointments = useMemo(
-    () => enrichAppointmentsWithNames(appointmentsList, nameLookups),
-    [appointmentsList, nameLookups]
-  );
+  const enrichedAppointments = useMemo(() => {
+    const enriched = enrichAppointmentsWithNames(appointmentsList, nameLookups);
+    return enriched.map((appt) => {
+      let resolvedPatientName = appt.patientName;
+
+      if (!resolvedPatientName || resolvedPatientName === 'Unknown Patient' || resolvedPatientName.startsWith('Patient #')) {
+        // 1. Try to find the patient in contextPatients by id
+        const pid = String(appt.patientId || '');
+        if (pid && pid !== 'undefined' && pid !== 'null') {
+          const ctxPat = contextPatients?.find((p: any) => String(p.id) === pid || String(p.dbId) === pid);
+          if (ctxPat && ctxPat.name) {
+            resolvedPatientName = ctxPat.name;
+          }
+        }
+      }
+
+      if (!resolvedPatientName || resolvedPatientName === 'Unknown Patient' || resolvedPatientName.startsWith('Patient #')) {
+        // 2. Try to find matching appointment in contextAppointments by date, time, and doctor name
+        const cleanTime = (t: string) => (t || '').toLowerCase().replace(/\s+/g, '').replace(/:00$/, '');
+        const apptTime = cleanTime(appt.time);
+        const apptDate = appt.date;
+
+        const matchedCtxAppt = contextAppointments?.find((a: any) => {
+          const dateMatch = a.date === apptDate;
+          const timeMatch = cleanTime(a.time) === apptTime;
+          const docMatch = (a.doctorName || '').toLowerCase().includes((appt.doctorName || '').toLowerCase()) ||
+                           (appt.doctorName || '').toLowerCase().includes((a.doctorName || '').toLowerCase());
+          return dateMatch && timeMatch && docMatch;
+        });
+
+        if (matchedCtxAppt && matchedCtxAppt.patientName && matchedCtxAppt.patientName !== 'Unknown Patient') {
+          resolvedPatientName = matchedCtxAppt.patientName;
+        }
+      }
+
+      return {
+        ...appt,
+        patientName: resolvedPatientName
+      };
+    });
+  }, [appointmentsList, nameLookups, contextPatients, contextAppointments]);
+
+  // Keep open details panel in sync when patient/doctor names are resolved
+  useEffect(() => {
+    if (!selectedApptDetails) return;
+    const updated = enrichedAppointments.find((a) => a.id === selectedApptDetails.id);
+    if (
+      updated &&
+      (updated.patientName !== selectedApptDetails.patientName ||
+        updated.doctorName !== selectedApptDetails.doctorName)
+    ) {
+      setSelectedApptDetails(updated);
+    }
+  }, [enrichedAppointments, selectedApptDetails]);
 
   const filteredAppts = useMemo(() => {
     return enrichedAppointments.filter(a => {
+      if (!isDocItemMatch(a)) return false;
+
       const matchesSearch = a.patientName.toLowerCase().includes(search.toLowerCase()) ||
         a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
         a.specialty.toLowerCase().includes(search.toLowerCase()) ||
@@ -550,7 +719,37 @@ export const AppointmentsPage: React.FC = () => {
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
       return matchesSearch && matchesFilter;
     });
-  }, [enrichedAppointments, search, statusFilter]);
+  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser]);
+
+  const listAppts = useMemo(() => {
+    const cellDateStr = formatDateString(selectedDate);
+    return filteredAppts.filter((appt) => appt.date === cellDateStr);
+  }, [filteredAppts, selectedDate]);
+
+  const displayTotalItems = currentUser?.role === 'doctor' || viewType === 'list' ? listAppts.length : (totalItems || appointmentsList.length);
+  const displayTotalPages = currentUser?.role === 'doctor' || viewType === 'list' ? 1 : totalPages;
+
+  const hours = useMemo(() => {
+    const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    const extraHours = new Set<number>(baseHours);
+    
+    // Find all hours that have appointments in the current week range
+    filteredAppts.forEach((appt) => {
+      const apptDateStr = appt.date;
+      const isWithinWeek = weekDays.some(day => formatDateString(day) === apptDateStr);
+      if (isWithinWeek) {
+        extraHours.add(parseAppointmentHour(appt.time));
+      }
+    });
+    
+    return Array.from(extraHours).sort((a, b) => a - b);
+  }, [filteredAppts, currentWeekStart]);
+
+  const formatHourLabel = (h: number): string => {
+    if (h === 0) return '12 AM';
+    if (h === 12) return '12 PM';
+    return h > 12 ? `${h - 12} PM` : `${h} AM`;
+  };
 
   const reportInfo = useMemo(() => {
     if (!selectedApptDetails) return null;
@@ -600,19 +799,19 @@ export const AppointmentsPage: React.FC = () => {
             Refresh
           </button>
           <button
-            onClick={() => navigate(`/${currentUser?.role}/confirm-visit-list`)}
+            onClick={() => navigate(`/${activeRole}/confirm-visit-list`)}
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
           >
             <Check size={12} />
             Confirm Visit List
           </button>
-          <button
+          {/* <button
             onClick={() => setShowAddModal(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
           >
             <Plus size={14} />
             Book Slot
-          </button>
+          </button> */}
         </div>
       </div>
 
@@ -656,7 +855,7 @@ export const AppointmentsPage: React.FC = () => {
           </div>
           <div className="min-w-0">
             <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total (Current Filtered View)</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{totalItems || appointmentsList.length}</h3>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{displayTotalItems}</h3>
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
@@ -695,6 +894,10 @@ export const AppointmentsPage: React.FC = () => {
                   const d = new Date(currentMonthDate);
                   d.setMonth(d.getMonth() - 1);
                   setCurrentMonthDate(d);
+                } else if (viewType === 'list') {
+                  const d = new Date(selectedDate);
+                  d.setDate(d.getDate() - 1);
+                  setSelectedDate(d);
                 }
               }}
               className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
@@ -727,6 +930,10 @@ export const AppointmentsPage: React.FC = () => {
                   const d = new Date(currentMonthDate);
                   d.setMonth(d.getMonth() + 1);
                   setCurrentMonthDate(d);
+                } else if (viewType === 'list') {
+                  const d = new Date(selectedDate);
+                  d.setDate(d.getDate() + 1);
+                  setSelectedDate(d);
                 }
               }}
               className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
@@ -746,6 +953,8 @@ export const AppointmentsPage: React.FC = () => {
                   return end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
                 })()}
               </>
+            ) : viewType === 'list' ? (
+              selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
             ) : (
               currentMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
             )}
@@ -942,7 +1151,18 @@ export const AppointmentsPage: React.FC = () => {
                   key={idx}
                   onClick={() => {
                     setSelectedDate(cell.date);
-                    setSelectedDateForPopup(cell.date);
+                    const cellDateStr = formatDateString(cell.date);
+                    const cellAppts = filteredAppts.filter((appt) => appt.date === cellDateStr);
+                    if (cellAppts.length === 0) {
+                      setStatusMessage({
+                        type: 'info',
+                        title: 'Notice',
+                        subtitle: 'No appointments',
+                        text: 'There are no appointments scheduled for this date.'
+                      });
+                    } else {
+                      setSelectedDateForPopup(cell.date);
+                    }
                   }}
                   className={`min-h-[105px] p-3 bg-white border rounded-xl flex flex-col justify-between transition-all hover:bg-slate-50/50 hover:border-indigo-400 hover:shadow-md cursor-pointer ${!cell.currentMonth ? 'opacity-40' : ''
                     } ${isSelected
@@ -994,11 +1214,11 @@ export const AppointmentsPage: React.FC = () => {
       {/* List (Table) View */}
       {!loading && viewType === 'list' && (
         <div className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {filteredAppts.length === 0 ? (
+          {listAppts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-500">
               <Calendar size={48} className="text-slate-300 mb-2" />
-              <p className="text-sm font-bold">No appointments found</p>
-              <p className="text-xs text-slate-400">Try adjusting your filters or book a new slot.</p>
+              <p className="text-sm font-bold">No appointments scheduled for this date</p>
+              <p className="text-xs text-slate-400">There are no slots booked for this day.</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -1016,7 +1236,7 @@ export const AppointmentsPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredAppts.map((appt) => (
+                  {listAppts.map((appt) => (
                     <tr key={appt.id} className="hover:bg-slate-50/40 transition-colors">
                       <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
                       <td className="py-4 px-4">
@@ -1067,29 +1287,15 @@ export const AppointmentsPage: React.FC = () => {
                 </tbody>
               </table>
 
-              {/* Pagination Controls */}
-              {totalPages > 1 && (
-                <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-100">
-                  <span className="text-slate-500 text-xs">
-                    Showing Page {page} of {totalPages} ({totalItems} items)
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      disabled={page <= 1}
-                      onClick={() => setPage(p => Math.max(p - 1, 1))}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      disabled={page >= totalPages}
-                      onClick={() => setPage(p => Math.min(p + 1, totalPages))}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
+              {displayTotalItems > 0 && (
+                <Pagination
+                  page={page}
+                  totalPages={displayTotalPages}
+                  totalItems={displayTotalItems}
+                  pageSize={pageSize}
+                  onPageChange={setPage}
+                  className="mt-0 border-t-0 bg-transparent px-0"
+                />
               )}
             </div>
           )}
@@ -1195,17 +1401,8 @@ export const AppointmentsPage: React.FC = () => {
 
               <div className="flex gap-2 border-t border-slate-100 pt-3">
                 <button
-                  onClick={() => {
-                    setShowAddModal(true);
-                    setSelectedDateForPopup(null);
-                  }}
-                  className="flex-1 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white font-bold text-xs shadow-md shadow-indigo-500/10 cursor-pointer transition-colors"
-                >
-                  Book Appointment
-                </button>
-                <button
                   onClick={() => setSelectedDateForPopup(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer transition-colors"
+                  className="flex-1 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer transition-colors"
                 >
                   Close
                 </button>
@@ -1382,7 +1579,9 @@ export const AppointmentsPage: React.FC = () => {
               )}
 
               <div className="flex flex-wrap gap-2 pt-1">
-                {selectedApptDetails.status === 'Scheduled' && (
+                {canConfirmVisit && 
+                  selectedApptDetails.status === 'Scheduled' && 
+                  selectedApptDetails.date <= formatDateString(new Date()) && (
                   <button
                     onClick={() => handleConfirm(selectedApptDetails.id)}
                     className="flex-1 min-w-[100px] py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
@@ -1449,7 +1648,7 @@ export const AppointmentsPage: React.FC = () => {
       </AnimatePresence>
 
       {/* Schedulers Booker Modal - Clean Light UI */}
-      <AnimatePresence>
+      {/* <AnimatePresence>
         {showAddModal && (
           <>
             <motion.div
@@ -1575,7 +1774,7 @@ export const AppointmentsPage: React.FC = () => {
             </motion.div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence> */}
 
       {/* Reschedule Modal */}
       <AnimatePresence>
@@ -1840,20 +2039,24 @@ export const AppointmentsPage: React.FC = () => {
               className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-[90] shadow-2xl"
             >
               <div className="flex items-center gap-3 mb-4">
-                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
-                  }`}>
+                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${
+                  statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' :
+                  statusMessage.type === 'info' ? 'bg-indigo-50 text-indigo-600' : 'bg-rose-50 text-rose-600'
+                }`}>
                   {statusMessage.type === 'success' ? (
                     <Check className="h-5 w-5" />
+                  ) : statusMessage.type === 'info' ? (
+                    <Calendar className="h-5 w-5" />
                   ) : (
                     <AlertTriangle className="h-5 w-5" />
                   )}
                 </div>
                 <div>
                   <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                    {statusMessage.type === 'success' ? 'Success' : 'Error'}
+                    {statusMessage.title || (statusMessage.type === 'success' ? 'Success' : 'Error')}
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {statusMessage.type === 'success' ? 'Operation completed.' : 'Operation failed.'}
+                    {statusMessage.subtitle || (statusMessage.type === 'success' ? 'Operation completed.' : 'Operation failed.')}
                   </p>
                 </div>
               </div>
@@ -1866,10 +2069,11 @@ export const AppointmentsPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setStatusMessage(null)}
-                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${statusMessage.type === 'success'
-                      ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
-                      : 'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
-                      }`}
+                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${
+                      statusMessage.type === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' :
+                      statusMessage.type === 'info' ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20' :
+                      'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
+                    }`}
                   >
                     OK
                   </button>

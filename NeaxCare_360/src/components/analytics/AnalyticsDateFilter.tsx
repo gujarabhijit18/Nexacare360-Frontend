@@ -1,0 +1,62 @@
+import { CalendarRange } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import type { AnalyticsDateRange } from '@/types/analytics';
+
+interface AnalyticsDateFilterProps {
+  label?: string;
+  value: AnalyticsDateRange;
+  onChange: (range: AnalyticsDateRange) => void;
+  onApply: () => void;
+  isApplying?: boolean;
+  className?: string;
+}
+
+export function AnalyticsDateFilter({
+  label = 'Date Range',
+  value,
+  onChange,
+  onApply,
+  isApplying = false,
+  className,
+}: AnalyticsDateFilterProps) {
+  return (
+    <div
+      className={cn(
+        'flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center',
+        className
+      )}
+    >
+      <div className="flex items-center gap-2 text-slate-700">
+        <CalendarRange className="h-4 w-4 text-indigo-600" />
+        <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
+      </div>
+      <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="space-y-1.5">
+          <span className="text-[11px] font-medium text-slate-400">Start Date</span>
+          <Input
+            type="date"
+            value={value.start_date ?? ''}
+            onChange={(event) =>
+              onChange({ ...value, start_date: event.target.value || undefined })
+            }
+          />
+        </label>
+        <label className="space-y-1.5">
+          <span className="text-[11px] font-medium text-slate-400">End Date</span>
+          <Input
+            type="date"
+            value={value.end_date ?? ''}
+            onChange={(event) =>
+              onChange({ ...value, end_date: event.target.value || undefined })
+            }
+          />
+        </label>
+      </div>
+      <Button type="button" size="sm" className="h-10 shrink-0" onClick={onApply} disabled={isApplying}>
+        Apply Range
+      </Button>
+    </div>
+  );
+}

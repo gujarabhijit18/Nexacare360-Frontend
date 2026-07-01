@@ -3,7 +3,7 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status }: StatusBadgeProps) {
-  const key = status.toLowerCase();
+  const key = String(status || '').toLowerCase();
   const cls =
     key.includes('paid') ||
     key.includes('active') ||
@@ -18,7 +18,7 @@ export function StatusBadge({ status }: StatusBadgeProps) {
 
   return (
     <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}>
-      {status}
+      {status || ''}
     </span>
   );
 }

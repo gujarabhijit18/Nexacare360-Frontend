@@ -21,17 +21,40 @@ export interface Appointment {
 }
 
 export interface AppointmentNameLookups {
-  patientsById?: Record<string, { first_name?: string; last_name?: string }>;
-  doctorsById?: Record<string, { first_name?: string; last_name?: string; specialization?: string }>;
+  patientsById?: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string }>;
+  doctorsById?: Record<string, { first_name?: string; last_name?: string; full_name?: string; name?: string; specialization?: string }>;
 }
 
-function formatPatientName(person: { first_name?: string; last_name?: string }): string {
-  return `${person.first_name || ''} ${person.last_name || ''}`.trim();
+type PersonLike = {
+  first_name?: string;
+  last_name?: string;
+  full_name?: string;
+  name?: string;
+};
+
+function formatPatientName(person: PersonLike): string {
+  const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
+  return fromParts || person.full_name || person.name || '';
 }
 
-function formatDoctorName(person: { first_name?: string; last_name?: string }): string {
+function formatDoctorName(person: PersonLike): string {
   const name = formatPatientName(person);
-  return name ? `Dr. ${name}` : '';
+  return name ? (name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`) : '';
+}
+
+function resolvePersonDisplayName(
+  person: PersonLike | undefined,
+  label: 'Patient' | 'Doctor',
+  id?: string | number
+): string {
+  if (person) {
+    const raw = label === 'Doctor' ? formatDoctorName(person) : formatPatientName(person);
+    if (raw) return raw;
+  }
+  if (id && String(id) !== 'undefined') {
+    return `${label} #${id}`;
+  }
+  return `Unknown ${label}`;
 }
 
 export function buildAppointmentNameLookups(
@@ -58,20 +81,25 @@ export function enrichAppointmentsWithNames(
   if (!lookups.patientsById && !lookups.doctorsById) return appointments;
 
   return appointments.map((appt) => {
-    let { patientName, doctorName, specialty } = appt;
-
     const patient = lookups.patientsById?.[appt.patientId];
-    if (patient) {
-      const name = formatPatientName(patient);
-      if (name) patientName = name;
-    }
-
     const doctor = appt.doctorId ? lookups.doctorsById?.[appt.doctorId] : undefined;
-    if (doctor) {
-      const name = formatDoctorName(doctor);
-      if (name) doctorName = name;
-      if (doctor.specialization) specialty = doctor.specialization;
-    }
+
+    const patientName = patient
+      ? resolvePersonDisplayName(patient, 'Patient', appt.patientId)
+      : appt.patientName && appt.patientName !== 'Unknown Patient'
+        ? appt.patientName
+        : resolvePersonDisplayName(undefined, 'Patient', appt.patientId);
+
+    const doctorName = doctor
+      ? resolvePersonDisplayName(doctor, 'Doctor', appt.doctorId)
+      : appt.doctorName && appt.doctorName !== 'Unknown Doctor'
+        ? appt.doctorName
+        : resolvePersonDisplayName(undefined, 'Doctor', appt.doctorId);
+
+    const specialty =
+      doctor?.specialization ||
+      appt.specialty ||
+      'General Medicine';
 
     return { ...appt, patientName, doctorName, specialty };
   });
@@ -109,6 +137,8 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
       patientName = formatPatientName(item.patient);
     } else if (item.patient_name) {
       patientName = String(item.patient_name).trim();
+    } else if (item.patient_full_name) {
+      patientName = String(item.patient_full_name).trim();
     } else if (lookups?.patientsById?.[String(item.patient_id)]) {
       patientName = formatPatientName(lookups.patientsById[String(item.patient_id)]);
     }
@@ -157,8 +187,8 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     id: String(item.id),
     patientId: String(item.patient_id),
     doctorId: String(item.doctor_id),
-    patientName: patientName || 'Unknown Patient',
-    doctorName: doctorName || 'Unknown Doctor',
+    patientName: patientName || resolvePersonDisplayName(undefined, 'Patient', item.patient_id),
+    doctorName: doctorName || resolvePersonDisplayName(undefined, 'Doctor', item.doctor_id),
     specialty: specialty,
     date: item.appointment_date || item.date || '',
     time: timeStr,

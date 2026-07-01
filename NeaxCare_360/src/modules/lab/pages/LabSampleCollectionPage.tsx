@@ -7,6 +7,12 @@ import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 
+const isScanOrRay = (type: string) => {
+  if (!type) return false;
+  const t = type.toLowerCase();
+  return t.includes('x-ray') || t.includes('x ray') || t.includes('mri') || t.includes('ct scan');
+};
+
 export function LabSampleCollectionPage() {
   const { samples, collectSample, updateSampleStatus, refreshOrders, loading } = useLab();
 
@@ -191,6 +197,7 @@ export function LabSampleCollectionPage() {
                         onClick={() => {
                           setSelectedSample(row);
                           setSampleType(row.sampleType);
+                          setQuantity(row.quantity || (isScanOrRay(row.sampleType) ? '1 Scan' : '5 mL'));
                           setShowCollectModal(true);
                         }}
                         className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
@@ -262,7 +269,15 @@ export function LabSampleCollectionPage() {
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={sampleType}
-                    onChange={(e) => setSampleType(e.target.value as any)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSampleType(val as any);
+                      if (isScanOrRay(val)) {
+                        setQuantity('1 Scan');
+                      } else if (quantity === '1 Scan') {
+                        setQuantity('5 mL');
+                      }
+                    }}
                   >
                     <option className="bg-[#0b0f19]" value="Blood">Blood</option>
                     <option className="bg-[#0b0f19]" value="Urine">Urine</option>
@@ -281,11 +296,12 @@ export function LabSampleCollectionPage() {
                   <div className="space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400">Quantity / Volume</label>
                     <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white disabled:opacity-50 disabled:cursor-not-allowed"
                       placeholder="E.g., 5 mL or 2 tubes"
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
-                      required
+                      required={!isScanOrRay(sampleType)}
+                      disabled={isScanOrRay(sampleType)}
                     />
                   </div>
                   <div className="space-y-1">

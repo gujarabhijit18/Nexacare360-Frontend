@@ -57,6 +57,7 @@ export interface Invoice {
   paymentMethod: 'Cash' | 'Card' | 'UPI';
   paymentStatus: InvoiceStatus;
   date: string;
+  discount?: number;
 }
 
 export interface Supplier {

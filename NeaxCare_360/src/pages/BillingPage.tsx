@@ -91,6 +91,9 @@ interface Bill {
   gstRate?: number;
   discount_rate?: number;
   discountRate?: number;
+  discount_percent?: number;
+  discount_amount?: number;
+  discountAmount?: number;
   insurance?: string;
   created_at?: string;
   createdAt?: string;
@@ -111,6 +114,7 @@ export const BillingPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
@@ -156,6 +160,7 @@ export const BillingPage: React.FC = () => {
   // CREATE BILL FORM STATES
   const [newBillPatientId, setNewBillPatientId] = useState('');
   const [newBillDueDate, setNewBillDueDate] = useState('');
+  const [newBillDueDateError, setNewBillDueDateError] = useState<string | null>(null);
   const [newBillNotes, setNewBillNotes] = useState('');
   const [newBillGstRate, setNewBillGstRate] = useState(18);
   const [newBillDiscount, setNewBillDiscount] = useState(0);
@@ -193,6 +198,12 @@ export const BillingPage: React.FC = () => {
       setToast(null);
     }, 4000);
   };
+
+  const todayDateString = useMemo(() => {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    return now.toISOString().split('T')[0];
+  }, []);
 
   // Helper Formatter
   const formatCurrency = (amount: number | string | undefined) => {
@@ -244,6 +255,14 @@ export const BillingPage: React.FC = () => {
 
   // Fetch Bills List
   const fetchBills = useCallback(async () => {
+    if (startDate && endDate && startDate > endDate) {
+      const validationMsg = 'From Date cannot be greater than To Date.';
+      setDateRangeError(validationMsg);
+      setErrorBills(validationMsg);
+      return;
+    }
+
+    setDateRangeError(null);
     setLoadingBills(true);
     setErrorBills(null);
     try {
@@ -253,10 +272,6 @@ export const BillingPage: React.FC = () => {
         sort_by: sortBy,
         sort_order: sortOrder,
       };
-      if (searchQuery.trim()) {
-        params.q = searchQuery.trim();
-        params.search = searchQuery.trim();
-      }
       if (statusFilter !== 'All') {
         params.status = statusFilter;
       }
@@ -364,7 +379,7 @@ export const BillingPage: React.FC = () => {
   // Sync edit modal fields when bill detail is loaded
   useEffect(() => {
     if (selectedBillDetail) {
-      setEditDiscount(selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0);
+      setEditDiscount(selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0);
       setEditNotes(selectedBillDetail.notes ?? '');
       setEditStatus(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending');
     }
@@ -395,12 +410,13 @@ export const BillingPage: React.FC = () => {
     const discountAmount = newBillDiscountType === 'percentage'
       ? subtotal * (Number(newBillDiscount) / 100)
       : Number(newBillDiscount);
-    const postDiscountSubtotal = Math.max(0, subtotal - discountAmount);
 
-    let computedGstAmount = 0;
-    computedGstAmount = postDiscountSubtotal * (Number(newBillGstRate) / 100);
+    const computedGstAmount = newBillItems.reduce((sum, item) => {
+      const itemSub = Number(item.quantity) * Number(item.unit_price);
+      return sum + (itemSub * (Number(item.gst_rate) / 100));
+    }, 0);
 
-    const grandTotal = postDiscountSubtotal + computedGstAmount;
+    const grandTotal = Math.max(0, subtotal + computedGstAmount - discountAmount);
     return { subtotal, discountAmount, gstAmount: computedGstAmount, grandTotal };
   }, [newBillItems, newBillDiscount, newBillDiscountType, newBillGstRate]);
 
@@ -435,24 +451,44 @@ export const BillingPage: React.FC = () => {
       triggerToast('Please select a patient', 'error');
       return;
     }
+    const effectiveDueDate = newBillDueDate || todayDateString;
+    if (effectiveDueDate < todayDateString) {
+      const msg = 'Due Date cannot be earlier than today.';
+      setNewBillDueDateError(msg);
+      triggerToast(msg, 'error');
+      return;
+    }
     if (newBillItems.some((item) => !item.description.trim() || Number(item.unit_price) < 0 || Number(item.quantity) <= 0)) {
       triggerToast('Please verify all items have descriptions, valid quantity, and price', 'error');
       return;
     }
 
+    setNewBillDueDateError(null);
     setSubmittingBill(true);
     try {
+      const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
+      const discountPercent = newBillDiscountType === 'percentage'
+        ? Number(newBillDiscount)
+        : subtotal > 0 ? (Number(newBillDiscount) / subtotal) * 100 : 0;
+      const discountAmount = newBillDiscountType === 'amount'
+        ? Number(newBillDiscount)
+        : subtotal * (Number(newBillDiscount) / 100);
+
       const payload = {
         patient_id: newBillPatientId,
         patientId: newBillPatientId,
-        due_date: newBillDueDate || new Date().toISOString().split('T')[0],
-        dueDate: newBillDueDate || new Date().toISOString().split('T')[0],
+        due_date: effectiveDueDate,
+        dueDate: effectiveDueDate,
         notes: newBillNotes,
         gst_rate: Number(newBillGstRate),
         gstRate: Number(newBillGstRate),
-        discount_rate: Number(newBillDiscount),
-        discountRate: Number(newBillDiscount),
-        discount: Number(newBillDiscount),
+        discount_rate: discountPercent,
+        discountRate: discountPercent,
+        discount: discountPercent,
+        discount_percent: discountPercent,
+        discountPercent: discountPercent,
+        discount_amount: discountAmount,
+        discountAmount: discountAmount,
         insurance: newBillInsurance,
         items: newBillItems.map((item) => ({
           description: item.description,
@@ -473,6 +509,7 @@ export const BillingPage: React.FC = () => {
       // Reset form
       setNewBillPatientId('');
       setNewBillDueDate('');
+      setNewBillDueDateError(null);
       setNewBillNotes('');
       setNewBillGstRate(18);
       setNewBillDiscount(0);
@@ -496,10 +533,19 @@ export const BillingPage: React.FC = () => {
 
     setSubmittingEdit(true);
     try {
+      const items = selectedBillDetail?.items ?? [];
+      const subtotal = items.reduce((sum: any, item: any) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
+      const discountPercent = Number(editDiscount);
+      const discountAmount = subtotal * (discountPercent / 100);
+
       const payload = {
-        discount_rate: Number(editDiscount),
-        discountRate: Number(editDiscount),
-        discount: Number(editDiscount),
+        discount_rate: discountPercent,
+        discountRate: discountPercent,
+        discount: discountPercent,
+        discount_percent: discountPercent,
+        discountPercent: discountPercent,
+        discount_amount: discountAmount,
+        discountAmount: discountAmount,
         notes: editNotes,
         status: editStatus,
       };
@@ -662,6 +708,28 @@ export const BillingPage: React.FC = () => {
     return `${first} ${last}`.trim();
   };
 
+  const visibleBills = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return bills;
+
+    return bills.filter((bill) => {
+      const billIdStr = String(bill.id ?? '');
+      const billNum = String(
+        bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr
+      ).toLowerCase();
+      const patientId = String(bill.patient_id ?? bill.patientId ?? '').toLowerCase();
+      const patientNameFromBill = String(bill.patient_name ?? bill.patientName ?? '').toLowerCase();
+      const patientDisplay = getPatientDisplay(bill.patient_id ?? bill.patientId).toLowerCase();
+
+      return (
+        billNum.includes(query) ||
+        patientId.includes(query) ||
+        patientNameFromBill.includes(query) ||
+        patientDisplay.includes(query)
+      );
+    });
+  }, [bills, searchQuery, patientsList]);
+
   const getStatusBadgeStyle = (statusStr: string | undefined) => {
     const s = (statusStr || 'Pending').toLowerCase().replace(/\s+/g, '');
     if (s === 'paid') return 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400';
@@ -700,7 +768,7 @@ export const BillingPage: React.FC = () => {
           title="Billing & Payment Ledger"
           subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
         />
-        <div className="flex flex-wrap gap-3 w-full md:w-auto">
+        <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
           <button
             onClick={() => {
               fetchRevenueSummary();
@@ -708,10 +776,11 @@ export const BillingPage: React.FC = () => {
               fetchReports();
               triggerToast('Data refreshed from APIs', 'success');
             }}
-            className="flex items-center justify-center p-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 transition-all cursor-pointer"
-            title="Refresh All Data"
+            disabled={loadingBills || loadingSummary || loadingReports}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={12} className={(loadingBills || loadingSummary || loadingReports) ? 'animate-spin' : ''} />
+            Refresh
           </button>
           <button
             onClick={() => setShowCreateModal(true)}
@@ -815,7 +884,7 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Bills</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {revenueSummary?.pending_bills ?? revenueSummary?.pendingBills ?? 0}
+                      {revenueSummary?.pending_bills ?? revenueSummary?.pendingBills ?? revenueSummary?.pending_count ?? revenueSummary?.pendingCount ?? 0}
                     </h3>
                     <span className="text-[9px] text-slate-500 font-medium">Unpaid invoices count</span>
                   </div>
@@ -829,7 +898,7 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Overdue Bills</p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
-                      {revenueSummary?.overdue_bills ?? revenueSummary?.overdueBills ?? 0}
+                      {revenueSummary?.overdue_bills ?? revenueSummary?.overdueBills ?? revenueSummary?.overdue_count ?? revenueSummary?.overdueCount ?? 0}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
                       <AlertCircle size={10} /> Action required
@@ -954,10 +1023,10 @@ export const BillingPage: React.FC = () => {
             className="space-y-5"
           >
             {/* Filters Bar */}
-            <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+            <div className="p-4 pr-6 md:pr-10 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-3 md:gap-4 items-start md:items-center">
 
               {/* Search */}
-              <div className="relative flex-1 min-w-[200px]">
+              <div className="relative flex-1 min-w-[240px]">
                 <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
                 <input
                   type="text"
@@ -967,12 +1036,26 @@ export const BillingPage: React.FC = () => {
                     setSearchQuery(e.target.value);
                     setPage(1);
                   }}
-                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
+                  className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-9 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all font-medium"
                 />
+                {searchQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setPage(1);
+                    }}
+                    className="absolute right-2.5 top-2.5 p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all cursor-pointer"
+                    aria-label="Clear search"
+                    title="Clear search"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
               </div>
 
               {/* Status Filter */}
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 whitespace-nowrap">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Status</span>
                 <select
                   value={statusFilter}
@@ -992,29 +1075,36 @@ export const BillingPage: React.FC = () => {
               </div>
 
               {/* Date Filters */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date Range</span>
-                <div className="flex items-center gap-1.5">
+              <div className="flex flex-col gap-1.5 min-w-[300px] md:mr-6">
+                <div className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date Range</span>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <input
                     type="date"
                     value={startDate}
                     onChange={(e) => {
+                      setDateRangeError(null);
                       setStartDate(e.target.value);
                       setPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-[140px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                   <span className="text-slate-500 text-xs">to</span>
                   <input
                     type="date"
                     value={endDate}
                     onChange={(e) => {
+                      setDateRangeError(null);
                       setEndDate(e.target.value);
                       setPage(1);
                     }}
-                    className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className="w-[140px] bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
+                {dateRangeError && (
+                  <p className="w-full text-[11px] font-semibold text-rose-600">{dateRangeError}</p>
+                )}
               </div>
 
               {/* Clear button */}
@@ -1025,6 +1115,7 @@ export const BillingPage: React.FC = () => {
                     setStatusFilter('All');
                     setStartDate('');
                     setEndDate('');
+                    setDateRangeError(null);
                     setPage(1);
                   }}
                   className="text-xs text-rose-600 hover:text-rose-700 font-bold transition-all ml-auto flex items-center gap-1 cursor-pointer"
@@ -1054,7 +1145,7 @@ export const BillingPage: React.FC = () => {
                     Retry Fetching
                   </button>
                 </div>
-              ) : bills.length === 0 ? (
+              ) : visibleBills.length === 0 ? (
                 <div className="py-20 flex flex-col items-center justify-center space-y-3 text-slate-500">
                   <Wallet size={40} className="stroke-1" />
                   <p className="text-xs italic">No invoice records match the current filters.</p>
@@ -1077,7 +1168,7 @@ export const BillingPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {bills.map((bill) => {
+                        {visibleBills.map((bill) => {
                           const billIdStr = String(bill.id);
                           const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
                           const patId = bill.patient_id ?? bill.patientId;
@@ -1279,9 +1370,16 @@ export const BillingPage: React.FC = () => {
                         <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-3">
                           <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Method Share</h5>
                           <div className="space-y-2">
-                            {Object.entries(dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {
-                              Cash: 0, Card: 0, UPI: 0, 'Bank Transfer': 0
-                            }).map(([method, val]: [string, any]) => {
+                            {(() => {
+                              const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
+                              const merged = {
+                                Cash: methods.Cash ?? methods.cash ?? 0,
+                                Card: methods.Card ?? methods.card ?? 0,
+                                UPI: methods.UPI ?? methods.upi ?? 0,
+                                'Bank Transfer': methods['Bank Transfer'] ?? methods.bankTransfer ?? methods.bank_transfer ?? 0
+                              };
+                              return Object.entries(merged);
+                            })().map(([method, val]: [string, any]) => {
                               const amt = Number(val || 0);
                               const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
                               const pct = total > 0 ? Math.min(100, Math.round((amt / total) * 100)) : 0;
@@ -1330,13 +1428,13 @@ export const BillingPage: React.FC = () => {
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Pending Amount</span>
                           <p className="text-lg font-bold text-amber-600">
-                            {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? 0)}
+                            {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
                           <p className="text-lg font-bold text-rose-600">
-                            {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)}
+                            {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
@@ -1396,13 +1494,13 @@ export const BillingPage: React.FC = () => {
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Pending Amount</span>
                           <p className="text-lg font-bold text-amber-600">
-                            {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? 0)}
+                            {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
                           <p className="text-lg font-bold text-rose-600">
-                            {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)}
+                            {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
@@ -1642,17 +1740,16 @@ export const BillingPage: React.FC = () => {
 
                       {(() => {
                         const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
-                        const discountRate = selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
+                        const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
                         const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
                         const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
 
                         const items = selectedBillDetail.items ?? [];
                         const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-                        const estDiscount = estSubtotal * (Number(discountRate) / 100);
+                        const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
                         const estGST = items.reduce((sum, item) => {
                           const itemSub = Number(item.quantity) * Number(item.unit_price);
-                          const itemDiscounted = itemSub * (1 - Number(discountRate) / 100);
-                          return sum + (itemDiscounted * (Number(item.gst_rate) / 100));
+                          return sum + (itemSub * (Number(item.gst_rate) / 100));
                         }, 0);
 
                         return (
@@ -1778,7 +1875,13 @@ export const BillingPage: React.FC = () => {
                   <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
                     Generate Patient Bill
                   </h3>
-                  <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
+                  <button
+                    onClick={() => {
+                      setShowCreateModal(false);
+                      setNewBillDueDateError(null);
+                    }}
+                    className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
+                  >
                     <X size={16} />
                   </button>
                 </div>
@@ -1813,9 +1916,26 @@ export const BillingPage: React.FC = () => {
                         type="date"
                         required
                         value={newBillDueDate}
-                        onChange={(e) => setNewBillDueDate(e.target.value)}
+                        min={todayDateString}
+                        onChange={(e) => {
+                          const nextValue = e.target.value;
+                          if (!nextValue) {
+                            setNewBillDueDate('');
+                            setNewBillDueDateError(null);
+                            return;
+                          }
+                          if (nextValue < todayDateString) {
+                            setNewBillDueDateError('Due Date cannot be earlier than today.');
+                            return;
+                          }
+                          setNewBillDueDate(nextValue);
+                          setNewBillDueDateError(null);
+                        }}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
+                      {newBillDueDateError && (
+                        <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
+                      )}
                     </div>
 
                     <div className="space-y-1">
@@ -1846,7 +1966,11 @@ export const BillingPage: React.FC = () => {
                         min="0"
                         max="100"
                         value={newBillGstRate}
-                        onChange={(e) => setNewBillGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
+                        onChange={(e) => {
+                          const val = Math.max(0, Math.min(100, Number(e.target.value)));
+                          setNewBillGstRate(val);
+                          setNewBillItems(prev => prev.map(item => ({ ...item, gst_rate: val })));
+                        }}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -1889,6 +2013,16 @@ export const BillingPage: React.FC = () => {
                     </div>
 
                     <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                      {newBillItems.length > 0 && (
+                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                          <div className="flex-1 min-w-[120px]">Description</div>
+                          <div className="w-28 shrink-0">Item Type</div>
+                          <div className="w-16 shrink-0">Quantity</div>
+                          <div className="w-24 shrink-0">Rate (₹)</div>
+                          <div className="w-16 shrink-0">Tax (%)</div>
+                          <div className="w-7 shrink-0"></div>
+                        </div>
+                      )}
                       {newBillItems.map((item, idx) => (
                         <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
 
@@ -1905,10 +2039,17 @@ export const BillingPage: React.FC = () => {
                           </div>
 
                           {/* Item Type */}
-                          <div className="w-28 shrink-0">
+                          <div className="w-28 shrink-0 flex flex-col gap-1">
                             <select
-                              value={item.item_type}
-                              onChange={(e) => handleItemChange(idx, 'item_type', e.target.value)}
+                              value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === 'Other') {
+                                  handleItemChange(idx, 'item_type', 'Other');
+                                } else {
+                                  handleItemChange(idx, 'item_type', val);
+                                }
+                              }}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
                             >
                               <option value="Consultation">Consultation</option>
@@ -1918,6 +2059,16 @@ export const BillingPage: React.FC = () => {
                               <option value="Surgery">Surgery</option>
                               <option value="Other">Other</option>
                             </select>
+                            {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                              <input
+                                type="text"
+                                required
+                                placeholder="Specify type..."
+                                value={item.item_type === 'Other' ? '' : item.item_type}
+                                onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
+                                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                              />
+                            )}
                           </div>
 
                           {/* Qty */}
@@ -1943,6 +2094,20 @@ export const BillingPage: React.FC = () => {
                               placeholder="Price"
                               value={item.unit_price}
                               onChange={(e) => handleItemChange(idx, 'unit_price', Math.max(0, Number(e.target.value)))}
+                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                            />
+                          </div>
+
+                          {/* GST (%) */}
+                          <div className="w-16 shrink-0">
+                            <input
+                              type="number"
+                              required
+                              min="0"
+                              max="100"
+                              placeholder="GST %"
+                              value={item.gst_rate}
+                              onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
                             />
                           </div>

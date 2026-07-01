@@ -30,7 +30,7 @@ export function PharmacyInventoryPage() {
   const getExpiryTimeline = () => {
     const months = ['June 2026', 'July 2026', 'August 2026', 'September 2026'];
     const counts = [0, 0, 0, 0];
-    
+
     medicines.forEach((m) => {
       const expDate = new Date(m.expiryDate);
       if (expDate.getFullYear() === 2026) {

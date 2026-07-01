@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
 import { Search, Bell, Sun, Moon, Clock, Mic, Zap, User, Settings, LogOut } from 'lucide-react';
@@ -16,6 +16,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { PageId } from '@/context/AppContext';
+import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
+import type { UserRole } from '@/data/roles';
+import { getNavSearchResults } from '@/config/navSearch';
 
 interface NavbarProps {
   onVoiceOpen: () => void;
@@ -29,7 +32,9 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   const [time, setTime] = useState('');
   const [showNotifications, setShowNotifications] = useState(false);
   const [search, setSearch] = useState('');
+  const [showResults, setShowResults] = useState(false);
   const [tickerIdx, setTickerIdx] = useState(0);
+  const searchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const t = setInterval(
@@ -91,6 +96,16 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
     return () => clearInterval(t);
   }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+        setShowResults(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const unread = notifications.filter((n) => !n.read);
   const alerts = notifications.slice(0, 4).map((n) => ({
     id: n.id,
@@ -104,21 +119,44 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
 
   const go = (page: PageId) => navigate(`/${role}/${page}`);
 
-  const handleSearch = (q: string) => {
+  const userRole = role || currentUser?.role;
+  const hasPatientsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('patients');
+  const hasReportsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('reports');
+  const hasNotificationsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('notifications');
+
+  const searchResults = useMemo(
+    () => getNavSearchResults(role || currentUser?.role, search),
+    [role, currentUser?.role, search]
+  );
+
+  const handleSearchChange = (q: string) => {
     setSearch(q);
     onSearch?.(q);
-    if (q.length > 1) go('patients');
+    setShowResults(q.trim().length >= 1);
   };
 
-  const userRole = role || currentUser?.role;
+  const navigateToResult = (path: string) => {
+    navigate(path);
+    setSearch('');
+    setShowResults(false);
+  };
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && searchResults.length > 0) {
+      navigateToResult(searchResults[0].path);
+    } else if (e.key === 'Escape') {
+      setShowResults(false);
+    }
+  };
+
   const quickActions = [
     { id: 'patients', label: 'Patients', icon: User },
     { id: 'reports', label: 'AI Reports', icon: Zap },
     { id: 'notifications', label: 'Alerts', icon: Bell },
   ].filter((action) => {
-    if (userRole?.toLowerCase() === 'accountant') {
-      return action.id !== 'patients' && action.id !== 'reports';
-    }
+    if (action.id === 'patients') return hasPatientsAccess;
+    if (action.id === 'reports') return hasReportsAccess;
+    if (action.id === 'notifications') return hasNotificationsAccess;
     return true;
   });
 
@@ -148,15 +186,48 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-8 py-3">
-        <div className="flex items-center flex-1 min-w-[200px] max-w-md relative group">
-          <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400" />
+        <div ref={searchRef} className="flex items-center flex-1 min-w-[200px] max-w-md relative group">
+          <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400 z-10" />
           <Input
             className="pl-10"
-            placeholder="Search patients, records..."
+            placeholder="Search pages..."
             value={search}
-            onChange={(e) => handleSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && handleSearch(search)}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            onFocus={() => search.trim().length >= 1 && setShowResults(true)}
+            onKeyDown={handleSearchKeyDown}
           />
+          {showResults && search.trim().length >= 1 && (
+            <div
+              className={`absolute top-full left-0 right-0 mt-1.5 rounded-xl border shadow-lg overflow-hidden z-50 ${
+                theme === 'dark'
+                  ? 'bg-[#0b0f19] border-white/10'
+                  : 'bg-white border-slate-200'
+              }`}
+            >
+              {searchResults.length === 0 ? (
+                <p className="px-4 py-3 text-xs text-slate-500 font-medium">No matching pages found.</p>
+              ) : (
+                <ul className="max-h-64 overflow-y-auto py-1">
+                  {searchResults.map((result) => (
+                    <li key={result.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigateToResult(result.path)}
+                        className={`w-full text-left px-4 py-2.5 flex flex-col gap-0.5 transition-colors ${
+                          theme === 'dark'
+                            ? 'hover:bg-white/5 text-slate-200'
+                            : 'hover:bg-slate-50 text-slate-800'
+                        }`}
+                      >
+                        <span className="text-sm font-semibold">{result.label}</span>
+                        <span className="text-[10px] text-slate-400 font-mono">{result.path}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-2 md:gap-3 flex-wrap">
           <div
@@ -233,26 +304,42 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5"
+                className={`flex items-center gap-2 p-1.5 rounded-xl ${
+                  theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-100'
+                }`}
               >
                 {avatarSrc ? (
                   <img
                     src={avatarSrc}
                     alt=""
-                    className="h-9 w-9 rounded-xl object-cover ring-2 ring-purple-200 dark:ring-blue-500/20"
+                    className={`h-9 w-9 rounded-xl object-cover ring-2 ${
+                      theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
+                    }`}
                   />
                 ) : (
-                  <div className="h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ring-purple-200 dark:ring-blue-500/20">
+                  <div
+                    className={`h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ${
+                      theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
+                    }`}
+                  >
                     <User size={18} />
                   </div>
                 )}
-                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold hidden md:inline-block pr-1">
+                <span
+                  className="text-sm font-semibold hidden md:inline-block pr-1"
+                  style={{ color: theme === 'dark' ? '#f8fafc' : '#0f172a' }}
+                >
                   {displayName || 'User'}
                 </span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>{displayName}</DropdownMenuLabel>
+              <DropdownMenuLabel
+                className="font-semibold"
+                style={{ color: theme === 'dark' ? '#f8fafc' : '#0f172a' }}
+              >
+                {displayName}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => go('profile')}>
                 <User size={14} className="mr-2" /> Profile

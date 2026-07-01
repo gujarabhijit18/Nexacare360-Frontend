@@ -40,7 +40,6 @@ export type PageId =
   | 'notifications'
   | 'profile'
   | 'settings'
-  | 'ai-assistant'
   | 'doctor-management'
   | 'staff-management'
   | 'department-management'

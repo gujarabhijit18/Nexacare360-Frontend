@@ -5,25 +5,132 @@ import {
   Search,
   Clock,
   User,
-  Check,
   ChevronLeft,
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  Calendar,
   Eye,
   Download,
   Printer,
   X
 } from 'lucide-react';
-import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
+import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import {
-  getTodayAppointmentsApi,
-  confirmAppointmentApi,
+  listAppointmentsApi,
   listPatientsApi,
-  listDoctorsApi
+  listDoctorsApi,
+  getPatientByIdApi,
+  getDoctorByIdApi,
 } from '../api/api';
+
+const PAGE_SIZE = 20;
+
+const parseListItems = (data: unknown): any[] => {
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === 'object') {
+    const record = data as { items?: unknown[]; data?: unknown[] };
+    if (Array.isArray(record.items)) return record.items;
+    if (Array.isArray(record.data)) return record.data;
+  }
+  return [];
+};
+
+const resolvePersonName = (
+  person: { first_name?: string; last_name?: string; full_name?: string; name?: string } | undefined,
+  label: 'Patient' | 'Doctor',
+  id?: string | number
+): string => {
+  if (person) {
+    const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
+    const raw = fromParts || person.full_name || person.name || '';
+    if (raw) {
+      if (label === 'Doctor' && !raw.toLowerCase().startsWith('dr.')) {
+        return `Dr. ${raw}`;
+      }
+      return raw;
+    }
+  }
+  if (id && String(id) !== 'undefined') {
+    return `${label} #${id}`;
+  }
+  return `Unknown ${label}`;
+};
+
+const resolveAppointmentDisplay = (
+  appt: Appointment,
+  patients: any[],
+  doctors: any[]
+): Appointment => {
+  const patient = patients.find((p) => String(p.id) === String(appt.patientId));
+  const doctor = doctors.find((d) => String(d.id) === String(appt.doctorId));
+
+  const patientName = patient
+    ? resolvePersonName(patient, 'Patient', appt.patientId)
+    : appt.patientName && appt.patientName !== 'Unknown Patient'
+      ? appt.patientName
+      : resolvePersonName(undefined, 'Patient', appt.patientId);
+
+  const doctorName = doctor
+    ? resolvePersonName(doctor, 'Doctor', appt.doctorId)
+    : appt.doctorName && appt.doctorName !== 'Unknown Doctor'
+      ? appt.doctorName
+      : resolvePersonName(undefined, 'Doctor', appt.doctorId);
+
+  const specialty =
+    doctor?.specialization ||
+    appt.specialty ||
+    'General Medicine';
+
+  return { ...appt, patientName, doctorName, specialty };
+};
+
+const normalizeSearch = (value: string) => value.toLowerCase().trim();
+
+const appointmentMatchesSearch = (
+  appt: Appointment,
+  query: string,
+  patients: any[],
+  doctors: any[]
+): boolean => {
+  const q = normalizeSearch(query);
+  if (!q) return true;
+
+  const patient = patients.find((p) => String(p.id) === String(appt.patientId));
+  const doctor = doctors.find((d) => String(d.id) === String(appt.doctorId));
+
+  const searchableFields = [
+    appt.id,
+    appt.patientId,
+    appt.doctorId,
+    appt.patientName,
+    appt.doctorName,
+    appt.specialty,
+    appt.date,
+    appt.time,
+    appt.status,
+    appt.notes,
+    appt.symptoms,
+    patient?.patient_code,
+    patient?.phone,
+    patient?.email,
+    patient?.first_name,
+    patient?.last_name,
+    patient ? `${patient.first_name || ''} ${patient.last_name || ''}`.trim() : '',
+    doctor?.first_name,
+    doctor?.last_name,
+    doctor?.email,
+    doctor?.specialization,
+    doctor ? `${doctor.first_name || ''} ${doctor.last_name || ''}`.trim() : '',
+    `PT-${appt.patientId}`,
+    `#${appt.id}`,
+  ];
+
+  return searchableFields.some((field) =>
+    String(field ?? '').toLowerCase().includes(q)
+  );
+};
 
 const ageFromDob = (dob?: string): string => {
   if (!dob) return 'N/A';
@@ -270,12 +377,12 @@ const generateReportHtml = (appt: Appointment, pat: any): string => {
 
 export const ConfirmVisitListPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser, refreshAppointments } = useApp();
+  const { currentUser, activeRole } = useApp();
   const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Modal View state
   const [selectedReportAppointment, setSelectedReportAppointment] = useState<Appointment | null>(null);
@@ -284,16 +391,52 @@ export const ConfirmVisitListPage: React.FC = () => {
   const [dbPatients, setDbPatients] = useState<any[]>([]);
   const [dbDoctors, setDbDoctors] = useState<any[]>([]);
 
-  // Load initial patient and doctor data for name mapping
+  const loggedInDoctorId = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'doctor') return null;
+    const match = dbDoctors.find(
+      (d) =>
+        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+        `${d.first_name} ${d.last_name}`.toLowerCase() === (currentUser.name || '').toLowerCase()
+    );
+    return match ? String(match.id) : null;
+  }, [currentUser, dbDoctors]);
+
+  const isDoctorAppointment = (appt: Appointment) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const docId = String(appt.doctorId || '');
+    if (loggedInDoctorId && docId === loggedInDoctorId) return true;
+
+    const docObj = dbDoctors.find((d) => String(d.id) === docId);
+    if (docObj && (docObj.email || '').toLowerCase() === (currentUser.email || '').toLowerCase()) {
+      return true;
+    }
+
+    const docName = (appt.doctorName || '').toLowerCase();
+    const curName = (currentUser.name || '').toLowerCase();
+    if (
+      docName &&
+      (docName.includes(curName) || curName.includes(docName.replace('dr.', '').trim()))
+    ) {
+      return true;
+    }
+
+    return false;
+  };
+
+  // Load patient and doctor data for name mapping
   useEffect(() => {
     const loadLookupData = async () => {
       try {
-        const [patRes, docRes] = await Promise.all([listPatientsApi(), listDoctorsApi()]);
-        if (patRes?.success && patRes?.data?.items) {
-          setDbPatients(patRes.data.items);
+        const [patRes, docRes] = await Promise.all([
+          listPatientsApi({ page: 1, size: 1000 }),
+          listDoctorsApi({ page: 1, size: 1000 }),
+        ]);
+        if (patRes?.success && patRes?.data) {
+          setDbPatients(parseListItems(patRes.data));
         }
-        if (docRes?.success && docRes?.data?.items) {
-          setDbDoctors(docRes.data.items);
+        if (docRes?.success && docRes?.data) {
+          setDbDoctors(parseListItems(docRes.data));
         }
       } catch (err) {
         console.error('Failed to load lookup data:', err);
@@ -302,76 +445,139 @@ export const ConfirmVisitListPage: React.FC = () => {
     loadLookupData();
   }, []);
 
-  const nameLookups = useMemo(
-    () => buildAppointmentNameLookups(dbPatients, dbDoctors),
-    [dbPatients, dbDoctors]
-  );
+  // Fetch missing patient/doctor records referenced by appointments
+  useEffect(() => {
+    if (appointmentsList.length === 0) return;
 
-  const fetchTodayAppointments = async () => {
+    const hydrateMissingLookups = async () => {
+      const missingPatientIds = [
+        ...new Set(
+          appointmentsList
+            .filter(
+              (appt) =>
+                appt.patientId &&
+                String(appt.patientId) !== 'undefined' &&
+                (!appt.patientName || appt.patientName === 'Unknown Patient') &&
+                !dbPatients.some((p) => String(p.id) === String(appt.patientId))
+            )
+            .map((appt) => String(appt.patientId))
+        ),
+      ];
+
+      const missingDoctorIds = [
+        ...new Set(
+          appointmentsList
+            .filter(
+              (appt) =>
+                appt.doctorId &&
+                String(appt.doctorId) !== 'undefined' &&
+                (!appt.doctorName || appt.doctorName === 'Unknown Doctor') &&
+                !dbDoctors.some((d) => String(d.id) === String(appt.doctorId))
+            )
+            .map((appt) => String(appt.doctorId))
+        ),
+      ];
+
+      if (missingPatientIds.length === 0 && missingDoctorIds.length === 0) return;
+
+      const [patientResults, doctorResults] = await Promise.all([
+        Promise.allSettled(missingPatientIds.map((id) => getPatientByIdApi(id))),
+        Promise.allSettled(missingDoctorIds.map((id) => getDoctorByIdApi(id))),
+      ]);
+
+      const newPatients = patientResults
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      const newDoctors = doctorResults
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      if (newPatients.length > 0) {
+        setDbPatients((prev) => {
+          const existing = new Set(prev.map((p) => String(p.id)));
+          return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
+        });
+      }
+      if (newDoctors.length > 0) {
+        setDbDoctors((prev) => {
+          const existing = new Set(prev.map((d) => String(d.id)));
+          return [...prev, ...newDoctors.filter((d) => !existing.has(String(d.id)))];
+        });
+      }
+    };
+
+    hydrateMissingLookups();
+  }, [appointmentsList, dbPatients, dbDoctors]);
+
+  const fetchConfirmedVisits = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await getTodayAppointmentsApi();
+      const params: { page: number; size: number; doctor_id?: string } = {
+        page: 1,
+        size: 1000,
+      };
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        params.doctor_id = loggedInDoctorId;
+      }
+
+      const res = await listAppointmentsApi(params);
       if (res?.success && res?.data) {
-        const mapped = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item));
+        const items = Array.isArray(res.data)
+          ? res.data
+          : res.data.items || [];
+        const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
         setAppointmentsList(mapped);
       } else {
-        setError(res?.message || 'Failed to fetch today\'s appointments.');
+        setError(res?.message || 'Failed to fetch confirmed visits.');
       }
     } catch (err: any) {
-      setError(err?.message || 'An error occurred while fetching appointments.');
+      setError(err?.message || 'An error occurred while fetching confirmed visits.');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchTodayAppointments();
-  }, []);
+    if (currentUser?.role === 'doctor' && dbDoctors.length === 0) return;
+    fetchConfirmedVisits();
+  }, [currentUser?.role, loggedInDoctorId, dbDoctors.length]);
 
   const enrichedAppointments = useMemo(
-    () => enrichAppointmentsWithNames(appointmentsList, nameLookups),
-    [appointmentsList, nameLookups]
+    () => appointmentsList.map((appt) => resolveAppointmentDisplay(appt, dbPatients, dbDoctors)),
+    [appointmentsList, dbPatients, dbDoctors]
+  );
+
+  const confirmedVisits = useMemo(
+    () => enrichedAppointments.filter((a) => a.status === 'Completed'),
+    [enrichedAppointments]
   );
 
   const filteredAppointments = useMemo(() => {
-    return enrichedAppointments.filter((a) => {
-      const matchesSearch =
-        a.patientName.toLowerCase().includes(search.toLowerCase()) ||
-        a.doctorName.toLowerCase().includes(search.toLowerCase()) ||
-        a.specialty.toLowerCase().includes(search.toLowerCase()) ||
-        a.id.includes(search);
+    return confirmedVisits
+      .filter((a) => isDoctorAppointment(a))
+      .filter((a) => appointmentMatchesSearch(a, search, dbPatients, dbDoctors));
+  }, [confirmedVisits, search, currentUser, loggedInDoctorId, dbDoctors, dbPatients]);
 
-      return matchesSearch;
-    });
-  }, [enrichedAppointments, search]);
+  const totalPages = Math.max(1, Math.ceil(filteredAppointments.length / PAGE_SIZE));
 
-  const showSuccess = (msg: string) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(null), 3000);
-  };
+  const paginatedAppointments = useMemo(() => {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredAppointments.slice(start, start + PAGE_SIZE);
+  }, [filteredAppointments, page]);
 
-  const handleConfirmVisit = async (apptId: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
-      if (res?.success) {
-        showSuccess('Visit confirmed and completed successfully!');
-        // Update local status immediately
-        setAppointmentsList((prev) =>
-          prev.map((appt) => (appt.id === apptId ? { ...appt, status: 'Completed' } : appt))
-        );
-        refreshAppointments();
-      } else {
-        setError(res?.message || 'Failed to confirm visit.');
-      }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to confirm visit.');
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
     }
-  };
+  }, [page, totalPages]);
 
   const handlePrintReport = (appt: Appointment) => {
     const pat = dbPatients.find((p) => String(p.id) === String(appt.patientId));
@@ -407,16 +613,19 @@ export const ConfirmVisitListPage: React.FC = () => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => navigate(`/${currentUser?.role}/appointments`)}
+            onClick={() => navigate(`/${activeRole}/appointments`)}
             className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer"
             title="Back to Appointments"
           >
             <ChevronLeft size={16} />
           </button>
-          <PageHeader title="Confirm Visit List" subtitle="Verify patient arrivals and complete scheduled visits" />
+          <PageHeader
+            title="Confirm Visit List"
+            subtitle="View and download reports for all confirmed visits from the Appointments page"
+          />
         </div>
         <button
-          onClick={fetchTodayAppointments}
+          onClick={fetchConfirmedVisits}
           disabled={loading}
           className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
         >
@@ -426,13 +635,6 @@ export const ConfirmVisitListPage: React.FC = () => {
       </div>
 
       {/* Success/Error Banners */}
-      {successMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-600 font-semibold animate-fadeIn">
-          <CheckCircle2 size={14} className="text-emerald-500" />
-          {successMsg}
-        </div>
-      )}
-
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 font-semibold">
           <div className="flex items-center gap-2">
@@ -454,8 +656,19 @@ export const ConfirmVisitListPage: React.FC = () => {
             placeholder="Search patient, physician, specialty..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
+            className="w-full pl-10 pr-9 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
           />
+          {search.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-3 top-3 p-0.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              title="Clear search"
+              aria-label="Clear search"
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -468,7 +681,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                 <th className="py-3.5 px-4">Appointment ID</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">Doctor / Specialty</th>
-                <th className="py-3.5 px-4">Schedule Time</th>
+                <th className="py-3.5 px-4">Schedule</th>
                 <th className="py-3.5 px-4">Status</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
@@ -485,17 +698,19 @@ export const ConfirmVisitListPage: React.FC = () => {
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400 font-semibold">
                     <User size={20} className="mx-auto mb-2 text-slate-300" />
-                    No visits match the criteria.
+                    {search.trim()
+                      ? `No visits match "${search.trim()}". Try another search term.`
+                      : 'No confirmed visits yet. Confirm visits from the Appointments page.'}
                   </td>
                 </tr>
               ) : (
-                filteredAppointments.map((appt) => (
+                paginatedAppointments.map((appt) => (
                   <tr key={appt.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-4 px-4 font-extrabold text-slate-900">#{appt.id}</td>
                     <td className="py-4 px-4">
                       <div className="flex items-center gap-2">
                         <div className="h-7 w-7 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[10px] font-extrabold text-indigo-600">
-                          {appt.patientName.charAt(0)}
+                          {(appt.patientName || '?').charAt(0)}
                         </div>
                         <div>
                           <p className="font-bold text-slate-800">{appt.patientName}</p>
@@ -512,7 +727,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                     <td className="py-4 px-4 font-semibold text-slate-600">
                       <div className="flex items-center gap-1.5">
                         <Clock size={11} className="text-slate-400" />
-                        {appt.time}
+                        {appt.date ? `${appt.date} · ` : ''}{appt.time}
                       </div>
                     </td>
                     <td className="py-4 px-4">
@@ -528,15 +743,6 @@ export const ConfirmVisitListPage: React.FC = () => {
                     </td>
                     <td className="py-4 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        {appt.status === 'Scheduled' && (
-                          <button
-                            onClick={() => handleConfirmVisit(appt.id)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 transition-all font-bold text-[10px] text-white shadow-sm shadow-emerald-600/10 cursor-pointer inline-flex items-center gap-1"
-                          >
-                            <Check size={10} />
-                            Confirm Visit
-                          </button>
-                        )}
                         <button
                           onClick={() => setSelectedReportAppointment(appt)}
                           className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer inline-flex items-center gap-1 font-bold text-[10px]"
@@ -561,6 +767,15 @@ export const ConfirmVisitListPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {!loading && filteredAppointments.length > 0 && (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={filteredAppointments.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        )}
       </div>
 
       {/* Report Modal */}

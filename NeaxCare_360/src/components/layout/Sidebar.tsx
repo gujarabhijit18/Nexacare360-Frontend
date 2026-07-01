@@ -66,7 +66,6 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   notifications: Bell,
   profile: User,
   settings: Settings,
-  'ai-assistant': Bot,
   'nurse-vitals': Activity,
   'nurse-medications': Pill,
   'nurse-tasks': ClipboardList,
@@ -113,7 +112,6 @@ const LABELS: Record<PageId, string> = {
   notifications: 'Notifications',
   profile: 'Profile',
   settings: 'Settings',
-  'ai-assistant': 'AI Assistant',
   'nurse-vitals': 'Vitals Monitoring',
   'nurse-medications': 'Medications',
   'nurse-tasks': 'Tasks',
@@ -198,7 +196,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
   const userRole = (role || currentUser?.role || 'admin') as UserRole;
-  const showAiModules = userRole === 'admin' || userRole === 'reception';
+  const showAiModules = userRole === 'admin' || userRole === 'reception' || userRole === 'doctor';
   const showClinicalMonitoring = userRole === 'admin' || userRole === 'doctor' || userRole === 'nurse';
   const menuItems = ROLE_NAV_ITEMS[userRole] || ROLE_NAV_ITEMS.admin;
   const unread = notifications.filter((n) => !n.read).length;

@@ -13,7 +13,7 @@ export function LabTestProcessingPage() {
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'processed'>('pending');
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // Modals
   const [showResultForm, setShowResultForm] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
@@ -25,7 +25,7 @@ export function LabTestProcessingPage() {
   const [abnormalFlag, setAbnormalFlag] = useState<'Normal' | 'Abnormal' | 'Critical'>('Normal');
   const [remarks, setRemarks] = useState('');
   const [processedBy, setProcessedBy] = useState('David Miller');
-  
+
   // Attachment state (mock)
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>>([]);
 
@@ -39,7 +39,7 @@ export function LabTestProcessingPage() {
 
   const handleOpenForm = (order: any) => {
     setSelectedOrder(order);
-    
+
     // Check if result already exists for this order (draft)
     const existingResult = testResults.find(r => r.orderId === order.id);
     if (existingResult) {
@@ -79,7 +79,7 @@ export function LabTestProcessingPage() {
         setUnit('mIU/L');
       }
     }
-    
+
     setShowResultForm(true);
   };
 
@@ -87,13 +87,13 @@ export function LabTestProcessingPage() {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
       const type = file.name.endsWith('.pdf') ? 'pdf' : file.name.match(/\.(jpeg|jpg|png|gif)$/i) ? 'image' : 'scan';
-      
+
       const newFile = {
         name: file.name,
         type: type as any,
         url: '#', // Mock URL
       };
-      
+
       setUploadedFiles(prev => [...prev, newFile]);
       showToast(`Attachment ${file.name} uploaded successfully!`, 'success');
     }
@@ -160,7 +160,7 @@ export function LabTestProcessingPage() {
         o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.testType.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       return isPendingProcess && matchSearch;
     });
   }, [testOrders, searchQuery]);
@@ -172,7 +172,7 @@ export function LabTestProcessingPage() {
         o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.testType.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       return isProcessed && matchSearch;
     });
   }, [testOrders, searchQuery]);
@@ -198,21 +198,19 @@ export function LabTestProcessingPage() {
           <div className="flex gap-2 bg-white/5 border border-white/10 p-1 rounded-xl">
             <button
               onClick={() => setActiveTab('pending')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'pending'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'pending'
                   ? 'bg-cyan-500 text-white'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               Pending Processing ({pendingProcessingOrders.length})
             </button>
             <button
               onClick={() => setActiveTab('processed')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'processed'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'processed'
                   ? 'bg-cyan-500 text-white'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               Processed Results ({processedOrders.length})
             </button>
@@ -299,11 +297,10 @@ export function LabTestProcessingPage() {
                     const res = testResults.find(r => r.orderId === row.id);
                     if (!res) return '—';
                     return (
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                        res.abnormalFlag === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 animate-pulse' :
-                        res.abnormalFlag === 'Abnormal' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
-                        'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                      }`}>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${res.abnormalFlag === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 animate-pulse' :
+                          res.abnormalFlag === 'Abnormal' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
+                            'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                        }`}>
                         {res.abnormalFlag}
                       </span>
                     );
@@ -313,10 +310,9 @@ export function LabTestProcessingPage() {
                   key: 'status',
                   label: 'Clinical Approval',
                   render: (row) => (
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-                      row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                      'bg-purple-500/10 text-purple-500 border border-purple-500/20'
-                    }`}>
+                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
+                        'bg-purple-500/10 text-purple-500 border border-purple-500/20'
+                      }`}>
                       {row.status === 'Approved' ? 'Verified & Approved' : 'Awaiting Sign-off'}
                     </span>
                   )
@@ -423,9 +419,9 @@ export function LabTestProcessingPage() {
                     <div className="space-y-1">
                       <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
                       <select
-                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-slate-400 cursor-not-allowed opacity-70 focus:outline-none"
                         value={abnormalFlag}
-                        onChange={(e) => setAbnormalFlag(e.target.value as any)}
+                        disabled
                       >
                         <option className="bg-[#0b0f19]" value="Normal">Normal</option>
                         <option className="bg-[#0b0f19]" value="Abnormal">Abnormal</option>
@@ -456,7 +452,7 @@ export function LabTestProcessingPage() {
                   {/* Attachment Section */}
                   <div className="space-y-2">
                     <label className="text-[9px] font-semibold text-slate-400">Lab Reports & Scan Attachments</label>
-                    
+
                     <div className="border border-dashed border-white/10 rounded-xl p-4 flex flex-col items-center justify-center gap-2 bg-white/5 relative">
                       <FileUp size={20} className="text-slate-400" />
                       <span className="text-[10px] text-slate-400 text-center">Drag files here or click to upload PDF/Image reports</span>
@@ -517,11 +513,10 @@ export function LabTestProcessingPage() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
+        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
             : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
+          }`}>
           {toast.message}
         </div>
       )}

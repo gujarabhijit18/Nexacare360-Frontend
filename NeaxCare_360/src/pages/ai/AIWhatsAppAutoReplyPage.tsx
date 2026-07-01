@@ -18,6 +18,7 @@ import {
   Check
 } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
@@ -1251,29 +1252,15 @@ export function AIWhatsAppAutoReplyPage() {
                   </div>
                 )}
 
-                {/* Server pagination wrapper */}
-                {totalMessages > historyPageSize && (
-                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-4 text-[11px] text-slate-500">
-                    <span>
-                      Page {historyPage} of {Math.ceil(totalMessages / historyPageSize)}
-                    </span>
-                    <div className="flex gap-2">
-                      <button
-                        disabled={historyPage <= 1}
-                        onClick={() => setHistoryPage((p) => p - 1)}
-                        className="px-2.5 py-1 rounded border hover:bg-slate-50 disabled:opacity-40"
-                      >
-                        Previous
-                      </button>
-                      <button
-                        disabled={historyPage >= Math.ceil(totalMessages / historyPageSize)}
-                        onClick={() => setHistoryPage((p) => p + 1)}
-                        className="px-2.5 py-1 rounded border hover:bg-slate-50 disabled:opacity-40"
-                      >
-                        Next
-                      </button>
-                    </div>
-                  </div>
+                {totalMessages > 0 && (
+                  <Pagination
+                    page={historyPage}
+                    totalPages={Math.max(1, Math.ceil(totalMessages / historyPageSize))}
+                    totalItems={totalMessages}
+                    pageSize={historyPageSize}
+                    onPageChange={setHistoryPage}
+                    className="border-t border-slate-100 pt-3 mt-4"
+                  />
                 )}
               </div>
             )}

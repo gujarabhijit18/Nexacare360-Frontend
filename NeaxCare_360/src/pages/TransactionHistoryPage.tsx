@@ -14,11 +14,13 @@ import {
     RefreshCw,
     ChevronLeft,
     ChevronRight,
+    Trash2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import { recentTransactions, demoInsuranceClaims } from '@/data/revenue';
-import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi } from '../api/api';
+import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi, deleteTransactionApi } from '../api/api';
 import { Loader2 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -43,6 +45,8 @@ interface AuditLogEntry {
     actor: string;
     meta?: string;
     relatedTo?: string;
+    sourceId?: number;
+    sourceModule?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -218,7 +222,9 @@ export const TransactionHistoryPage: React.FC = () => {
                         date: item.event_date || item.created_at || new Date().toISOString(),
                         actor: 'System',
                         meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
-                        relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—'
+                        relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—',
+                        sourceId: item.source_id ? Number(item.source_id) : undefined,
+                        sourceModule: item.source_module || undefined
                     };
                 });
                 setHistoryEntries(mapped);
@@ -261,7 +267,9 @@ export const TransactionHistoryPage: React.FC = () => {
                     date: item.event_date || item.created_at || new Date().toISOString(),
                     actor: 'System',
                     meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
-                    relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—'
+                    relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—',
+                    sourceId: item.source_id ? Number(item.source_id) : undefined,
+                    sourceModule: item.source_module || undefined
                 });
             }
         } catch (err) {
@@ -275,6 +283,31 @@ export const TransactionHistoryPage: React.FC = () => {
     const triggerToast = (message: string, type: 'success' | 'error') => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 4000);
+    };
+
+    const [deletingTxnId, setDeletingTxnId] = useState<string | null>(null);
+
+    const handleDeleteTransaction = async (txnId: number, auditId: string) => {
+        if (!window.confirm("Are you sure you want to delete this transaction?")) {
+            return;
+        }
+        setDeletingTxnId(auditId);
+        try {
+            const res = await deleteTransactionApi(txnId);
+            if (res?.success) {
+                triggerToast(res?.message || 'Transaction deleted successfully', 'success');
+                setSelectedEntry(null);
+                fetchSummary();
+                fetchTransactionHistories();
+            } else {
+                triggerToast(res?.message || 'Failed to delete transaction', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to delete transaction:', err);
+            triggerToast('An error occurred while deleting the transaction.', 'error');
+        } finally {
+            setDeletingTxnId(null);
+        }
     };
 
     const filteredEntries = useMemo(() => {
@@ -309,6 +342,12 @@ export const TransactionHistoryPage: React.FC = () => {
         triggerToast('Filters cleared', 'success');
     };
 
+    const handleManualRefresh = useCallback(() => {
+        fetchSummary();
+        fetchTransactionHistories();
+        triggerToast('Data refreshed', 'success');
+    }, [fetchSummary, fetchTransactionHistories]);
+
     return (
         <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
 
@@ -318,15 +357,25 @@ export const TransactionHistoryPage: React.FC = () => {
                     title="Transaction History"
                     subtitle="Complete financial audit log — invoices, payments, refunds, expenses, and insurance events."
                 />
-                <button
-                    id="txn-history-reset-btn"
-                    onClick={handleReset}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
-                    title="Reset all filters"
-                >
-                    <RefreshCw size={14} />
-                    Reset Filters
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={handleManualRefresh}
+                        disabled={loadingSummary || loadingHistory}
+                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
+                        <RefreshCw size={12} className={(loadingSummary || loadingHistory) ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
+                    <button
+                        id="txn-history-reset-btn"
+                        onClick={handleReset}
+                        className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
+                        title="Reset all filters"
+                    >
+                        <RefreshCw size={14} />
+                        Reset Filters
+                    </button>
+                </div>
             </div>
 
             {/* ── KPI Cards ──────────────────────────────────────────────────────── */}
@@ -493,7 +542,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                             {entry.status}
                                         </span>
                                     </td>
-                                    <td className="py-3 px-3 text-right">
+                                    <td className="py-3 px-3 text-right flex justify-end gap-2">
                                         <button
                                             id={`txn-detail-btn-${entry.id}`}
                                             onClick={() => handleViewDetail(entry)}
@@ -502,6 +551,21 @@ export const TransactionHistoryPage: React.FC = () => {
                                         >
                                             <Eye size={13} />
                                         </button>
+                                        {entry.eventType === 'Payment Received' && entry.sourceId && (
+                                            <button
+                                                id={`txn-delete-btn-${entry.id}`}
+                                                onClick={() => handleDeleteTransaction(entry.sourceId!, entry.id)}
+                                                disabled={deletingTxnId === entry.id}
+                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex disabled:opacity-50"
+                                                title="Delete Transaction"
+                                            >
+                                                {deletingTxnId === entry.id ? (
+                                                    <Loader2 size={13} className="animate-spin" />
+                                                ) : (
+                                                    <Trash2 size={13} />
+                                                )}
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ))}
@@ -516,44 +580,15 @@ export const TransactionHistoryPage: React.FC = () => {
                     </table>
                 </div>
 
-                {/* Pagination */}
-                {totalPages > 1 && (
-                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-100">
-                        <button
-                            id="txn-history-prev"
-                            onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            disabled={page === 1}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
-                        >
-                            <ChevronLeft size={14} /> Previous
-                        </button>
-                        <div className="flex gap-1.5">
-                            {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
-                                const p = i + 1;
-                                return (
-                                    <button
-                                        key={p}
-                                        id={`txn-history-page-${p}`}
-                                        onClick={() => setPage(p)}
-                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === page
-                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                                            }`}
-                                    >
-                                        {p}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button
-                            id="txn-history-next"
-                            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            disabled={page === totalPages}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
-                        >
-                            Next <ChevronRight size={14} />
-                        </button>
-                    </div>
+                {totalHistoryItems > 0 && (
+                    <Pagination
+                        page={page}
+                        totalPages={totalPages}
+                        totalItems={totalHistoryItems}
+                        pageSize={PAGE_SIZE}
+                        onPageChange={setPage}
+                        className="mt-5 rounded-2xl border border-slate-200"
+                    />
                 )}
             </motion.div>
 
@@ -646,6 +681,25 @@ export const TransactionHistoryPage: React.FC = () => {
                                     <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
                                         {selectedEntry.meta}
                                     </p>
+                                </div>
+                            )}
+
+                            {/* Delete button */}
+                            {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
+                                <div className="mt-auto pt-6 border-t border-slate-100">
+                                    <button
+                                        id="txn-drawer-delete-btn"
+                                        onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}
+                                        disabled={deletingTxnId === selectedEntry.id}
+                                        className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                    >
+                                        {deletingTxnId === selectedEntry.id ? (
+                                            <Loader2 size={14} className="animate-spin" />
+                                        ) : (
+                                            <Trash2 size={14} />
+                                        )}
+                                        Delete Transaction
+                                    </button>
                                 </div>
                             )}
                         </motion.div>

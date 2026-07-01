@@ -37,8 +37,19 @@ export function mapAppointmentToVisit(item: Record<string, unknown>): VisitAppoi
   const apiStatus = String(item.appointment_status ?? item.status ?? 'Scheduled');
   const visitStatus = deriveVisitStatusFromAppointment(apiStatus, appt.notes, appt.doctorId);
 
+  const appointmentNumber = String(
+    item.appointment_number ??
+    item.appointmentNumber ??
+    item.appointment_no ??
+    item.appointmentNo ??
+    item.appointment_id ??
+    item.id ??
+    ''
+  );
+
   return {
     appointmentId: appt.id,
+    appointmentNumber,
     patientId: appt.patientId,
     patientName: appt.patientName,
     doctorId: appt.doctorId,

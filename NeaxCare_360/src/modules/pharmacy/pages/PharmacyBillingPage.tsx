@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Plus, Trash2, AlertCircle } from 'lucide-react';
+import { useMemo, useState, useEffect } from 'react';
+import { Plus, Trash2, AlertCircle, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
@@ -30,16 +30,40 @@ export function PharmacyBillingPage() {
     }
     return [];
   });
-  const [taxPercent, setTaxPercent] = useState(5);
-  const [discountPercent, setDiscountPercent] = useState(0);
+  const [taxPercent, setTaxPercent] = useState<number | ''>(5);
+  const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
+  const taxWarning = taxPercent !== '' && Number(taxPercent) < 0 ? 'Tax percentage cannot be negative.' : null;
+  const discountWarning = discountPercent !== '' && Number(discountPercent) < 0 ? 'Discount percentage cannot be negative.' : null;
   const [showPreview, setShowPreview] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (validationError) {
+      const timer = setTimeout(() => {
+        setValidationError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [validationError]);
+
+  useEffect(() => {
+    if (items.length === 0 && medicines.length > 0 && !prefilled) {
+      setItems([
+        {
+          medicineId: medicines[0].id,
+          medicineName: medicines[0].name,
+          unitPrice: medicines[0].price,
+          quantity: 1,
+        },
+      ]);
+    }
+  }, [medicines, prefilled, items.length]);
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
     [items]
   );
-  const total = subtotal + (subtotal * taxPercent) / 100 - (subtotal * discountPercent) / 100;
+  const total = subtotal + (subtotal * Number(taxPercent)) / 100 - (subtotal * Number(discountPercent)) / 100;
 
   return (
     <div className="space-y-6">
@@ -49,9 +73,18 @@ export function PharmacyBillingPage() {
         <h3 className="text-sm font-bold text-white">Create Invoice</h3>
         
         {validationError && (
-          <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-300">
-            <AlertCircle size={14} className="shrink-0" />
-            <span>{validationError}</span>
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-300">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={14} className="shrink-0" />
+              <span>{validationError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setValidationError(null)}
+              className="p-0.5 hover:bg-white/5 rounded text-rose-300 shrink-0"
+            >
+              <X size={13} />
+            </button>
           </div>
         )}
 
@@ -164,19 +197,41 @@ export function PharmacyBillingPage() {
             Tax %
             <input
               type="number"
+              min={0}
               value={taxPercent}
-              onChange={(e) => setTaxPercent(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-slate-200"
+              onChange={(e) => {
+                const val = e.target.value;
+                setTaxPercent(val === '' ? '' : Number(val));
+              }}
+              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${
+                taxWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+              }`}
             />
+            {taxWarning && (
+              <span className="text-[9px] text-rose-400 font-semibold mt-1 block">
+                {taxWarning}
+              </span>
+            )}
           </label>
           <label className="text-slate-400">
             Discount %
             <input
               type="number"
+              min={0}
               value={discountPercent}
-              onChange={(e) => setDiscountPercent(Number(e.target.value))}
-              className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-slate-200"
+              onChange={(e) => {
+                const val = e.target.value;
+                setDiscountPercent(val === '' ? '' : Number(val));
+              }}
+              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${
+                discountWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+              }`}
             />
+            {discountWarning && (
+              <span className="text-[9px] text-rose-400 font-semibold mt-1 block">
+                {discountWarning}
+              </span>
+            )}
           </label>
           <div className="md:col-span-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 flex items-center justify-between">
             <span className="text-slate-300">Final Amount</span>
@@ -189,6 +244,15 @@ export function PharmacyBillingPage() {
             type="button"
             onClick={() => {
               setValidationError(null);
+
+              if (Number(taxPercent) < 0) {
+                setValidationError('Tax percentage cannot be negative.');
+                return;
+              }
+              if (Number(discountPercent) < 0) {
+                setValidationError('Discount percentage cannot be negative.');
+                return;
+              }
               
               if (items.length === 0) {
                 setValidationError('Please add at least one medicine to the invoice.');
@@ -220,12 +284,16 @@ export function PharmacyBillingPage() {
               // Generate invoice in context
               (async () => {
                 try {
+                  const subtotalVal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+                  const discountVal = (subtotalVal * Number(discountPercent)) / 100;
+
                   await addInvoice(
                     {
                       patientName,
                       medicines: items.map((item) => item.medicineName).join(', '),
                       totalAmount: Number(total.toFixed(2)),
                       paymentMethod,
+                      discount: Number(discountVal.toFixed(2)),
                     },
                     items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity })),
                     prefilled?.prescriptionId
@@ -257,6 +325,7 @@ export function PharmacyBillingPage() {
           { key: 'patient', header: 'Patient', render: (row) => <span className="text-white">{row.patientName}</span> },
           { key: 'medicines', header: 'Medicines', render: (row) => row.medicines },
           { key: 'amount', header: 'Amount', render: (row) => `Rs. ${row.totalAmount}` },
+          { key: 'discount', header: 'Discount', render: (row) => row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0' },
           { key: 'method', header: 'Method', render: (row) => row.paymentMethod },
           { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
           { key: 'date', header: 'Date', render: (row) => row.date },
@@ -267,8 +336,8 @@ export function PharmacyBillingPage() {
         open={showPreview}
         patientName={patientName}
         items={items}
-        taxPercent={taxPercent}
-        discountPercent={discountPercent}
+        taxPercent={Number(taxPercent)}
+        discountPercent={Number(discountPercent)}
         onClose={() => setShowPreview(false)}
       />
     </div>

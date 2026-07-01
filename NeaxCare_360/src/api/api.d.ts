@@ -234,6 +234,10 @@ export declare const addDoctorScheduleApi: (
   }
 ) => Promise<ApiResponse<DoctorScheduleSlot>>;
 
+export declare const deleteDoctorScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export interface Department {
   department_id: number;
   department_name: string;
@@ -885,8 +889,13 @@ export interface BedApiPatient {
   name?: string;
   patient_name?: string;
   full_name?: string;
+  first_name?: string;
+  last_name?: string;
   age?: number;
+  dob?: string;
   disease?: string;
+  chronic_disease?: string;
+  medical_history?: string;
   notes?: string;
   admission_date?: string;
 }
@@ -1039,6 +1048,10 @@ export declare const deleteIcuDeviceApi: (
   deviceId: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export declare const getLatestBedVitalsApi: (
+  bedId: number | string
+) => Promise<ApiResponse<any>>;
+
 export interface IcuAlertApi {
   id: number;
   bed_id: number;
@@ -1115,6 +1128,7 @@ export interface LabTest {
   test_code: string;
   test_name: string;
   category: string;
+  department?: string;
   description: string;
   price: number;
   sample_type: string;
@@ -1161,7 +1175,9 @@ export interface LabOrder {
   id: number;
   order_number: string;
   patient_id: number;
+  patient_name?: string;
   doctor_id: number | null;
+  doctor_name?: string | null;
   lab_test_id: number;
   appointment_id: number | null;
   status: string;
@@ -1192,6 +1208,8 @@ export declare const createLabOrderApi: (payload: {
   lab_test_id: number;
   priority: string;
   notes?: string;
+  doctor_id?: number | null;
+  appointment_id?: number | null;
 }) => Promise<ApiResponse<LabOrder>>;
 
 export declare const getLabOrderByIdApi: (
@@ -1456,11 +1474,12 @@ export interface Staff {
 export interface StaffCreatePayload {
   full_name: string;
   email: string;
-  phone?: string;
+  phone: string;
+  password?: string;
   staff_code: string;
   department_id: number;
   role_name: string;
-  status?: number;
+  status: number;
 }
 
 export interface StaffUpdatePayload {
@@ -1567,6 +1586,10 @@ export declare const getTransactionHistoryByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<TransactionHistoryEntry>>;
 
+export declare const deleteTransactionApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export interface AccountantDashboardData {
   total_bills: number;
   paid_bills: number;
@@ -1587,6 +1610,34 @@ export interface AccountantDashboardData {
 
 export declare const getAccountantDashboardApi: () => Promise<ApiResponse<AccountantDashboardData>>;
 
+export interface DoctorDashboardAppointment {
+  id: number;
+  appointment_number: string;
+  patient_id: number;
+  patient_name?: string;
+  doctor_id: number;
+  department_id: number;
+  appointment_date: string;
+  appointment_time: string;
+  appointment_type: string;
+  appointment_status: string;
+  symptoms: string;
+  notes: string;
+  token_number: number;
+  consultation_type: string;
+  reminder_sent: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DoctorDashboardData {
+  today_patients: number;
+  upcoming_appointments: DoctorDashboardAppointment[];
+  completed_consultations: number;
+}
+
+export declare const getDoctorDashboardApi: () => Promise<ApiResponse<DoctorDashboardData>>;
+
 export interface CreateExpensePayload {
   category_id: number;
   vendor_id: number | null;
@@ -1604,6 +1655,7 @@ export interface ExpenseCategoryBackend {
   id: number;
   name: string;
   description: string;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -1639,6 +1691,7 @@ export declare const listExpenseCategoriesApi: (params?: {
 export declare const listExpenseVendorsApi: (params?: {
   page?: number;
   size?: number;
+  vendor_type?: string;
 }) => Promise<ApiResponse<{ items: ExpenseVendorBackend[], total: number } | ExpenseVendorBackend[]>>;
 
 export interface ExpenseBackend {
@@ -1755,72 +1808,13 @@ export declare const createExpenseVendorApi: (
   payload: CreateExpenseVendorPayload
 ) => Promise<ApiResponse<ExpenseVendorBackend>>;
 
-export interface IcuAlertApi {
-  id: number;
-  bed_id: number;
-  bed_name: string;
-  patient_id: number | null;
-  patient_name: string | null;
-  vital_reading_id: number;
-  vital_type: string;
-  severity: 'warning' | 'critical';
-  status: 'active' | 'acknowledged' | 'resolved';
-  message: string;
-  value: number;
-  threshold_min: number | null;
-  threshold_max: number | null;
-  acknowledged_by: string | number | null;
-  acknowledged_at: string | null;
-  created_at: string;
-}
+export declare const downloadMedicalRecordReportApi: (
+  id: number | string
+) => Promise<Blob>;
 
-export declare const listIcuAlertsApi: (params?: Record<string, unknown>) => Promise<
-  ApiResponse<IcuAlertApi[]>
->;
-
-export declare const acknowledgeIcuAlertApi: (
-  alertId: number | string
-) => Promise<ApiResponse<IcuAlertApi>>;
-
-export interface LiveVitalsApi {
-  id: number;
-  bed_id: number;
-  bed_name: string;
-  patient_id: number | null;
-  patient_name: string | null;
-  device_id: number;
-  recorded_at: string;
-  heart_rate: number;
-  systolic_bp: number;
-  diastolic_bp: number;
-  spo2: number;
-  respiratory_rate: number;
-  temperature: number;
-  has_active_alerts: boolean;
-  ecg_data: {
-    samples: number[];
-    sampling_hz: number;
-  };
-}
-
-export interface IcuDeviceApi {
-  id: number;
-  bed_id: number;
-  bed_name?: string;
-  device_serial: string;
-  name: string;
-  is_active: boolean;
-  last_seen_at: string | null;
-  created_at: string;
-}
-
-export declare const getLatestBedVitalsApi: (
-  bedId: number | string
-) => Promise<ApiResponse<LiveVitalsApi>>;
-
-export declare const listIcuDevicesApi: (params?: {
-  bed_id?: number | string;
-}) => Promise<ApiResponse<IcuDeviceApi[]>>;
+export declare const downloadLabReportApi: (
+  id: number | string
+) => Promise<Blob>;
 
 declare const api: any;
 export default api;

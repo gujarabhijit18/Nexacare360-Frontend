@@ -14,6 +14,42 @@ const api = axios.create({
   },
 });
 
+// Simple in-memory parameter-based cache for static metadata
+const apiCache = new Map();
+
+const getCacheKey = (url, params) => {
+  return `${url}?${JSON.stringify(params || {})}`;
+};
+
+const cacheGet = (url, params) => {
+  const key = getCacheKey(url, params);
+  const cached = apiCache.get(key);
+  if (cached && cached.expiry > Date.now()) {
+    return cached.data;
+  }
+  return null;
+};
+
+const cacheSet = (url, params, data, ttlMs = 60000) => {
+  const key = getCacheKey(url, params);
+  apiCache.set(key, {
+    data,
+    expiry: Date.now() + ttlMs,
+  });
+};
+
+export const clearApiCache = (urlPrefix) => {
+  if (!urlPrefix) {
+    apiCache.clear();
+    return;
+  }
+  for (const key of apiCache.keys()) {
+    if (key.includes(urlPrefix)) {
+      apiCache.delete(key);
+    }
+  }
+};
+
 export const hasApiAccessToken = () => Boolean(localStorage.getItem("access_token"));
 
 api.interceptors.request.use((config) => {
@@ -268,8 +304,13 @@ export const refreshTokenApi = async (payload) => {
 
 
 // DOCTORS
-export const listDoctorsApi = async (params = {}) =>
-  handleDoctorRequest(() => api.get("/doctors", { params }));
+export const listDoctorsApi = async (params = {}) => {
+  const cached = cacheGet("/doctors", params);
+  if (cached) return cached;
+  const res = await handleDoctorRequest(() => api.get("/doctors", { params }));
+  cacheSet("/doctors", params, res);
+  return res;
+};
 
 export const searchDoctorsApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -299,6 +340,7 @@ export const getDoctorByIdApi = async (id) =>
   handleDoctorRequest(() => api.get(`/doctors/${id}`));
 
 export const createDoctorApi = async (payload) => {
+  clearApiCache("/doctors");
   let department_id = 1;
   try {
     const res = await listDepartmentsApi({ page: 1, size: 100 });
@@ -342,11 +384,15 @@ export const createDoctorApi = async (payload) => {
   };
 };
 
-export const updateDoctorApi = async (id, payload) =>
-  handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
+export const updateDoctorApi = async (id, payload) => {
+  clearApiCache("/doctors");
+  return handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
+};
 
-export const deleteDoctorApi = async (id) =>
-  handleDoctorRequest(() => api.delete(`/doctors/${id}`));
+export const deleteDoctorApi = async (id) => {
+  clearApiCache("/doctors");
+  return handleDoctorRequest(() => api.delete(`/doctors/${id}`));
+};
 
 export const getDoctorAppointmentsApi = async (id) =>
   handleDoctorRequest(() => api.get(`/doctors/${id}/appointments`));
@@ -356,6 +402,10 @@ export const getDoctorScheduleApi = async (id) =>
 
 export const addDoctorScheduleApi = async (id, payload) =>
   handleDoctorRequest(() => api.post(`/doctors/${id}/schedule`, payload));
+
+/** @param {number} id - Doctor ID */
+export const deleteDoctorScheduleApi = async (id) =>
+  handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
 
 // DEPARTMENTS
 const handleDepartmentRequest = handleApiRequest;
@@ -376,8 +426,13 @@ export const deleteDepartmentApi = async (id) =>
   handleDepartmentRequest(() => api.delete(`/departments/${id}`));
 
 // PATIENTS
-export const listPatientsApi = async (params = {}) =>
-  handlePatientRequest(() => api.get("/patients", { params }));
+export const listPatientsApi = async (params = {}) => {
+  const cached = cacheGet("/patients", params);
+  if (cached) return cached;
+  const res = await handlePatientRequest(() => api.get("/patients", { params }));
+  cacheSet("/patients", params, res);
+  return res;
+};
 
 export const searchPatientsApi = async (params = {}) => {
   const { _retried, ...clean } = params;
@@ -406,14 +461,20 @@ export const filterPatientsApi = async (params = {}) =>
 export const getPatientByIdApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}`));
 
-export const createPatientApi = async (payload) =>
-  handlePatientRequest(() => api.post("/patients", payload));
+export const createPatientApi = async (payload) => {
+  clearApiCache("/patients");
+  return handlePatientRequest(() => api.post("/patients", payload));
+};
 
-export const updatePatientApi = async (id, payload) =>
-  handlePatientRequest(() => api.put(`/patients/${id}`, payload));
+export const updatePatientApi = async (id, payload) => {
+  clearApiCache("/patients");
+  return handlePatientRequest(() => api.put(`/patients/${id}`, payload));
+};
 
-export const deletePatientApi = async (id) =>
-  handlePatientRequest(() => api.delete(`/patients/${id}`));
+export const deletePatientApi = async (id) => {
+  clearApiCache("/patients");
+  return handlePatientRequest(() => api.delete(`/patients/${id}`));
+};
 
 export const getPatientHistoryApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}/history`));
@@ -473,20 +534,31 @@ export const addFamilyMemberApi = async (id, payload) =>
   handlePatientRequest(() => api.post(`/patients/${id}/family-members`, payload));
 
 // PHARMACY - MEDICINES (custom wrapper)
-export const listPharmacyMedicinesApi = async (params = {}) =>
-  handlePharmacyRequest(() => api.get("/pharmacy/medicines", { params }));
+export const listPharmacyMedicinesApi = async (params = {}) => {
+  const cached = cacheGet("/pharmacy/medicines", params);
+  if (cached) return cached;
+  const res = await handlePharmacyRequest(() => api.get("/pharmacy/medicines", { params }));
+  cacheSet("/pharmacy/medicines", params, res);
+  return res;
+};
 
 export const getPharmacyMedicineByIdApi = async (id) =>
   handlePharmacyRequest(() => api.get(`/pharmacy/medicines/${id}`));
 
-export const createPharmacyMedicineApi = async (payload) =>
-  handlePharmacyRequest(() => api.post("/pharmacy/medicines", payload));
+export const createPharmacyMedicineApi = async (payload) => {
+  clearApiCache("/pharmacy/medicines");
+  return handlePharmacyRequest(() => api.post("/pharmacy/medicines", payload));
+};
 
-export const updatePharmacyMedicineApi = async (id, payload) =>
-  handlePharmacyRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+export const updatePharmacyMedicineApi = async (id, payload) => {
+  clearApiCache("/pharmacy/medicines");
+  return handlePharmacyRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+};
 
-export const deletePharmacyMedicineApi = async (id) =>
-  handlePharmacyRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+export const deletePharmacyMedicineApi = async (id) => {
+  clearApiCache("/pharmacy/medicines");
+  return handlePharmacyRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+};
 
 // PHARMACY - SUPPLIERS (custom wrapper)
 export const listPharmacySuppliersApi = async (params = {}) =>
@@ -533,29 +605,46 @@ export const deletePharmacySupplierApi = async (id) => {
 };
 
 // APPOINTMENTS
-export const createAppointmentApi = async (payload) =>
-  handleApiRequest(() => api.post("/appointments", payload));
+export const createAppointmentApi = async (payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post("/appointments", payload));
+};
 
-export const listAppointmentsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/appointments", { params }));
+export const listAppointmentsApi = async (params = {}) => {
+  const cached = cacheGet("/appointments", params);
+  if (cached) return cached;
+  const res = await handleApiRequest(() => api.get("/appointments", { params }));
+  cacheSet("/appointments", params, res);
+  return res;
+};
 
 export const getAppointmentByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/appointments/${id}`));
 
-export const updateAppointmentApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/appointments/${id}`, payload));
+export const updateAppointmentApi = async (id, payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.put(`/appointments/${id}`, payload));
+};
 
-export const deleteAppointmentApi = async (id) =>
-  handleApiRequest(() => api.delete(`/appointments/${id}`));
+export const deleteAppointmentApi = async (id) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.delete(`/appointments/${id}`));
+};
 
-export const confirmAppointmentApi = async (payload) =>
-  handleApiRequest(() => api.post("/appointments/confirm", payload));
+export const confirmAppointmentApi = async (payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post("/appointments/confirm", payload));
+};
 
-export const cancelAppointmentApi = async (payload) =>
-  handleApiRequest(() => api.post("/appointments/cancel", payload));
+export const cancelAppointmentApi = async (payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post("/appointments/cancel", payload));
+};
 
-export const rescheduleAppointmentApi = async (payload) =>
-  handleApiRequest(() => api.post("/appointments/reschedule", payload));
+export const rescheduleAppointmentApi = async (payload) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post("/appointments/reschedule", payload));
+};
 
 export const getTodayAppointmentsApi = async () =>
   handleApiRequest(() => api.get("/appointments/today"));
@@ -634,6 +723,7 @@ export const getBedAnalyticsSummaryApi = async () =>
 
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
+
 
 // BILLING & PAYMENTS
 export const createBillApi = async (payload) =>
@@ -731,20 +821,31 @@ export const listPublicDoctorsApi = async (params = {}) =>
   handleDoctorRequest(() => api.get("/public/doctors", { params }));
 
 // PHARMACY - MEDICINES
-export const createMedicineApi = async (payload) =>
-  handleApiRequest(() => api.post("/pharmacy/medicines", payload));
+export const createMedicineApi = async (payload) => {
+  clearApiCache("/pharmacy/medicines");
+  return handleApiRequest(() => api.post("/pharmacy/medicines", payload));
+};
 
-export const listMedicinesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/medicines", { params }));
+export const listMedicinesApi = async (params = {}) => {
+  const cached = cacheGet("/pharmacy/medicines", params);
+  if (cached) return cached;
+  const res = await handleApiRequest(() => api.get("/pharmacy/medicines", { params }));
+  cacheSet("/pharmacy/medicines", params, res);
+  return res;
+};
 
 export const getMedicineByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/pharmacy/medicines/${id}`));
 
-export const updateMedicineApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+export const updateMedicineApi = async (id, payload) => {
+  clearApiCache("/pharmacy/medicines");
+  return handleApiRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+};
 
-export const deleteMedicineApi = async (id) =>
-  handleApiRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+export const deleteMedicineApi = async (id) => {
+  clearApiCache("/pharmacy/medicines");
+  return handleApiRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+};
 
 // PHARMACY - SUPPLIERS
 export const createSupplierApi = async (payload) =>
@@ -915,8 +1016,28 @@ export const getStaffByDepartmentApi = async (department_id) =>
 export const getStaffByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/staff/${id}`));
 
-export const createStaffApi = async (payload) =>
-  handleApiRequest(() => api.post("/staff", payload));
+export const createStaffApi = async (payload) => {
+  const staffPayload = {
+    full_name: payload.full_name,
+    email: payload.email,
+    phone: payload.phone,
+    password: payload.password || "SecurePass@123",
+    staff_code: payload.staff_code,
+    department_id: payload.department_id,
+    role_name: payload.role_name,
+    status: payload.status ?? 1,
+  };
+
+  const response = await handleApiRequest(() =>
+    api.post("/staff", staffPayload)
+  );
+
+  return {
+    success: response?.success ?? true,
+    message: response?.message ?? "Staff member created successfully",
+    data: response?.data?.staff || response?.data || response,
+  };
+};
 
 export const updateStaffApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}`, payload));
@@ -971,9 +1092,15 @@ export const getTransactionHistorySummaryApi = async () =>
 export const getTransactionHistoryByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/transaction-history/${id}`));
 
-// ACCOUNTANT DASHBOARD & EXPENSES
+export const deleteTransactionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/transactions/${id}`));
+
+// ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));
+
+export const getDoctorDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/doctor"));
 
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));
@@ -1016,6 +1143,18 @@ export const createVendorPaymentApi = async (payload) =>
 
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
+
+export const downloadMedicalRecordReportApi = async (id) => {
+  try {
+    const response = await api.get(`/doctors/medical-records/${id}/download`, {
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (error) {
+    const data = error.response?.data;
+    throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
+  }
+};
 
 // ICU DEVICE MAPPING
 export const registerIcuDeviceApi = async (payload) =>

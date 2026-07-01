@@ -14,6 +14,7 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
+import { useApp } from '@/context/AppContext';
 import { getApiErrorMessage } from '@/api/api';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import {
@@ -41,6 +42,7 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
 
 export function CheckInCheckOutPage() {
   const { role } = useRoleNav();
+  const { patients } = useApp();
   const [visits, setVisits] = useState<VisitAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,16 +80,45 @@ export function CheckInCheckOutPage() {
     loadVisits();
   }, [loadVisits]);
 
+  // Pre-load doctors list on mount for name lookup/resolution
+  useEffect(() => {
+    fetchDoctors().then(setDoctors).catch(() => {});
+  }, []);
+
+  const enrichedVisits = useMemo(() => {
+    return visits.map((v) => {
+      let pName = v.patientName;
+      if (!pName || pName === 'Unknown Patient') {
+        const p = patients.find((p) => String(p.id) === String(v.patientId));
+        if (p) pName = p.name;
+      }
+
+      let dName = v.doctorName;
+      if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ') {
+        if (v.doctorId) {
+          const d = doctors.find((doc) => String(doc.id) === String(v.doctorId));
+          if (d) dName = d.name;
+        }
+      }
+
+      return {
+        ...v,
+        patientName: pName || 'Unknown Patient',
+        doctorName: dName || 'Unknown Doctor',
+      };
+    });
+  }, [visits, patients, doctors]);
+
   const stats = useMemo(
     () => ({
-      today: visits.length,
-      checkedIn: visits.filter((v) =>
+      today: enrichedVisits.length,
+      checkedIn: enrichedVisits.filter((v) =>
         ['Checked In', 'Assigned', 'In Consultation', 'Completed', 'Checked Out'].includes(v.visitStatus)
       ).length,
-      inConsultation: visits.filter((v) => v.visitStatus === 'In Consultation').length,
-      checkedOut: visits.filter((v) => v.visitStatus === 'Checked Out').length,
+      inConsultation: enrichedVisits.filter((v) => v.visitStatus === 'In Consultation').length,
+      checkedOut: enrichedVisits.filter((v) => v.visitStatus === 'Checked Out').length,
     }),
-    [visits]
+    [enrichedVisits]
   );
 
   const showSuccess = (msg: string) => {
@@ -250,16 +281,16 @@ export function CheckInCheckOutPage() {
           </div>
         ) : (
           <DataTable
-            rows={visits}
+            rows={enrichedVisits}
             emptyText="No appointments found for today."
             columns={[
               {
                 key: 'id',
-                header: 'Appointment ID',
-                render: (row) => <span className="font-bold text-white">{row.appointmentId}</span>,
+                header: 'Appointment Number',
+                render: (row) => <span className="font-bold text-white">{row.appointmentNumber || row.appointmentId}</span>,
               },
               { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
-              { key: 'doctor', header: 'Doctor', render: (row) => row.doctorName },
+              { key: 'doctor', header: 'Doctor Name', render: (row) => row.doctorName },
               { key: 'time', header: 'Appointment Time', render: (row) => row.appointmentTime },
               { key: 'status', header: 'Visit Status', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {

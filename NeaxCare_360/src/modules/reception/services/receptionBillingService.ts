@@ -30,8 +30,20 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
       0
   );
 
+  const billNumber = String(
+    item.bill_number ??
+    item.billNumber ??
+    item.bill_no ??
+    item.billNo ??
+    item.bill_id ??
+    item.billId ??
+    item.id ??
+    ''
+  );
+
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
+    billNumber,
     patientId: String(item.patient_id ?? item.patientId ?? ''),
     patientName: String(item.patient_name ?? item.patientName ?? 'Unknown Patient'),
     appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
@@ -99,11 +111,18 @@ export async function generateBillSummary(payload: {
   patientName: string;
   appointmentId?: string;
   consultationFee: number;
-}): Promise<ReceptionBill | null> {
+  tax?: number;
+  discount?: number;
+}): Promise<ReceptionBill> {
+  const fee = payload.consultationFee;
+  const tax = payload.tax || 0;
+  const discount = payload.discount || 0;
+  const total = fee + tax - discount;
+
   try {
     const res = await createBillApi({
       patient_id: payload.patientId,
-      total_amount: payload.consultationFee,
+      total_amount: total,
       items: [
         {
           description: 'Consultation Fee',
@@ -112,13 +131,33 @@ export async function generateBillSummary(payload: {
           gst_rate: 0,
           item_type: 'consultation',
         },
+        ...(tax > 0 ? [{
+          description: 'Tax',
+          quantity: 1,
+          unit_price: tax,
+          gst_rate: 0,
+          item_type: 'tax',
+        }] : []),
+        ...(discount > 0 ? [{
+          description: 'Discount',
+          quantity: 1,
+          unit_price: -discount,
+          gst_rate: 0,
+          item_type: 'discount',
+        }] : []),
       ],
       notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
       payment_status: 'Pending',
     });
     if (res?.success && res?.data) {
       const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
-      return { ...bill, patientName: payload.patientName, appointmentId: payload.appointmentId };
+      return { 
+        ...bill, 
+        patientName: payload.patientName, 
+        appointmentId: payload.appointmentId,
+        consultationFee: payload.consultationFee,
+        totalAmount: total,
+      };
     }
   } catch {
     // local fallback
@@ -126,11 +165,12 @@ export async function generateBillSummary(payload: {
 
   return {
     billId: `B-${Date.now()}`,
+    billNumber: `B-${Date.now()}`,
     patientId: payload.patientId,
     patientName: payload.patientName,
     appointmentId: payload.appointmentId,
     consultationFee: payload.consultationFee,
-    totalAmount: payload.consultationFee,
+    totalAmount: total,
     paymentStatus: 'Pending',
     createdAt: new Date().toISOString(),
     sentToBilling: false,

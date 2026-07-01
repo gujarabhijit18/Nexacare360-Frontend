@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
+import { useApp } from '@/context/AppContext';
 import { getApiErrorMessage } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill } from '../types';
 import { BillSummaryModal } from '../components';
@@ -20,6 +21,7 @@ const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled'];
 
 export function ReceptionBillingPage() {
   const { role } = useRoleNav();
+  const { appointments, patients, refreshAppointments } = useApp();
   const [bills, setBills] = useState<ReceptionBill[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -32,10 +34,36 @@ export function ReceptionBillingPage() {
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryBill, setSummaryBill] = useState<BillSummaryDetail | null>(null);
   const [generateOpen, setGenerateOpen] = useState(false);
+  const [selectedPatientId, setSelectedPatientId] = useState('');
   const [genPatientName, setGenPatientName] = useState('');
   const [genPatientId, setGenPatientId] = useState('');
   const [genAppointmentId, setGenAppointmentId] = useState('');
   const [genFee, setGenFee] = useState('500');
+  const [genTax, setGenTax] = useState('0');
+  const [genDiscount, setGenDiscount] = useState('0');
+
+  const handlePatientChange = (patientId: string) => {
+    setSelectedPatientId(patientId);
+    if (!patientId) {
+      setGenPatientName('');
+      setGenPatientId('');
+      setGenAppointmentId('');
+      return;
+    }
+    const patient = patients.find((p) => p.id === patientId);
+    if (patient) {
+      setGenPatientName(patient.name);
+      setGenPatientId(patient.id);
+      setGenAppointmentId('');
+    }
+  };
+
+  const patientAppointments = useMemo(() => {
+    if (!selectedPatientId) return [];
+    return appointments.filter(
+      (a) => a.patientId === selectedPatientId || a.patientName === genPatientName
+    );
+  }, [appointments, selectedPatientId, genPatientName]);
 
   const loadBills = useCallback(async () => {
     setLoading(true);
@@ -57,16 +85,25 @@ export function ReceptionBillingPage() {
   }, [loadBills]);
 
   const filtered = useMemo(() => {
-    return bills.filter((b) => {
-      const matchesSearch =
-        !search.trim() ||
-        b.billId.toLowerCase().includes(search.toLowerCase()) ||
-        b.patientName.toLowerCase().includes(search.toLowerCase()) ||
-        (b.appointmentId ?? '').toLowerCase().includes(search.toLowerCase());
-      const matchesStatus = statusFilter === 'All' || b.paymentStatus === statusFilter;
-      return matchesSearch && matchesStatus;
-    });
-  }, [bills, search, statusFilter]);
+    return bills
+      .map((b) => {
+        if (b.patientName && b.patientName !== 'Unknown Patient') {
+          return b;
+        }
+        const match = patients.find((p) => p.id === b.patientId);
+        return match ? { ...b, patientName: match.name } : b;
+      })
+      .filter((b) => {
+        const matchesSearch =
+          !search.trim() ||
+          b.billId.toLowerCase().includes(search.toLowerCase()) ||
+          (b.billNumber ?? '').toLowerCase().includes(search.toLowerCase()) ||
+          b.patientName.toLowerCase().includes(search.toLowerCase()) ||
+          (b.appointmentId ?? '').toLowerCase().includes(search.toLowerCase());
+        const matchesStatus = statusFilter === 'All' || b.paymentStatus === statusFilter;
+        return matchesSearch && matchesStatus;
+      });
+  }, [bills, search, statusFilter, patients]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -80,10 +117,23 @@ export function ReceptionBillingPage() {
     try {
       const detail = await fetchBillSummary(billId);
       if (detail) {
+        if (!detail.patientName || detail.patientName === 'Unknown Patient') {
+          const match = patients.find((p) => p.id === detail.patientId);
+          if (match) {
+            detail.patientName = match.name;
+          }
+        }
         setSummaryBill(detail);
       } else {
         const local = bills.find((b) => b.billId === billId);
-        if (local) setSummaryBill({ ...local, additionalCharges: [] });
+        if (local) {
+          let resolvedName = local.patientName;
+          if (!resolvedName || resolvedName === 'Unknown Patient') {
+            const match = patients.find((p) => p.id === local.patientId);
+            if (match) resolvedName = match.name;
+          }
+          setSummaryBill({ ...local, patientName: resolvedName, additionalCharges: [] });
+        }
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -95,12 +145,22 @@ export function ReceptionBillingPage() {
 
   const handleGenerate = async () => {
     if (!genPatientName.trim() || !genPatientId.trim() || !genFee.trim()) {
-      setError('Patient name, patient ID, and consultation fee are required.');
+      setError('Patient selection and consultation fee are required.');
       return;
     }
     const fee = Number(genFee);
     if (Number.isNaN(fee) || fee <= 0) {
       setError('Consultation fee must be a positive number.');
+      return;
+    }
+    const tax = Number(genTax) || 0;
+    const discount = Number(genDiscount) || 0;
+    if (Number.isNaN(tax) || tax < 0) {
+      setError('Tax must be a non-negative number.');
+      return;
+    }
+    if (Number.isNaN(discount) || discount < 0) {
+      setError('Discount must be a non-negative number.');
       return;
     }
     setActionLoading(true);
@@ -110,14 +170,19 @@ export function ReceptionBillingPage() {
         patientName: genPatientName.trim(),
         appointmentId: genAppointmentId.trim() || undefined,
         consultationFee: fee,
+        tax,
+        discount,
       });
       if (created) {
         showSuccess(`Bill summary generated for ${created.patientName}`);
         setGenerateOpen(false);
+        setSelectedPatientId('');
         setGenPatientName('');
         setGenPatientId('');
         setGenAppointmentId('');
         setGenFee('500');
+        setGenTax('0');
+        setGenDiscount('0');
         await loadBills();
       }
     } catch (err) {
@@ -225,7 +290,11 @@ export function ReceptionBillingPage() {
             rows={filtered}
             emptyText="No bills found. Generate a bill summary to get started."
             columns={[
-              { key: 'id', header: 'Bill ID', render: (row) => <span className="font-bold text-white">{row.billId}</span> },
+              {
+                key: 'id',
+                header: 'Bill Number',
+                render: (row) => <span className="font-bold text-white">{row.billNumber || row.billId}</span>,
+              },
               { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
               { key: 'appt', header: 'Appointment ID', render: (row) => row.appointmentId ?? '—' },
               {
@@ -287,28 +356,35 @@ export function ReceptionBillingPage() {
             <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">Generate Bill Summary</h3>
             <div className="space-y-3 text-xs text-slate-300">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient Name *</label>
-                <input
-                  value={genPatientName}
-                  onChange={(e) => setGenPatientName(e.target.value)}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient *</label>
+                <select
+                  value={selectedPatientId}
+                  onChange={(e) => handlePatientChange(e.target.value)}
+                  className="w-full bg-[#0b0f19] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option className="bg-[#0b0f19]" value="">Select a patient...</option>
+                  {patients.map((p) => (
+                    <option key={p.id} className="bg-[#0b0f19]" value={p.id}>
+                      {p.name} ({p.id})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient ID *</label>
-                <input
-                  value={genPatientId}
-                  onChange={(e) => setGenPatientId(e.target.value)}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment ID</label>
-                <input
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment</label>
+                <select
                   value={genAppointmentId}
                   onChange={(e) => setGenAppointmentId(e.target.value)}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
+                  disabled={!selectedPatientId}
+                  className="w-full bg-[#0b0f19] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <option className="bg-[#0b0f19]" value="">No Appointment / Walk-in</option>
+                  {patientAppointments.map((a) => (
+                    <option key={a.id} className="bg-[#0b0f19]" value={a.id}>
+                      {a.date} at {a.time} ({a.type} - {a.doctorName})
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Consultation Fee (Rs.) *</label>
@@ -319,6 +395,28 @@ export function ReceptionBillingPage() {
                   onChange={(e) => setGenFee(e.target.value)}
                   className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Tax (Rs.)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={genTax}
+                    onChange={(e) => setGenTax(e.target.value)}
+                    className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Discount (Rs.)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={genDiscount}
+                    onChange={(e) => setGenDiscount(e.target.value)}
+                    className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
               </div>
               <div className="flex gap-2 pt-2">
                 <button

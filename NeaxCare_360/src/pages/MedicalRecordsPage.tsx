@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2 } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,8 +12,8 @@ import {
   uploadMedicalRecordApi,
   listMedicalRecordsApi,
   listPatientsApi,
-  listDoctorsApi,
-  getApiErrorMessage
+  getApiErrorMessage,
+  downloadMedicalRecordReportApi
 } from '@/api/api';
 
 interface MedicalRecord {
@@ -22,52 +22,13 @@ interface MedicalRecord {
   diagnosis: string;
   treatmentNotes: string;
   reportsRef: string;
-  status: 'Finalized' | 'Draft' | 'Confidential';
   createdDate: string;
+  filePath?: string;
 }
-
-const INITIAL_RECORDS: MedicalRecord[] = [
-  {
-    id: 'REC-001',
-    patientName: 'John Doe',
-    diagnosis: 'Type 2 Diabetes Mellitus',
-    treatmentNotes: 'Initiated Metformin therapy. Advised low glycemic diet and daily blood sugar tracking.',
-    reportsRef: 'HbA1c Lab Report (June 2026)',
-    status: 'Finalized',
-    createdDate: '2026-06-15'
-  },
-  {
-    id: 'REC-002',
-    patientName: 'Jane Smith',
-    diagnosis: 'Acute Bronchitis',
-    treatmentNotes: 'Prescribed Amoxicillin and cough syrup. Rest for 3 days and stay hydrated.',
-    reportsRef: 'Chest X-Ray Ref: CXR-904',
-    status: 'Finalized',
-    createdDate: '2026-06-14'
-  },
-  {
-    id: 'REC-003',
-    patientName: 'Robert Johnson',
-    diagnosis: 'Essential Hypertension',
-    treatmentNotes: 'Continued Lisinopril. Recommended sodium reduction and cardiovascular exercise.',
-    reportsRef: 'Cardiology ECG Report (May 2026)',
-    status: 'Confidential',
-    createdDate: '2026-06-12'
-  },
-  {
-    id: 'REC-004',
-    patientName: 'Emily Davis',
-    diagnosis: 'Lumbar Radiculopathy',
-    treatmentNotes: 'Scheduled physical therapy. Prescribed Ibuprofen for acute pain management.',
-    reportsRef: 'MRI Lumbar Spine Ref: MRI-102',
-    status: 'Draft',
-    createdDate: '2026-06-10'
-  }
-];
 
 export function MedicalRecordsPage() {
   const { theme } = useApp();
-  const [records, setRecords] = useState<MedicalRecord[]>(INITIAL_RECORDS);
+  const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modals
@@ -82,12 +43,10 @@ export function MedicalRecordsPage() {
   const [diagnosis, setDiagnosis] = useState('');
   const [treatmentNotes, setTreatmentNotes] = useState('');
   const [reportsRef, setReportsRef] = useState('');
-  const [status, setStatus] = useState<MedicalRecord['status']>('Finalized');
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
 
   // API List/Loading states
   const [patientsList, setPatientsList] = useState<any[]>([]);
-  const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -95,7 +54,6 @@ export function MedicalRecordsPage() {
 
   // New API Form Fields
   const [selectedPatientId, setSelectedPatientId] = useState('');
-  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [reportTitle, setReportTitle] = useState('');
   const [reportType, setReportType] = useState('Medical Report');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -108,6 +66,35 @@ export function MedicalRecordsPage() {
     setToast({ message, type });
   }, []);
 
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  const handleDownload = async (record: MedicalRecord) => {
+    if (!record.reportsRef || record.reportsRef === '—' || !record.filePath) {
+      showToast('No report document associated with this record', 'error');
+      return;
+    }
+    setDownloadingId(record.id);
+    try {
+      // Real download for database records
+      const dbId = record.id.replace('REC-', '');
+      const blob = await downloadMedicalRecordReportApi(dbId);
+      const downloadUrl = URL.createObjectURL(blob);
+      const element = document.createElement("a");
+      element.href = downloadUrl;
+      element.download = record.reportsRef;
+      document.body.appendChild(element);
+      element.click();
+      document.body.removeChild(element);
+      URL.revokeObjectURL(downloadUrl);
+      showToast('Document downloaded successfully', 'success');
+    } catch (err) {
+      console.error('Failed to download document:', err);
+      showToast(getApiErrorMessage(err) || 'Failed to download medical document', 'error');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), 3500);
@@ -118,17 +105,13 @@ export function MedicalRecordsPage() {
     setLoadingOptions(true);
     setLoadingRecords(true);
     try {
-      const [patientsRes, doctorsRes, recordsRes] = await Promise.allSettled([
-        listPatientsApi({ page: 1, size: 1000 }),
-        listDoctorsApi({ page: 1, size: 1000 }),
-        listMedicalRecordsApi({ page: 1, size: 1000 })
+      const [patientsRes, recordsRes] = await Promise.allSettled([
+        listPatientsApi({ page: 1, size: 100 }),
+        listMedicalRecordsApi({ page: 1, size: 100 })
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
         setPatientsList(patientsRes.value.data?.items || []);
-      }
-      if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        setDoctorsList(doctorsRes.value.data?.items || []);
       }
 
       if (recordsRes.status === 'fulfilled' && recordsRes.value?.success) {
@@ -139,25 +122,17 @@ export function MedicalRecordsPage() {
           diagnosis: r.diagnosis || '—',
           treatmentNotes: r.notes || '—',
           reportsRef: r.file_name || '—',
-          status: 'Finalized',
-          createdDate: r.created_at ? r.created_at.split('T')[0] : '—'
+          createdDate: r.created_at ? r.created_at.split('T')[0] : '—',
+          filePath: r.file_path || ''
         }));
-        
-        setRecords(prev => {
-          const combined = [...mappedBackend];
-          INITIAL_RECORDS.forEach(mock => {
-            if (!combined.some(c => c.patientName.toLowerCase() === mock.patientName.toLowerCase())) {
-              combined.push(mock);
-            }
-          });
-          return combined;
-        });
+
+        setRecords(mappedBackend);
       } else {
-        setRecords(INITIAL_RECORDS);
+        setRecords([]);
       }
     } catch (err) {
       console.error('Error loading options/records:', err);
-      setRecords(INITIAL_RECORDS);
+      setRecords([]);
     } finally {
       setLoadingOptions(false);
       setLoadingRecords(false);
@@ -184,9 +159,7 @@ export function MedicalRecordsPage() {
     setDiagnosis('');
     setTreatmentNotes('');
     setReportsRef('');
-    setStatus('Finalized');
     setSelectedPatientId('');
-    setSelectedDoctorId('');
     setReportTitle('');
     setReportType('Medical Report');
     setSelectedFile(null);
@@ -204,9 +177,6 @@ export function MedicalRecordsPage() {
       setSelectedPatientId(String(firstPat.id));
       setPatientName(`${firstPat.first_name || ''} ${firstPat.last_name || ''}`.trim());
     }
-    if (doctorsList.length > 0) {
-      setSelectedDoctorId(String(doctorsList[0].id));
-    }
 
     setShowFormModal(true);
   };
@@ -218,7 +188,6 @@ export function MedicalRecordsPage() {
     setDiagnosis(r.diagnosis);
     setTreatmentNotes(r.treatmentNotes);
     setReportsRef(r.reportsRef);
-    setStatus(r.status);
     setFormErrors({});
     setShowFormModal(true);
   };
@@ -271,9 +240,7 @@ export function MedicalRecordsPage() {
       try {
         const formData = new FormData();
         formData.append('patient_id', selectedPatientId);
-        if (selectedDoctorId) {
-          formData.append('doctor_id', selectedDoctorId);
-        }
+        formData.append('patient_name', patientName.trim());
         formData.append('report_title', reportTitle.trim());
         formData.append('report_type', reportType.trim());
         formData.append('diagnosis', diagnosis.trim());
@@ -297,8 +264,8 @@ export function MedicalRecordsPage() {
             diagnosis: apiRecord.diagnosis || diagnosis.trim(),
             treatmentNotes: apiRecord.notes || treatmentNotes.trim(),
             reportsRef: apiRecord.file_name || reportsRef || '—',
-            status,
-            createdDate: apiRecord.created_at ? apiRecord.created_at.split('T')[0] : new Date().toISOString().split('T')[0]
+            createdDate: apiRecord.created_at ? apiRecord.created_at.split('T')[0] : new Date().toISOString().split('T')[0],
+            filePath: apiRecord.file_path || ''
           };
           setRecords(prev => [newRecord, ...prev]);
           showToast(res.message || 'Medical record and report uploaded successfully', 'success');
@@ -318,13 +285,12 @@ export function MedicalRecordsPage() {
         prev.map(r =>
           r.id === editingId
             ? {
-                ...r,
-                patientName: patientName.trim(),
-                diagnosis: diagnosis.trim(),
-                treatmentNotes: treatmentNotes.trim(),
-                reportsRef: reportsRef.trim(),
-                status
-              }
+              ...r,
+              patientName: patientName.trim(),
+              diagnosis: diagnosis.trim(),
+              treatmentNotes: treatmentNotes.trim(),
+              reportsRef: reportsRef.trim()
+            }
             : r
         )
       );
@@ -341,14 +307,7 @@ export function MedicalRecordsPage() {
     setDeleteConfirm(null);
   };
 
-  const getStatusBadgeVariant = (s: MedicalRecord['status']) => {
-    switch (s) {
-      case 'Finalized': return 'success';
-      case 'Draft': return 'warning';
-      case 'Confidential': return 'destructive';
-      default: return 'secondary';
-    }
-  };
+
 
   return (
     <div className="space-y-6 text-slate-800">
@@ -362,6 +321,14 @@ export function MedicalRecordsPage() {
             Maintain and review comprehensive patient medical files
           </p>
         </div>
+        <button
+          onClick={loadOptionsAndRecords}
+          disabled={loadingOptions || loadingRecords}
+          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={12} className={(loadingOptions || loadingRecords) ? 'animate-spin' : ''} />
+          Refresh
+        </button>
       </div>
 
       {/* Toolbar */}
@@ -388,35 +355,18 @@ export function MedicalRecordsPage() {
         <AISmartTable
           title=""
           columns={[
-            {
-              key: 'patientName',
-              label: 'Patient Name',
-              render: (row: MedicalRecord) => (
-                <span className="font-semibold text-slate-900 dark:text-white">
-                  {row.patientName}
-                </span>
-              )
-            },
+            { key: 'patientName', label: 'Patient Name' },
             { key: 'diagnosis', label: 'Diagnosis' },
             {
               key: 'treatmentNotes',
               label: 'Treatment Notes',
               render: (row: MedicalRecord) => (
-                <span className="truncate max-w-[200px] block text-slate-550 dark:text-slate-400" title={row.treatmentNotes}>
+                <span className="truncate max-w-[200px] block text-slate-300" title={row.treatmentNotes}>
                   {row.treatmentNotes}
                 </span>
               )
             },
             { key: 'createdDate', label: 'Created Date' },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (row: MedicalRecord) => (
-                <Badge variant={getStatusBadgeVariant(row.status)}>
-                  {row.status}
-                </Badge>
-              )
-            },
             {
               key: 'actions',
               label: 'Actions',
@@ -435,6 +385,18 @@ export function MedicalRecordsPage() {
                     title="Edit"
                   >
                     <Edit2 size={14} />
+                  </button>
+                  <button
+                    onClick={() => handleDownload(row)}
+                    disabled={downloadingId === row.id}
+                    className="p-1 text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    title="Download Report"
+                  >
+                    {downloadingId === row.id ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Download size={14} />
+                    )}
                   </button>
                   <button
                     onClick={() => setDeleteConfirm({ id: row.id, label: `Record for ${row.patientName}` })}
@@ -481,54 +443,33 @@ export function MedicalRecordsPage() {
               <form onSubmit={handleSubmit} className="space-y-4 text-xs">
                 {modalMode === 'add' ? (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Patient Name <span className="text-rose-600">*</span>
-                        </label>
-                        <select
-                          value={selectedPatientId}
-                          onChange={(e) => {
-                            setSelectedPatientId(e.target.value);
-                            const pat = patientsList.find(p => String(p.id) === e.target.value);
-                            if (pat) {
-                              setPatientName(`${pat.first_name || ''} ${pat.last_name || ''}`.trim());
-                            }
-                          }}
-                          className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${
-                            formErrors.patientName ? 'border-rose-400' : 'border-slate-200'
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Patient Name <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        value={selectedPatientId}
+                        onChange={(e) => {
+                          setSelectedPatientId(e.target.value);
+                          const pat = patientsList.find(p => String(p.id) === e.target.value);
+                          if (pat) {
+                            setPatientName(`${pat.first_name || ''} ${pat.last_name || ''}`.trim());
+                          }
+                        }}
+                        className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'
                           }`}
-                          required
-                        >
-                          <option value="">Select Patient</option>
-                          {patientsList.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`} (ID: {p.id})
-                            </option>
-                          ))}
-                        </select>
-                        {formErrors.patientName && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Assigned Doctor
-                        </label>
-                        <select
-                          value={selectedDoctorId}
-                          onChange={(e) => setSelectedDoctorId(e.target.value)}
-                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                        >
-                          <option value="">Select Doctor (Optional)</option>
-                          {doctorsList.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || `Doctor #${d.id}`} (ID: {d.id})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                        required
+                      >
+                        <option value="">Select Patient</option>
+                        {patientsList.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
+                          </option>
+                        ))}
+                      </select>
+                      {formErrors.patientName && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -555,9 +496,8 @@ export function MedicalRecordsPage() {
                         <select
                           value={reportType}
                           onChange={(e) => setReportType(e.target.value)}
-                          className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${
-                            formErrors.reportType ? 'border-rose-400' : 'border-slate-200'
-                          }`}
+                          className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.reportType ? 'border-rose-400' : 'border-slate-200'
+                            }`}
                           required
                         >
                           <option value="Medical Report">Medical Report</option>
@@ -672,19 +612,7 @@ export function MedicalRecordsPage() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Status</label>
-                  <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs"
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as any)}
-                    disabled={submitting}
-                  >
-                    <option value="Finalized">Finalized</option>
-                    <option value="Draft">Draft</option>
-                    <option value="Confidential">Confidential</option>
-                  </select>
-                </div>
+
 
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
@@ -693,9 +621,8 @@ export function MedicalRecordsPage() {
                   <textarea
                     value={treatmentNotes}
                     onChange={(e) => setTreatmentNotes(e.target.value)}
-                    className={`w-full min-h-[90px] rounded-xl bg-slate-50 border p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 ${
-                      formErrors.treatmentNotes ? 'border-rose-400' : 'border-slate-200'
-                    }`}
+                    className={`w-full min-h-[90px] rounded-xl bg-slate-50 border p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 ${formErrors.treatmentNotes ? 'border-rose-400' : 'border-slate-200'
+                      }`}
                     placeholder="Describe diagnostic outcome, medicines prescribed, and recovery steps..."
                     required
                     disabled={submitting}
@@ -766,15 +693,9 @@ export function MedicalRecordsPage() {
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Record ID</span>
                     <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedRecord.id}</span>
                   </div>
-                  <div>
+                  <div className="col-span-2">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Created Date</span>
                     <span className="text-slate-800 dark:text-slate-200">{selectedRecord.createdDate}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-                    <Badge variant={getStatusBadgeVariant(selectedRecord.status)}>
-                      {selectedRecord.status}
-                    </Badge>
                   </div>
                 </div>
 
@@ -823,11 +744,10 @@ export function MedicalRecordsPage() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
-        }`}>
+        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
+          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
+          : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
+          }`}>
           {toast.type === 'error' && <AlertCircle size={14} />}
           <span>{toast.message}</span>
         </div>
