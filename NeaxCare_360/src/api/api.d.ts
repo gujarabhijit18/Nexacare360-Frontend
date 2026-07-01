@@ -1128,6 +1128,7 @@ export interface LabTest {
   test_code: string;
   test_name: string;
   category: string;
+  department?: string;
   description: string;
   price: number;
   sample_type: string;
@@ -1473,11 +1474,12 @@ export interface Staff {
 export interface StaffCreatePayload {
   full_name: string;
   email: string;
-  phone?: string;
+  phone: string;
+  password?: string;
   staff_code: string;
   department_id: number;
   role_name: string;
-  status?: number;
+  status: number;
 }
 
 export interface StaffUpdatePayload {
@@ -1584,6 +1586,10 @@ export declare const getTransactionHistoryByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<TransactionHistoryEntry>>;
 
+export declare const deleteTransactionApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export interface AccountantDashboardData {
   total_bills: number;
   paid_bills: number;
@@ -1603,6 +1609,34 @@ export interface AccountantDashboardData {
 }
 
 export declare const getAccountantDashboardApi: () => Promise<ApiResponse<AccountantDashboardData>>;
+
+export interface DoctorDashboardAppointment {
+  id: number;
+  appointment_number: string;
+  patient_id: number;
+  patient_name?: string;
+  doctor_id: number;
+  department_id: number;
+  appointment_date: string;
+  appointment_time: string;
+  appointment_type: string;
+  appointment_status: string;
+  symptoms: string;
+  notes: string;
+  token_number: number;
+  consultation_type: string;
+  reminder_sent: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DoctorDashboardData {
+  today_patients: number;
+  upcoming_appointments: DoctorDashboardAppointment[];
+  completed_consultations: number;
+}
+
+export declare const getDoctorDashboardApi: () => Promise<ApiResponse<DoctorDashboardData>>;
 
 export interface CreateExpensePayload {
   category_id: number;

@@ -386,40 +386,7 @@ export const createDoctorApi = async (payload) => {
 
 export const updateDoctorApi = async (id, payload) => {
   clearApiCache("/doctors");
-
-  const formData = new FormData();
-  
-  for (const key in payload) {
-    if (payload[key] !== undefined && payload[key] !== null) {
-      if (key === "profile_image") {
-        const val = payload[key];
-        if (typeof val === "string") {
-          if (val.startsWith("data:")) {
-            try {
-              const response = await fetch(val);
-              const blob = await response.blob();
-              formData.append(key, blob, "profile_image.jpg");
-            } catch (err) {
-              console.error("Failed to convert base64 profile_image to blob", err);
-            }
-          }
-          // If profile_image is an HTTP URL, skip submission.
-        } else if (val instanceof Blob || val instanceof File) {
-          formData.append(key, val);
-        }
-      } else {
-        formData.append(key, payload[key]);
-      }
-    }
-  }
-
-  return handleDoctorRequest(() =>
-    api.put(`/doctors/${id}`, formData, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-    })
-  );
+  return handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
 };
 
 export const deleteDoctorApi = async (id) => {
@@ -1049,8 +1016,28 @@ export const getStaffByDepartmentApi = async (department_id) =>
 export const getStaffByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/staff/${id}`));
 
-export const createStaffApi = async (payload) =>
-  handleApiRequest(() => api.post("/staff", payload));
+export const createStaffApi = async (payload) => {
+  const staffPayload = {
+    full_name: payload.full_name,
+    email: payload.email,
+    phone: payload.phone,
+    password: payload.password || "SecurePass@123",
+    staff_code: payload.staff_code,
+    department_id: payload.department_id,
+    role_name: payload.role_name,
+    status: payload.status ?? 1,
+  };
+
+  const response = await handleApiRequest(() =>
+    api.post("/staff", staffPayload)
+  );
+
+  return {
+    success: response?.success ?? true,
+    message: response?.message ?? "Staff member created successfully",
+    data: response?.data?.staff || response?.data || response,
+  };
+};
 
 export const updateStaffApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}`, payload));
@@ -1105,9 +1092,15 @@ export const getTransactionHistorySummaryApi = async () =>
 export const getTransactionHistoryByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/transaction-history/${id}`));
 
-// ACCOUNTANT DASHBOARD & EXPENSES
+export const deleteTransactionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/transactions/${id}`));
+
+// ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));
+
+export const getDoctorDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/doctor"));
 
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));

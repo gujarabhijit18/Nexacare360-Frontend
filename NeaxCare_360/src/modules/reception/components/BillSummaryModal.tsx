@@ -12,6 +12,13 @@ interface BillSummaryModalProps {
 export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryModalProps) {
   if (!open) return null;
 
+  const additionalCharges = bill?.additionalCharges || [];
+  const taxCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'tax');
+  const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
+  const otherCharges = additionalCharges.filter(
+    (c) => c.description.toLowerCase() !== 'tax' && c.description.toLowerCase() !== 'discount'
+  );
+
   return (
     <>
       <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
@@ -36,9 +43,6 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
               <p>
                 Name: <span className="font-bold text-white">{bill.patientName}</span>
               </p>
-              <p>
-                Patient ID: <span className="text-white">{bill.patientId}</span>
-              </p>
             </div>
 
             <div className="rounded-xl border border-white/10 p-3 space-y-2">
@@ -55,15 +59,27 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                 <span>Consultation Fee</span>
                 <span className="text-white font-semibold">Rs. {bill.consultationFee.toLocaleString()}</span>
               </div>
-              {bill.additionalCharges && bill.additionalCharges.length > 0 && (
+              {otherCharges.length > 0 && (
                 <div className="space-y-1 pt-1 border-t border-white/10">
-                  <p className="text-[10px] uppercase text-slate-500">Additional Charges</p>
-                  {bill.additionalCharges.map((charge, idx) => (
+                  <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
+                  {otherCharges.map((charge, idx) => (
                     <div key={idx} className="flex justify-between">
                       <span>{charge.description}</span>
-                      <span>Rs. {charge.amount.toLocaleString()}</span>
+                      <span className="text-white font-semibold">Rs. {charge.amount.toLocaleString()}</span>
                     </div>
                   ))}
+                </div>
+              )}
+              {taxCharge && (
+                <div className="flex justify-between pt-1 border-t border-white/10">
+                  <span>Tax</span>
+                  <span className="text-white font-semibold">Rs. {taxCharge.amount.toLocaleString()}</span>
+                </div>
+              )}
+              {discountCharge && (
+                <div className="flex justify-between pt-1 border-t border-white/10">
+                  <span>Discount</span>
+                  <span className="text-emerald-400 font-semibold">-Rs. {Math.abs(discountCharge.amount).toLocaleString()}</span>
                 </div>
               )}
               <div className="flex justify-between pt-2 border-t border-white/10 font-bold text-white">

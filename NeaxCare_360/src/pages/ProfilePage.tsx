@@ -14,7 +14,6 @@ import {
   Check,
   Edit3,
   Award,
-  Fingerprint,
   Calendar,
   AlertCircle,
   Plus,
@@ -628,78 +627,6 @@ export const ProfilePage: React.FC = () => {
             )}
           </div>
 
-          <div className="p-6 rounded-2xl border bg-[#0b0f19]/70 border-white/5 space-y-4">
-            <h4 className="font-bold text-sm uppercase tracking-wider text-white">Access Credentials</h4>
-            <div className="space-y-3">
-              <div className="p-3 rounded-xl bg-black/20 border border-white/5 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Fingerprint size={16} className="text-indigo-400" />
-                  <div>
-                    <span className="text-xs font-bold text-white block">Security Clearance</span>
-                    <span className="text-[9px] text-slate-400 font-mono">
-                      {profileData?.user_code && profileData.user_code !== 'string' ? `Code: ${profileData.user_code}` : 'Level 5 — Full EHR Access'}
-                    </span>
-                  </div>
-                </div>
-                <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${(profileData?.is_active ?? true)
-                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-                    : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-                  }`}>
-                  {(profileData?.is_active ?? true) ? 'Active' : 'Inactive'}
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-black/20 border border-white/5 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Clock size={16} className="text-indigo-400" />
-                  <div>
-                    <span className="text-xs font-bold text-white block">Last Login Session</span>
-                    <span className="text-[9px] text-slate-400 font-mono">
-                      {profileData?.last_login ? formatDateTime(profileData.last_login) : 'Active since 07:00 AM Today'}
-                    </span>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[9px] font-bold">Online</span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-black/20 border border-white/5 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Shield size={16} className="text-indigo-400" />
-                  <div>
-                    <span className="text-xs font-bold text-white block">Two-Factor Auth</span>
-                    <span className="text-[9px] text-slate-400 font-mono">TOTP via Authenticator App</span>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[9px] font-bold">Enabled</span>
-              </div>
-
-              {profileData?.created_at && (
-                <div className="p-3 rounded-xl bg-black/20 border border-white/5 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Calendar size={16} className="text-indigo-400" />
-                    <div>
-                      <span className="text-xs font-bold text-white block">Profile Created At</span>
-                      <span className="text-[9px] text-slate-400 font-mono">{formatDateTime(profileData.created_at)}</span>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-slate-500/10 border border-slate-500/20 text-slate-400 text-[9px] font-bold">Record</span>
-                </div>
-              )}
-
-              {profileData?.updated_at && (
-                <div className="p-3 rounded-xl bg-black/20 border border-white/5 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Clock size={16} className="text-indigo-400" />
-                    <div>
-                      <span className="text-xs font-bold text-white block">Profile Updated At</span>
-                      <span className="text-[9px] text-slate-400 font-mono">{formatDateTime(profileData.updated_at)}</span>
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded bg-slate-500/10 border border-slate-500/20 text-slate-400 text-[9px] font-bold">Sync</span>
-                </div>
-              )}
-            </div>
-          </div>
         </div>
       </div>
 

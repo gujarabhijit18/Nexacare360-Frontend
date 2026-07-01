@@ -88,13 +88,15 @@ export function CheckInCheckOutPage() {
   const enrichedVisits = useMemo(() => {
     return visits.map((v) => {
       let pName = v.patientName;
-      if (!pName || pName === 'Unknown Patient') {
+      if (!pName || pName === 'Unknown Patient' || pName.includes('#') || /^\d+$/.test(pName.trim())) {
         const p = patients.find((p) => String(p.id) === String(v.patientId));
-        if (p) pName = p.name;
+        if (p) {
+          pName = p.name;
+        }
       }
 
       let dName = v.doctorName;
-      if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ') {
+      if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ' || dName.includes('#') || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
         if (v.doctorId) {
           const d = doctors.find((doc) => String(doc.id) === String(v.doctorId));
           if (d) dName = d.name;

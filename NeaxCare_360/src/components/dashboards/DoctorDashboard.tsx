@@ -1,78 +1,193 @@
-import { useState } from 'react';
-import { Calendar, FileText, Users, Activity } from 'lucide-react';
-import { useApp } from '@/context/AppContext';
+import React, { useState, useEffect } from 'react';
+import { Calendar, Users, Activity, Loader2 } from 'lucide-react';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { KpiCard } from '@/components/cards/KpiCard';
-import { AIHealthMonitor } from '@/components/ai/AIHealthMonitor';
-import { AIInsightCard } from '@/components/ai/AIInsightCard';
-import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
-import { AIReportWidget } from '@/components/ai/AIReportWidget';
-import { AISmartTable } from '@/components/ai/AISmartTable';
 import { GlassCard } from '@/components/cards/GlassCard';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { getInsightsForRole, getRecommendationsForRole } from '@/utils/dataSelectors';
-import { demoLabReports } from '@/data/labReports';
-import { ocrMockResult } from '@/data/prescriptions';
+import { getDoctorDashboardApi } from '@/api/api';
+import type { DoctorDashboardData } from '@/api/api';
 
 export function DoctorDashboard() {
-  const { appointments, patients, updateAppointmentStatus } = useApp();
-  const [ocrDone, setOcrDone] = useState(false);
-  const docAppts = appointments.filter(a => a.doctorName.includes('Alexander') || a.doctorName.includes('Ross'));
-  const today = docAppts.filter(a => a.status !== 'Completed' && a.status !== 'Cancelled');
-  const p = patients[0];
-  const insights = getInsightsForRole('doctor');
-  const recs = getRecommendationsForRole('doctor');
+  const [dashboardData, setDashboardData] = useState<DoctorDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function fetchDashboard() {
+      try {
+        const res = await getDoctorDashboardApi();
+        if (res?.success && res?.data) {
+          setDashboardData(res.data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch doctor dashboard data:', err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    fetchDashboard();
+  }, []);
+
+  const renderKpiValue = (value: React.ReactNode) => {
+    if (loading) {
+      return (
+        <span className="inline-block h-6 w-12 bg-white/10 animate-pulse rounded mt-1" />
+      );
+    }
+    return value;
+  };
+
+  const todayPatients = dashboardData ? String(dashboardData.today_patients) : '0';
+  const upcomingCount = dashboardData ? String(dashboardData.upcoming_appointments?.length || 0) : '0';
+  const completedCount = dashboardData ? String(dashboardData.completed_consultations) : '0';
+  const appointmentsList = dashboardData?.upcoming_appointments || [];
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl md:text-3xl font-bold text-white">Doctor Workspace</h1>
+      <div className="flex justify-between items-center">
+        <h1 className="text-2xl md:text-3xl font-bold text-white">Doctor Workspace</h1>
+        {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
+      </div>
+
       <BentoGrid>
-        <BentoCell><KpiCard title="Today's Patients" value={`${today.length}`} change={`${docAppts.filter(a => a.status === 'Completed').length} completed`} icon={Calendar} color="blue" /></BentoCell>
-        <BentoCell><KpiCard title="Upcoming" value={`${docAppts.length}`} change="This week" icon={Users} color="cyan" /></BentoCell>
-        <BentoCell><KpiCard title="Lab Pending" value="2" change="1 critical" icon={Activity} color="rose" /></BentoCell>
-        <BentoCell><KpiCard title="Prescriptions" value="8" change="3 AI digitized" icon={FileText} color="purple" /></BentoCell>
-        {insights.map(i => <BentoCell key={i.id}><AIInsightCard {...i} /></BentoCell>)}
-        <BentoCell span={2}>
-          {p && <AIHealthMonitor heartRate={p.vitals.heartRate} bloodPressure={p.vitals.bloodPressure} oxygenLevel={p.vitals.oxygenLevel} temperature={p.vitals.temperature} />}
+        <BentoCell>
+          <KpiCard
+            title="Today's Patients"
+            value={renderKpiValue(todayPatients)}
+            change="Active patient count"
+            icon={Calendar}
+            color="blue"
+          />
         </BentoCell>
-        <BentoCell span={2}>
+
+        <BentoCell>
+          <KpiCard
+            title="Upcoming"
+            value={renderKpiValue(upcomingCount)}
+            change="Scheduled appointments"
+            icon={Users}
+            color="cyan"
+          />
+        </BentoCell>
+
+        <BentoCell>
+          <KpiCard
+            title="Completed Consultations"
+            value={renderKpiValue(completedCount)}
+            change="Finished consultations"
+            icon={Activity}
+            color="rose"
+          />
+        </BentoCell>
+
+        <BentoCell span={4}>
           <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-4">Today's Appointments</h4>
-            <ul className="space-y-2 max-h-48 overflow-y-auto">
-              {docAppts.slice(0, 5).map(a => (
-                <li key={a.id} className="flex justify-between items-center p-3 rounded-xl bg-white/[0.03] border border-white/5">
-                  <div>
-                    <p className="font-semibold text-sm text-white">{a.patientName}</p>
-                    <p className="text-xs text-slate-400">{a.time} — {a.type}</p>
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={() => updateAppointmentStatus(a.id, 'Completed')}>Complete</Button>
-                </li>
-              ))}
-            </ul>
+            <div className="mb-4">
+              <h4 className="font-bold text-sm text-white">Appointments & Workspace Details</h4>
+              <p className="text-xs text-slate-400 mt-1">Showing full API response data fields in UI</p>
+            </div>
+
+            {loading ? (
+              <div className="space-y-4">
+                {[1, 2].map((n) => (
+                  <div key={n} className="h-48 rounded-2xl bg-white/[0.02] border border-white/5 animate-pulse" />
+                ))}
+              </div>
+            ) : appointmentsList.length === 0 ? (
+              <p className="text-sm text-slate-400 py-8 text-center">No appointments scheduled for today.</p>
+            ) : (
+              <ul className="space-y-4 pr-2">
+                {appointmentsList.map((a) => (
+                  <li
+                    key={a.id}
+                    className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 hover:bg-white/[0.04] transition-all space-y-4"
+                  >
+                    <div className="flex flex-wrap justify-between items-start gap-4 pb-3 border-b border-white/5">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap text-slate-400 font-mono text-xs">
+                          <span>ID: {a.id}</span>
+                          <span>•</span>
+                          <span className="font-semibold text-slate-200">No: {a.appointment_number}</span>
+                        </div>
+                        <p className="font-semibold text-lg text-white mt-1">
+                          {a.patient_name || `Patient ID: ${a.patient_id}`}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
+                            a.appointment_status?.toLowerCase() === 'completed'
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                              : a.appointment_status?.toLowerCase() === 'cancelled'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                          }`}
+                        >
+                          Status: {a.appointment_status}
+                        </span>
+                        {a.token_number !== undefined && (
+                          <span className="text-xs font-mono font-bold bg-blue-500/10 text-blue-400 px-2 py-1 rounded border border-blue-500/20">
+                            Token: {a.token_number}
+                          </span>
+                        )}
+                        <span
+                          className={`text-xs px-2 py-1 rounded border ${
+                            a.reminder_sent
+                              ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                              : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
+                          }`}
+                        >
+                          Reminder: {a.reminder_sent ? 'Sent' : 'Not Sent'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                      <div className="space-y-1">
+                        <p className="text-xs text-slate-400 font-medium">Doctor / Dept</p>
+                        <p className="text-slate-200">Doctor ID: {a.doctor_id}</p>
+                        <p className="text-slate-400 text-xs">Department ID: {a.department_id}</p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-xs text-slate-400 font-medium">Date & Time</p>
+                        <p className="text-slate-200">{a.appointment_date}</p>
+                        <p className="text-slate-400 text-xs font-mono">{a.appointment_time}</p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-xs text-slate-400 font-medium">Type / Consultation</p>
+                        <p className="text-slate-200">{a.appointment_type}</p>
+                        <p className="text-slate-400 text-xs">{a.consultation_type}</p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-xs text-slate-400 font-medium">Timestamps</p>
+                        <p className="text-slate-300 text-xs font-mono">Created: {a.created_at}</p>
+                        <p className="text-slate-400 text-xs font-mono">Updated: {a.updated_at}</p>
+                      </div>
+                    </div>
+
+                    {(a.symptoms || a.notes) && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-3 border-t border-white/5 text-sm">
+                        {a.symptoms && (
+                          <div className="bg-white/[0.01] p-3 rounded-lg border border-white/5">
+                            <p className="text-xs text-slate-400 font-medium mb-1">Symptoms</p>
+                            <p className="text-slate-300 italic">{a.symptoms}</p>
+                          </div>
+                        )}
+                        {a.notes && (
+                          <div className="bg-white/[0.01] p-3 rounded-lg border border-white/5">
+                            <p className="text-xs text-slate-400 font-medium mb-1">Notes</p>
+                            <p className="text-slate-300">{a.notes}</p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </GlassCard>
         </BentoCell>
-        <BentoCell span={2}>
-          <AIReportWidget title="Prescription OCR Scanner" summary={ocrDone ? `Digitized: ${ocrMockResult.medications.join(', ')}` : 'Upload handwritten prescription for AI digitization'} confidence={ocrMockResult.confidence} showOcr onScan={() => setOcrDone(true)} />
-        </BentoCell>
-        <BentoCell span={2}>
-          <AISmartTable title="Lab Reports" columns={[
-            { key: 'patientName', label: 'Patient' },
-            { key: 'testType', label: 'Test' },
-            { key: 'status', label: 'Status' },
-          ]} data={demoLabReports} aiBadgeKey="critical" />
-        </BentoCell>
-        <BentoCell span={2}>
-          <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-3">New Prescription</h4>
-            <form className="grid grid-cols-2 gap-2" onSubmit={e => e.preventDefault()}>
-              <Input placeholder="Medication" />
-              <Input placeholder="Dosage" />
-              <Button className="col-span-2" size="sm">AI Digitize & Save</Button>
-            </form>
-          </GlassCard>
-        </BentoCell>
-        <BentoCell span={2}><AIRecommendationPanel recommendations={recs} /></BentoCell>
       </BentoGrid>
     </div>
   );

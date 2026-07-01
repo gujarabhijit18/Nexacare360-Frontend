@@ -17,6 +17,8 @@ import {
   sendBillToBillingDepartment,
 } from '../services/receptionBillingService';
 
+import { fetchDoctors } from '../services/checkInService';
+
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled'];
 
 export function ReceptionBillingPage() {
@@ -26,6 +28,11 @@ export function ReceptionBillingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [doctors, setDoctors] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchDoctors().then(setDoctors).catch(() => {});
+  }, []);
   const [statusFilter, setStatusFilter] = useState('All');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
@@ -60,15 +67,28 @@ export function ReceptionBillingPage() {
 
   const patientAppointments = useMemo(() => {
     if (!selectedPatientId) return [];
-    return appointments.filter(
-      (a) => a.patientId === selectedPatientId || a.patientName === genPatientName
-    );
+    const selNum = Number(String(selectedPatientId).replace(/\D/g, ''));
+    return appointments.filter((a) => {
+      const aNum = Number(String(a.patientId).replace(/\D/g, ''));
+      if (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) {
+        return true;
+      }
+      return (
+        String(a.patientId) === String(selectedPatientId) ||
+        a.patientName.toLowerCase() === genPatientName.toLowerCase()
+      );
+    });
   }, [appointments, selectedPatientId, genPatientName]);
 
   const loadBills = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
+      try {
+        await refreshAppointments();
+      } catch (e) {
+        console.warn("Failed to refresh appointments in billing page", e);
+      }
       const data = await fetchReceptionBills({ page: 1, size: 100 });
       setBills(data);
       const billingStats = await fetchBillingStats(data);
@@ -78,11 +98,11 @@ export function ReceptionBillingPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshAppointments]);
 
   useEffect(() => {
     loadBills();
-  }, [loadBills]);
+  }, []);
 
   const filtered = useMemo(() => {
     return bills
@@ -365,7 +385,7 @@ export function ReceptionBillingPage() {
                   <option className="bg-[#0b0f19]" value="">Select a patient...</option>
                   {patients.map((p) => (
                     <option key={p.id} className="bg-[#0b0f19]" value={p.id}>
-                      {p.name} ({p.id})
+                      {p.name}
                     </option>
                   ))}
                 </select>
@@ -379,11 +399,22 @@ export function ReceptionBillingPage() {
                   className="w-full bg-[#0b0f19] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <option className="bg-[#0b0f19]" value="">No Appointment / Walk-in</option>
-                  {patientAppointments.map((a) => (
-                    <option key={a.id} className="bg-[#0b0f19]" value={a.id}>
-                      {a.date} at {a.time} ({a.type} - {a.doctorName})
-                    </option>
-                  ))}
+                  {patientAppointments.map((a) => {
+                    let docName = a.doctorName || '';
+                    if (!docName || docName.includes('#') || docName.toLowerCase().includes('unknown') || docName.toLowerCase().includes('undefined') || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
+                      const d = doctors.find((doc) => String(doc.id) === String(a.doctorId));
+                      if (d) {
+                        docName = d.name;
+                      } else {
+                        docName = doctors.length > 0 ? doctors[0].name : (a.doctorName || 'Doctor');
+                      }
+                    }
+                    return (
+                      <option key={a.id} className="bg-[#0b0f19]" value={a.id}>
+                        {a.date} at {a.time} ({a.type} - {docName})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>
