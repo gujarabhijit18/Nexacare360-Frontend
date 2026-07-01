@@ -1128,6 +1128,7 @@ export interface LabTest {
   test_code: string;
   test_name: string;
   category: string;
+  department?: string;
   description: string;
   price: number;
   sample_type: string;
@@ -1583,6 +1584,10 @@ export declare const getTransactionHistorySummaryApi: () => Promise<ApiResponse<
 export declare const getTransactionHistoryByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<TransactionHistoryEntry>>;
+
+export declare const deleteTransactionApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
 export interface AccountantDashboardData {
   total_bills: number;

@@ -14,12 +14,13 @@ import {
     RefreshCw,
     ChevronLeft,
     ChevronRight,
+    Trash2,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import { recentTransactions, demoInsuranceClaims } from '@/data/revenue';
-import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi } from '../api/api';
+import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi, deleteTransactionApi } from '../api/api';
 import { Loader2 } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -44,6 +45,8 @@ interface AuditLogEntry {
     actor: string;
     meta?: string;
     relatedTo?: string;
+    sourceId?: number;
+    sourceModule?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -219,7 +222,9 @@ export const TransactionHistoryPage: React.FC = () => {
                         date: item.event_date || item.created_at || new Date().toISOString(),
                         actor: 'System',
                         meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
-                        relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—'
+                        relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—',
+                        sourceId: item.source_id ? Number(item.source_id) : undefined,
+                        sourceModule: item.source_module || undefined
                     };
                 });
                 setHistoryEntries(mapped);
@@ -262,7 +267,9 @@ export const TransactionHistoryPage: React.FC = () => {
                     date: item.event_date || item.created_at || new Date().toISOString(),
                     actor: 'System',
                     meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
-                    relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—'
+                    relatedTo: item.source_module ? `${item.source_module} (ID: ${item.source_id})` : '—',
+                    sourceId: item.source_id ? Number(item.source_id) : undefined,
+                    sourceModule: item.source_module || undefined
                 });
             }
         } catch (err) {
@@ -276,6 +283,31 @@ export const TransactionHistoryPage: React.FC = () => {
     const triggerToast = (message: string, type: 'success' | 'error') => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 4000);
+    };
+
+    const [deletingTxnId, setDeletingTxnId] = useState<string | null>(null);
+
+    const handleDeleteTransaction = async (txnId: number, auditId: string) => {
+        if (!window.confirm("Are you sure you want to delete this transaction?")) {
+            return;
+        }
+        setDeletingTxnId(auditId);
+        try {
+            const res = await deleteTransactionApi(txnId);
+            if (res?.success) {
+                triggerToast(res?.message || 'Transaction deleted successfully', 'success');
+                setSelectedEntry(null);
+                fetchSummary();
+                fetchTransactionHistories();
+            } else {
+                triggerToast(res?.message || 'Failed to delete transaction', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to delete transaction:', err);
+            triggerToast('An error occurred while deleting the transaction.', 'error');
+        } finally {
+            setDeletingTxnId(null);
+        }
     };
 
     const filteredEntries = useMemo(() => {
@@ -510,7 +542,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                             {entry.status}
                                         </span>
                                     </td>
-                                    <td className="py-3 px-3 text-right">
+                                    <td className="py-3 px-3 text-right flex justify-end gap-2">
                                         <button
                                             id={`txn-detail-btn-${entry.id}`}
                                             onClick={() => handleViewDetail(entry)}
@@ -519,6 +551,21 @@ export const TransactionHistoryPage: React.FC = () => {
                                         >
                                             <Eye size={13} />
                                         </button>
+                                        {entry.eventType === 'Payment Received' && entry.sourceId && (
+                                            <button
+                                                id={`txn-delete-btn-${entry.id}`}
+                                                onClick={() => handleDeleteTransaction(entry.sourceId!, entry.id)}
+                                                disabled={deletingTxnId === entry.id}
+                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex disabled:opacity-50"
+                                                title="Delete Transaction"
+                                            >
+                                                {deletingTxnId === entry.id ? (
+                                                    <Loader2 size={13} className="animate-spin" />
+                                                ) : (
+                                                    <Trash2 size={13} />
+                                                )}
+                                            </button>
+                                        )}
                                     </td>
                                 </tr>
                             ))}
@@ -634,6 +681,25 @@ export const TransactionHistoryPage: React.FC = () => {
                                     <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
                                         {selectedEntry.meta}
                                     </p>
+                                </div>
+                            )}
+
+                            {/* Delete button */}
+                            {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
+                                <div className="mt-auto pt-6 border-t border-slate-100">
+                                    <button
+                                        id="txn-drawer-delete-btn"
+                                        onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}
+                                        disabled={deletingTxnId === selectedEntry.id}
+                                        className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                    >
+                                        {deletingTxnId === selectedEntry.id ? (
+                                            <Loader2 size={14} className="animate-spin" />
+                                        ) : (
+                                            <Trash2 size={14} />
+                                        )}
+                                        Delete Transaction
+                                    </button>
                                 </div>
                             )}
                         </motion.div>

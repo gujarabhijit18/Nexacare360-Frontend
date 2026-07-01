@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, RefreshCw, Download } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -463,7 +463,7 @@ export function MedicalRecordsPage() {
                         <option value="">Select Patient</option>
                         {patientsList.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`} (ID: {p.id})
+                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
                           </option>
                         ))}
                       </select>
