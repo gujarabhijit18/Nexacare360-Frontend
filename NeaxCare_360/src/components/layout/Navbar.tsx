@@ -304,26 +304,42 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5"
+                className={`flex items-center gap-2 p-1.5 rounded-xl ${
+                  theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-100'
+                }`}
               >
                 {avatarSrc ? (
                   <img
                     src={avatarSrc}
                     alt=""
-                    className="h-9 w-9 rounded-xl object-cover ring-2 ring-purple-200 dark:ring-blue-500/20"
+                    className={`h-9 w-9 rounded-xl object-cover ring-2 ${
+                      theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
+                    }`}
                   />
                 ) : (
-                  <div className="h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ring-purple-200 dark:ring-blue-500/20">
+                  <div
+                    className={`h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ${
+                      theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
+                    }`}
+                  >
                     <User size={18} />
                   </div>
                 )}
-                <span className="text-slate-700 dark:text-slate-200 text-sm font-semibold hidden md:inline-block pr-1">
+                <span
+                  className="text-sm font-semibold hidden md:inline-block pr-1"
+                  style={{ color: theme === 'dark' ? '#f8fafc' : '#0f172a' }}
+                >
                   {displayName || 'User'}
                 </span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>{displayName}</DropdownMenuLabel>
+              <DropdownMenuLabel
+                className="font-semibold"
+                style={{ color: theme === 'dark' ? '#f8fafc' : '#0f172a' }}
+              >
+                {displayName}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => go('profile')}>
                 <User size={14} className="mr-2" /> Profile
