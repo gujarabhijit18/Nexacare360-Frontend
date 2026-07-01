@@ -21,6 +21,9 @@ interface PatientVitalsPanelProps {
   onBedChange: (bedId: number) => void;
   beds: MonitoredBedOption[];
   bedsLoading?: boolean;
+  bedsError?: boolean;
+  bedsErrorMessage?: string;
+  onRetryBeds?: () => void;
 }
 
 function OverallStatusBadge({ hasActiveAlerts }: { hasActiveAlerts: boolean }) {
@@ -42,6 +45,9 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
   onBedChange,
   beds,
   bedsLoading = false,
+  bedsError = false,
+  bedsErrorMessage,
+  onRetryBeds,
 }: PatientVitalsPanelProps) {
   const {
     data: vitals,
@@ -144,10 +150,28 @@ export const PatientVitalsPanel = memo(function PatientVitalsPanel({
             <VitalCardSkeleton key={index} />
           ))}
         </div>
+      ) : bedsError ? (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-10 text-center">
+          <p className="text-sm font-bold text-rose-700">Unable to load monitored beds</p>
+          <p className="text-xs text-rose-600 mt-1">
+            {bedsErrorMessage ?? 'Check bed allocation API and ICU device registration.'}
+          </p>
+          {onRetryBeds && (
+            <button
+              type="button"
+              onClick={onRetryBeds}
+              className="mt-4 inline-flex items-center rounded-lg bg-white border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+            >
+              Retry
+            </button>
+          )}
+        </div>
       ) : !selectedBedId ? (
         <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-10 text-center">
           <p className="text-sm font-bold text-slate-700">No monitored beds available</p>
-          <p className="text-xs text-slate-500 mt-1">Assign patients to ICU beds to begin live monitoring.</p>
+          <p className="text-xs text-slate-500 mt-1">
+            Assign patients to ICU beds in Bed Allocation, or register ICU monitoring devices for beds.
+          </p>
         </div>
       ) : isLoading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">

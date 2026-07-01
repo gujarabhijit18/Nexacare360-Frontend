@@ -16,6 +16,7 @@ export function useMonitoredBeds() {
     queryKey: MONITORED_BEDS_QUERY_KEY,
     queryFn: listMonitoredBeds,
     staleTime: 60_000,
+    retry: 2,
   });
 }
 
