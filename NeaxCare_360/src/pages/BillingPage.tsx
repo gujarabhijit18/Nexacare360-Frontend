@@ -91,6 +91,9 @@ interface Bill {
   gstRate?: number;
   discount_rate?: number;
   discountRate?: number;
+  discount_percent?: number;
+  discount_amount?: number;
+  discountAmount?: number;
   insurance?: string;
   created_at?: string;
   createdAt?: string;
@@ -355,7 +358,7 @@ export const BillingPage: React.FC = () => {
   // Sync edit modal fields when bill detail is loaded
   useEffect(() => {
     if (selectedBillDetail) {
-      setEditDiscount(selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0);
+      setEditDiscount(selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0);
       setEditNotes(selectedBillDetail.notes ?? '');
       setEditStatus(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending');
     }
@@ -386,12 +389,13 @@ export const BillingPage: React.FC = () => {
     const discountAmount = newBillDiscountType === 'percentage'
       ? subtotal * (Number(newBillDiscount) / 100)
       : Number(newBillDiscount);
-    const postDiscountSubtotal = Math.max(0, subtotal - discountAmount);
 
-    let computedGstAmount = 0;
-    computedGstAmount = postDiscountSubtotal * (Number(newBillGstRate) / 100);
+    const computedGstAmount = newBillItems.reduce((sum, item) => {
+      const itemSub = Number(item.quantity) * Number(item.unit_price);
+      return sum + (itemSub * (Number(item.gst_rate) / 100));
+    }, 0);
 
-    const grandTotal = postDiscountSubtotal + computedGstAmount;
+    const grandTotal = Math.max(0, subtotal + computedGstAmount - discountAmount);
     return { subtotal, discountAmount, gstAmount: computedGstAmount, grandTotal };
   }, [newBillItems, newBillDiscount, newBillDiscountType, newBillGstRate]);
 
@@ -433,6 +437,14 @@ export const BillingPage: React.FC = () => {
 
     setSubmittingBill(true);
     try {
+      const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
+      const discountPercent = newBillDiscountType === 'percentage'
+        ? Number(newBillDiscount)
+        : subtotal > 0 ? (Number(newBillDiscount) / subtotal) * 100 : 0;
+      const discountAmount = newBillDiscountType === 'amount'
+        ? Number(newBillDiscount)
+        : subtotal * (Number(newBillDiscount) / 100);
+
       const payload = {
         patient_id: newBillPatientId,
         patientId: newBillPatientId,
@@ -441,9 +453,13 @@ export const BillingPage: React.FC = () => {
         notes: newBillNotes,
         gst_rate: Number(newBillGstRate),
         gstRate: Number(newBillGstRate),
-        discount_rate: Number(newBillDiscount),
-        discountRate: Number(newBillDiscount),
-        discount: Number(newBillDiscount),
+        discount_rate: discountPercent,
+        discountRate: discountPercent,
+        discount: discountPercent,
+        discount_percent: discountPercent,
+        discountPercent: discountPercent,
+        discount_amount: discountAmount,
+        discountAmount: discountAmount,
         insurance: newBillInsurance,
         items: newBillItems.map((item) => ({
           description: item.description,
@@ -487,10 +503,19 @@ export const BillingPage: React.FC = () => {
 
     setSubmittingEdit(true);
     try {
+      const items = selectedBillDetail?.items ?? [];
+      const subtotal = items.reduce((sum: any, item: any) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
+      const discountPercent = Number(editDiscount);
+      const discountAmount = subtotal * (discountPercent / 100);
+
       const payload = {
-        discount_rate: Number(editDiscount),
-        discountRate: Number(editDiscount),
-        discount: Number(editDiscount),
+        discount_rate: discountPercent,
+        discountRate: discountPercent,
+        discount: discountPercent,
+        discount_percent: discountPercent,
+        discountPercent: discountPercent,
+        discount_amount: discountAmount,
+        discountAmount: discountAmount,
         notes: editNotes,
         status: editStatus,
       };
@@ -806,7 +831,7 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Bills</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {revenueSummary?.pending_bills ?? revenueSummary?.pendingBills ?? 0}
+                      {revenueSummary?.pending_bills ?? revenueSummary?.pendingBills ?? revenueSummary?.pending_count ?? revenueSummary?.pendingCount ?? 0}
                     </h3>
                     <span className="text-[9px] text-slate-500 font-medium">Unpaid invoices count</span>
                   </div>
@@ -820,7 +845,7 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Overdue Bills</p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
-                      {revenueSummary?.overdue_bills ?? revenueSummary?.overdueBills ?? 0}
+                      {revenueSummary?.overdue_bills ?? revenueSummary?.overdueBills ?? revenueSummary?.overdue_count ?? revenueSummary?.overdueCount ?? 0}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
                       <AlertCircle size={10} /> Action required
@@ -1270,9 +1295,16 @@ export const BillingPage: React.FC = () => {
                         <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-3">
                           <h5 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Method Share</h5>
                           <div className="space-y-2">
-                            {Object.entries(dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {
-                              Cash: 0, Card: 0, UPI: 0, 'Bank Transfer': 0
-                            }).map(([method, val]: [string, any]) => {
+                            {(() => {
+                              const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
+                              const merged = {
+                                Cash: methods.Cash ?? methods.cash ?? 0,
+                                Card: methods.Card ?? methods.card ?? 0,
+                                UPI: methods.UPI ?? methods.upi ?? 0,
+                                'Bank Transfer': methods['Bank Transfer'] ?? methods.bankTransfer ?? methods.bank_transfer ?? 0
+                              };
+                              return Object.entries(merged);
+                            })().map(([method, val]: [string, any]) => {
                               const amt = Number(val || 0);
                               const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
                               const pct = total > 0 ? Math.min(100, Math.round((amt / total) * 100)) : 0;
@@ -1321,13 +1353,13 @@ export const BillingPage: React.FC = () => {
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Pending Amount</span>
                           <p className="text-lg font-bold text-amber-600">
-                            {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? 0)}
+                            {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
                           <p className="text-lg font-bold text-rose-600">
-                            {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)}
+                            {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
@@ -1387,13 +1419,13 @@ export const BillingPage: React.FC = () => {
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Pending Amount</span>
                           <p className="text-lg font-bold text-amber-600">
-                            {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? 0)}
+                            {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
                           <p className="text-lg font-bold text-rose-600">
-                            {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)}
+                            {formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? 0)}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
@@ -1633,17 +1665,16 @@ export const BillingPage: React.FC = () => {
 
                       {(() => {
                         const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
-                        const discountRate = selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
+                        const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
                         const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
                         const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
 
                         const items = selectedBillDetail.items ?? [];
                         const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-                        const estDiscount = estSubtotal * (Number(discountRate) / 100);
+                        const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
                         const estGST = items.reduce((sum, item) => {
                           const itemSub = Number(item.quantity) * Number(item.unit_price);
-                          const itemDiscounted = itemSub * (1 - Number(discountRate) / 100);
-                          return sum + (itemDiscounted * (Number(item.gst_rate) / 100));
+                          return sum + (itemSub * (Number(item.gst_rate) / 100));
                         }, 0);
 
                         return (
@@ -1837,7 +1868,11 @@ export const BillingPage: React.FC = () => {
                         min="0"
                         max="100"
                         value={newBillGstRate}
-                        onChange={(e) => setNewBillGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
+                        onChange={(e) => {
+                          const val = Math.max(0, Math.min(100, Number(e.target.value)));
+                          setNewBillGstRate(val);
+                          setNewBillItems(prev => prev.map(item => ({ ...item, gst_rate: val })));
+                        }}
                         className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -1880,6 +1915,16 @@ export const BillingPage: React.FC = () => {
                     </div>
 
                     <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                      {newBillItems.length > 0 && (
+                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                          <div className="flex-1 min-w-[120px]">Description</div>
+                          <div className="w-28 shrink-0">Item Type</div>
+                          <div className="w-16 shrink-0">Quantity</div>
+                          <div className="w-24 shrink-0">Rate (₹)</div>
+                          <div className="w-16 shrink-0">Tax (%)</div>
+                          <div className="w-7 shrink-0"></div>
+                        </div>
+                      )}
                       {newBillItems.map((item, idx) => (
                         <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
 
@@ -1896,10 +1941,17 @@ export const BillingPage: React.FC = () => {
                           </div>
 
                           {/* Item Type */}
-                          <div className="w-28 shrink-0">
+                          <div className="w-28 shrink-0 flex flex-col gap-1">
                             <select
-                              value={item.item_type}
-                              onChange={(e) => handleItemChange(idx, 'item_type', e.target.value)}
+                              value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (val === 'Other') {
+                                  handleItemChange(idx, 'item_type', 'Other');
+                                } else {
+                                  handleItemChange(idx, 'item_type', val);
+                                }
+                              }}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
                             >
                               <option value="Consultation">Consultation</option>
@@ -1909,6 +1961,16 @@ export const BillingPage: React.FC = () => {
                               <option value="Surgery">Surgery</option>
                               <option value="Other">Other</option>
                             </select>
+                            {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                              <input
+                                type="text"
+                                required
+                                placeholder="Specify type..."
+                                value={item.item_type === 'Other' ? '' : item.item_type}
+                                onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
+                                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                              />
+                            )}
                           </div>
 
                           {/* Qty */}
@@ -1934,6 +1996,20 @@ export const BillingPage: React.FC = () => {
                               placeholder="Price"
                               value={item.unit_price}
                               onChange={(e) => handleItemChange(idx, 'unit_price', Math.max(0, Number(e.target.value)))}
+                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                            />
+                          </div>
+
+                          {/* GST (%) */}
+                          <div className="w-16 shrink-0">
+                            <input
+                              type="number"
+                              required
+                              min="0"
+                              max="100"
+                              placeholder="GST %"
+                              value={item.gst_rate}
+                              onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
                               className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
                             />
                           </div>

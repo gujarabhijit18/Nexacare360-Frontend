@@ -950,6 +950,9 @@ export const getTransactionHistorySummaryApi = async () =>
 export const getTransactionHistoryByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/transaction-history/${id}`));
 
+export const deleteTransactionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/transactions/${id}`));
+
 // ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));

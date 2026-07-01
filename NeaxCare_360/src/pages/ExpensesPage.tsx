@@ -1029,14 +1029,6 @@ export const ExpensesPage: React.FC = () => {
                                                                     <Edit size={13} />
                                                                 </button>
                                                                 <button
-                                                                    onClick={() => handleVoidExpense(exp.id)}
-                                                                    className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex"
-                                                                    title="Void"
-                                                                    disabled={exp.status === 'Cancelled'}
-                                                                >
-                                                                    <Ban size={13} />
-                                                                </button>
-                                                                <button
                                                                     onClick={() => handleDeleteExpense(exp.id)}
                                                                     className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
                                                                     title="Delete"

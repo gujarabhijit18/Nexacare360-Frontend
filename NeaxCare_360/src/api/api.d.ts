@@ -1413,6 +1413,10 @@ export declare const getTransactionHistoryByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<TransactionHistoryEntry>>;
 
+export declare const deleteTransactionApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export interface AccountantDashboardData {
   total_bills: number;
   paid_bills: number;
