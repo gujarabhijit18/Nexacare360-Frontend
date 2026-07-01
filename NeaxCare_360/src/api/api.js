@@ -1016,8 +1016,28 @@ export const getStaffByDepartmentApi = async (department_id) =>
 export const getStaffByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/staff/${id}`));
 
-export const createStaffApi = async (payload) =>
-  handleApiRequest(() => api.post("/staff", payload));
+export const createStaffApi = async (payload) => {
+  const staffPayload = {
+    full_name: payload.full_name,
+    email: payload.email,
+    phone: payload.phone,
+    password: payload.password || "SecurePass@123",
+    staff_code: payload.staff_code,
+    department_id: payload.department_id,
+    role_name: payload.role_name,
+    status: payload.status ?? 1,
+  };
+
+  const response = await handleApiRequest(() =>
+    api.post("/staff", staffPayload)
+  );
+
+  return {
+    success: response?.success ?? true,
+    message: response?.message ?? "Staff member created successfully",
+    data: response?.data?.staff || response?.data || response,
+  };
+};
 
 export const updateStaffApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}`, payload));
@@ -1079,6 +1099,9 @@ export const deleteTransactionApi = async (id) =>
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));
 
+export const getDoctorDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/doctor"));
+
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));
 
@@ -1132,6 +1155,40 @@ export const downloadMedicalRecordReportApi = async (id) => {
     throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
   }
 };
+
+// ICU DEVICE MAPPING
+export const registerIcuDeviceApi = async (payload) =>
+  handleApiRequest(() => api.post("/icu/devices", payload));
+
+export const listIcuDevicesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/devices", { params }));
+
+export const getIcuDeviceByBedApi = async (bedId) =>
+  handleApiRequest(() => api.get("/icu/devices", { params: { bed_id: bedId } }));
+
+export const updateIcuDeviceApi = async (deviceId, payload) =>
+  handleApiRequest(() => api.put(`/icu/devices/${deviceId}`, payload));
+
+export const deleteIcuDeviceApi = async (deviceId) =>
+  handleApiRequest(() => api.delete(`/icu/devices/${deviceId}`));
+
+// ICU ALERTS
+export const listIcuAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/alerts", { params }));
+
+export const acknowledgeIcuAlertApi = async (alertId) =>
+  handleApiRequest(() =>
+    api.patch(`/icu/alerts/${alertId}/acknowledge`, { alert_id: Number(alertId) })
+  );
+
+// ICU VITALS
+export const getLatestBedVitalsApi = async (bedId) =>
+  handleApiRequest(() =>
+    api.get(`/icu/vitals/beds/${bedId}/latest`, {
+      params: { _t: Date.now() },
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    })
+  );
 
 export default api;
 

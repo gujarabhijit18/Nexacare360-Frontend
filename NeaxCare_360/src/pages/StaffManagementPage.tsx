@@ -130,6 +130,7 @@ export function StaffManagementPage() {
     fullName: '',
     email: '',
     phone: '',
+    password: '',
     staffCode: '',
     departmentId: '',
     roleName: 'Nurse' as typeof STAFF_ROLES[number],
@@ -312,6 +313,7 @@ export function StaffManagementPage() {
       fullName: '',
       email: '',
       phone: '',
+      password: '',
       staffCode: `STAFF${String(stats.total_staff + 1).padStart(3, '0')}`,
       departmentId: depts[0] ? String(depts[0].department_id) : '',
       roleName: 'Nurse',
@@ -332,6 +334,7 @@ export function StaffManagementPage() {
       fullName: staff.full_name,
       email: staff.email,
       phone: staff.phone ?? '',
+      password: '',
       staffCode: staff.staff_code,
       departmentId: String(staff.department_id),
       roleName: staff.role_name as any,
@@ -351,6 +354,10 @@ export function StaffManagementPage() {
     if (!staffForm.staffCode.trim()) errors.staffCode = 'Staff code is required.';
     if (!staffForm.departmentId) errors.departmentId = 'Department is required.';
 
+    if (staffModalMode === 'add' && !staffForm.password.trim()) {
+      errors.password = 'Password is required.';
+    }
+
     const phoneErr = getPhoneError(staffForm.phone);
     if (phoneErr) errors.phone = phoneErr;
 
@@ -369,6 +376,7 @@ export function StaffManagementPage() {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
           phone: staffForm.phone.trim(),
+          password: staffForm.password.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -686,8 +694,8 @@ export function StaffManagementPage() {
                           onClick={(e) => handleToggleStatus(staff, e)}
                           disabled={!isAdmin}
                           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${staff.status === 1
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
-                              : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
+                            : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
                             } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
                         >
                           <span className={`h-1.5 w-1.5 rounded-full ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
@@ -760,8 +768,8 @@ export function StaffManagementPage() {
                     onClick={(e) => handleToggleStatus(staff, e)}
                     disabled={!isAdmin}
                     className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${staff.status === 1
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                        : 'bg-slate-100 border-slate-200 text-slate-400'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                      : 'bg-slate-100 border-slate-200 text-slate-400'
                       }`}
                   >
                     {staff.status === 1 ? 'Active' : 'Inactive'}
@@ -951,7 +959,7 @@ export function StaffManagementPage() {
 
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">
-                  {staffModalMode === 'add' ? 'Add Roster Member' : 'Edit Roster Member'}
+                  {staffModalMode === 'add' ? 'Add Staff Member' : 'Edit Staff Member'}
                 </h3>
                 <button
                   onClick={() => setShowStaffModal(false)}
@@ -982,7 +990,7 @@ export function StaffManagementPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Staff Code</label>
+                    <label className="font-semibold text-slate-500">Staff Code <span className="text-rose-500">*</span></label>
                     <Input
                       className={`bg-slate-50 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'} font-mono`}
                       value={staffForm.staffCode}
@@ -996,7 +1004,7 @@ export function StaffManagementPage() {
 
                 {/* Name */}
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Full Name</label>
+                  <label className="font-semibold text-slate-500">Full Name <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder="e.g. Clara Oswald"
                     value={staffForm.fullName}
@@ -1010,7 +1018,7 @@ export function StaffManagementPage() {
                 {/* Phone & Email */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Phone (10 digits)</label>
+                    <label className="font-semibold text-slate-500">Phone (10 digits) <span className="text-rose-500">*</span></label>
                     <Input
                       type="tel"
                       inputMode="numeric"
@@ -1044,7 +1052,7 @@ export function StaffManagementPage() {
                     {formErrors.phone && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.phone}</p>}
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Email Address</label>
+                    <label className="font-semibold text-slate-500">Email Address <span className="text-rose-500">*</span></label>
                     <Input
                       type="email"
                       placeholder="e.g. name@gmail.com"
@@ -1074,10 +1082,35 @@ export function StaffManagementPage() {
                   </div>
                 </div>
 
+                {/* Password (only show in 'add' mode) */}
+                {staffModalMode === 'add' && (
+                  <div className="space-y-1">
+                    <label className="font-semibold text-slate-500">Password <span className="text-rose-500">*</span></label>
+                    <Input
+                      type="password"
+                      placeholder="e.g. SecurePass@123"
+                      value={staffForm.password}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, password: e.target.value }));
+                        if (formErrors.password) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.password;
+                            return next;
+                          });
+                        }
+                      }}
+                      className={`bg-slate-50 ${formErrors.password ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {formErrors.password && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.password}</p>}
+                  </div>
+                )}
+
                 {/* Department */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Department Assign</label>
+                    <label className="font-semibold text-slate-500">Department Assign <span className="text-rose-500">*</span></label>
                     <select
                       className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-slate-200'}`}
                       value={staffForm.departmentId}

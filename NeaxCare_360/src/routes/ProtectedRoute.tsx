@@ -25,12 +25,12 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const page = pathParts[2] || 'dashboard';
 
   if (page !== 'dashboard') {
-    const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-voice-reminder', 'ai-incoming-call'].includes(page);
+    const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-voice-reminder', 'ai-incoming-call', 'ai-faq', 'ai-insights', 'ai-revenue-forecast'].includes(page);
     const isCmsModule = ['cms-icu-dashboard', 'cms-live-monitoring', 'cms-critical-alerts', 'cms-vital-history', 'cms-reports'].includes(page);
 
     let isAllowed = false;
     if (isAiModule) {
-      isAllowed = currentUser.role === 'admin' || currentUser.role === 'reception';
+      isAllowed = currentUser.role === 'admin' || currentUser.role === 'reception' || currentUser.role === 'doctor';
     } else if (isCmsModule) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'doctor' || currentUser.role === 'nurse';
     } else if (page === 'confirm-visit-list') {
