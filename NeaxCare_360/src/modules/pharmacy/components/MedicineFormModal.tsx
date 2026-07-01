@@ -127,13 +127,25 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       }
     }
     if (key === 'quantity') {
-      if (value !== '' && value !== undefined && Number(value) <= 0) {
-        return 'Please add only positive values for Quantity.';
+      if (value !== '' && value !== undefined) {
+        const num = Number(value);
+        if (num <= 0) {
+          return 'Please add only positive values for Quantity.';
+        }
+        if (!Number.isInteger(num)) {
+          return 'Quantity must be a positive integer (whole number).';
+        }
       }
     }
     if (key === 'reorderLevel') {
-      if (value !== '' && value !== undefined && Number(value) <= 0) {
-        return 'Please add only positive values for Reorder Level.';
+      if (value !== '' && value !== undefined) {
+        const num = Number(value);
+        if (num <= 0) {
+          return 'Please add only positive values for Reorder Level.';
+        }
+        if (!Number.isInteger(num)) {
+          return 'Reorder Level must be a positive integer (whole number).';
+        }
       }
     }
     return null;
@@ -208,13 +220,24 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                         // Only allow digits, max 13 characters
                         val = val.replace(/\D/g, '').slice(0, 13);
                       } else if (field.type === 'number') {
-                        // Keep empty string so user can clear the input, otherwise convert to number
-                        val = e.target.value === '' ? '' : Number(e.target.value);
+                        if (field.key === 'quantity' || field.key === 'reorderLevel') {
+                          val = e.target.value === '' ? '' : Number(e.target.value.split('.')[0]);
+                        } else {
+                          // Keep empty string so user can clear the input, otherwise convert to number
+                          val = e.target.value === '' ? '' : Number(e.target.value);
+                        }
                       }
                       setForm((prev) => ({
                         ...prev,
                         [field.key]: val,
                       }));
+                    }}
+                    onKeyDown={(e) => {
+                      if (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel')) {
+                        if (e.key === '.' || e.key === 'e' || e.key === 'E' || e.key === '-' || e.key === '+') {
+                          e.preventDefault();
+                        }
+                      }
                     }}
                     className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none ${
                       warning

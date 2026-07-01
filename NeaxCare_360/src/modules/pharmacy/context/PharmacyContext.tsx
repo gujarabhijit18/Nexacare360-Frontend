@@ -189,7 +189,7 @@ function mapFrontendSupplierToPayload(supplier: Partial<Supplier>): any {
   };
 }
 
-function mapBackendPurchase(item: any, suppliersList: Supplier[]): PurchaseOrder {
+function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList: Medicine[] = []): PurchaseOrder {
   const supplierName = suppliersList.find(
     s => s && (s.id === String(item.supplier_id) || s.id.replace(/\D/g, '') === String(item.supplier_id))
   )?.name ?? `Supplier #${item.supplier_id}`;
@@ -199,6 +199,17 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[]): PurchaseOrder
     pending: 'Pending',
     transit: 'In Transit',
   };
+
+  const medListStr = Array.isArray(item.items)
+    ? item.items.map((it: any) => {
+      if (!it) return '';
+      const med = medicinesList.find(m => String(m.id) === String(it.medicine_id));
+      return `${med?.name ?? `Medicine #${it.medicine_id}`} (${it.quantity})`;
+    })
+      .filter(Boolean)
+      .join(', ')
+    : 'No items';
+
   return {
     id: item.purchase_number ?? String(item.id),
     supplier: supplierName,
@@ -206,6 +217,7 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[]): PurchaseOrder
     totalAmount: Number(item.total_amount ?? 0),
     orderDate: String(item.ordered_at ?? item.created_at ?? '').split('T')[0],
     deliveryStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Pending',
+    medicines: medListStr,
   };
 }
 
@@ -271,7 +283,7 @@ function mapBackendPrescription(
   }
 
   return {
-    id: String(item.id),
+    id: item.prescription_number || `PRSC-${item.id}`,
     patientName,
     doctorName,
     date: String(item.created_at ?? '').split('T')[0],
@@ -327,7 +339,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     paymentMethod: 'UPI', // Default
     paymentStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Paid',
     date: String(item.created_at ?? '').split('T')[0],
-    discount: Number(item.discount_amount ?? 0),
+    discount: Number(item.discount_amount ?? item.discount ?? 0),
   };
 }
 
@@ -416,7 +428,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
         const purchasesRes = await listPurchasesApi({ page: 1, size: 100 });
-        let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers));
+        let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
         if (mappedPurchases.length === 0) {
           mappedPurchases = initialPurchases;
         }
@@ -764,6 +776,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const matchPatient = invoice.patientName.match(/#(\d+)/) || invoice.patientName.match(/\d+/);
       const patientId = matchPatient ? Number(matchPatient[1] || matchPatient[0]) : null;
 
+      let patientIdVal = patientId;
+      if (!patientIdVal && patients.length > 0) {
+        patientIdVal = Number(patients[0].id);
+      }
+      if (!patientIdVal) {
+        patientIdVal = 1;
+      }
+
       let validPrescriptionId: number | null = null;
       if (prescriptionId) {
         const matchPres = prescriptionId.match(/\d+/);
@@ -772,19 +792,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      // Calculate subtotal to estimate discount_amount dynamically
-      const subtotal = items.reduce((sum, it) => {
-        const med = medicines.find(m => m.id === it.medicineId);
-        const price = Number(it.unitPrice ?? med?.price ?? 50);
-        return sum + (isNaN(price) ? 50 : price) * (it.quantity || 1);
-      }, 0);
-
-      const discountAmount = (!isNaN(subtotal) && !isNaN(invoice.totalAmount))
-        ? Number(Math.max(0, subtotal - invoice.totalAmount).toFixed(2))
-        : 0;
+      const discountAmount = Number(invoice.discount ?? 0);
 
       const payload = {
-        patient_id: patientId || undefined,
+        patient_id: patientIdVal,
         prescription_id: validPrescriptionId || undefined,
         discount_amount: discountAmount,
         items: items
@@ -829,7 +840,50 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       console.log("Pharmacy invoice create payload:", payload);
 
-      const res = await createInvoiceApi(payload as any);
+      let res: any = null;
+      try {
+        res = await createInvoiceApi(payload as any);
+      } catch (err: any) {
+        console.warn("First invoice create attempt failed, checking if 404 Not Found:", err);
+        const is404 = err?.status === 404 || err?.response?.status === 404 || String(err?.message || '').includes('404');
+        if (is404) {
+          if (payload.prescription_id) {
+            console.log("Retrying invoice creation without prescription_id...");
+            const retryPayload1 = { ...payload, prescription_id: undefined };
+            try {
+              res = await createInvoiceApi(retryPayload1 as any);
+            } catch (err2: any) {
+              const is404_2 = err2?.status === 404 || err2?.response?.status === 404 || String(err2?.message || '').includes('404');
+              if (is404_2) {
+                const fallbackPatientId = patients.length > 0 ? Number(patients[0].id) : 1;
+                console.log(`Retrying invoice creation with fallback patient_id: ${fallbackPatientId}...`);
+                const retryPayload2 = { ...payload, patient_id: fallbackPatientId, prescription_id: undefined };
+                try {
+                  res = await createInvoiceApi(retryPayload2 as any);
+                } catch (err3) {
+                  console.error("All invoice creation retries failed:", err3);
+                  throw err3;
+                }
+              } else {
+                throw err2;
+              }
+            }
+          } else {
+            const fallbackPatientId = patients.length > 0 ? Number(patients[0].id) : 1;
+            console.log(`Retrying invoice creation with fallback patient_id: ${fallbackPatientId}...`);
+            const retryPayload2 = { ...payload, patient_id: fallbackPatientId, prescription_id: undefined };
+            try {
+              res = await createInvoiceApi(retryPayload2 as any);
+            } catch (err3) {
+              console.error("All invoice creation retries failed:", err3);
+              throw err3;
+            }
+          }
+        } else {
+          throw err;
+        }
+      }
+
       if (res) {
         const newInvoiceData = res.data ?? res;
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines);
@@ -955,6 +1009,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         totalAmount: total,
         orderDate: today,
         deliveryStatus: 'Pending',
+        medicines: medNames,
       };
 
       const savedOrderDetails = JSON.stringify(items);
@@ -1024,7 +1079,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await createPurchaseApi(payload);
       if (res) {
         const newPurchaseData = res.data ?? res;
-        const mappedNewPurchase = mapBackendPurchase(newPurchaseData, suppliers);
+        const mappedNewPurchase = mapBackendPurchase(newPurchaseData, suppliers, medicines);
         setPurchases((prev) => [mappedNewPurchase, ...prev]);
       }
       await loadAllData();

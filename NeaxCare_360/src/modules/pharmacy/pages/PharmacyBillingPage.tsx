@@ -8,10 +8,11 @@ import type { InvoiceItem } from '../types';
 import { getApiErrorMessage } from '@/api/api';
 
 export function PharmacyBillingPage() {
-  const { medicines, invoices, addInvoice, completePrescription, patients } = usePharmacy();
+  const { medicines, invoices, addInvoice, completePrescription, patients, prescriptions } = usePharmacy();
   const location = useLocation();
 
   const prefilled = location.state?.prefilledInvoice;
+  const [selectedPrescriptionId, setSelectedPrescriptionId] = useState(prefilled?.prescriptionId ?? '');
   const [patientName, setPatientName] = useState(prefilled?.patientName ?? 'Walk-in Patient');
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
   const [items, setItems] = useState<InvoiceItem[]>(() => {
@@ -71,7 +72,7 @@ export function PharmacyBillingPage() {
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
         <h3 className="text-sm font-bold text-white">Create Invoice</h3>
-        
+
         {validationError && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-300">
             <div className="flex items-center gap-2">
@@ -88,13 +89,58 @@ export function PharmacyBillingPage() {
           </div>
         )}
 
-        {prefilled?.prescriptionId && (
-          <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-300">
-            Prefilled from Prescription: <span className="font-bold text-white">{prefilled.prescriptionId}</span>
-          </div>
-        )}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <select
+            value={selectedPrescriptionId}
+            onChange={(e) => {
+              const presId = e.target.value;
+              setSelectedPrescriptionId(presId);
+              if (presId) {
+                const pres = prescriptions.find((p) => p.id === presId);
+                if (pres) {
+                  const patientObj = patients.find(
+                    (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === pres.patientName.toLowerCase()
+                  );
+                  const prefilledPatientName = patientObj
+                    ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+                    : pres.patientName;
+                  setPatientName(prefilledPatientName);
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  const invoiceItems = pres.medicines.map((medName) => {
+                    const med = medicines.find((m) => m.name.toLowerCase() === medName.toLowerCase());
+                    return {
+                      medicineId: med?.id ?? `MED-TEMP-${Date.now()}`,
+                      medicineName: med?.name ?? medName,
+                      unitPrice: med?.price ?? 50,
+                      quantity: 1,
+                    };
+                  });
+                  setItems(invoiceItems);
+                }
+              } else {
+                if (medicines.length > 0) {
+                  setItems([
+                    {
+                      medicineId: medicines[0].id,
+                      medicineName: medicines[0].name,
+                      unitPrice: medicines[0].price,
+                      quantity: 1,
+                    },
+                  ]);
+                } else {
+                  setItems([]);
+                }
+              }
+            }}
+            className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+          >
+            <option value="">Select Prescription (None)</option>
+            {prescriptions.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.id} ({p.patientName})
+              </option>
+            ))}
+          </select>
           <select
             value={patientName}
             onChange={(e) => setPatientName(e.target.value)}
@@ -203,9 +249,8 @@ export function PharmacyBillingPage() {
                 const val = e.target.value;
                 setTaxPercent(val === '' ? '' : Number(val));
               }}
-              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${
-                taxWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
-              }`}
+              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${taxWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+                }`}
             />
             {taxWarning && (
               <span className="text-[9px] text-rose-400 font-semibold mt-1 block">
@@ -223,9 +268,8 @@ export function PharmacyBillingPage() {
                 const val = e.target.value;
                 setDiscountPercent(val === '' ? '' : Number(val));
               }}
-              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${
-                discountWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
-              }`}
+              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${discountWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+                }`}
             />
             {discountWarning && (
               <span className="text-[9px] text-rose-400 font-semibold mt-1 block">
@@ -253,7 +297,7 @@ export function PharmacyBillingPage() {
                 setValidationError('Discount percentage cannot be negative.');
                 return;
               }
-              
+
               if (items.length === 0) {
                 setValidationError('Please add at least one medicine to the invoice.');
                 return;
@@ -296,12 +340,12 @@ export function PharmacyBillingPage() {
                       discount: Number(discountVal.toFixed(2)),
                     },
                     items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity })),
-                    prefilled?.prescriptionId
+                    selectedPrescriptionId || undefined
                   );
 
-                  // Mark prescription completed if prefilled
-                  if (prefilled?.prescriptionId) {
-                    completePrescription(prefilled.prescriptionId);
+                  // Mark prescription completed if selected
+                  if (selectedPrescriptionId) {
+                    completePrescription(selectedPrescriptionId);
                   }
 
                   setShowPreview(true);

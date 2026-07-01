@@ -19,6 +19,7 @@ export function LabTestProcessingPage() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   // Form Fields
+  const [parameterName, setParameterName] = useState('');
   const [resultValue, setResultValue] = useState('');
   const [unit, setUnit] = useState('');
   const [normalRange, setNormalRange] = useState('');
@@ -43,6 +44,7 @@ export function LabTestProcessingPage() {
     // Check if result already exists for this order (draft)
     const existingResult = testResults.find(r => r.orderId === order.id);
     if (existingResult) {
+      setParameterName(existingResult.parameterName || existingResult.testName || '');
       setResultValue(existingResult.resultValue);
       setUnit(existingResult.unit);
       setNormalRange(existingResult.normalRange);
@@ -52,6 +54,7 @@ export function LabTestProcessingPage() {
       setUploadedFiles(existingResult.attachments || []);
     } else {
       // Clear form
+      setParameterName('');
       setResultValue('');
       setUnit('');
       setNormalRange('');
@@ -60,23 +63,32 @@ export function LabTestProcessingPage() {
       setProcessedBy('David Miller');
       setUploadedFiles([]);
 
-      // Auto-prepopulate normal ranges based on test names
+      // Auto-prepopulate normal ranges and parameter names based on test names
       const testNameLower = order.testType.toLowerCase();
       if (testNameLower.includes('cbc') || testNameLower.includes('blood count')) {
+        setParameterName('Complete Blood Count');
         setNormalRange('WBC: 4.5-11.0 x10^3, Hb: 12.0-15.5 g/dL');
         setUnit('Multi');
       } else if (testNameLower.includes('lipid') || testNameLower.includes('cholesterol')) {
+        setParameterName('Lipid Profile');
         setNormalRange('Cholesterol < 200 mg/dL, Triglycerides < 150 mg/dL');
         setUnit('mg/dL');
       } else if (testNameLower.includes('troponin')) {
+        setParameterName('Troponin I');
         setNormalRange('< 0.04 ng/mL');
         setUnit('ng/mL');
       } else if (testNameLower.includes('lft') || testNameLower.includes('liver')) {
+        setParameterName('Liver Function Test');
         setNormalRange('ALT: 7-56 U/L, AST: 10-40 U/L');
         setUnit('U/L');
       } else if (testNameLower.includes('tsh') || testNameLower.includes('thyroid')) {
+        setParameterName('TSH');
         setNormalRange('0.4 - 4.0 mIU/L');
         setUnit('mIU/L');
+      } else {
+        setParameterName(order.testType);
+        setNormalRange('N/A');
+        setUnit('');
       }
     }
 
@@ -105,6 +117,7 @@ export function LabTestProcessingPage() {
       await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
+        parameterName,
         resultValue,
         unit,
         normalRange,
@@ -130,6 +143,7 @@ export function LabTestProcessingPage() {
       await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
+        parameterName,
         resultValue,
         unit,
         normalRange,
@@ -285,9 +299,15 @@ export function LabTestProcessingPage() {
                   label: 'Reported Value',
                   render: (row) => {
                     const res = testResults.find(r => r.orderId === row.id);
-                    return res ? (
-                      <span className="truncate max-w-[200px] block" title={res.resultValue}>{res.resultValue}</span>
-                    ) : '—';
+                    if (!res) return '—';
+                    return (
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-white truncate max-w-[200px] block" title={`${res.resultValue} ${res.unit || ''}`}>{res.resultValue} {res.unit || ''}</span>
+                        {res.parameterName && (
+                          <span className="text-[10px] text-slate-400">Param: {res.parameterName}</span>
+                        )}
+                      </div>
+                    );
                   }
                 },
                 {
@@ -384,6 +404,17 @@ export function LabTestProcessingPage() {
 
                 <div className="space-y-3">
                   <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Parameter Name *</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="E.g., Hemoglobin, WBC, Cholesterol"
+                      value={parameterName}
+                      onChange={(e) => setParameterName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400">Result Value(s) *</label>
                     <textarea
                       className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -407,10 +438,10 @@ export function LabTestProcessingPage() {
                     <div className="space-y-1">
                       <label className="text-[9px] font-semibold text-slate-400">Reference / Normal Range</label>
                       <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                        className="h-8 text-xs bg-white/5 border-white/10 text-slate-400 cursor-not-allowed opacity-75"
                         placeholder="E.g., 4.5 - 11.0"
                         value={normalRange}
-                        onChange={(e) => setNormalRange(e.target.value)}
+                        readOnly
                       />
                     </div>
                   </div>
@@ -419,13 +450,13 @@ export function LabTestProcessingPage() {
                     <div className="space-y-1">
                       <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
                       <select
-                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-slate-400 cursor-not-allowed opacity-70 focus:outline-none"
+                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white bg-[#0b0f19] focus:outline-none focus:ring-1 focus:ring-cyan-500"
                         value={abnormalFlag}
-                        disabled
+                        onChange={(e) => setAbnormalFlag(e.target.value as any)}
                       >
-                        <option className="bg-[#0b0f19]" value="Normal">Normal</option>
-                        <option className="bg-[#0b0f19]" value="Abnormal">Abnormal</option>
-                        <option className="bg-[#0b0f19]" value="Critical">Critical (STAT Alert)</option>
+                        <option value="Normal">Normal</option>
+                        <option value="Abnormal">Abnormal</option>
+                        <option value="Critical">Critical (STAT Alert)</option>
                       </select>
                     </div>
                     <div className="space-y-1">

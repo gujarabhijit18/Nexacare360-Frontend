@@ -13,6 +13,11 @@ export function PurchaseCard({ purchase }: PurchaseCardProps) {
         <StatusBadge status={purchase.deliveryStatus} />
       </div>
       <p className="text-xs text-slate-300">{purchase.supplier}</p>
+      {purchase.medicines && (
+        <p className="text-[10px] text-slate-400 leading-normal line-clamp-2" title={purchase.medicines}>
+          {purchase.medicines}
+        </p>
+      )}
       <div className="flex items-center justify-between text-[11px] text-slate-400">
         <span>{purchase.medicineCount} medicines</span>
         <span>Rs. {purchase.totalAmount.toLocaleString()}</span>

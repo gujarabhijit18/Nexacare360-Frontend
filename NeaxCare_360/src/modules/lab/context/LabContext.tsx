@@ -45,7 +45,11 @@ const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsLis
   const priority = priorityRaw === 'critical' ? 'Critical' : priorityRaw === 'urgent' ? 'Urgent' : 'Normal';
 
   const statusRaw = String(apiOrder.status).toLowerCase();
-  const status = statusRaw === 'approved' ? 'Approved' : statusRaw === 'completed' ? 'Completed' : statusRaw === 'processing' ? 'In Progress' : 'Pending';
+  const status =
+    statusRaw === 'approved' ? 'Approved' :
+    statusRaw === 'completed' ? 'Completed' :
+    (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
+    'Pending';
 
   return {
     id: apiOrder.order_number || String(apiOrder.id),
@@ -178,6 +182,7 @@ const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]):
     orderId,
     testId: `T-${apiResult.id}`,
     testName,
+    parameterName: apiResult.parameter_name || '',
     resultValue: String(apiResult.result_value),
     unit: apiResult.unit || '',
     normalRange: apiResult.normal_range || '',
@@ -421,6 +426,7 @@ interface LabContextType {
   saveTestResult: (resultData: {
     orderId: string;
     testName: string;
+    parameterName?: string;
     resultValue: string;
     unit: string;
     normalRange: string;
@@ -1207,6 +1213,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveTestResult = async (resultData: {
     orderId: string;
     testName: string;
+    parameterName?: string;
     resultValue: string;
     unit: string;
     normalRange: string;
@@ -1223,7 +1230,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           const payload = {
             test_order_id: Number(dbOrderId),
-            parameter_name: resultData.testName,
+            parameter_name: resultData.parameterName || resultData.testName,
             result_value: String(resultData.resultValue),
             unit: resultData.unit,
             normal_range: resultData.normalRange,
@@ -1249,6 +1256,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       orderId: resultData.orderId,
       testId: backendResult ? backendResult.testId : `T-${100 + testResults.length + 1}`,
       testName: resultData.testName,
+      parameterName: resultData.parameterName,
       resultValue: resultData.resultValue,
       unit: resultData.unit,
       normalRange: resultData.normalRange,

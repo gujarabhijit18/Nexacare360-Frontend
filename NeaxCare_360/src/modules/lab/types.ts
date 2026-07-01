@@ -49,6 +49,7 @@ export interface TestResult {
   orderId: string;
   testId: string;
   testName: string;
+  parameterName?: string;
   resultValue: string;
   unit: string;
   normalRange: string;

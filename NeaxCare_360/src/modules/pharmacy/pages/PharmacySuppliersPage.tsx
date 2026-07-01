@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard } from '../components';
@@ -65,6 +65,24 @@ export function PharmacySuppliersPage() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
 
+  useEffect(() => {
+    if (validationError) {
+      const timer = setTimeout(() => {
+        setValidationError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [validationError]);
+
+  useEffect(() => {
+    if (pageError) {
+      const timer = setTimeout(() => {
+        setPageError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [pageError]);
+
   const saveSupplier = async () => {
     setValidationError(null);
 
@@ -90,9 +108,9 @@ export function PharmacySuppliersPage() {
       return;
     }
 
-    // 3. Validate Contact Phone (only digits, exactly 10 digits)
-    if (form.contact.length !== 10) {
-      setValidationError('Contact Phone must be a valid 10-digit number.');
+    // 3. Validate Contact Phone (only digits, exactly 10 digits, starts with 6, 7, 8, or 9)
+    if (form.contact.length !== 10 || !/^[6-9]/.test(form.contact)) {
+      setValidationError('Contact Phone must be a valid 10-digit number starting with 6, 7, 8, or 9.');
       return;
     }
 
@@ -103,7 +121,11 @@ export function PharmacySuppliersPage() {
       return;
     }
 
-    // 5. Validate GST Number
+    // 5. Validate GST Number (exactly 15 characters)
+    if (gstNumber.length !== 15) {
+      setValidationError('GST Number must be exactly 15 characters.');
+      return;
+    }
     const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
     if (!gstRegex.test(gstNumber.toUpperCase())) {
       setValidationError('Please enter a valid 15-character GST Number (e.g., 27ABCDE1234F1Z5).');
@@ -203,15 +225,29 @@ export function PharmacySuppliersPage() {
 
       {(error || pageError) && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-          <span>Could not sync suppliers with API: {error || pageError}. Showing local/cached data.</span>
-          <button
-            type="button"
-            onClick={loadAllData}
-            className="inline-flex items-center gap-2 self-start sm:self-auto rounded-lg border border-amber-300/20 px-3 py-1.5 font-bold"
-          >
-            <RefreshCw size={12} />
-            Retry
-          </button>
+          <div className="flex items-center gap-2">
+            <AlertCircle size={14} className="shrink-0 text-amber-400" />
+            <span>Could not sync suppliers with API: {error || pageError}. Showing local/cached data.</span>
+          </div>
+          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={loadAllData}
+              className="inline-flex items-center gap-2 rounded-lg border border-amber-300/20 px-3 py-1.5 font-bold cursor-pointer"
+            >
+              <RefreshCw size={12} />
+              Retry
+            </button>
+            {pageError && (
+              <button
+                type="button"
+                onClick={() => setPageError(null)}
+                className="p-1 hover:bg-white/5 rounded text-amber-300 shrink-0 cursor-pointer"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -281,8 +317,18 @@ export function PharmacySuppliersPage() {
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
             <h3 className="text-sm font-bold text-white mb-3">{editing ? 'Edit Supplier' : 'Add Supplier'}</h3>
             {validationError && (
-              <div className="mb-3 rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-                {validationError}
+              <div className="mb-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300 flex items-center justify-between gap-2.5 shadow-md animate-in fade-in duration-200">
+                <div className="flex items-center gap-2">
+                  <AlertCircle size={14} className="shrink-0 text-rose-400" />
+                  <span>{validationError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setValidationError(null)}
+                  className="p-1 hover:bg-white/5 rounded-lg text-rose-300 transition-all shrink-0 cursor-pointer animate-none"
+                >
+                  <X size={14} />
+                </button>
               </div>
             )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -303,9 +349,13 @@ export function PharmacySuppliersPage() {
                       if (key === 'contactPerson') {
                         val = val.replace(/[^a-zA-Z\s]/g, '');
                       } else if (key === 'contact') {
-                        val = val.replace(/\D/g, '');
+                        let digits = val.replace(/\D/g, '');
+                        if (digits.length > 0 && !/^[6-9]/.test(digits)) {
+                          return;
+                        }
+                        val = digits.slice(0, 10);
                       } else if (key === 'gstNumber') {
-                        val = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        val = val.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 15);
                       }
                       setForm((prev) => ({ ...prev, [key]: val }));
                     }}

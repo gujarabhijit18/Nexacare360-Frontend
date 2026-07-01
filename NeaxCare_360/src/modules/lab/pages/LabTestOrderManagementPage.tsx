@@ -213,7 +213,11 @@ export function LabTestOrderManagementPage() {
       const res = await getLabOrderByIdApi(Number(idToFetch));
       if (res?.success && res?.data) {
         const statusRaw = String(res.data.status).toLowerCase();
-        const status = statusRaw === 'approved' ? 'Approved' : statusRaw === 'completed' ? 'Completed' : statusRaw === 'processing' ? 'In Progress' : 'Pending';
+        const status =
+          statusRaw === 'approved' ? 'Approved' :
+          statusRaw === 'completed' ? 'Completed' :
+          (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
+          'Pending';
         updateOrderStatus(order.id, status);
         showToast(`Fetched latest status from API: ${status}`, 'success');
       } else {

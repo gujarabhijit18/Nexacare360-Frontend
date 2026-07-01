@@ -18,6 +18,8 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
   const discount = (subtotal * discountPercent) / 100;
   const total = subtotal + tax - discount;
 
+  const cleanPatientName = patientName.replace(/\s*\(?#\d+\)?/g, '').trim();
+
   return (
     <>
       <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
@@ -30,7 +32,7 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
         </div>
         <div className="space-y-3 text-xs text-slate-300">
           <p>
-            Patient: <span className="font-bold text-white">{patientName}</span>
+            Patient: <span className="font-bold text-white">{cleanPatientName}</span>
           </p>
           <div className="rounded-xl border border-white/10 overflow-hidden">
             <table className="w-full text-left">

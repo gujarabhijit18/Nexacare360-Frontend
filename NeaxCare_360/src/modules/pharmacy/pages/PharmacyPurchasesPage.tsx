@@ -8,7 +8,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 export function PharmacyPurchasesPage() {
   const { medicines, purchases, suppliers, createPurchaseOrder, receivePurchaseOrder, error } = usePharmacy();
   const [supplierIndex, setSupplierIndex] = useState(0);
-  const [medIndex, setMedIndex] = useState(0);
+  const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
   const [quantity, setQuantity] = useState<number | ''>(50);
   const [customPrice, setCustomPrice] = useState<number | ''>('');
   const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number }[]>([]);
@@ -20,22 +20,18 @@ export function PharmacyPurchasesPage() {
     : [];
   
   const medicinesToOrder = supplierMeds.length > 0 ? supplierMeds : medicines;
-  const selectedMed = medicinesToOrder[medIndex] || medicinesToOrder[0];
+  const selectedMed = medicinesToOrder.find((m) => m.id === selectedMedicineId) || null;
 
-  // Reset medicine index and custom price when supplier changes
+  // Reset medicine selection and custom price when supplier changes
   useEffect(() => {
-    setMedIndex(0);
+    setSelectedMedicineId('');
     setOrderItems([]);
   }, [supplierIndex]);
 
-  // Update custom price when selected medicine changes
+  // Keep custom price blank by default before adding medicine
   useEffect(() => {
-    if (selectedMed) {
-      setCustomPrice(selectedMed.price);
-    } else {
-      setCustomPrice('');
-    }
-  }, [selectedMed]);
+    setCustomPrice('');
+  }, [selectedMedicineId, supplierIndex]);
 
   const pending = purchases.filter((order) => order.deliveryStatus === 'Pending').length;
   const completed = purchases.filter((order) => order.deliveryStatus === 'Delivered').length;
@@ -45,7 +41,10 @@ export function PharmacyPurchasesPage() {
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
 
   const handleAddItem = () => {
-    if (!selectedMed) return;
+    if (!selectedMed) {
+      setPageError('Please select a medicine first.');
+      return;
+    }
     if (Number(quantity) <= 0 || !Number.isInteger(Number(quantity))) {
       setPageError('Please add only positive values for Quantity.');
       return;
@@ -71,6 +70,8 @@ export function PharmacyPurchasesPage() {
         price: Number(customPrice)
       }]);
     }
+    setCustomPrice('');
+    setSelectedMedicineId('');
   };
 
   const handleRemoveItem = (medicineId: string) => {
@@ -160,12 +161,13 @@ export function PharmacyPurchasesPage() {
                 <label className="text-[10px] text-slate-400 uppercase font-bold block">
                   Medicine
                   <select
-                    value={medIndex}
-                    onChange={(e) => setMedIndex(Number(e.target.value))}
+                    value={selectedMedicineId}
+                    onChange={(e) => setSelectedMedicineId(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
                   >
-                    {medicinesToOrder.map((item, idx) => (
-                      <option key={item.id} value={idx}>
+                    <option value="">Select medicine...</option>
+                    {medicinesToOrder.map((item) => (
+                      <option key={item.id} value={item.id}>
                         {item.name}
                       </option>
                     ))}
@@ -308,7 +310,7 @@ export function PharmacyPurchasesPage() {
           columns={[
             { key: 'id', header: 'Purchase ID', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
             { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-white">{row.supplier}</span> },
-            { key: 'count', header: 'Medicine Count', render: (row) => row.medicineCount },
+            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
             { key: 'amount', header: 'Total Amount', render: (row) => `Rs. ${row.totalAmount}` },
             { key: 'date', header: 'Order Date', render: (row) => row.orderDate },
             { key: 'status', header: 'Delivery Status', render: (row) => <StatusBadge status={row.deliveryStatus} /> },

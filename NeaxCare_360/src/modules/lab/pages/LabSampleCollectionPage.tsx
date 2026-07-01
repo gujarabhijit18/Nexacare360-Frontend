@@ -319,17 +319,6 @@ export function LabSampleCollectionPage() {
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-400">Collected By (Staff)</label>
-                  <Input
-                    className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                    placeholder="Collector name"
-                    value={collectedBy}
-                    onChange={(e) => setCollectedBy(e.target.value)}
-                    required
-                  />
-                </div>
-
                 <div className="pt-2 flex justify-end gap-2 text-xs">
                   <Button variant="outline" size="sm" type="button" onClick={() => setShowCollectModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
                     Cancel
