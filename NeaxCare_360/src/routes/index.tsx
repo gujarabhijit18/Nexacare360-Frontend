@@ -38,7 +38,6 @@ import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
 import { AIFAQSupportBotPage } from '@/pages/ai/AIFAQSupportBotPage';
 import { AIDashboardInsightsPage } from '@/pages/ai/AIDashboardInsightsPage';
 import { AIRevenueForecastPage } from '@/pages/ai/AIRevenueForecastPage';
-import { AIIncomingCallPage } from '@/pages/ai/AIIncomingCallPage';
 import {
   CmsICUDashboardPage,
   CmsLiveMonitoringPage,
