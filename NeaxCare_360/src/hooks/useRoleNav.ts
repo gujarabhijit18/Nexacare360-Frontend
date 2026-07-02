@@ -33,7 +33,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
   nurse: [
     'dashboard',
     'patients',
-    'nurse-vitals',
     'nurse-medications',
     'nurse-tasks',
     'nurse-lab',

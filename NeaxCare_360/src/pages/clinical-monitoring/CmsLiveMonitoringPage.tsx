@@ -1,16 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Activity } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { ConnectedDevicesPanel } from '@/components/clinical-monitoring/ConnectedDevicesPanel';
 import { PatientVitalsPanel } from '@/components/clinical-monitoring/PatientVitalsPanel';
-import { liveMonitoringKpis } from '@/data/cms';
+import { useIcuDevices } from '@/hooks/useIcuDevices';
 import { useLiveVitals, useMonitoredBeds } from '@/hooks/useLiveVitals';
-import { formatVitalsTimestamp } from '@/services/icuVitalsService';
+import { buildLiveMonitoringKpis, formatVitalsTimestamp } from '@/services/icuVitalsService';
 
 export function CmsLiveMonitoringPage() {
-  const { data: beds = [], isLoading: bedsLoading } = useMonitoredBeds();
+  const {
+    data: beds = [],
+    isLoading: bedsLoading,
+    isError: bedsError,
+    error: bedsLoadError,
+    refetch: refetchBeds,
+  } = useMonitoredBeds();
+  const { data: devices = [] } = useIcuDevices();
   const [selectedBedId, setSelectedBedId] = useState<number | null>(null);
   const { data: vitals, dataUpdatedAt } = useLiveVitals(selectedBedId);
+
+  const kpis = useMemo(() => buildLiveMonitoringKpis(beds, devices), [beds, devices]);
 
   useEffect(() => {
     if (beds.length === 0) {
@@ -31,18 +40,24 @@ export function CmsLiveMonitoringPage() {
         ? formatVitalsTimestamp(vitals.recorded_at)
         : new Date().toLocaleString();
 
+  const bedsErrorMessage =
+    bedsLoadError instanceof Error ? bedsLoadError.message : 'Failed to load monitored beds';
+
   return (
     <AIModulePageShell
       title="Live Monitoring"
       subtitle="Real-time vitals — machine streaming for ICU, manual entry for general ward"
       icon={Activity}
-      statusLabel="WebSocket Ready"
+      statusLabel={bedsError ? 'API Error' : beds.length > 0 ? 'Live Data' : 'No Beds Linked'}
       lastUpdated={lastUpdated}
-      kpis={liveMonitoringKpis}
+      kpis={kpis}
       main={
         <PatientVitalsPanel
           beds={beds}
           bedsLoading={bedsLoading}
+          bedsError={bedsError}
+          bedsErrorMessage={bedsError ? bedsErrorMessage : undefined}
+          onRetryBeds={() => refetchBeds()}
           selectedBedId={selectedBedId}
           onBedChange={setSelectedBedId}
         />

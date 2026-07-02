@@ -1,0 +1,89 @@
+import { useMemo } from 'react';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
+import type { DashboardChartItem } from '@/types/analytics';
+import { formatLabelText, formatNumberIN } from '@/utils/analyticsFormat';
+import { cn } from '@/lib/utils';
+
+interface PatientGenderChartProps {
+  data: DashboardChartItem[];
+}
+
+const GENDER_COLORS: Record<string, string> = {
+  female: '#ec4899',
+  male: '#3b82f6',
+  unknown: '#94a3b8',
+  other: '#a78bfa',
+};
+
+const LEGEND_DOT_CLASSES: Record<string, string> = {
+  female: 'bg-pink-500',
+  male: 'bg-blue-500',
+  unknown: 'bg-slate-400',
+  other: 'bg-violet-400',
+};
+
+function formatGenderLabel(label: string): string {
+  const normalized = label.toLowerCase();
+  if (normalized === 'male' || normalized === 'female') {
+    return label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+  }
+  return formatLabelText(label);
+}
+
+function getGenderColor(label: string, index: number): string {
+  const key = label.toLowerCase();
+  return GENDER_COLORS[key] ?? `hsl(${(index * 60) % 360} 65% 55%)`;
+}
+
+export function PatientGenderChart({ data }: PatientGenderChartProps) {
+  const pieData = useMemo(
+    () =>
+      data.map((item, index) => ({
+        name: formatGenderLabel(item.label),
+        value: item.value,
+        color: getGenderColor(item.label, index),
+        rawLabel: item.label.toLowerCase(),
+      })),
+    [data]
+  );
+
+  const total = useMemo(() => pieData.reduce((sum, item) => sum + item.value, 0), [pieData]);
+
+  return (
+    <ChartCardShell
+      title="Gender Distribution"
+      subtitle="Patient demographic breakdown by gender"
+      variant="light"
+      isEmpty={pieData.length === 0}
+      emptyMessage="No gender demographic data available."
+    >
+      <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
+      <div className="mt-4 space-y-2">
+        {pieData.map((item) => {
+          const share = total > 0 ? Math.round((item.value / total) * 100) : 0;
+          return (
+            <div
+              key={item.name}
+              className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    'h-2.5 w-2.5 rounded-full',
+                    LEGEND_DOT_CLASSES[item.rawLabel] ?? 'bg-indigo-500'
+                  )}
+                />
+                <span className="text-xs font-medium text-slate-700">{item.name}</span>
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-bold text-slate-900">{formatNumberIN(item.value)}</p>
+                <p className="text-[10px] text-slate-500">{share}%</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </ChartCardShell>
+  );
+}
