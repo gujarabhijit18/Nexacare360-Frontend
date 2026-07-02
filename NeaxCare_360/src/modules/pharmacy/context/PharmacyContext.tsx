@@ -773,22 +773,40 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
-      const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/);
-      const patientIdVal = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
+      const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/) || invoice.patientName.match(/([A-Za-z0-9-]+)/);
+      let patientIdVal = 1;
+      if (matchPatient) {
+        const idStr = matchPatient[1].replace(/\D/g, '');
+        if (idStr) {
+          patientIdVal = Number(idStr);
+        }
+      } else if (patients.length > 0) {
+        patientIdVal = Number(String(patients[0].id).replace(/\D/g, '')) || 1;
+      }
+
+      let validPrescriptionId: number | undefined = undefined;
+      if (prescriptionId) {
+        const matchPres = prescriptionId.match(/\d+/);
+        if (matchPres) {
+          validPrescriptionId = Number(matchPres[0]);
+        }
+      }
 
       const discountAmount = Number(invoice.discount ?? 0);
 
       const payload = {
         patient_id: patientIdVal,
-        prescription_id: prescriptionId || undefined,
+        prescription_id: validPrescriptionId || undefined,
         discount_amount: discountAmount,
-        payment_method: invoice.paymentMethod ?? 'Cash',
-        payment_status: 'Paid',
-        total_amount: Number(invoice.totalAmount),
         items: items
           .map((it) => {
             const med = medicines.find((m) => m.id === it.medicineId);
-            const medId = med ? med.id : it.medicineId;
+            const rawMedId = med ? med.id : it.medicineId;
+            const medId = Number(String(rawMedId).replace(/\D/g, ''));
+
+            if (isNaN(medId) || medId <= 0) {
+              return null;
+            }
 
             const price = Number(it.unitPrice ?? med?.price ?? 50);
             return {
