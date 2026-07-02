@@ -34,6 +34,7 @@ export interface InventoryMovement {
 
 export interface Prescription {
   id: string;
+  dbId?: number;
   patientName: string;
   doctorName: string;
   date: string;

@@ -284,6 +284,7 @@ function mapBackendPrescription(
 
   return {
     id: item.prescription_number || `PRSC-${item.id}`,
+    dbId: Number(item.id),
     patientName,
     doctorName,
     date: String(item.created_at ?? '').split('T')[0],
@@ -791,9 +792,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       let validPrescriptionId: number | undefined = undefined;
       if (prescriptionId) {
-        const matchPres = prescriptionId.match(/\d+/);
-        if (matchPres) {
-          validPrescriptionId = Number(matchPres[0]);
+        const presObj = prescriptions.find((p) => p.id === prescriptionId);
+        if (presObj && presObj.dbId) {
+          validPrescriptionId = presObj.dbId;
+        } else {
+          const matchPres = prescriptionId.match(/\d+/);
+          if (matchPres) {
+            validPrescriptionId = Number(matchPres[0]);
+          }
         }
       }
 
