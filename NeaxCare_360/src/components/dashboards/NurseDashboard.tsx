@@ -48,7 +48,6 @@ export function NurseDashboard() {
   ];
 
   const quickLinks = [
-    { label: 'Vitals', page: 'nurse-vitals' as const, icon: Activity },
     { label: 'Medications', page: 'nurse-medications' as const, icon: Pill },
     { label: 'Tasks', page: 'nurse-tasks' as const, icon: ClipboardCheck },
     { label: 'Lab & Reports', page: 'nurse-lab' as const, icon: FlaskConical },

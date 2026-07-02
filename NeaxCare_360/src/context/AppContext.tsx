@@ -26,7 +26,7 @@ import {
 } from '../modules/nurse/data';
 import { VitalsReading, vitalsTimeSeries as initialVitalsReadings } from '../data/vitals';
 import { TestOrder, demoTestOrders as initialLabOrders } from '../data/labReports';
-import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, listNurseTasksApi, listNursesApi, searchNursesApi, hasApiAccessToken } from '../api/api';
+import { listAppointmentsApi, listPatientsApi, recordPatientVitalsApi, hasApiAccessToken } from '../api/api';
 
 export type PageId =
   | 'dashboard'
@@ -295,9 +295,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         });
         setPatients(mapped);
-        if (currentUser?.role === 'nurse') {
-          refreshNurseTasks(mapped);
-        }
       }
     } catch (error) {
       console.error('Failed to refresh patients in context:', error);
@@ -305,114 +302,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resolveNurseId = async (): Promise<number> => {
-    if (currentNurseId) return currentNurseId;
-    if (!currentUser || !hasApiAccessToken()) return 11;
-
-    try {
-      const userIdNum = Number(currentUser.id);
-      if (!isNaN(userIdNum)) {
-        const res = await listNursesApi({ size: 100 });
-        if (res?.success && res?.data?.items) {
-          const matchingNurse = res.data.items.find((n: any) => n.user_id === userIdNum);
-          if (matchingNurse) {
-            console.log(`Resolved Nurse ID ${matchingNurse.id} for User ID ${userIdNum}`);
-            setCurrentNurseId(matchingNurse.id);
-            return matchingNurse.id;
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("Failed to list nurses to resolve ID, trying search:", err);
-    }
-
-    try {
-      if (currentUser.email) {
-        const searchRes = await searchNursesApi({ q: currentUser.email });
-        const items = searchRes?.data?.items || [];
-        const matchingNurse = items.find((n: any) => String(n.email || '').toLowerCase() === currentUser.email.toLowerCase() || n.user_id === Number(currentUser.id));
-        if (matchingNurse) {
-          console.log(`Resolved Nurse ID ${matchingNurse.id} via search for email ${currentUser.email}`);
-          setCurrentNurseId(matchingNurse.id);
-          return matchingNurse.id;
-        }
-      }
-    } catch (err) {
-      console.warn("Failed to search nurse to resolve ID:", err);
-    }
-
-    const fallbackId = 11;
-    return fallbackId;
+    return 11;
   };
 
   const refreshNurseTasks = async (patientsList?: Patient[]) => {
-    if (!hasApiAccessToken() || !currentUser) return;
-    try {
-      const nurseId = await resolveNurseId();
-      let res;
-      try {
-        res = await listNurseTasksApi(nurseId);
-      } catch (err) {
-        if (nurseId !== 11) {
-          console.warn(`Failed to fetch tasks for nurse ${nurseId}, falling back to nurse 11:`, err);
-          res = await listNurseTasksApi(11);
-        } else {
-          throw err;
-        }
-      }
-      if (res?.success && res?.data?.items) {
-        const listToUse = patientsList || patients;
-        const mapped = res.data.items.map((item: any) => {
-          const patient = listToUse.find(p => p.dbId === item.patient_id || p.id === String(item.patient_id));
-          const patientName = patient ? patient.name : `Patient #${item.patient_id}`;
-          const room = patient ? patient.room : 'Ward-101';
-
-          let status: TaskStatus = 'Pending';
-          if (item.status === 'Completed' || item.status === 'completed') {
-            status = 'Completed';
-          } else if (item.status === 'Delayed' || item.status === 'delayed') {
-            status = 'Delayed';
-          }
-
-          let type: TaskType = 'Vitals Check';
-          const titleLower = String(item.title || '').toLowerCase();
-          if (titleLower.includes('dressing')) {
-            type = 'Dressing';
-          } else if (titleLower.includes('injection')) {
-            type = 'Injection';
-          } else if (titleLower.includes('sample') || titleLower.includes('lab') || titleLower.includes('blood test')) {
-            type = 'Lab Sample Collection';
-          } else if (titleLower.includes('medication') || titleLower.includes('medicine') || titleLower.includes('pill') || titleLower.includes('dose')) {
-            type = 'Medication';
-          } else if (titleLower.includes('vital') || titleLower.includes('bp') || titleLower.includes('temp')) {
-            type = 'Vitals Check';
-          } else {
-            type = (item.title || 'Vitals Check') as TaskType;
-          }
-
-          let scheduledTime = '08:00';
-          if (item.created_at && item.created_at.includes('T')) {
-            scheduledTime = item.created_at.split('T')[1].substring(0, 5);
-          } else if (item.due_date && item.due_date.includes('T')) {
-            scheduledTime = item.due_date.split('T')[1].substring(0, 5);
-          } else if (item.due_date) {
-            scheduledTime = item.due_date;
-          }
-
-          return {
-            id: String(item.id),
-            patientName,
-            room,
-            type,
-            scheduledTime,
-            status,
-            notes: item.description || ''
-          };
-        });
-        setNurseTasks(mapped);
-      }
-    } catch (error) {
-      console.error('Failed to refresh nurse tasks in context:', error);
-    }
+    // No-op to avoid unwanted nurse tasks API requests
   };
 
   useEffect(() => {
@@ -423,9 +317,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         refreshAppointments();
       }
       refreshPatients();
-      if (currentUser.role === 'nurse') {
-        refreshNurseTasks();
-      }
     } else {
       setAppointments([]);
       setPatients(demoPatients);
