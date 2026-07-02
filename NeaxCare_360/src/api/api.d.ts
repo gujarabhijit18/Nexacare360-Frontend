@@ -1816,7 +1816,7 @@ export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;
 
-declare const api: any;
+declare const api: import('axios').AxiosInstance;
 export default api;
 
 
