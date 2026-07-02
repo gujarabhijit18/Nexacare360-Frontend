@@ -773,15 +773,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
-      const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/) || invoice.patientName.match(/([A-Za-z0-9-]+)/);
+      const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/);
+      const rawPatientId = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
+      
       let patientIdVal = 1;
-      if (matchPatient) {
-        const idStr = matchPatient[1].replace(/\D/g, '');
-        if (idStr) {
-          patientIdVal = Number(idStr);
+      const numId = Number(String(rawPatientId).replace(/\D/g, ''));
+      if (!isNaN(numId)) {
+        if (numId >= 1000) {
+          patientIdVal = numId - 1000;
+        } else {
+          patientIdVal = numId;
         }
-      } else if (patients.length > 0) {
-        patientIdVal = Number(String(patients[0].id).replace(/\D/g, '')) || 1;
+      }
+      if (patientIdVal <= 0) {
+        patientIdVal = 1;
       }
 
       let validPrescriptionId: number | undefined = undefined;
@@ -796,8 +801,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const payload = {
         patient_id: patientIdVal,
+        patientId: patientIdVal,
         prescription_id: validPrescriptionId || undefined,
+        prescriptionId: validPrescriptionId || undefined,
         discount_amount: discountAmount,
+        discountAmount: discountAmount,
         items: items
           .map((it) => {
             const med = medicines.find((m) => m.id === it.medicineId);
@@ -811,8 +819,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             const price = Number(it.unitPrice ?? med?.price ?? 50);
             return {
               medicine_id: medId,
+              medicineId: medId,
               quantity: Math.max(1, Math.floor(it.quantity || 1)),
               unit_price: isNaN(price) ? 50 : price,
+              unitPrice: isNaN(price) ? 50 : price,
             };
           })
           .filter((item): item is NonNullable<typeof item> => item !== null),
