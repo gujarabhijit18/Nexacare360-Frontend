@@ -214,7 +214,7 @@ export function LabReportsPage() {
           const item = res.data as any;
           const pat = patientsList.find(p => p.id === item.patient_id);
           const doc = doctorsList.find(d => d.id === item.doctor_id);
-          
+
           const freshOrder: TestOrder = {
             id: item.id,
             order_number: item.order_number || `ORD-${item.id}`,
@@ -852,8 +852,8 @@ export function LabReportsPage() {
         <button
           onClick={() => setActiveTab('templates')}
           className={`pb-3 font-semibold text-sm transition-colors border-b-2 px-1 -mb-[2px] ${activeTab === 'templates'
-              ? 'border-cyan-600 text-cyan-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+            ? 'border-cyan-600 text-cyan-600'
+            : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
         >
           Test Templates
@@ -861,8 +861,8 @@ export function LabReportsPage() {
         <button
           onClick={() => setActiveTab('orders')}
           className={`pb-3 font-semibold text-sm transition-colors border-b-2 px-1 -mb-[2px] ${activeTab === 'orders'
-              ? 'border-cyan-600 text-cyan-600'
-              : 'border-transparent text-slate-500 hover:text-slate-700'
+            ? 'border-cyan-600 text-cyan-600'
+            : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
         >
           Order Lab Test
@@ -1138,8 +1138,8 @@ export function LabReportsPage() {
                           onClick={() => handleEditOrder(row)}
                           disabled={!canEdit}
                           className={`p-1 rounded-md transition-colors ${canEdit
-                              ? 'text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5'
-                              : 'text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-40'
+                            ? 'text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5'
+                            : 'text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-40'
                             }`}
                           title="Edit"
                         >
@@ -1156,8 +1156,8 @@ export function LabReportsPage() {
                           onClick={() => handleDownloadReport(row)}
                           disabled={!canDownload || downloadingOrderId === row.id}
                           className={`p-1 rounded-md transition-colors ${canDownload
-                              ? 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-white/5'
-                              : 'text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-40'
+                            ? 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-white/5'
+                            : 'text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-40'
                             }`}
                           title="Download Report"
                         >
