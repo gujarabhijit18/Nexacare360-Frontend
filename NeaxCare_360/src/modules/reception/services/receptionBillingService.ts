@@ -124,35 +124,51 @@ export async function generateBillSummary(payload: {
   const discount = payload.discount || 0;
   const total = fee + tax - discount;
 
+  const discountPercent = fee > 0 ? (discount / fee) * 100 : 0;
+  const today = new Date().toISOString().split('T')[0];
+
   try {
     const res = await createBillApi({
       patient_id: payload.patientId,
+      patientId: payload.patientId,
       total_amount: total,
+      totalAmount: total,
+      due_date: today,
+      dueDate: today,
+      discount_rate: discountPercent,
+      discountRate: discountPercent,
+      discount: discountPercent,
+      discount_percent: discountPercent,
+      discountPercent: discountPercent,
+      discount_amount: discount,
+      discountAmount: discount,
+      gst_rate: 0,
+      gstRate: 0,
       items: [
         {
           description: 'Consultation Fee',
           quantity: 1,
-          unit_price: payload.consultationFee,
+          unit_price: fee,
+          unitPrice: fee,
           gst_rate: 0,
+          gstRate: 0,
           item_type: 'consultation',
+          itemType: 'consultation',
         },
         ...(tax > 0 ? [{
           description: 'Tax',
           quantity: 1,
           unit_price: tax,
+          unitPrice: tax,
           gst_rate: 0,
+          gstRate: 0,
           item_type: 'tax',
-        }] : []),
-        ...(discount > 0 ? [{
-          description: 'Discount',
-          quantity: 1,
-          unit_price: -discount,
-          gst_rate: 0,
-          item_type: 'discount',
+          itemType: 'tax',
         }] : []),
       ],
       notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
       payment_status: 'Pending',
+      paymentStatus: 'Pending',
     });
     if (res?.success && res?.data) {
       const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
