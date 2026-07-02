@@ -332,8 +332,16 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     }
   }
 
+  const invoiceNumber = String(
+    item.invoice_number ??
+    item.invoiceNumber ??
+    item.invoice_no ??
+    item.invoiceNo ??
+    (item.id ? `INV-${5600 + Number(item.id)}` : '')
+  );
+
   return {
-    id: String(item.id),
+    id: invoiceNumber,
     patientName,
     medicines: medListStr,
     totalAmount: Number(item.total_amount ?? 0),
