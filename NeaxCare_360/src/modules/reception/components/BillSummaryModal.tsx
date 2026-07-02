@@ -20,8 +20,8 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
   );
 
   const cleanPatientName = bill ? bill.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : '';
-  const taxAmount = taxCharge ? taxCharge.amount : 0;
-  const discountAmount = discountCharge ? discountCharge.amount : 0;
+  const taxAmount = bill?.tax || (taxCharge ? taxCharge.amount : 0);
+  const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
 
   return (
     <>

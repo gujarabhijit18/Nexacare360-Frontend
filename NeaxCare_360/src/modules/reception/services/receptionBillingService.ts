@@ -41,6 +41,9 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ''
   );
 
+  const tax = Number(item.tax ?? item.tax_amount ?? item.taxAmount ?? 0);
+  const discount = Number(item.discount ?? item.discount_amount ?? item.discountAmount ?? 0);
+
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
     billNumber,
@@ -54,6 +57,8 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ),
     createdAt: String(item.created_at ?? item.createdAt ?? ''),
     sentToBilling: Boolean(item.sent_to_billing ?? item.sentToBilling ?? false),
+    tax,
+    discount,
   };
 }
 
@@ -157,6 +162,8 @@ export async function generateBillSummary(payload: {
         appointmentId: payload.appointmentId,
         consultationFee: payload.consultationFee,
         totalAmount: total,
+        tax,
+        discount,
       };
     }
   } catch {
@@ -174,6 +181,8 @@ export async function generateBillSummary(payload: {
     paymentStatus: 'Pending',
     createdAt: new Date().toISOString(),
     sentToBilling: false,
+    tax,
+    discount,
   };
 }
 
