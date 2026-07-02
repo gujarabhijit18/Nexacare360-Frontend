@@ -778,9 +778,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       let patientIdVal = patientId;
       if (!patientIdVal && patients.length > 0) {
-        patientIdVal = Number(patients[0].id);
+        patientIdVal = Number(String(patients[0].id).replace(/\D/g, ''));
       }
-      if (!patientIdVal) {
+      if (!patientIdVal || isNaN(patientIdVal)) {
         patientIdVal = 1;
       }
 
@@ -798,10 +798,17 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         patient_id: patientIdVal,
         prescription_id: validPrescriptionId || undefined,
         discount_amount: discountAmount,
+        payment_method: invoice.paymentMethod ?? 'Cash',
+        payment_status: 'Paid',
+        total_amount: Number(invoice.totalAmount),
         items: items
           .map((it) => {
-            let medId = Number(it.medicineId);
-            let med = medicines.find((m) => m.id === it.medicineId);
+            let medId = Number(String(it.medicineId).replace(/\D/g, ''));
+            let med = medicines.find(
+              (m) =>
+                String(m.id) === String(it.medicineId) ||
+                String(m.id).replace(/\D/g, '') === String(it.medicineId).replace(/\D/g, '')
+            );
 
             // If parsed ID is NaN or medicine is not found in the fetched list
             if (isNaN(medId) || !med) {
@@ -811,7 +818,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 const dbMed = medicines.find((m) => m.name.toLowerCase() === searchName.toLowerCase());
                 if (dbMed) {
                   med = dbMed;
-                  medId = Number(dbMed.id);
+                  medId = Number(String(dbMed.id).replace(/\D/g, ''));
                 }
               }
             }
@@ -820,11 +827,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             if (isNaN(medId) || !med) {
               if (medicines.length > 0) {
                 med = medicines[0];
-                medId = Number(medicines[0].id);
+                medId = Number(String(medicines[0].id).replace(/\D/g, ''));
               }
             }
 
-            if (isNaN(medId)) {
+            if (isNaN(medId) || medId <= 0) {
               return null;
             }
 
