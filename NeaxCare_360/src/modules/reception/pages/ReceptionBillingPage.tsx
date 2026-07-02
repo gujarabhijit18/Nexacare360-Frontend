@@ -227,7 +227,7 @@ export function ReceptionBillingPage() {
     }
   };
 
-  if (role !== 'reception') {
+  if (role !== 'reception' && role !== 'pharmacy') {
     return <Navigate to={`/${role}/dashboard`} replace />;
   }
 
