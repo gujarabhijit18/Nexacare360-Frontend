@@ -773,67 +773,22 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
-      const matchPatient = invoice.patientName.match(/#(\d+)/) || invoice.patientName.match(/\d+/);
-      const patientId = matchPatient ? Number(matchPatient[1] || matchPatient[0]) : null;
-
-      let patientIdVal = patientId;
-      if (!patientIdVal && patients.length > 0) {
-        patientIdVal = Number(String(patients[0].id).replace(/\D/g, ''));
-      }
-      if (!patientIdVal || isNaN(patientIdVal)) {
-        patientIdVal = 1;
-      }
-
-      let validPrescriptionId: number | null = null;
-      if (prescriptionId) {
-        const matchPres = prescriptionId.match(/\d+/);
-        if (matchPres) {
-          validPrescriptionId = Number(matchPres[0]);
-        }
-      }
+      const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/);
+      const patientIdVal = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
 
       const discountAmount = Number(invoice.discount ?? 0);
 
       const payload = {
         patient_id: patientIdVal,
-        prescription_id: validPrescriptionId || undefined,
+        prescription_id: prescriptionId || undefined,
         discount_amount: discountAmount,
         payment_method: invoice.paymentMethod ?? 'Cash',
         payment_status: 'Paid',
         total_amount: Number(invoice.totalAmount),
         items: items
           .map((it) => {
-            let medId = Number(String(it.medicineId).replace(/\D/g, ''));
-            let med = medicines.find(
-              (m) =>
-                String(m.id) === String(it.medicineId) ||
-                String(m.id).replace(/\D/g, '') === String(it.medicineId).replace(/\D/g, '')
-            );
-
-            // If parsed ID is NaN or medicine is not found in the fetched list
-            if (isNaN(medId) || !med) {
-              const initialMed = initialMedicines.find((m) => m.id === it.medicineId);
-              const searchName = initialMed?.name;
-              if (searchName) {
-                const dbMed = medicines.find((m) => m.name.toLowerCase() === searchName.toLowerCase());
-                if (dbMed) {
-                  med = dbMed;
-                  medId = Number(String(dbMed.id).replace(/\D/g, ''));
-                }
-              }
-            }
-
-            // Fallback to the first available medicine in the database if still invalid or not found
-            if (isNaN(medId) || !med) {
-              if (medicines.length > 0) {
-                med = medicines[0];
-                medId = Number(String(medicines[0].id).replace(/\D/g, ''));
-              }
-            }
-
-            if (isNaN(medId) || medId <= 0) {
-              return null;
-            }
+            const med = medicines.find((m) => m.id === it.medicineId);
+            const medId = med ? med.id : it.medicineId;
 
             const price = Number(it.unitPrice ?? med?.price ?? 50);
             return {
