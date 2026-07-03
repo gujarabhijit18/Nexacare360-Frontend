@@ -1123,12 +1123,31 @@ export declare const getReorderAlertsApi: (params?: Record<string, any>) => Prom
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
 export declare const getConsumptionReportsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 
+export interface Department {
+  department_id: number;
+  department_name: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export declare const listDepartmentsApi: (params?: {
+  page?: number;
+  size?: number;
+}) => Promise<ApiResponse<{
+  items: Department[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}>>;
+
 export interface LabTest {
   id: number;
   test_code: string;
   test_name: string;
   category: string;
   department?: string;
+  department_id?: number | null;
   description: string;
   price: number;
   sample_type: string;
@@ -1818,6 +1837,7 @@ export declare const downloadLabReportApi: (
 
 declare const api: import('axios').AxiosInstance;
 export default api;
+
 
 
 
