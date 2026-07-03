@@ -24,10 +24,10 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   );
   const consultationFee = Number(
     consultationItem?.unit_price ??
-      consultationItem?.unitPrice ??
-      item.consultation_fee ??
-      item.consultationFee ??
-      0
+    consultationItem?.unitPrice ??
+    item.consultation_fee ??
+    item.consultationFee ??
+    0
   );
 
   const billNumber = String(
@@ -45,7 +45,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   if (tax === 0) {
     const taxItem = items.find(
       (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'tax' ||
-             String(i.description ?? '').toLowerCase() === 'tax'
+        String(i.description ?? '').toLowerCase() === 'tax'
     );
     if (taxItem) {
       tax = Number(taxItem.unit_price ?? taxItem.unitPrice ?? 0) * Number(taxItem.quantity ?? 1);
@@ -56,7 +56,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   if (discount === 0) {
     const discountItem = items.find(
       (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'discount' ||
-             String(i.description ?? '').toLowerCase() === 'discount'
+        String(i.description ?? '').toLowerCase() === 'discount'
     );
     if (discountItem) {
       discount = Number(discountItem.unit_price ?? discountItem.unitPrice ?? 0) * Number(discountItem.quantity ?? 1);
@@ -189,9 +189,9 @@ export async function generateBillSummary(payload: {
     });
     if (res?.success && res?.data) {
       const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
-      return { 
-        ...bill, 
-        patientName: payload.patientName, 
+      return {
+        ...bill,
+        patientName: payload.patientName,
         appointmentId: payload.appointmentId,
         consultationFee: payload.consultationFee,
         totalAmount: total,
@@ -231,6 +231,34 @@ export async function sendBillToBillingDepartment(billId: string): Promise<boole
   }
 }
 
+function isToday(dateStr?: string): boolean {
+  if (!dateStr) return false;
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return false;
+
+    const todayLocal = new Date();
+    // 1. Check if same year, month, and date in local timezone
+    if (
+      d.getFullYear() === todayLocal.getFullYear() &&
+      d.getMonth() === todayLocal.getMonth() &&
+      d.getDate() === todayLocal.getDate()
+    ) {
+      return true;
+    }
+
+    // 2. Fallback: check if UTC date string matches today's local OR UTC date
+    const todayUTCStr = todayLocal.toISOString().slice(0, 10);
+    if (dateStr.startsWith(todayUTCStr)) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export interface BillingStats {
   totalBills: number;
   pendingPayments: number;
@@ -263,7 +291,7 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
     // use local calc
   }
 
-  if (todayRevenue === 0) {
+  if (!todayRevenue || isNaN(todayRevenue)) {
     try {
       const dailyRes = await getDailyReportApi({ date: today });
       if (dailyRes?.success && dailyRes?.data) {
@@ -279,9 +307,9 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
     pendingFromApi || bills.filter((b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial').length;
   const paidBills = bills.filter((b) => b.paymentStatus === 'Paid').length;
 
-  if (todayRevenue === 0) {
+  if (!todayRevenue || isNaN(todayRevenue)) {
     todayRevenue = bills
-      .filter((b) => b.paymentStatus === 'Paid' && b.createdAt?.startsWith(today))
+      .filter((b) => b.paymentStatus === 'Paid' && isToday(b.createdAt))
       .reduce((sum, b) => sum + b.totalAmount, 0);
   }
 

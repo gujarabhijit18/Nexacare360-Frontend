@@ -31,7 +31,7 @@ export function ReceptionBillingPage() {
   const [doctors, setDoctors] = useState<any[]>([]);
 
   useEffect(() => {
-    fetchDoctors().then(setDoctors).catch(() => {});
+    fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
   const [statusFilter, setStatusFilter] = useState('All');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
