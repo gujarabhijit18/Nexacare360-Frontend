@@ -1612,6 +1612,26 @@ export function LabReportsPage() {
                   </select>
                 </div>
 
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Department <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                    required
+                  >
+                    <option value="Pathology">Pathology</option>
+                    <option value="Radiology">Radiology</option>
+                    <option value="Hematology">Hematology</option>
+                    <option value="Microbiology">Microbiology</option>
+                    <option value="Biochemistry">Biochemistry</option>
+                    <option value="Immunology">Immunology</option>
+                    <option value="Cardiology">Cardiology</option>
+                  </select>
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">

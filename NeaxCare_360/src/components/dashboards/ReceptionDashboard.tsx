@@ -46,7 +46,7 @@ export function ReceptionDashboard() {
   useEffect(() => {
     async function loadDoctors() {
       try {
-        const response = await listDoctorsApi({ page: 1, size: 100 });
+        const response = await listDoctorsApi({ page: 1, size: 1000 });
         if (response?.data?.items) {
           setDoctors(response.data.items.filter(d => !d.is_deleted));
         }

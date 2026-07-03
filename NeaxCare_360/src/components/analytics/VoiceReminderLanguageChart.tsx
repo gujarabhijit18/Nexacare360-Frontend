@@ -1,0 +1,76 @@
+import { useMemo } from 'react';
+import { ChartCardShell } from '@/components/charts/ChartCardShell';
+import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
+import type { VoiceReminderLanguageItem } from '@/types/analytics';
+import { formatLanguageCode, formatNumberIN } from '@/utils/analyticsFormat';
+import { cn } from '@/lib/utils';
+
+interface VoiceReminderLanguageChartProps {
+  data: VoiceReminderLanguageItem[];
+}
+
+const LANGUAGE_DOT_CLASSES = [
+  'bg-blue-500',
+  'bg-violet-500',
+  'bg-cyan-400',
+  'bg-emerald-500',
+  'bg-amber-500',
+];
+
+export function VoiceReminderLanguageChart({ data }: VoiceReminderLanguageChartProps) {
+  const chartData = useMemo(
+    () =>
+      data.map((item) => ({
+        language: formatLanguageCode(item.language),
+        calls: item.count,
+      })),
+    [data]
+  );
+
+  const total = useMemo(() => data.reduce((sum, item) => sum + item.count, 0), [data]);
+
+  return (
+    <ChartCardShell
+      title="Language Breakdown"
+      subtitle="Voice reminders distributed by patient language"
+      variant="light"
+      isEmpty={chartData.length === 0}
+      emptyMessage="No language distribution data available."
+    >
+      <BarAnalyticsChart
+        data={chartData}
+        xKey="language"
+        bars={[{ dataKey: 'calls', name: 'Calls', color: '#3b82f6' }]}
+        variant="light"
+        showLegend={false}
+      />
+      <div className="mt-4 space-y-2">
+        {data.map((item, index) => {
+          const share = total > 0 ? Math.round((item.count / total) * 100) : 0;
+          return (
+            <div
+              key={item.language}
+              className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    'h-2.5 w-2.5 rounded-full',
+                    LANGUAGE_DOT_CLASSES[index % LANGUAGE_DOT_CLASSES.length]
+                  )}
+                />
+                <span className="text-xs font-medium text-slate-700">
+                  {formatLanguageCode(item.language)}
+                </span>
+              </div>
+              <div className="text-right">
+                <p className="text-xs font-bold text-slate-900">{formatNumberIN(item.count)}</p>
+                <p className="text-[10px] text-slate-500">{share}%</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </ChartCardShell>
+  );
+}

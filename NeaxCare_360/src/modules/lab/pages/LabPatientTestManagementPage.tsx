@@ -8,7 +8,7 @@ import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { motion, AnimatePresence } from 'framer-motion';
-import { listLabTestsApi, hasApiAccessToken } from '@/api/api';
+import { listLabTestsApi, listDoctorsApi, hasApiAccessToken } from '@/api/api';
 import type { LabTest } from '@/api/api';
 
 const getStatusBadgeClass = (status: string) => {
@@ -39,28 +39,78 @@ export function LabPatientTestManagementPage() {
   const [patientAddress, setPatientAddress] = useState('');
   
   const [testType, setTestType] = useState('Complete Blood Count (CBC)');
+  const [selectedTestId, setSelectedTestId] = useState('');
   const [referredDoctor, setReferredDoctor] = useState('Dr. Alexander Ross');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [priority, setPriority] = useState<'Normal' | 'Urgent' | 'Critical'>('Normal');
   const [remarks, setRemarks] = useState('');
 
   const [labTests, setLabTests] = useState<LabTest[]>([]);
+  const [doctorsList, setDoctorsList] = useState<any[]>([]);
 
   useEffect(() => {
-    const fetchLabTests = async () => {
+    const fetchLabTestsAndDoctors = async () => {
       if (!hasApiAccessToken()) return;
       try {
-        const res = await listLabTestsApi({ page: 1, size: 100 });
-        if (res?.success && res?.data?.items) {
-          setLabTests(res.data.items);
-          if (res.data.items.length > 0) {
-            setTestType(res.data.items[0].test_name);
+        const [testsRes, doctorsRes] = await Promise.all([
+          listLabTestsApi({ page: 1, size: 100 }),
+          listDoctorsApi({ page: 1, size: 1000 }).catch(err => {
+            console.error('Failed to fetch doctors in page:', err);
+            return { success: false, data: { items: [] } };
+          })
+        ]);
+
+        if (testsRes?.success && testsRes?.data?.items) {
+          const apiItems = testsRes.data.items;
+          const merged = [...apiItems];
+          const standardTests = [
+            { id: 1, test_name: "Complete Blood Count (CBC)", test_code: "CBC-01" },
+            { id: 2, test_name: "Lipid Panel", test_code: "LIP-02" },
+            { id: 3, test_name: "Troponin Test", test_code: "TRO-03" },
+            { id: 4, test_name: "CT Scan Brain", test_code: "CTS-04" },
+            { id: 5, test_name: "X-Ray Chest", test_code: "XRY-05" },
+            { id: 6, test_name: "Liver Function Test (LFT)", test_code: "LFT-06" },
+            { id: 7, test_name: "Thyroid Stimulating Hormone (TSH)", test_code: "TSH-07" },
+            { id: 8, test_name: "Urine Routine Analysis", test_code: "URA-08" }
+          ];
+          standardTests.forEach(st => {
+            const exists = apiItems.some(item => item.test_name.toLowerCase() === st.test_name.toLowerCase());
+            if (!exists) {
+              merged.push({
+                id: st.id,
+                test_name: st.test_name,
+                test_code: st.test_code,
+                category: "General",
+                description: st.test_name,
+                price: 1000,
+                sample_type: "Blood",
+                turnaround_hours: 24,
+                normal_range: "N/A",
+                is_active: true,
+                created_at: new Date().toISOString(),
+                updated_at: new Date().toISOString()
+              } as any);
+            }
+          });
+          setLabTests(merged);
+          if (merged.length > 0) {
+            setTestType(merged[0].test_name);
+            setSelectedTestId(String(merged[0].id));
+          }
+        }
+
+        if (doctorsRes?.success && doctorsRes?.data?.items) {
+          setDoctorsList(doctorsRes.data.items);
+          if (doctorsRes.data.items.length > 0) {
+            setSelectedDoctorId(String(doctorsRes.data.items[0].id));
+            setReferredDoctor(`Dr. ${doctorsRes.data.items[0].first_name} ${doctorsRes.data.items[0].last_name}`);
           }
         }
       } catch (err) {
-        console.error('Failed to fetch lab tests:', err);
+        console.error('Failed to fetch lab tests or doctors:', err);
       }
     };
-    fetchLabTests();
+    fetchLabTestsAndDoctors();
   }, []);
 
   // Modals
@@ -99,8 +149,20 @@ export function LabPatientTestManagementPage() {
     setPatientGender('Male');
     setPatientContact('');
     setPatientAddress('');
-    setTestType('Complete Blood Count (CBC)');
-    setReferredDoctor('Dr. Alexander Ross');
+    if (labTests.length > 0) {
+      setTestType(labTests[0].test_name);
+      setSelectedTestId(String(labTests[0].id));
+    } else {
+      setTestType('Complete Blood Count (CBC)');
+      setSelectedTestId('');
+    }
+    if (doctorsList.length > 0) {
+      setSelectedDoctorId(String(doctorsList[0].id));
+      setReferredDoctor(`Dr. ${doctorsList[0].first_name} ${doctorsList[0].last_name}`);
+    } else {
+      setReferredDoctor('Dr. Alexander Ross');
+      setSelectedDoctorId('');
+    }
     setPriority('Normal');
     setRemarks('');
   };
@@ -130,6 +192,8 @@ export function LabPatientTestManagementPage() {
         },
         {
           testType,
+          testTypeId: selectedTestId ? Number(selectedTestId) : undefined,
+          doctorId: selectedDoctorId ? Number(selectedDoctorId) : undefined,
           referredDoctor,
           priority,
           remarks,
@@ -160,9 +224,12 @@ export function LabPatientTestManagementPage() {
     }
   };
 
-  // Filter registrations list
+  // Filter registrations list to only show pending registrations
   const filteredOrders = useMemo(() => {
     return testOrders.filter(o => {
+      const isPending = o.status === 'Pending';
+      if (!isPending) return false;
+
       const q = searchQuery.toLowerCase().trim();
       if (!q) return true;
       return (
@@ -312,12 +379,20 @@ export function LabPatientTestManagementPage() {
                   <label className="text-[9px] font-semibold text-slate-400">Test Type</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={testType}
-                    onChange={(e) => setTestType(e.target.value)}
+                    value={selectedTestId}
+                    onChange={(e) => {
+                      setSelectedTestId(e.target.value);
+                      const test = labTests.find(t => String(t.id) === e.target.value);
+                      if (test) {
+                        setTestType(test.test_name);
+                      } else {
+                        setTestType(e.target.value);
+                      }
+                    }}
                   >
                     {labTests.length > 0 ? (
                       labTests.map(t => (
-                        <option key={t.id} className="bg-[#0b0f19]" value={t.test_name}>{t.test_name}</option>
+                        <option key={t.id} className="bg-[#0b0f19]" value={String(t.id)}>{t.test_name}</option>
                       ))
                     ) : (
                       <>
@@ -337,12 +412,33 @@ export function LabPatientTestManagementPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400">Referred Doctor</label>
-                    <Input
-                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                      placeholder="Doctor Name"
-                      value={referredDoctor}
-                      onChange={(e) => setReferredDoctor(e.target.value)}
-                    />
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={selectedDoctorId}
+                      onChange={(e) => {
+                        setSelectedDoctorId(e.target.value);
+                        const doc = doctorsList.find(d => String(d.id) === e.target.value);
+                        if (doc) {
+                          setReferredDoctor(`Dr. ${doc.first_name} ${doc.last_name}`);
+                        } else {
+                          setReferredDoctor(e.target.value);
+                        }
+                      }}
+                    >
+                      {doctorsList.length > 0 ? (
+                        doctorsList.map(d => (
+                          <option key={d.id} className="bg-[#0b0f19]" value={String(d.id)}>
+                            Dr. {d.first_name} {d.last_name} ({d.specialization})
+                          </option>
+                        ))
+                      ) : (
+                        <>
+                          <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross</option>
+                          <option className="bg-[#0b0f19]" value="Dr. Sarah Jenkins">Dr. Sarah Jenkins</option>
+                          <option className="bg-[#0b0f19]" value="Dr. Michael Chang">Dr. Michael Chang</option>
+                        </>
+                      )}
+                    </select>
                   </div>
                   <div className="space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400">Priority</label>
@@ -380,7 +476,7 @@ export function LabPatientTestManagementPage() {
         <div className="lg:col-span-2">
           <GlassCard className="h-full border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 pb-2 border-b border-white/5">
-              <h3 className="font-bold text-sm text-white">Registered Lab Tests</h3>
+              <h3 className="font-bold text-sm text-white">Pending Registrations</h3>
               <div className="relative w-full sm:w-64">
                 <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
                 <Input

@@ -3,6 +3,7 @@ import type { VisitAppointment, VisitStatus } from '../types';
 export const initialMockVisits: VisitAppointment[] = [
   {
     appointmentId: 'APT-201',
+    appointmentNumber: 'APT-201',
     patientId: 'P-001',
     patientName: 'Steve Rogers',
     doctorId: 'D-01',
@@ -13,6 +14,7 @@ export const initialMockVisits: VisitAppointment[] = [
   },
   {
     appointmentId: 'APT-202',
+    appointmentNumber: 'APT-202',
     patientId: 'P-002',
     patientName: 'Natasha Romanoff',
     doctorId: 'D-02',
@@ -23,6 +25,7 @@ export const initialMockVisits: VisitAppointment[] = [
   },
   {
     appointmentId: 'APT-203',
+    appointmentNumber: 'APT-203',
     patientId: 'P-003',
     patientName: 'Tony Stark',
     doctorId: 'D-01',
@@ -33,6 +36,7 @@ export const initialMockVisits: VisitAppointment[] = [
   },
   {
     appointmentId: 'APT-204',
+    appointmentNumber: 'APT-204',
     patientId: 'P-004',
     patientName: 'Wanda Maximoff',
     doctorId: 'D-03',
@@ -43,6 +47,7 @@ export const initialMockVisits: VisitAppointment[] = [
   },
   {
     appointmentId: 'APT-205',
+    appointmentNumber: 'APT-205',
     patientId: 'P-005',
     patientName: 'Clinton Barton',
     doctorId: 'D-02',

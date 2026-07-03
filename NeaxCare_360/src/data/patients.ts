@@ -1,5 +1,6 @@
 export interface Patient {
   id: string;
+  dbId?: number;
   name: string;
   age: number;
   gender: string;

@@ -13,19 +13,20 @@ export function LabTestProcessingPage() {
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'processed'>('pending');
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // Modals
   const [showResultForm, setShowResultForm] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   // Form Fields
+  const [parameterName, setParameterName] = useState('');
   const [resultValue, setResultValue] = useState('');
   const [unit, setUnit] = useState('');
   const [normalRange, setNormalRange] = useState('');
   const [abnormalFlag, setAbnormalFlag] = useState<'Normal' | 'Abnormal' | 'Critical'>('Normal');
   const [remarks, setRemarks] = useState('');
   const [processedBy, setProcessedBy] = useState('David Miller');
-  
+
   // Attachment state (mock)
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>>([]);
 
@@ -39,10 +40,11 @@ export function LabTestProcessingPage() {
 
   const handleOpenForm = (order: any) => {
     setSelectedOrder(order);
-    
+
     // Check if result already exists for this order (draft)
     const existingResult = testResults.find(r => r.orderId === order.id);
     if (existingResult) {
+      setParameterName(existingResult.parameterName || existingResult.testName || '');
       setResultValue(existingResult.resultValue);
       setUnit(existingResult.unit);
       setNormalRange(existingResult.normalRange);
@@ -52,6 +54,7 @@ export function LabTestProcessingPage() {
       setUploadedFiles(existingResult.attachments || []);
     } else {
       // Clear form
+      setParameterName('');
       setResultValue('');
       setUnit('');
       setNormalRange('');
@@ -60,26 +63,35 @@ export function LabTestProcessingPage() {
       setProcessedBy('David Miller');
       setUploadedFiles([]);
 
-      // Auto-prepopulate normal ranges based on test names
+      // Auto-prepopulate normal ranges and parameter names based on test names
       const testNameLower = order.testType.toLowerCase();
       if (testNameLower.includes('cbc') || testNameLower.includes('blood count')) {
+        setParameterName('Complete Blood Count');
         setNormalRange('WBC: 4.5-11.0 x10^3, Hb: 12.0-15.5 g/dL');
         setUnit('Multi');
       } else if (testNameLower.includes('lipid') || testNameLower.includes('cholesterol')) {
+        setParameterName('Lipid Profile');
         setNormalRange('Cholesterol < 200 mg/dL, Triglycerides < 150 mg/dL');
         setUnit('mg/dL');
       } else if (testNameLower.includes('troponin')) {
+        setParameterName('Troponin I');
         setNormalRange('< 0.04 ng/mL');
         setUnit('ng/mL');
       } else if (testNameLower.includes('lft') || testNameLower.includes('liver')) {
+        setParameterName('Liver Function Test');
         setNormalRange('ALT: 7-56 U/L, AST: 10-40 U/L');
         setUnit('U/L');
       } else if (testNameLower.includes('tsh') || testNameLower.includes('thyroid')) {
+        setParameterName('TSH');
         setNormalRange('0.4 - 4.0 mIU/L');
         setUnit('mIU/L');
+      } else {
+        setParameterName(order.testType);
+        setNormalRange('N/A');
+        setUnit('');
       }
     }
-    
+
     setShowResultForm(true);
   };
 
@@ -87,13 +99,13 @@ export function LabTestProcessingPage() {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
       const type = file.name.endsWith('.pdf') ? 'pdf' : file.name.match(/\.(jpeg|jpg|png|gif)$/i) ? 'image' : 'scan';
-      
+
       const newFile = {
         name: file.name,
         type: type as any,
         url: '#', // Mock URL
       };
-      
+
       setUploadedFiles(prev => [...prev, newFile]);
       showToast(`Attachment ${file.name} uploaded successfully!`, 'success');
     }
@@ -105,6 +117,7 @@ export function LabTestProcessingPage() {
       await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
+        parameterName,
         resultValue,
         unit,
         normalRange,
@@ -130,6 +143,7 @@ export function LabTestProcessingPage() {
       await saveTestResult({
         orderId: selectedOrder.id,
         testName: selectedOrder.testType,
+        parameterName,
         resultValue,
         unit,
         normalRange,
@@ -160,7 +174,7 @@ export function LabTestProcessingPage() {
         o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.testType.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       return isPendingProcess && matchSearch;
     });
   }, [testOrders, searchQuery]);
@@ -172,7 +186,7 @@ export function LabTestProcessingPage() {
         o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.testType.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       return isProcessed && matchSearch;
     });
   }, [testOrders, searchQuery]);
@@ -198,21 +212,19 @@ export function LabTestProcessingPage() {
           <div className="flex gap-2 bg-white/5 border border-white/10 p-1 rounded-xl">
             <button
               onClick={() => setActiveTab('pending')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'pending'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'pending'
                   ? 'bg-cyan-500 text-white'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               Pending Processing ({pendingProcessingOrders.length})
             </button>
             <button
               onClick={() => setActiveTab('processed')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'processed'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${activeTab === 'processed'
                   ? 'bg-cyan-500 text-white'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               Processed Results ({processedOrders.length})
             </button>
@@ -287,9 +299,15 @@ export function LabTestProcessingPage() {
                   label: 'Reported Value',
                   render: (row) => {
                     const res = testResults.find(r => r.orderId === row.id);
-                    return res ? (
-                      <span className="truncate max-w-[200px] block" title={res.resultValue}>{res.resultValue}</span>
-                    ) : '—';
+                    if (!res) return '—';
+                    return (
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-white truncate max-w-[200px] block" title={`${res.resultValue} ${res.unit || ''}`}>{res.resultValue} {res.unit || ''}</span>
+                        {res.parameterName && (
+                          <span className="text-[10px] text-slate-400">Param: {res.parameterName}</span>
+                        )}
+                      </div>
+                    );
                   }
                 },
                 {
@@ -299,11 +317,10 @@ export function LabTestProcessingPage() {
                     const res = testResults.find(r => r.orderId === row.id);
                     if (!res) return '—';
                     return (
-                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${
-                        res.abnormalFlag === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 animate-pulse' :
-                        res.abnormalFlag === 'Abnormal' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
-                        'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
-                      }`}>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${res.abnormalFlag === 'Critical' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20 animate-pulse' :
+                          res.abnormalFlag === 'Abnormal' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
+                            'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                        }`}>
                         {res.abnormalFlag}
                       </span>
                     );
@@ -313,10 +330,9 @@ export function LabTestProcessingPage() {
                   key: 'status',
                   label: 'Clinical Approval',
                   render: (row) => (
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-                      row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                      'bg-purple-500/10 text-purple-500 border border-purple-500/20'
-                    }`}>
+                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
+                        'bg-purple-500/10 text-purple-500 border border-purple-500/20'
+                      }`}>
                       {row.status === 'Approved' ? 'Verified & Approved' : 'Awaiting Sign-off'}
                     </span>
                   )
@@ -388,6 +404,17 @@ export function LabTestProcessingPage() {
 
                 <div className="space-y-3">
                   <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Parameter Name *</label>
+                    <Input
+                      className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                      placeholder="E.g., Hemoglobin, WBC, Cholesterol"
+                      value={parameterName}
+                      onChange={(e) => setParameterName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="space-y-1">
                     <label className="text-[9px] font-semibold text-slate-400">Result Value(s) *</label>
                     <textarea
                       className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
@@ -411,36 +438,26 @@ export function LabTestProcessingPage() {
                     <div className="space-y-1">
                       <label className="text-[9px] font-semibold text-slate-400">Reference / Normal Range</label>
                       <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
+                        className="h-8 text-xs bg-white/5 border-white/10 text-slate-400 cursor-not-allowed opacity-75"
                         placeholder="E.g., 4.5 - 11.0"
                         value={normalRange}
-                        onChange={(e) => setNormalRange(e.target.value)}
+                        readOnly
+                        disabled
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
-                      <select
-                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        value={abnormalFlag}
-                        onChange={(e) => setAbnormalFlag(e.target.value as any)}
-                      >
-                        <option className="bg-[#0b0f19]" value="Normal">Normal</option>
-                        <option className="bg-[#0b0f19]" value="Abnormal">Abnormal</option>
-                        <option className="bg-[#0b0f19]" value="Critical">Critical (STAT Alert)</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Processed By (Technician)</label>
-                      <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                        placeholder="Operator name"
-                        value={processedBy}
-                        onChange={(e) => setProcessedBy(e.target.value)}
-                      />
-                    </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white bg-[#0b0f19] focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={abnormalFlag}
+                      onChange={(e) => setAbnormalFlag(e.target.value as any)}
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="Abnormal">Abnormal</option>
+                      <option value="Critical">Critical (STAT Alert)</option>
+                    </select>
                   </div>
 
                   <div className="space-y-1">
@@ -456,7 +473,7 @@ export function LabTestProcessingPage() {
                   {/* Attachment Section */}
                   <div className="space-y-2">
                     <label className="text-[9px] font-semibold text-slate-400">Lab Reports & Scan Attachments</label>
-                    
+
                     <div className="border border-dashed border-white/10 rounded-xl p-4 flex flex-col items-center justify-center gap-2 bg-white/5 relative">
                       <FileUp size={20} className="text-slate-400" />
                       <span className="text-[10px] text-slate-400 text-center">Drag files here or click to upload PDF/Image reports</span>
@@ -517,11 +534,10 @@ export function LabTestProcessingPage() {
 
       {/* Toast Notification */}
       {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
+        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
+            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
             : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
+          }`}>
           {toast.message}
         </div>
       )}

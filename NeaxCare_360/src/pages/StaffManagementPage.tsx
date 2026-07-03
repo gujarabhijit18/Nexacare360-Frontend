@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
-  Building, LayoutList, Grid, Calendar, CheckCircle2,
-  UserCheck, Shield, Bookmark, Check, Loader2, User, HelpCircle, ShieldAlert
+  Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
+  User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert,
+  RefreshCw
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import {
   listStaffApi,
@@ -23,6 +25,8 @@ import {
   updateStaffStatusApi,
   listDepartmentsApi,
   getApiErrorMessage,
+  createNurseApi,
+  registerApi,
 } from '@/api/api';
 import type {
   Staff,
@@ -92,7 +96,7 @@ export function StaffManagementPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+
   const [stats, setStats] = useState<StaffDashboardStats>({
     total_staff: 0,
     active_staff: 0,
@@ -126,6 +130,7 @@ export function StaffManagementPage() {
     fullName: '',
     email: '',
     phone: '',
+    password: '',
     staffCode: '',
     departmentId: '',
     roleName: 'Nurse' as typeof STAFF_ROLES[number],
@@ -238,12 +243,12 @@ export function StaffManagementPage() {
     if (roleFilter === 'All') return staffList;
     const filterLower = roleFilter.toLowerCase();
     const filterDisplayLower = (ROLE_DISPLAY_NAMES[roleFilter] || roleFilter).toLowerCase();
-    
+
     return staffList.filter((s) => {
       if (!s.role_name) return false;
       const dbRoleLower = s.role_name.toLowerCase();
       const displayRoleLower = (ROLE_DISPLAY_NAMES[s.role_name] || s.role_name).toLowerCase();
-      
+
       return (
         dbRoleLower === filterLower ||
         dbRoleLower === filterDisplayLower ||
@@ -255,9 +260,12 @@ export function StaffManagementPage() {
 
   // Form field validations
   const getPhoneError = (number: string): string | undefined => {
-    if (number.trim() && !/^\d{10}$/.test(number)) {
+    if (!number.trim()) return 'Mobile number is required.';
+    if (!/^\d{10}$/.test(number)) {
+      if (!/^\d+$/.test(number)) return 'Only digits allowed — no letters or symbols.';
       return 'Enter exactly 10 digits.';
     }
+    if (!/^[6-9]/.test(number)) return 'Number must start with 6, 7, 8, or 9.';
     return undefined;
   };
 
@@ -265,7 +273,7 @@ export function StaffManagementPage() {
     const trimmed = email.trim();
     if (!trimmed) return 'Email address is required.';
     const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(trimmed)) return 'Enter a valid email address.';
+    if (!emailRegex.test(trimmed)) return 'Enter a valid email address (e.g. name@gmail.com).';
     return undefined;
   };
 
@@ -305,6 +313,7 @@ export function StaffManagementPage() {
       fullName: '',
       email: '',
       phone: '',
+      password: '',
       staffCode: `STAFF${String(stats.total_staff + 1).padStart(3, '0')}`,
       departmentId: depts[0] ? String(depts[0].department_id) : '',
       roleName: 'Nurse',
@@ -325,6 +334,7 @@ export function StaffManagementPage() {
       fullName: staff.full_name,
       email: staff.email,
       phone: staff.phone ?? '',
+      password: '',
       staffCode: staff.staff_code,
       departmentId: String(staff.department_id),
       roleName: staff.role_name as any,
@@ -344,6 +354,10 @@ export function StaffManagementPage() {
     if (!staffForm.staffCode.trim()) errors.staffCode = 'Staff code is required.';
     if (!staffForm.departmentId) errors.departmentId = 'Department is required.';
 
+    if (staffModalMode === 'add' && !staffForm.password.trim()) {
+      errors.password = 'Password is required.';
+    }
+
     const phoneErr = getPhoneError(staffForm.phone);
     if (phoneErr) errors.phone = phoneErr;
 
@@ -361,7 +375,8 @@ export function StaffManagementPage() {
         const payload: StaffCreatePayload = {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || undefined,
+          phone: staffForm.phone.trim(),
+          password: staffForm.password.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -373,7 +388,7 @@ export function StaffManagementPage() {
         const payload: StaffUpdatePayload = {
           full_name: staffForm.fullName.trim(),
           email: staffForm.email.trim(),
-          phone: staffForm.phone.trim() || undefined,
+          phone: staffForm.phone.trim(),
           staff_code: staffForm.staffCode.trim(),
           department_id: Number(staffForm.departmentId),
           role_name: staffForm.roleName,
@@ -465,23 +480,33 @@ export function StaffManagementPage() {
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
             <button
               onClick={() => setViewMode('table')}
-              className={`p-2 rounded-lg transition-all ${
-                viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
-              }`}
+              className={`p-2 rounded-lg transition-all ${viewMode === 'table' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
+                }`}
               title="Table View"
             >
               <LayoutList size={16} />
             </button>
             <button
               onClick={() => setViewMode('grid')}
-              className={`p-2 rounded-lg transition-all ${
-                viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
-              }`}
+              className={`p-2 rounded-lg transition-all ${viewMode === 'grid' ? 'bg-white text-emerald-600 shadow-xs' : 'text-slate-400 hover:text-slate-700'
+                }`}
               title="Grid View"
             >
               <Grid size={16} />
             </button>
           </div>
+
+          <button
+            onClick={() => {
+              fetchStaff();
+              fetchStats();
+            }}
+            disabled={loading}
+            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
 
           {isAdmin && (
             <Button
@@ -530,7 +555,6 @@ export function StaffManagementPage() {
           </div>
         </BentoCell>
       </BentoGrid>
-
       {/* Filters Bar */}
       <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center gap-3">
         {/* Search */}
@@ -669,11 +693,10 @@ export function StaffManagementPage() {
                         <button
                           onClick={(e) => handleToggleStatus(staff, e)}
                           disabled={!isAdmin}
-                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${
-                            staff.status === 1
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
-                              : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
-                          } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
+                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${staff.status === 1
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
+                            : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
+                            } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
                         >
                           <span className={`h-1.5 w-1.5 rounded-full ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                           {staff.status === 1 ? 'Active' : 'Inactive'}
@@ -744,11 +767,10 @@ export function StaffManagementPage() {
                   <button
                     onClick={(e) => handleToggleStatus(staff, e)}
                     disabled={!isAdmin}
-                    className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${
-                      staff.status === 1
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                        : 'bg-slate-100 border-slate-200 text-slate-400'
-                    }`}
+                    className={`capitalize px-2 py-0.5 rounded-md text-[10px] font-bold border transition ${staff.status === 1
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                      : 'bg-slate-100 border-slate-200 text-slate-400'
+                      }`}
                   >
                     {staff.status === 1 ? 'Active' : 'Inactive'}
                   </button>
@@ -799,37 +821,16 @@ export function StaffManagementPage() {
       )}
 
       {/* Pagination */}
-      {!loading && filteredStaffList.length > 0 && (
-        <div className="flex justify-between items-center pt-2 border-t border-slate-200 text-xs text-slate-500">
-          <div>
-            Showing <span className="font-semibold text-slate-700">{((pagination.page - 1) * pagination.size) + 1}</span> to{' '}
-            <span className="font-semibold text-slate-700">
-              {Math.min(pagination.page * pagination.size, pagination.total)}
-            </span>{' '}
-            of <span className="font-semibold text-slate-700">{pagination.total}</span> members
-          </div>
-
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page <= 1}
-              onClick={() => setPagination((p) => ({ ...p, page: p.page - 1 }))}
-              className="border-slate-200 text-slate-700 text-xs py-1"
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pagination.page >= pagination.pages}
-              onClick={() => setPagination((p) => ({ ...p, page: p.page + 1 }))}
-              className="border-slate-200 text-slate-700 text-xs py-1"
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+      {!loading && pagination.total > 0 && (
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages}
+          totalItems={pagination.total}
+          pageSize={pagination.size}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       )}
 
       {/* Profile Details Sliding Side Drawer */}
@@ -955,9 +956,10 @@ export function StaffManagementPage() {
         {showStaffModal && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
             <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
+
               <div className="flex justify-between items-center border-b border-slate-100 pb-3">
                 <h3 className="font-bold text-base text-slate-950">
-                  {staffModalMode === 'add' ? 'Add Roster Member' : 'Edit Roster Member'}
+                  {staffModalMode === 'add' ? 'Add Staff Member' : 'Edit Staff Member'}
                 </h3>
                 <button
                   onClick={() => setShowStaffModal(false)}
@@ -967,7 +969,7 @@ export function StaffManagementPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
+              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
                 {/* ID and Role Row */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
@@ -988,7 +990,7 @@ export function StaffManagementPage() {
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Staff Code</label>
+                    <label className="font-semibold text-slate-500">Staff Code <span className="text-rose-500">*</span></label>
                     <Input
                       className={`bg-slate-50 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'} font-mono`}
                       value={staffForm.staffCode}
@@ -1002,7 +1004,7 @@ export function StaffManagementPage() {
 
                 {/* Name */}
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Full Name</label>
+                  <label className="font-semibold text-slate-500">Full Name <span className="text-rose-500">*</span></label>
                   <Input
                     placeholder="e.g. Clara Oswald"
                     value={staffForm.fullName}
@@ -1016,48 +1018,123 @@ export function StaffManagementPage() {
                 {/* Phone & Email */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Phone (10 digits)</label>
+                    <label className="font-semibold text-slate-500">Phone (10 digits) <span className="text-rose-500">*</span></label>
                     <Input
                       type="tel"
+                      inputMode="numeric"
                       placeholder="e.g. 9876543210"
                       value={staffForm.phone}
+                      maxLength={10}
                       onChange={(e) => {
                         const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                        if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
+                          setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                          if (formErrors.phone) {
+                            setFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.phone;
+                              return next;
+                            });
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        const phoneErr = getPhoneError(staffForm.phone);
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          if (phoneErr) next.phone = phoneErr;
+                          else delete next.phone;
+                          return next;
+                        });
                       }}
                       className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
                     />
                     {formErrors.phone && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.phone}</p>}
                   </div>
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Email Address</label>
+                    <label className="font-semibold text-slate-500">Email Address <span className="text-rose-500">*</span></label>
                     <Input
                       type="email"
                       placeholder="e.g. name@gmail.com"
                       value={staffForm.email}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, email: e.target.value }))}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, email: e.target.value }));
+                        if (formErrors.email) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.email;
+                            return next;
+                          });
+                        }
+                      }}
+                      onBlur={() => {
+                        const emailErr = getEmailError(staffForm.email);
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          if (emailErr) next.email = emailErr;
+                          else delete next.email;
+                          return next;
+                        });
+                      }}
                       className={`bg-slate-50 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
-                      required
                     />
                     {formErrors.email && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.email}</p>}
                   </div>
                 </div>
 
+                {/* Password (only show in 'add' mode) */}
+                {staffModalMode === 'add' && (
+                  <div className="space-y-1">
+                    <label className="font-semibold text-slate-500">Password <span className="text-rose-500">*</span></label>
+                    <Input
+                      type="password"
+                      placeholder="e.g. SecurePass@123"
+                      value={staffForm.password}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, password: e.target.value }));
+                        if (formErrors.password) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.password;
+                            return next;
+                          });
+                        }
+                      }}
+                      className={`bg-slate-50 ${formErrors.password ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {formErrors.password && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.password}</p>}
+                  </div>
+                )}
+
                 {/* Department */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Department Assign</label>
+                    <label className="font-semibold text-slate-500">Department Assign <span className="text-rose-500">*</span></label>
                     <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
+                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-slate-200'}`}
                       value={staffForm.departmentId}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }))}
+                      onChange={(e) => {
+                        setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }));
+                        if (formErrors.departmentId) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.departmentId;
+                            return next;
+                          });
+                        }
+                      }}
                     >
+                      <option value="">Select department</option>
                       {departments.map((dept) => (
                         <option key={dept.department_id} value={String(dept.department_id)}>
                           {dept.department_name} ({dept.department_id})
                         </option>
                       ))}
                     </select>
+                    {formErrors.departmentId && (
+                      <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.departmentId}</p>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <label className="font-semibold text-slate-500">Status</label>
@@ -1071,6 +1148,7 @@ export function StaffManagementPage() {
                     </select>
                   </div>
                 </div>
+
 
                 {/* Submit footer */}
                 <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
@@ -1095,11 +1173,10 @@ export function StaffManagementPage() {
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
-            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border-rose-200'
-            }`}
+            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
+              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+              : 'bg-rose-50 text-rose-800 border-rose-200'
+              }`}
           >
             {toast.message}
           </motion.div>

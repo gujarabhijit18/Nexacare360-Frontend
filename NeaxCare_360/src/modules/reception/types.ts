@@ -20,6 +20,7 @@ export type VisitStatus =
 
 export interface VisitAppointment {
   appointmentId: string;
+  appointmentNumber?: string;
   patientId: string;
   patientName: string;
   doctorId?: string;
@@ -33,6 +34,7 @@ export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled
 
 export interface ReceptionBill {
   billId: string;
+  billNumber?: string;
   patientId: string;
   patientName: string;
   appointmentId?: string;
@@ -41,6 +43,8 @@ export interface ReceptionBill {
   paymentStatus: ReceptionPaymentStatus;
   createdAt?: string;
   sentToBilling?: boolean;
+  tax?: number;
+  discount?: number;
 }
 
 export interface BillSummaryDetail extends ReceptionBill {

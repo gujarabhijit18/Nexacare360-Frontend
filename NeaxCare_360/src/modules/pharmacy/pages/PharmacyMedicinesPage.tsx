@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
@@ -59,7 +59,7 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
 export function PharmacyMedicinesPage() {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
@@ -68,6 +68,15 @@ export function PharmacyMedicinesPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (pageError) {
+      const timer = setTimeout(() => {
+        setPageError(null);
+      }, 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [pageError]);
 
   const saveMedicine = async (medicine: Medicine) => {
     const next = { ...medicine, id: medicine.id || `MED-${Date.now()}` };
@@ -82,7 +91,9 @@ export function PharmacyMedicinesPage() {
       setModalOpen(false);
       setEditing(null);
     } catch (err) {
-      setPageError(getApiErrorMessage(err));
+      const msg = getApiErrorMessage(err);
+      setPageError(msg);
+      throw err;
     } finally {
       setSaving(false);
     }
@@ -105,14 +116,13 @@ export function PharmacyMedicinesPage() {
   const filtered = useMemo(
     () =>
       medicines.filter((m) => {
-        const matchSearch =
+        return (
           m.name.toLowerCase().includes(search.toLowerCase()) ||
           m.batchNumber.toLowerCase().includes(search.toLowerCase()) ||
-          m.supplier.toLowerCase().includes(search.toLowerCase());
-        const matchStatus = statusFilter === 'All' || m.status === statusFilter;
-        return matchSearch && matchStatus;
+          m.supplier.toLowerCase().includes(search.toLowerCase())
+        );
       }),
-    [medicines, search, statusFilter]
+    [medicines, search]
   );
 
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -135,9 +145,9 @@ export function PharmacyMedicinesPage() {
         </button>
       </div>
 
-      {(error || pageError) && (
+      {error && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-          <span>Could not sync medicines with API: {error || pageError}. Showing local/cached data.</span>
+          <span>Could not sync medicines with API: {error}. Showing local/cached data.</span>
           <button
             type="button"
             onClick={loadAllData}
@@ -149,17 +159,23 @@ export function PharmacyMedicinesPage() {
         </div>
       )}
 
+      {pageError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-300">
+          <span>{pageError}</span>
+          <button
+            type="button"
+            onClick={() => setPageError(null)}
+            className="p-1 hover:bg-white/5 rounded text-rose-300 shrink-0"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       <SearchFilterBar
         searchValue={search}
         onSearchChange={setSearch}
         placeholder="Search medicine, batch, supplier..."
-        filterLabel="Status"
-        filterValue={statusFilter}
-        filterOptions={['All', 'In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired']}
-        onFilterChange={(v) => {
-          setStatusFilter(v);
-          setPage(1);
-        }}
       />
 
       <DataTable
@@ -186,7 +202,7 @@ export function PharmacyMedicinesPage() {
           { key: 'price', header: 'Price', render: (row) => `Rs. ${row.price}` },
           { key: 'qty', header: 'Qty', render: (row) => row.quantity },
           { key: 'supplier', header: 'Supplier', render: (row) => row.supplier },
-          { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+
           {
             key: 'actions',
             header: 'Actions',
@@ -324,10 +340,7 @@ export function PharmacyMedicinesPage() {
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Barcode/SKU</span>
                   <span className="text-white font-semibold font-mono">{viewing.barcode || '—'}</span>
                 </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider mb-0.5">Status</span>
-                  <StatusBadge status={viewing.status} />
-                </div>
+
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Quantity</span>
                   <span className="text-white font-semibold">{viewing.quantity} {viewing.unit}s</span>

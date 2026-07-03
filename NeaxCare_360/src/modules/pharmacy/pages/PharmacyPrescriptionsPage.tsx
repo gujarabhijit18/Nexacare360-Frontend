@@ -7,7 +7,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 
 export function PharmacyPrescriptionsPage() {
-  const { medicines, prescriptions } = usePharmacy();
+  const { medicines, prescriptions, patients } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
@@ -51,10 +51,17 @@ export function PharmacyPrescriptionsPage() {
       };
     });
 
+    const patientObj = patients.find(
+      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === prescription.patientName.toLowerCase()
+    );
+    const prefilledPatientName = patientObj
+      ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+      : prescription.patientName;
+
     navigate(`/${role}/pharmacy-billing`, {
       state: {
         prefilledInvoice: {
-          patientName: prescription.patientName,
+          patientName: prefilledPatientName,
           items: invoiceItems,
           prescriptionId: prescription.id,
         },
@@ -113,7 +120,7 @@ export function PharmacyPrescriptionsPage() {
             </div>
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3 text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
-                <p>ID: <span className="text-white font-semibold">{selected.id}</span></p>
+                <p>Prescription Number: <span className="text-white font-semibold">{selected.id}</span></p>
                 <p>Date: <span className="text-white">{selected.date}</span></p>
                 <p>Patient: <span className="text-white font-semibold">{selected.patientName}</span></p>
                 <p>Doctor: <span className="text-white">{selected.doctorName}</span></p>

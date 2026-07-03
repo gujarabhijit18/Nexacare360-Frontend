@@ -37,8 +37,19 @@ export function mapAppointmentToVisit(item: Record<string, unknown>): VisitAppoi
   const apiStatus = String(item.appointment_status ?? item.status ?? 'Scheduled');
   const visitStatus = deriveVisitStatusFromAppointment(apiStatus, appt.notes, appt.doctorId);
 
+  const appointmentNumber = String(
+    item.appointment_number ??
+    item.appointmentNumber ??
+    item.appointment_no ??
+    item.appointmentNo ??
+    item.appointment_id ??
+    item.id ??
+    ''
+  );
+
   return {
     appointmentId: appt.id,
+    appointmentNumber,
     patientId: appt.patientId,
     patientName: appt.patientName,
     doctorId: appt.doctorId,
@@ -100,7 +111,7 @@ export async function searchVisits(query: string): Promise<VisitAppointment[]> {
 
 export async function fetchDoctors(): Promise<DoctorOption[]> {
   try {
-    const res = await listDoctorsApi({ page: 1, size: 100 });
+    const res = await listDoctorsApi({ page: 1, size: 1000 });
     if (res?.success && res?.data) {
       const data = res.data as unknown as Record<string, unknown>;
       const items = (data.items ?? data.doctors ?? data.data ?? data) as Record<string, unknown>[];

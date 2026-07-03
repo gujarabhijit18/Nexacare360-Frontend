@@ -18,6 +18,7 @@ export interface AreaSeriesConfig {
   color?: string;
   strokeDasharray?: string;
   fillOpacity?: number;
+  gradientTopOpacity?: number;
 }
 
 interface AreaAnalyticsChartProps {
@@ -47,9 +48,10 @@ export function AreaAnalyticsChart({
           {areas.map((area, i) => {
             const color = area.color ?? theme.series[i % theme.series.length];
             const id = `${gradientIdPrefix}-${area.dataKey}`;
+            const topOpacity = area.gradientTopOpacity ?? 0.3;
             return (
               <linearGradient key={id} id={id} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.35} />
+                <stop offset="0%" stopColor={color} stopOpacity={topOpacity} />
                 <stop offset="100%" stopColor={color} stopOpacity={0} />
               </linearGradient>
             );

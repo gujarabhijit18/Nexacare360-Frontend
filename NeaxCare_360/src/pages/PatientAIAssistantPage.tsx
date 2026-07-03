@@ -38,8 +38,8 @@ import {
   Compass
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PatientDoctor } from '@/data/patientDoctors';
-import { patientSymptoms, fallbackSymptomMapping, SymptomMapping } from '@/data/patientSymptoms';
+import { patientDoctors, PatientDoctor } from '@/data/patientDoctors';
+import { SymptomMapping } from '@/data/patientSymptoms';
 import { initialAppointments, PatientAppointment } from '@/data/patientAppointments';
 import { initialReminderLogs, ReminderLog } from '@/data/patientReminders';
 import type { ChatMessage } from '@/data/patientMessages';
@@ -146,51 +146,251 @@ const SYMPTOM_TYPE_TO_DEPARTMENT: Record<string, string> = {
   orthopedics: 'Orthopedics',
   dermatology: 'Dermatology',
   pediatrics: 'Pediatrics',
+  ent: 'ENT',
+  ophthalmology: 'Ophthalmology',
+  gastroenterology: 'Gastroenterology',
+  urology: 'Urology',
+  nephrology: 'Nephrology',
+  pulmonology: 'Pulmonology',
+  gynecology: 'Gynecology',
+  psychiatry: 'Psychiatry',
+  endocrinology: 'Endocrinology',
+  oncology: 'Oncology',
+  dentistry: 'Dentistry',
+  emergency: 'Emergency Medicine'
 };
 
+type SymptomRule = {
+  department: string;
+  specialty: string;
+  urgency: 'Low' | 'Medium' | 'High' | 'Critical';
+  keywords: string[];
+  severityWeight: number;
+};
+
+const SYMPTOM_RULES: SymptomRule[] = [
+  { department: 'Emergency Medicine', specialty: 'Emergency Specialist', urgency: 'Critical', severityWeight: 200, keywords: ['severe chest pain', 'unconsciousness', 'major accident', 'heavy bleeding', 'severe breathing difficulty', 'stroke symptoms'] },
+  { department: 'Cardiology', specialty: 'Cardiologist', urgency: 'High', severityWeight: 140, keywords: ['chest pain', 'heart pain', 'palpitations', 'high bp', 'low bp', 'heart attack symptoms', 'irregular heartbeat', 'shortness of breath', 'hypertension', 'cardio', 'cardiologist', 'cardiology', 'chest tightness', 'chest pressure', 'heart attack'] },
+  { department: 'Neurology', specialty: 'Neurologist', urgency: 'High', severityWeight: 130, keywords: ['headache', 'migraine', 'dizziness', 'vertigo', 'seizures', 'fits', 'numbness', 'memory loss', 'tremors', 'neuro', 'neurology', 'neurologist', 'headaches', 'migraines'] },
+  { department: 'Orthopedics', specialty: 'Orthopedic Specialist', urgency: 'Medium', severityWeight: 95, keywords: ['knee pain', 'joint pain', 'back pain', 'neck pain', 'shoulder pain', 'bone fracture', 'arthritis', 'hip pain', 'muscle injury', 'leg pain', 'ortho', 'orthopedic', 'orthopedics', 'orthopaedic', 'joint stiffness'] },
+  { department: 'Dermatology', specialty: 'Dermatologist', urgency: 'Low', severityWeight: 75, keywords: ['skin rash', 'acne', 'pimples', 'itching', 'allergy', 'skin infection', 'eczema', 'psoriasis', 'pigmentation', 'hair loss', 'derma', 'dermatology', 'dermatologist', 'skin rashes', 'rash'] },
+  { department: 'ENT', specialty: 'ENT Specialist', urgency: 'Medium', severityWeight: 80, keywords: ['ear pain', 'hearing loss', 'nose bleeding', 'sinus infection', 'sore throat', 'tonsillitis', 'ear infection', 'voice problem', 'ent', 'earache', 'nose bleed'] },
+  { department: 'Ophthalmology', specialty: 'Eye Specialist', urgency: 'Medium', severityWeight: 85, keywords: ['eye pain', 'blurred vision', 'eye redness', 'eye infection', 'cataract', 'vision problem', 'dry eyes', 'ophthalmologist', 'ophthalmology', 'blurry vision', 'eye irritation'] },
+  { department: 'Gastroenterology', specialty: 'Gastroenterologist', urgency: 'Medium', severityWeight: 90, keywords: ['stomach pain', 'acidity', 'gastric problem', 'constipation', 'diarrhea', 'vomiting', 'nausea', 'indigestion', 'liver problem', 'abdominal pain', 'stomach ache'] },
+  { department: 'Urology', specialty: 'Urologist', urgency: 'Medium', severityWeight: 120, keywords: ['kidney stone', 'pain while urinating', 'blood in urine', 'urinary infection', 'frequent urination', 'burning urination', 'bladder pain', 'urinary retention', 'kidney pain', 'urology', 'urologist', 'kidney stones', 'burning urine', 'urine burn', 'painful urination'] },
+  { department: 'Nephrology', specialty: 'Nephrologist', urgency: 'High', severityWeight: 125, keywords: ['kidney disease', 'kidney failure', 'swelling due to kidney disease', 'protein in urine', 'chronic kidney problems', 'nephrology', 'nephrologist'] },
+  { department: 'Pulmonology', specialty: 'Pulmonologist', urgency: 'High', severityWeight: 115, keywords: ['asthma', 'breathing difficulty', 'copd', 'persistent cough', 'lung infection', 'wheezing', 'chest congestion', 'pulmonologist', 'pulmonology'] },
+  { department: 'Gynecology', specialty: 'Gynecologist', urgency: 'Medium', severityWeight: 90, keywords: ['pregnancy', 'menstrual pain', 'irregular periods', 'pcos', 'vaginal infection', 'female infertility', 'pelvic pain', 'gynecologist', 'gynecology', 'pregnant', 'period pain'] },
+  { department: 'Pediatrics', specialty: 'Pediatric Specialist', urgency: 'Medium', severityWeight: 100, keywords: ['child fever', 'child cough', 'child vaccination', 'child growth issues', 'newborn care', 'pediatric infections', 'pediatrics', 'pediatrician', 'baby fever', 'baby cough'] },
+  { department: 'Psychiatry', specialty: 'Psychiatrist', urgency: 'Medium', severityWeight: 85, keywords: ['anxiety', 'depression', 'stress', 'panic attack', 'insomnia', 'mental health issues', 'psychiatry', 'psychiatrist'] },
+  { department: 'Endocrinology', specialty: 'Endocrinologist', urgency: 'Medium', severityWeight: 95, keywords: ['diabetes', 'thyroid', 'hormonal imbalance', 'obesity', 'high blood sugar', 'low blood sugar', 'endocrinology', 'endocrinologist'] },
+  { department: 'Oncology', specialty: 'Oncologist', urgency: 'High', severityWeight: 130, keywords: ['cancer', 'tumor', 'abnormal lump', 'chemotherapy consultation', 'oncologist', 'oncology'] },
+  { department: 'Dentistry', specialty: 'Dentist', urgency: 'Medium', severityWeight: 80, keywords: ['tooth pain', 'gum bleeding', 'cavities', 'tooth infection', 'root canal', 'wisdom tooth pain', 'dentist', 'dentistry', 'dental', 'toothache'] },
+  { department: 'General Medicine', specialty: 'General Practitioner', urgency: 'Medium', severityWeight: 70, keywords: ['fever', 'cold', 'cough', 'viral fever', 'body pain', 'weakness', 'fatigue', 'chills', 'infection', 'high temperature', 'general illness', 'general practitioner', 'general medicine', 'general physician', 'flu', 'head cold', 'body ache', 'coughs', 'fevers'] }
+];
+
+function normalizeSymptomText(input: string): string {
+  return input.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function tokenizeSymptomText(input: string): string[] {
+  const normalized = normalizeSymptomText(input);
+  const parts = normalized
+    .split(/[,;/\n]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  return Array.from(new Set(parts));
+}
+
+function escapeRegExp(string: string): string {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasWordOrPhraseMatch(input: string, keyword: string): boolean {
+  const escaped = escapeRegExp(keyword);
+  const regex = new RegExp(`(?:^|\\W)${escaped}(?:$|\\W)`, 'i');
+  return regex.test(input);
+}
+
 function isDoctorMatch(d: PatientDoctor, department: string): boolean {
-  const dept = (d.department || '').toLowerCase();
-  const spec = (d.specialty || '').toLowerCase();
-  const target = department.toLowerCase();
+  const docDept = (d.department || '').toLowerCase().trim();
+  const docSpec = (d.specialty || '').toLowerCase().trim();
+  const target = department.toLowerCase().trim();
 
-  if (target.includes('neuro') || target.includes('nuer')) {
-    return dept.includes('neuro') || dept.includes('nuer') || spec.includes('neuro') || spec.includes('nuer');
+  const mappings: Record<string, { depts: string[]; specs: string[] }> = {
+    'urology': {
+      depts: ['urology', 'urologist'],
+      specs: ['urology', 'urologist']
+    },
+    'cardiology': {
+      depts: ['cardiology', 'cardiologist', 'cardio'],
+      specs: ['cardiology', 'cardiologist', 'cardio', 'cardiovascular']
+    },
+    'neurology': {
+      depts: ['neurology', 'neurologist', 'neuro'],
+      specs: ['neurology', 'neurologist', 'neuro']
+    },
+    'dermatology': {
+      depts: ['dermatology', 'dermatologist', 'derma'],
+      specs: ['dermatology', 'dermatologist', 'derma']
+    },
+    'pediatrics': {
+      depts: ['pediatrics', 'pediatric', 'pediatrician', 'pedia'],
+      specs: ['pediatrics', 'pediatric', 'pediatrician', 'pedia']
+    },
+    'orthopedics': {
+      depts: ['orthopedics', 'orthopedic', 'orthopaedic', 'ortho'],
+      specs: ['orthopedics', 'orthopedic', 'orthopaedic', 'ortho']
+    },
+    'general medicine': {
+      depts: ['general', 'general medicine', 'general physician', 'medicine'],
+      specs: ['general', 'general practitioner', 'general physician', 'medicine']
+    },
+    'pulmonology': {
+      depts: ['pulmonology', 'pulmonologist', 'pulmono'],
+      specs: ['pulmonology', 'pulmonologist', 'pulmono', 'asthma']
+    },
+    'ophthalmology': {
+      depts: ['ophthalmology', 'ophthalmologist', 'eye'],
+      specs: ['ophthalmology', 'ophthalmologist', 'eye']
+    },
+    'ent': {
+      depts: ['ent', 'ear', 'nose', 'throat'],
+      specs: ['ent', 'ear', 'nose', 'throat']
+    },
+    'dentistry': {
+      depts: ['dentistry', 'dentist', 'dental'],
+      specs: ['dentistry', 'dentist', 'dental']
+    },
+    'gynecology': {
+      depts: ['gynecology', 'gynecologist', 'obstetrics'],
+      specs: ['gynecology', 'gynecologist', 'obstetrics']
+    },
+    'gastroenterology': {
+      depts: ['gastroenterology', 'gastroenterologist', 'gastro'],
+      specs: ['gastroenterology', 'gastroenterologist', 'gastro']
+    },
+    'nephrology': {
+      depts: ['nephrology', 'nephrologist'],
+      specs: ['nephrology', 'nephrologist']
+    },
+    'psychiatry': {
+      depts: ['psychiatry', 'psychiatrist'],
+      specs: ['psychiatry', 'psychiatrist']
+    },
+    'endocrinology': {
+      depts: ['endocrinology', 'endocrinologist'],
+      specs: ['endocrinology', 'endocrinologist']
+    },
+    'oncology': {
+      depts: ['oncology', 'oncologist'],
+      specs: ['oncology', 'oncologist']
+    },
+    'emergency medicine': {
+      depts: ['emergency', 'trauma'],
+      specs: ['emergency', 'trauma']
+    }
+  };
+
+  const map = mappings[target];
+  if (map) {
+    const deptMatch = map.depts.some(kw => docDept.includes(kw));
+    const specMatch = map.specs.some(kw => docSpec.includes(kw));
+    return deptMatch || specMatch;
   }
-  if (target.includes('cardio')) {
-    return dept.includes('cardio') || spec.includes('cardio');
-  }
-  if (target.includes('ortho')) {
-    return dept.includes('ortho') || spec.includes('ortho');
-  }
-  if (target.includes('pedia')) {
-    return dept.includes('pedia') || spec.includes('pedia');
-  }
-  if (target.includes('derm')) {
-    return dept.includes('derm') || spec.includes('derm');
-  }
-  return dept.includes(target) || spec.includes(target) || target.includes(dept);
+
+  return docDept.includes(target) || docSpec.includes(target) || target.includes(docDept) || target.includes(docSpec);
 }
 
-function getDoctorsForSymptomType(symptomKey: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
+function isDoctorActiveAndAvailable(d: PatientDoctor): boolean {
+  const dyn = d as unknown as { is_active?: boolean; active?: boolean; isActive?: boolean };
+  const isActive = dyn.is_active !== false && dyn.active !== false && dyn.isActive !== false;
+  const hasSlots = Array.isArray(d.availability) && d.availability.length > 0;
+  return isActive && hasSlots;
+}
+
+function getDoctorQualification(d: PatientDoctor): string {
+  const dyn = d as unknown as { qualification?: string };
+  return dyn.qualification || d.specialty || 'N/A';
+}
+
+function getDoctorConsultationFee(d: PatientDoctor): string {
+  const dyn = d as unknown as { consultation_fee?: number | string; consultationFee?: number | string; fee?: number | string };
+  const rawFee = dyn.consultation_fee ?? dyn.consultationFee ?? dyn.fee;
+  if (rawFee === undefined || rawFee === null || rawFee === '') return 'N/A';
+  return typeof rawFee === 'number' ? `INR ${rawFee}` : String(rawFee);
+}
+
+function matchRuleFromSymptoms(symptomsText: string): SymptomRule | null {
+  const normalized = normalizeSymptomText(symptomsText);
+  if (!normalized) return null;
+
+  const scored = SYMPTOM_RULES.map((rule) => {
+    let ruleScore = 0;
+    let matchedKeywordsCount = 0;
+    rule.keywords.forEach((keyword) => {
+      const normalizedKeyword = normalizeSymptomText(keyword);
+      if (hasWordOrPhraseMatch(normalized, normalizedKeyword)) {
+        ruleScore += normalizedKeyword.length * 100;
+        matchedKeywordsCount++;
+      }
+    });
+    return {
+      rule,
+      score: matchedKeywordsCount > 0 ? ruleScore + rule.severityWeight : 0
+    };
+  }).filter((entry) => entry.score > 0);
+
+  if (!scored.length) {
+    return null;
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0].rule;
+}
+
+function toSymptomMapping(rule: SymptomRule | null, symptomsText: string, doctorsList: PatientDoctor[]): SymptomMapping | null {
+  if (!rule) return null;
+  const suggestionDoctor = doctorsList.find((d) => isDoctorMatch(d, rule.department));
+  return {
+    keywords: rule.keywords,
+    department: rule.department,
+    specialty: rule.specialty,
+    urgency: rule.urgency,
+    confidenceScore: 90,
+    explanation: `Symptoms mapped to ${rule.department} using specialization keywords and synonym matching.`,
+    suggestedDoctorId: suggestionDoctor?.id || 'pdoc-2',
+    alternativeDoctorId: suggestionDoctor?.id || 'pdoc-2',
+    slots: suggestionDoctor?.availability || ['10:00 AM'],
+    insights: [`Primary symptom cluster indicates ${rule.department}.`, `Only doctors from ${rule.department} are recommended.`]
+  };
+}
+
+function getDoctorsForSymptomType(symptomKey: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping | null } {
   const department = SYMPTOM_TYPE_TO_DEPARTMENT[symptomKey];
-  const mapping = department
-    ? patientSymptoms.find((s) => s.department === department) ?? fallbackSymptomMapping(symptomKey)
-    : fallbackSymptomMapping('general checkup');
+  if (!department) {
+    return { doctors: [], mapping: null };
+  }
+  const rule = SYMPTOM_RULES.find((r) => normalizeSymptomText(r.department) === normalizeSymptomText(department));
+  if (!rule) {
+    return { doctors: [], mapping: null };
+  }
+  const mapping = toSymptomMapping(rule, symptomKey, doctorsList);
   const doctors = doctorsList.filter(
-    (d) => isDoctorMatch(d, mapping.department)
+    (d) => isDoctorActiveAndAvailable(d) && isDoctorMatch(d, rule.department)
   );
-  return { doctors: doctors.length ? doctors : doctorsList, mapping };
+  return { doctors, mapping };
 }
 
-function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping } {
-  const match = patientSymptoms.find((s) =>
-    s.keywords.some((kw) => symptomsText.toLowerCase().includes(kw))
-  );
-  const mapping = match ?? fallbackSymptomMapping(symptomsText);
+function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping | null } {
+  const matchedRule = matchRuleFromSymptoms(symptomsText);
+  if (!matchedRule) {
+    return { doctors: [], mapping: null };
+  }
+  const mapping = toSymptomMapping(matchedRule, symptomsText, doctorsList);
   const doctors = doctorsList.filter(
-    (d) => isDoctorMatch(d, mapping.department)
+    (d) => isDoctorActiveAndAvailable(d) && isDoctorMatch(d, matchedRule.department)
   );
-  return { doctors: doctors.length ? doctors : doctorsList, mapping };
+  return { doctors, mapping };
 }
 
 function getNextWeekdays(count = 7): string[] {
@@ -398,6 +598,27 @@ function LanguageDropdown({
   );
 }
 
+const DEPARTMENTS_LIST = [
+  { key: 'cardiology', label: 'Cardiology' },
+  { key: 'general', label: 'General Medicine' },
+  { key: 'neurology', label: 'Neurology' },
+  { key: 'orthopedics', label: 'Orthopedics' },
+  { key: 'dermatology', label: 'Dermatology' },
+  { key: 'pediatrics', label: 'Pediatrics' },
+  { key: 'ent', label: 'ENT' },
+  { key: 'ophthalmology', label: 'Ophthalmology' },
+  { key: 'gastroenterology', label: 'Gastroenterology' },
+  { key: 'urology', label: 'Urology' },
+  { key: 'nephrology', label: 'Nephrology' },
+  { key: 'pulmonology', label: 'Pulmonology' },
+  { key: 'gynecology', label: 'Gynecology' },
+  { key: 'psychiatry', label: 'Psychiatry' },
+  { key: 'endocrinology', label: 'Endocrinology' },
+  { key: 'oncology', label: 'Oncology' },
+  { key: 'dentistry', label: 'Dentistry' },
+  { key: 'emergency', label: 'Emergency Medicine' }
+];
+
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
   const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment, patients, addPatient } = useApp();
@@ -546,9 +767,10 @@ export function PatientAIAssistantPage() {
   const [apiDoctors, setApiDoctors] = useState<PatientDoctor[]>([]);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const activeDoctors = apiDoctors;
+  const quickDoctorsSource = apiDoctors.length > 0 ? apiDoctors : patientDoctors;
 
   const simpleWeekdayDates = getNextWeekdays(7);
-  const simpleSelectedDoctor = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
+  const simpleSelectedDoctor = quickDoctorsSource.find((d) => d.id === simpleSelectedDoctorId);
   const simpleSymptomLabel = simpleSymptomManual.trim()
     ? simpleSymptomManual.trim()
     : copy.simpleBooking.symptomTypes.find((s) => s.key === simpleSymptomType)?.label ?? simpleSymptomType;
@@ -638,30 +860,6 @@ export function PatientAIAssistantPage() {
           params.date = activeDate;
         }
 
-        if (bookingMode === 'quick') {
-          const manual = simpleSymptomManual.trim();
-          if (manual) {
-            const match = patientSymptoms.find((s) =>
-              s.keywords.some((kw) => manual.toLowerCase().includes(kw))
-            );
-            const mapping = match ?? fallbackSymptomMapping(manual);
-            if (mapping.department) params.department = mapping.department;
-            if (mapping.specialty) params.specialty = mapping.specialty;
-          } else if (simpleSymptomType) {
-            const deptName = SYMPTOM_TYPE_TO_DEPARTMENT[simpleSymptomType];
-            if (deptName) {
-              params.department = deptName;
-              const match = patientSymptoms.find((s) => s.department === deptName);
-              if (match?.specialty) params.specialty = match.specialty;
-            }
-          }
-        } else {
-          if (analysisResult) {
-            if (analysisResult.department) params.department = analysisResult.department;
-            if (analysisResult.specialty) params.specialty = analysisResult.specialty;
-          }
-        }
-
         const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
           const convert24hTo12h = (timeStr: string): string => {
@@ -705,7 +903,13 @@ export function PatientAIAssistantPage() {
             'SUN': 'Sun'
           };
 
-          const mapped: PatientDoctor[] = res.data.map((doc: any, index: number) => {
+          const activeDoctorsFromApi = res.data.filter((doc: any) => {
+            const isActive = doc?.is_active !== false && doc?.active !== false && doc?.isActive !== false;
+            const hasAvailability = Array.isArray(doc?.availability_slots) ? doc.availability_slots.length > 0 : true;
+            return isActive && hasAvailability;
+          });
+
+          const mapped: PatientDoctor[] = activeDoctorsFromApi.map((doc: any, index: number) => {
             const availability = Array.isArray(doc.availability_slots)
               ? Array.from(new Set<string>(doc.availability_slots.map(convert24hTo12h)))
               : [];
@@ -776,7 +980,7 @@ export function PatientAIAssistantPage() {
       }
     };
     fetchDoctors();
-  }, [simpleBookingDate, bookingDate, bookingMode, simpleSymptomType, simpleSymptomManual, analysisResult, refreshTrigger]);
+  }, [simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
 
   // Keep selected slots in sync with the new fetched availabilities
   useEffect(() => {
@@ -804,8 +1008,34 @@ export function PatientAIAssistantPage() {
   useEffect(() => {
     if (!simpleSymptomManual.trim() && !simpleSymptomType) {
       setSimpleSelectedDoctorId('');
+      setSimpleRelatedDoctors([]);
+      setSimpleMapping(null);
     }
   }, [simpleSymptomManual, simpleSymptomType]);
+
+  useEffect(() => {
+    const symptomText = simpleSymptomManual.trim();
+    if (!symptomText && !simpleSymptomType) return;
+
+    const { doctors, mapping } = symptomText
+      ? getDoctorsForManualSymptom(symptomText, quickDoctorsSource)
+      : getDoctorsForSymptomType(simpleSymptomType || 'general', quickDoctorsSource);
+
+    setSimpleRelatedDoctors(doctors);
+    setSimpleMapping(mapping);
+    setSimpleSelectedDoctorId((prev) => (
+      prev && doctors.some((d) => d.id === prev) ? prev : ''
+    ));
+  }, [simpleSymptomManual, simpleSymptomType, quickDoctorsSource]);
+
+  useEffect(() => {
+    if (!analysisResult || !symptomsInput.trim()) return;
+    const related = getDoctorsForManualSymptom(symptomsInput.trim(), quickDoctorsSource).doctors;
+    if (!related.length) return;
+    if (!related.some((d) => d.id === selectedDoctorId)) {
+      setSelectedDoctorId(related[0].id);
+    }
+  }, [analysisResult, symptomsInput, quickDoctorsSource, selectedDoctorId]);
 
   useEffect(() => {
     let doc = activeDoctors.find((d) => d.id === selectedDoctorId);
@@ -1222,8 +1452,8 @@ export function PatientAIAssistantPage() {
       const manual = simpleSymptomManual.trim();
       if (!simpleSymptomType && !manual) return;
       const { doctors, mapping } = manual
-        ? getDoctorsForManualSymptom(manual, activeDoctors)
-        : getDoctorsForSymptomType(simpleSymptomType, activeDoctors);
+        ? getDoctorsForManualSymptom(manual, quickDoctorsSource)
+        : getDoctorsForSymptomType(simpleSymptomType || 'general', quickDoctorsSource);
       setSimpleRelatedDoctors(doctors);
       setSimpleMapping(mapping);
       setSimpleSelectedDoctorId('');
@@ -1232,7 +1462,7 @@ export function PatientAIAssistantPage() {
     }
     if (simpleStep === 3) {
       if (!simpleSelectedDoctorId) return;
-      const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
+      const doc = quickDoctorsSource.find((d) => d.id === simpleSelectedDoctorId);
       if (doc) {
         const dates = getAvailableDatesForDoctor(doc.availableDays);
         setSimpleBookingDate(dates[0] ?? '');
@@ -1936,9 +2166,84 @@ export function PatientAIAssistantPage() {
                       if (!symptomText && !simpleSymptomType) {
                         return null;
                       }
-                      const docList = symptomText
-                        ? getDoctorsForManualSymptom(symptomText, activeDoctors).doctors
-                        : getDoctorsForSymptomType(simpleSymptomType, activeDoctors).doctors;
+                      const docList = simpleRelatedDoctors;
+
+                      if (!simpleMapping) {
+                        return (
+                          <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4 space-y-3">
+                            <p className="text-sm text-rose-800 font-semibold leading-relaxed">
+                              We couldn't identify the appropriate medical specialization for the entered symptoms. Please enter more specific symptoms or select a specialist manually.
+                            </p>
+                            <div className="flex flex-col sm:flex-row gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSimpleSymptomManual('');
+                                  setSimpleSymptomType('');
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-bold text-rose-700 hover:bg-rose-100/50 transition-all shadow-sm"
+                              >
+                                Clear Symptoms
+                              </button>
+                              <select
+                                onChange={(e) => {
+                                  setSimpleSymptomType(e.target.value);
+                                  setSimpleSymptomManual('');
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-extrabold text-rose-800 focus:outline-none focus:ring-1 focus:ring-rose-500 shadow-sm"
+                                value=""
+                              >
+                                <option value="" disabled>Select Specialization Manually</option>
+                                {DEPARTMENTS_LIST.map((dept) => (
+                                  <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (docList.length === 0) {
+                        return (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
+                            <p className="text-sm text-amber-800 font-semibold leading-relaxed">
+                              No {simpleMapping.specialty || 'specialists'} are currently available for the selected symptoms. Please try again later or contact the hospital for assistance.
+                            </p>
+                            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSimpleSymptomManual('');
+                                  setSimpleSymptomType('');
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-bold text-amber-700 hover:bg-amber-100/50 transition-all shadow-sm"
+                              >
+                                Change Symptoms
+                              </button>
+                              <select
+                                onChange={(e) => {
+                                  setSimpleSymptomType(e.target.value);
+                                  setSimpleSymptomManual('');
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-extrabold text-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-sm"
+                                value=""
+                              >
+                                <option value="" disabled>Select Specialization Manually</option>
+                                {DEPARTMENTS_LIST.map((dept) => (
+                                  <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                ))}
+                              </select>
+                              <a
+                                href="tel:+911145678900"
+                                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold transition-all shadow-sm text-center flex items-center justify-center gap-1.5"
+                              >
+                                Contact Hospital Support
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      }
+
                       return (
                         <div className="space-y-2">
                           <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
@@ -1977,6 +2282,7 @@ export function PatientAIAssistantPage() {
                                 <div className="min-w-0">
                                   <span className="block text-sm font-bold text-slate-900 truncate">{doc.name}</span>
                                   <span className="block text-xs text-emerald-700 font-semibold truncate">{doc.specialty}</span>
+                                  <span className="block text-xs text-slate-500 truncate">Experience: {doc.experience}</span>
                                   {doc.availableDays && doc.availableDays.length > 0 && (
                                     <span className="block text-xs text-slate-400 mt-0.5">
                                       {doc.availableDays.join(' · ')}
@@ -2361,47 +2667,127 @@ export function PatientAIAssistantPage() {
 
                             {/* Recommendation Doctor Card */}
                             {(() => {
-                              let matchedDoc = activeDoctors.find(d => d.id === selectedDoctorId);
+                              // Keep doctor mapping consistent with quick booking for same symptom text.
+                              const manualMappingResult = getDoctorsForManualSymptom(symptomsInput.trim(), quickDoctorsSource);
+                              const symptomBasedDoctors = manualMappingResult.doctors;
+                              const localMapping = manualMappingResult.mapping;
+
+                              let relatedDoctorsList = symptomBasedDoctors;
+
+                              let matchedDoc = relatedDoctorsList.find(d => d.id === selectedDoctorId);
                               if (!matchedDoc && analysisResult && analysisResult.suggestedDoctorId) {
-                                matchedDoc = activeDoctors.find(d => d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase()));
-                              }
-                              if (!matchedDoc && analysisResult) {
-                                matchedDoc = {
-                                  id: analysisResult.suggestedDoctorId,
-                                  name: analysisResult.suggestedDoctorName,
-                                  specialty: analysisResult.specialty,
-                                  department: analysisResult.department,
-                                  experience: '8 years',
-                                  rating: 4.8,
-                                  patientsServed: 1200,
-                                  availability: (analysisResult.available_slots || []).map((s: any) => s.appointment_time),
-                                  availableDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-                                  aiRecommendation: `Top specialist recommended by AI.`,
-                                  isAiRecommended: true,
-                                  avatar: 'https://images.unsplash.com/photo-1594824813573-246434de83fb?w=150&auto=format&fit=crop&q=60',
-                                  email: `${analysisResult.suggestedDoctorName.toLowerCase().replace(/[\s\.]+/g, '')}@nexacare.ai`,
-                                  phone: '+1 555-0101'
-                                };
+                                matchedDoc = relatedDoctorsList.find(d =>
+                                  d.id === analysisResult.suggestedDoctorId ||
+                                  d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase())
+                                );
                               }
                               if (!matchedDoc) {
-                                matchedDoc = activeDoctors[0];
+                                matchedDoc = relatedDoctorsList[0];
                               }
 
-                              // Related Doctors List
-                              let relatedDoctorsList = activeDoctors.filter(d =>
-                                analysisResult && (
-                                  d.specialty.toLowerCase().includes(analysisResult.specialty.toLowerCase()) ||
-                                  analysisResult.specialty.toLowerCase().includes(d.specialty.toLowerCase()) ||
-                                  d.department.toLowerCase().includes(analysisResult.department.toLowerCase()) ||
-                                  analysisResult.department.toLowerCase().includes(d.department.toLowerCase())
-                                )
-                              );
-                              if (relatedDoctorsList.length === 0) {
-                                relatedDoctorsList = matchedDoc ? [matchedDoc] : activeDoctors;
-                              }
                               if (matchedDoc && !relatedDoctorsList.some(d => d.id === matchedDoc.id)) {
-                                relatedDoctorsList.unshift(matchedDoc);
+                                relatedDoctorsList = [matchedDoc, ...relatedDoctorsList];
                               }
+
+                              if (!localMapping) {
+                                 return (
+                                   <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3 text-rose-900">
+                                     <p className="text-sm font-semibold leading-relaxed">
+                                       We couldn't identify the appropriate medical specialization for the entered symptoms. Please enter more specific symptoms or select a specialist manually.
+                                     </p>
+                                     <div className="flex flex-col sm:flex-row gap-2.5">
+                                       <button
+                                         type="button"
+                                         onClick={() => {
+                                           setSymptomsInput('');
+                                           setAnalysisResult(null);
+                                         }}
+                                         className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-bold text-rose-700 hover:bg-rose-100/50 transition-all shadow-sm"
+                                       >
+                                         Clear Symptoms
+                                       </button>
+                                       <select
+                                         onChange={(e) => {
+                                           const deptKey = e.target.value;
+                                           const deptLabel = DEPARTMENTS_LIST.find(d => d.key === deptKey)?.label || 'General Medicine';
+                                           setSymptomsInput(deptLabel);
+                                           setAnalysisResult({
+                                             urgency: 'Medium',
+                                             confidenceScore: 100,
+                                             specialty: deptLabel,
+                                             department: deptLabel,
+                                             suggestedDoctorId: '',
+                                             suggestedDoctorName: '',
+                                             explanation: `Manually selected ${deptLabel} department.`,
+                                             insights: [`User manually selected ${deptLabel} specialty.`],
+                                             available_slots: []
+                                           });
+                                         }}
+                                         className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-extrabold text-rose-800 focus:outline-none focus:ring-1 focus:ring-rose-500 shadow-sm"
+                                         value=""
+                                       >
+                                         <option value="" disabled>Select Specialization Manually</option>
+                                         {DEPARTMENTS_LIST.map((dept) => (
+                                           <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                         ))}
+                                       </select>
+                                     </div>
+                                   </div>
+                                 );
+                               }
+
+                               if (!matchedDoc || relatedDoctorsList.length === 0) {
+                                 return (
+                                   <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-900">
+                                     <p className="text-sm font-semibold leading-relaxed">
+                                       No {analysisResult.specialty || 'specialists'} are currently available for the selected symptoms. Please try again later or contact the hospital for assistance.
+                                     </p>
+                                     <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+                                       <button
+                                         type="button"
+                                         onClick={() => {
+                                           setSymptomsInput('');
+                                           setAnalysisResult(null);
+                                         }}
+                                         className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-bold text-amber-700 hover:bg-amber-100/50 transition-all shadow-sm"
+                                       >
+                                         Change Symptoms
+                                       </button>
+                                       <select
+                                         onChange={(e) => {
+                                           const deptKey = e.target.value;
+                                           const deptLabel = DEPARTMENTS_LIST.find(d => d.key === deptKey)?.label || 'General Medicine';
+                                           setSymptomsInput(deptLabel);
+                                           setAnalysisResult({
+                                             urgency: 'Medium',
+                                             confidenceScore: 100,
+                                             specialty: deptLabel,
+                                             department: deptLabel,
+                                             suggestedDoctorId: '',
+                                             suggestedDoctorName: '',
+                                             explanation: `Manually selected ${deptLabel} department.`,
+                                             insights: [`User manually selected ${deptLabel} specialty.`],
+                                             available_slots: []
+                                           });
+                                         }}
+                                         className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-extrabold text-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-sm"
+                                         value=""
+                                       >
+                                         <option value="" disabled>Select Specialization Manually</option>
+                                         {DEPARTMENTS_LIST.map((dept) => (
+                                           <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                         ))}
+                                       </select>
+                                       <a
+                                         href="tel:+911145678900"
+                                         className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-all shadow-sm text-center flex items-center justify-center gap-1.5"
+                                       >
+                                         Contact Hospital Support
+                                       </a>
+                                     </div>
+                                   </div>
+                                 );
+                               }
 
                               return (
                                 <div className="space-y-4">
@@ -2438,14 +2824,14 @@ export function PatientAIAssistantPage() {
                                           className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shrink-0"
                                         />
                                       )}
-                                      <div className="min-w-0 flex-1">
-                                        <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
-                                        <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
-                                        <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
-                                          <Smile className="h-3 w-3 text-emerald-500" />
-                                          {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
-                                        </span>
-                                      </div>
+                                       <div className="min-w-0 flex-1">
+                                         <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
+                                         <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
+                                         <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
+                                           <Smile className="h-3 w-3 text-emerald-500" />
+                                           {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
+                                         </span>
+                                       </div>
                                     </div>
                                   </div>
 

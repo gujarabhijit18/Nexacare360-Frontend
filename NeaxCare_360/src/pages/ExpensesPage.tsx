@@ -18,9 +18,11 @@ import {
     Ban,
     Loader2,
     ChevronLeft,
-    ChevronRight
+    ChevronRight,
+    RefreshCw
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi } from '@/api/api';
 
 
@@ -295,7 +297,7 @@ export const ExpensesPage: React.FC = () => {
             try {
                 const [allCatRes, venRes, payRes] = await Promise.all([
                     listExpenseCategoriesApi({ page: 1, size: 100 }),
-                    listExpenseVendorsApi({ page: 1, size: 100, vendor_type: 'expenses' }),
+                    listExpenseVendorsApi({ page: 1, size: 100 }),
                     listVendorPaymentsApi({ page: 1, size: 20 }),
                     fetchExpenses()
                 ]);
@@ -370,6 +372,85 @@ export const ExpensesPage: React.FC = () => {
             }
         };
         fetchAllData();
+    }, [fetchExpenses]);
+
+    const handleManualRefresh = useCallback(async () => {
+        setLoadingExpenses(true);
+        setLoadingPayments(true);
+        try {
+            const [allCatRes, venRes, payRes] = await Promise.all([
+                listExpenseCategoriesApi({ page: 1, size: 100 }),
+                listExpenseVendorsApi({ page: 1, size: 100 }),
+                listVendorPaymentsApi({ page: 1, size: 20 }),
+                fetchExpenses()
+            ]);
+            
+            if (allCatRes?.success && allCatRes?.data) {
+                const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
+                setDropdownCategories(items);
+                const mapped = items.map((c: any) => ({
+                    id: `CAT-${c.id}`,
+                    name: c.name,
+                    description: c.description || '—',
+                    status: c.is_active === false ? 'Inactive' as const : 'Active' as const
+                }));
+                setAllCategories(mapped);
+                if (mapped.length > 0) {
+                    setNewExpCategory(mapped[0].name);
+                }
+            }
+
+            let loadedVendors: any[] = [];
+            if (venRes?.success && venRes?.data) {
+                const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                if (items.length > 0) {
+                    loadedVendors = items.map((v: any) => ({
+                        id: `VND-${v.id}`,
+                        dbId: v.id,
+                        name: v.name,
+                        contact: v.email || v.phone || '—',
+                        status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                        totalPaid: 0
+                    }));
+                }
+            }
+
+            if (payRes?.success && payRes?.data) {
+                const items = Array.isArray(payRes.data) ? payRes.data : (payRes.data?.items || []);
+                const mappedPayments = items.map((p: any) => {
+                    const vendorObj = loadedVendors.find((v: any) => v.dbId === p.vendor_id);
+                    if (vendorObj) {
+                        vendorObj.totalPaid += Number(p.amount);
+                    }
+                    return {
+                        id: `VPM-${p.id}`,
+                        vendor: vendorObj ? vendorObj.name : `Vendor #${p.vendor_id}`,
+                        amount: Number(p.amount),
+                        date: p.payment_date?.split('T')[0] || p.payment_date || '—',
+                        status: 'Paid'
+                    };
+                });
+                setVendorPayments(mappedPayments);
+
+                if (payRes.data && !Array.isArray(payRes.data)) {
+                    setVendorPaymentsPage(payRes.data.page || 1);
+                    setTotalVendorPaymentsPages(payRes.data.pages || 1);
+                    setTotalVendorPaymentsCount(payRes.data.total || 0);
+                } else {
+                    setTotalVendorPaymentsPages(1);
+                    setTotalVendorPaymentsCount(items.length);
+                }
+            }
+
+            if (loadedVendors.length > 0) {
+                setVendors(loadedVendors);
+            }
+        } catch (err) {
+            console.error('Failed to manually refresh data:', err);
+        } finally {
+            setLoadingExpenses(false);
+            setLoadingPayments(false);
+        }
     }, [fetchExpenses]);
 
 
@@ -608,7 +689,7 @@ export const ExpensesPage: React.FC = () => {
                         id: `CAT-${updatedItem.id}`,
                         name: updatedItem.name,
                         description: updatedItem.description || '—',
-                        status: updatedItem.is_active === false ? 'Inactive' : 'Active'
+                        status: (updatedItem as any).is_active === false ? 'Inactive' : 'Active'
                     };
 
                     setCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
@@ -902,12 +983,22 @@ export const ExpensesPage: React.FC = () => {
                     title="Expense Management"
                     subtitle="Track and manage institutional outgoings, vendors, and categorical expenses."
                 />
-                <button
-                    onClick={() => setShowExpenseModal(true)}
-                    className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
-                >
-                    <Plus size={15} /> Record Expense
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={handleManualRefresh}
+                        disabled={loadingExpenses || loadingPayments}
+                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
+                    >
+                        <RefreshCw size={12} className={(loadingExpenses || loadingPayments) ? 'animate-spin' : ''} />
+                        Refresh
+                    </button>
+                    <button
+                        onClick={() => setShowExpenseModal(true)}
+                        className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
+                    >
+                        <Plus size={15} /> Record Expense
+                    </button>
+                </div>
             </div>
 
             <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
@@ -1117,44 +1208,15 @@ export const ExpensesPage: React.FC = () => {
                     )}
                 </div>
 
-                {/* Pagination for Categories */}
-                {totalCategoriesPages > 1 && (
-                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-200">
-                        <button
-                            id="cat-prev-page"
-                            onClick={() => setCategoriesPage((p) => Math.max(1, p - 1))}
-                            disabled={categoriesPage === 1}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                        >
-                            <ChevronLeft size={14} /> Previous
-                        </button>
-                        <div className="flex gap-1.5">
-                            {Array.from({ length: Math.min(totalCategoriesPages, 5) }, (_, i) => {
-                                const p = i + 1;
-                                return (
-                                    <button
-                                        key={p}
-                                        id={`cat-page-${p}`}
-                                        onClick={() => setCategoriesPage(p)}
-                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === categoriesPage
-                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'
-                                            }`}
-                                    >
-                                        {p}
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button
-                            id="cat-next-page"
-                            onClick={() => setCategoriesPage((p) => Math.min(totalCategoriesPages, p + 1))}
-                            disabled={categoriesPage === totalCategoriesPages}
-                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                        >
-                            Next <ChevronRight size={14} />
-                        </button>
-                    </div>
+                {totalCategoriesCount > 0 && (
+                    <Pagination
+                        page={categoriesPage}
+                        totalPages={totalCategoriesPages}
+                        totalItems={totalCategoriesCount}
+                        pageSize={20}
+                        onPageChange={setCategoriesPage}
+                        className="mt-5 rounded-2xl border border-slate-200"
+                    />
                 )}
             </>
         )}
@@ -1310,44 +1372,15 @@ export const ExpensesPage: React.FC = () => {
                                         </tbody>
                                     </table>
                                 </div>
-                                {/* Pagination for Vendor Payments */}
-                                {totalVendorPaymentsPages > 1 && (
-                                    <div className="flex items-center justify-between mt-5 pt-4 border-t border-slate-200">
-                                        <button
-                                            id="pay-prev-page"
-                                            onClick={() => setVendorPaymentsPage((p) => Math.max(1, p - 1))}
-                                            disabled={vendorPaymentsPage === 1}
-                                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                                        >
-                                            <ChevronLeft size={14} /> Previous
-                                        </button>
-                                        <div className="flex gap-1.5">
-                                            {Array.from({ length: Math.min(totalVendorPaymentsPages, 5) }, (_, i) => {
-                                                const p = i + 1;
-                                                return (
-                                                    <button
-                                                        key={p}
-                                                        id={`pay-page-${p}`}
-                                                        onClick={() => setVendorPaymentsPage(p)}
-                                                        className={`h-8 w-8 rounded-lg text-xs font-bold border transition-all cursor-pointer ${p === vendorPaymentsPage
-                                                            ? 'bg-indigo-600 text-white border-indigo-600'
-                                                            : 'border-slate-200 text-slate-600 hover:bg-slate-50 bg-white'
-                                                            }`}
-                                                    >
-                                                        {p}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        <button
-                                            id="pay-next-page"
-                                            onClick={() => setVendorPaymentsPage((p) => Math.min(totalVendorPaymentsPages, p + 1))}
-                                            disabled={vendorPaymentsPage === totalVendorPaymentsPages}
-                                            className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer bg-white"
-                                        >
-                                            Next <ChevronRight size={14} />
-                                        </button>
-                                    </div>
+                                {totalVendorPaymentsCount > 0 && (
+                                    <Pagination
+                                        page={vendorPaymentsPage}
+                                        totalPages={totalVendorPaymentsPages}
+                                        totalItems={totalVendorPaymentsCount}
+                                        pageSize={20}
+                                        onPageChange={setVendorPaymentsPage}
+                                        className="mt-5 rounded-2xl border border-slate-200"
+                                    />
                                 )}
                             </div>
                         </div>

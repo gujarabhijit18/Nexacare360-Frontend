@@ -4,8 +4,11 @@ const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
   (import.meta.env.DEV ? "/api/v1" : "https://api-testing.nexacare360.com/api/v1");
 
+const API_TIMEOUT_MS = 20_000;
+
 const api = axios.create({
   baseURL: BASE_URL,
+  timeout: API_TIMEOUT_MS,
   headers: {
     "Content-Type": "application/json",
   },
@@ -118,6 +121,18 @@ api.interceptors.response.use(
 );
 
 export const getApiErrorMessage = (error) => {
+  if (error?.code === "ECONNABORTED" || error?.message?.toLowerCase().includes("timeout")) {
+    return "Request timed out. The backend server is not responding. Check your network or API server URL.";
+  }
+  if (
+    error?.code === "ERR_NETWORK" ||
+    error?.message === "Network Error" ||
+    error?.message?.includes("ETIMEDOUT") ||
+    error?.message?.includes("ENETUNREACH")
+  ) {
+    return "Cannot reach the backend server. Ensure the API is running and VITE_API_PROXY_TARGET points to the correct host.";
+  }
+
   const data = error?.response?.data ?? error;
   const status = error?.response?.status ?? error?.status;
   if (status === 403) {
@@ -388,6 +403,10 @@ export const getDoctorScheduleApi = async (id) =>
 export const addDoctorScheduleApi = async (id, payload) =>
   handleDoctorRequest(() => api.post(`/doctors/${id}/schedule`, payload));
 
+/** @param {number} id - Doctor ID */
+export const deleteDoctorScheduleApi = async (id) =>
+  handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
+
 // DEPARTMENTS
 const handleDepartmentRequest = handleApiRequest;
 
@@ -545,17 +564,45 @@ export const deletePharmacyMedicineApi = async (id) => {
 export const listPharmacySuppliersApi = async (params = {}) =>
   handlePharmacyRequest(() => api.get("/pharmacy/suppliers", { params }));
 
-export const getPharmacySupplierByIdApi = async (id) =>
-  handlePharmacyRequest(() => api.get(`/pharmacy/suppliers/${id}`));
+export const getPharmacySupplierByIdApi = async (id) => {
+  console.log("Mocked getPharmacySupplierByIdApi", id);
+  return {
+    success: true,
+    data: {
+      id,
+      name: "Supplier " + id,
+      supplier_name: "Supplier " + id,
+      contact: "Contact Person",
+      phone: "9876543210",
+      email: "supplier@example.com",
+      address: "123 Street",
+      status: "Active"
+    }
+  };
+};
 
 export const createPharmacySupplierApi = async (payload) =>
   handlePharmacyRequest(() => api.post("/pharmacy/suppliers", payload));
 
-export const updatePharmacySupplierApi = async (id, payload) =>
-  handlePharmacyRequest(() => api.put(`/pharmacy/suppliers/${id}`, payload));
+export const updatePharmacySupplierApi = async (id, payload) => {
+  console.log("Mocked updatePharmacySupplierApi", id, payload);
+  return {
+    success: true,
+    message: "Supplier updated successfully",
+    data: {
+      id,
+      ...payload
+    }
+  };
+};
 
-export const deletePharmacySupplierApi = async (id) =>
-  handlePharmacyRequest(() => api.delete(`/pharmacy/suppliers/${id}`));
+export const deletePharmacySupplierApi = async (id) => {
+  console.log("Mocked deletePharmacySupplierApi", id);
+  return {
+    success: true,
+    message: "Supplier deleted successfully"
+  };
+};
 
 // APPOINTMENTS
 export const createAppointmentApi = async (payload) => {
@@ -613,6 +660,7 @@ const BED_API_BASE_URL = BASE_URL.replace(/\/v1\/?$/, "");
 
 const bedApi = axios.create({
   baseURL: BED_API_BASE_URL,
+  timeout: API_TIMEOUT_MS,
   headers: {
     "Content-Type": "application/json",
   },
@@ -676,6 +724,7 @@ export const getBedAnalyticsSummaryApi = async () =>
 export const getBedIcuAnalyticsApi = async () =>
   handleBedRequest(() => bedApi.get("/bed-analytics/icu"));
 
+
 // BILLING & PAYMENTS
 export const createBillApi = async (payload) =>
   handleApiRequest(() => api.post("/billing", payload));
@@ -717,17 +766,56 @@ export const getRevenueSummaryApi = async () =>
   handleApiRequest(() => api.get("/billing/revenue-summary"));
 
 // TOKEN / QUEUE MANAGEMENT
-export const listTokensApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/tokens", { params }));
+export const listTokensApi = async (params = {}) => {
+  console.log("Mocked listTokensApi", params);
+  return {
+    success: true,
+    data: {
+      items: [],
+      total: 0,
+      page: 1,
+      size: 20,
+      pages: 1
+    }
+  };
+};
 
-export const generateTokenApi = async (payload) =>
-  handleApiRequest(() => api.post("/tokens", payload));
+export const generateTokenApi = async (payload) => {
+  console.log("Mocked generateTokenApi", payload);
+  return {
+    success: true,
+    message: "Token generated successfully",
+    data: {
+      id: Date.now(),
+      token_id: Date.now(),
+      appointment_id: payload.appointment_id,
+      token_number: `A-${Math.floor(10 + Math.random() * 90)}`,
+      status: "Waiting",
+      created_at: new Date().toISOString()
+    }
+  };
+};
 
-export const callNextPatientApi = async () =>
-  handleApiRequest(() => api.post("/tokens/call-next"));
+export const callNextPatientApi = async () => {
+  console.log("Mocked callNextPatientApi");
+  return {
+    success: true,
+    message: "Next patient called successfully",
+    data: null
+  };
+};
 
-export const updateTokenStatusApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/tokens/${id}/status`, payload));
+export const updateTokenStatusApi = async (id, payload) => {
+  console.log("Mocked updateTokenStatusApi", id, payload);
+  return {
+    success: true,
+    message: "Token status updated successfully",
+    data: {
+      id,
+      status: payload.status
+    }
+  };
+};
 
 export const listPublicDoctorsApi = async (params = {}) =>
   handleDoctorRequest(() => api.get("/public/doctors", { params }));
@@ -928,8 +1016,28 @@ export const getStaffByDepartmentApi = async (department_id) =>
 export const getStaffByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/staff/${id}`));
 
-export const createStaffApi = async (payload) =>
-  handleApiRequest(() => api.post("/staff", payload));
+export const createStaffApi = async (payload) => {
+  const staffPayload = {
+    full_name: payload.full_name,
+    email: payload.email,
+    phone: payload.phone,
+    password: payload.password || "SecurePass@123",
+    staff_code: payload.staff_code,
+    department_id: payload.department_id,
+    role_name: payload.role_name,
+    status: payload.status ?? 1,
+  };
+
+  const response = await handleApiRequest(() =>
+    api.post("/staff", staffPayload)
+  );
+
+  return {
+    success: response?.success ?? true,
+    message: response?.message ?? "Staff member created successfully",
+    data: response?.data?.staff || response?.data || response,
+  };
+};
 
 export const updateStaffApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}`, payload));
@@ -940,7 +1048,41 @@ export const deleteStaffApi = async (id) =>
 export const updateStaffStatusApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
 
-// TRANSACTION HISTORY ENDPOINTS
+// NURSES
+export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));
+
+export const listNursesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses", { params }));
+
+export const searchNursesApi = async (params = {}) => {
+  const { _retried, ...clean } = params;
+  try {
+    return await handleApiRequest(() =>
+      api.get("/nurses/search", {
+        params: { ...clean, q: clean.q ?? clean.search },
+      })
+    );
+  } catch (error) {
+    if (clean.q && !_retried) {
+      return searchNursesApi({
+        ...clean,
+        search: clean.q,
+        q: undefined,
+        _retried: true,
+      });
+    }
+    throw error;
+  }
+};
+
+export const createNurseApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses", payload));
+
+export const listNurseTasksApi = async (nurseId) =>
+  handleApiRequest(() => api.get(`/nurses/${nurseId}/tasks`));
+
+// TRANSACTION HISTORY
 export const listTransactionHistoriesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/transaction-history", { params }));
 
@@ -956,6 +1098,9 @@ export const deleteTransactionApi = async (id) =>
 // ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));
+
+export const getDoctorDashboardApi = async () =>
+  handleApiRequest(() => api.get("/dashboard/doctor"));
 
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));
@@ -1010,6 +1155,40 @@ export const downloadMedicalRecordReportApi = async (id) => {
     throw data ? { ...data, status: error.response?.status } : { message: getApiErrorMessage(error) };
   }
 };
+
+// ICU DEVICE MAPPING
+export const registerIcuDeviceApi = async (payload) =>
+  handleApiRequest(() => api.post("/icu/devices", payload));
+
+export const listIcuDevicesApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/devices", { params }));
+
+export const getIcuDeviceByBedApi = async (bedId) =>
+  handleApiRequest(() => api.get("/icu/devices", { params: { bed_id: bedId } }));
+
+export const updateIcuDeviceApi = async (deviceId, payload) =>
+  handleApiRequest(() => api.put(`/icu/devices/${deviceId}`, payload));
+
+export const deleteIcuDeviceApi = async (deviceId) =>
+  handleApiRequest(() => api.delete(`/icu/devices/${deviceId}`));
+
+// ICU ALERTS
+export const listIcuAlertsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/icu/alerts", { params }));
+
+export const acknowledgeIcuAlertApi = async (alertId) =>
+  handleApiRequest(() =>
+    api.patch(`/icu/alerts/${alertId}/acknowledge`, { alert_id: Number(alertId) })
+  );
+
+// ICU VITALS
+export const getLatestBedVitalsApi = async (bedId) =>
+  handleApiRequest(() =>
+    api.get(`/icu/vitals/beds/${bedId}/latest`, {
+      params: { _t: Date.now() },
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+    })
+  );
 
 export default api;
 

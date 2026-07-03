@@ -34,6 +34,7 @@ export interface InventoryMovement {
 
 export interface Prescription {
   id: string;
+  dbId?: number;
   patientName: string;
   doctorName: string;
   date: string;
@@ -57,6 +58,7 @@ export interface Invoice {
   paymentMethod: 'Cash' | 'Card' | 'UPI';
   paymentStatus: InvoiceStatus;
   date: string;
+  discount?: number;
 }
 
 export interface Supplier {
@@ -78,6 +80,7 @@ export interface PurchaseOrder {
   totalAmount: number;
   orderDate: string;
   deliveryStatus: PurchaseStatus;
+  medicines?: string;
 }
 
 export interface DailySalesPoint {

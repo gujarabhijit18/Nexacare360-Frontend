@@ -17,7 +17,7 @@ export function useRoleNav() {
 }
 
 export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
-  admin: ['dashboard', 'patients', 'doctor-management', 'department-management', 'staff-management', 'bed-allocation', 'appointments', 'billing', 'inventory', 'reports', 'notifications', 'profile', 'settings', 'ai-assistant'],
+  admin: ['dashboard', 'patients', 'doctor-management', 'department-management', 'staff-management', 'bed-allocation', 'appointments', 'billing', 'inventory', 'reports', 'notifications', 'profile', 'settings'],
   doctor: [
     'dashboard',
     'patients',
@@ -33,7 +33,6 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
   nurse: [
     'dashboard',
     'patients',
-    'nurse-vitals',
     'nurse-medications',
     'nurse-tasks',
     'nurse-lab',
@@ -61,6 +60,7 @@ export const ROLE_NAV_ITEMS: Record<UserRole, PageId[]> = {
     'pharmacy-inventory',
     'pharmacy-prescriptions',
     'pharmacy-billing',
+    'reception-billing',
     'pharmacy-suppliers',
     'pharmacy-purchases',
     'pharmacy-reports',
