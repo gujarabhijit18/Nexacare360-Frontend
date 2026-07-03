@@ -7,8 +7,8 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, listLabOrdersApi, createLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi } from '@/api/api';
-import type { LabTest } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, listLabOrdersApi, createLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
+import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 
 interface TestOrder {
@@ -48,6 +48,8 @@ export function LabReportsPage() {
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
   const [loadingLists, setLoadingLists] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [loadingDepartments, setLoadingDepartments] = useState(false);
   const [ordersPagination, setOrdersPagination] = useState({
     page: 1,
     size: 20,
@@ -125,6 +127,21 @@ export function LabReportsPage() {
     }
   }, []);
 
+  const fetchDepartments = useCallback(async () => {
+    if (!hasApiAccessToken()) return;
+    setLoadingDepartments(true);
+    try {
+      const res = await listDepartmentsApi({ page: 1, size: 100 });
+      if (res?.success && res?.data?.items) {
+        setDepartments(res.data.items);
+      }
+    } catch (err) {
+      console.error('Failed to load departments:', err);
+    } finally {
+      setLoadingDepartments(false);
+    }
+  }, []);
+
   const fetchLabOrders = useCallback(async () => {
     setLoadingLists(true);
     try {
@@ -169,7 +186,8 @@ export function LabReportsPage() {
 
   useEffect(() => {
     loadOrderDropdownData();
-  }, [loadOrderDropdownData]);
+    fetchDepartments();
+  }, [loadOrderDropdownData, fetchDepartments]);
 
   useEffect(() => {
     if (activeTab === 'orders') {
@@ -739,10 +757,21 @@ export function LabReportsPage() {
 
     setSubmitting(true);
     try {
+      let departmentId: number | null = null;
+      if (departments.length > 0) {
+        const selectedDept = departments.find(
+          (d) => String(d.department_name).trim().toLowerCase() === String(department).trim().toLowerCase()
+        );
+        if (selectedDept) {
+          departmentId = selectedDept.department_id;
+        }
+      }
+
       const payload = {
         test_name: testName,
         category: finalCategory,
         department: department,
+        department_id: departmentId,
         description: description,
         price: price,
         sample_type: finalSampleType.toUpperCase(),
@@ -1563,13 +1592,23 @@ export function LabReportsPage() {
                     className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
                     required
                   >
-                    <option value="Pathology">Pathology</option>
-                    <option value="Radiology">Radiology</option>
-                    <option value="Hematology">Hematology</option>
-                    <option value="Microbiology">Microbiology</option>
-                    <option value="Biochemistry">Biochemistry</option>
-                    <option value="Immunology">Immunology</option>
-                    <option value="Cardiology">Cardiology</option>
+                    {departments.length > 0 ? (
+                      departments.map((dept) => (
+                        <option key={dept.department_id} value={dept.department_name}>
+                          {dept.department_name}
+                        </option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="Pathology">Pathology</option>
+                        <option value="Radiology">Radiology</option>
+                        <option value="Hematology">Hematology</option>
+                        <option value="Microbiology">Microbiology</option>
+                        <option value="Biochemistry">Biochemistry</option>
+                        <option value="Immunology">Immunology</option>
+                        <option value="Cardiology">Cardiology</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
