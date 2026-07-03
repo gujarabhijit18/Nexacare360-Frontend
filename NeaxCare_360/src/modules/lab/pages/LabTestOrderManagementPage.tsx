@@ -181,8 +181,8 @@ export function LabTestOrderManagementPage() {
       setPrescriptionTestType('Complete Blood Count (CBC)');
       setPrescriptionPriority('Normal');
       setPrescriptionNotes('');
-    } catch (err) {
-      showToast('Failed to create order.', 'error');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to create order.', 'error');
     }
   };
 

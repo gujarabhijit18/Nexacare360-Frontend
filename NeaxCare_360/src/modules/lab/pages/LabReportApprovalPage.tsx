@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Search, ShieldCheck, XCircle, Printer, Download, Eye, FileText, Check, X, ShieldAlert, FileSignature } from 'lucide-react';
+import { Search, ShieldCheck, XCircle, Printer, Download, Eye, FileText, Check, X, ShieldAlert, FileSignature, Edit } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export function LabReportApprovalPage() {
-  const { reports, approveReport, rejectReport, downloadReport } = useLab();
+  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary } = useLab();
   const { currentUser } = useApp();
 
   // State
@@ -19,6 +19,7 @@ export function LabReportApprovalPage() {
   // Modals
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [selectedReport, setSelectedReport] = useState<any>(null);
 
   // Form State
@@ -37,6 +38,8 @@ export function LabReportApprovalPage() {
     return 'Dr. Alexander Ross';
   });
   const [rejectionRemarks, setRejectionRemarks] = useState('');
+  const [editSummary, setEditSummary] = useState('');
+  const [editingReport, setEditingReport] = useState<any>(null);
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -44,6 +47,22 @@ export function LabReportApprovalPage() {
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleSaveEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingReport) return;
+    try {
+      updateReportSummary(editingReport.id, editSummary);
+      showToast('Report summary updated successfully.', 'success');
+      setShowEditModal(false);
+      setEditingReport(null);
+      if (selectedReport && selectedReport.id === editingReport.id) {
+        setSelectedReport((prev: any) => ({ ...prev, resultSummary: editSummary }));
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update report summary.', 'error');
+    }
   };
 
   const handleApprove = async () => {
@@ -187,18 +206,32 @@ export function LabReportApprovalPage() {
                 render: (row) => (
                   <div className="flex gap-2">
                     {row.status === 'Pending Approval' ? (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setSelectedReport(row);
-                          setReviewerName(row.doctorName || 'Dr. Alexander Ross');
-                          setShowReviewModal(true);
-                        }}
-                        className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
-                      >
-                        <FileSignature size={10} className="mr-1" />
-                        Verify
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setSelectedReport(row);
+                            setReviewerName(row.doctorName || 'Dr. Alexander Ross');
+                            setShowReviewModal(true);
+                          }}
+                          className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
+                        >
+                          <FileSignature size={10} className="mr-1" />
+                          Verify
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setEditingReport(row);
+                            setEditSummary(row.resultSummary);
+                            setShowEditModal(true);
+                          }}
+                          className="bg-amber-500 hover:bg-amber-600 text-white text-[9px] h-6 px-2.5 font-bold"
+                        >
+                          <Edit size={10} className="mr-1" />
+                          Edit
+                        </Button>
+                      </>
                     ) : (
                       <>
                         <button
@@ -320,6 +353,19 @@ export function LabReportApprovalPage() {
                       <Button
                         variant="outline"
                         size="sm"
+                        onClick={() => {
+                          setEditingReport(selectedReport);
+                          setEditSummary(selectedReport.resultSummary);
+                          setShowEditModal(true);
+                        }}
+                        className="text-amber-400 border-amber-500/20 hover:bg-amber-500/5 font-bold"
+                      >
+                        <Edit size={14} className="mr-1" />
+                        Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => setShowRejectModal(true)}
                         className="text-rose-400 border-rose-500/20 hover:bg-rose-500/5 font-bold"
                       >
@@ -401,6 +447,61 @@ export function LabReportApprovalPage() {
                   Reject
                 </Button>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Report Summary Modal */}
+      <AnimatePresence>
+        {showEditModal && editingReport && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl p-5 space-y-4 shadow-2xl"
+            >
+              <div className="flex gap-2.5 items-start text-xs">
+                <div className="p-2 bg-amber-500/10 text-amber-500 rounded-lg shrink-0">
+                  <Edit size={18} />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-white">Edit Diagnostic Summary</h4>
+                  <p className="text-slate-400 mt-1">Modify the results for Report {editingReport.id}.</p>
+                </div>
+              </div>
+
+              <form onSubmit={handleSaveEdit} className="space-y-4">
+                <div className="space-y-1 text-xs">
+                  <label className="text-[9px] font-semibold text-slate-400">Result Summary *</label>
+                  <textarea
+                    className="w-full min-h-[120px] rounded-lg bg-white/5 border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    placeholder="Enter diagnostic summary..."
+                    value={editSummary}
+                    onChange={(e) => setEditSummary(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 text-xs">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowEditModal(false);
+                      setEditingReport(null);
+                    }}
+                    className="text-slate-300 border-white/10 hover:bg-white/5"
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
+                    Save Changes
+                  </Button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}
