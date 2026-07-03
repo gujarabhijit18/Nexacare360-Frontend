@@ -41,8 +41,27 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ''
   );
 
-  const tax = Number(item.tax ?? item.tax_amount ?? item.taxAmount ?? 0);
-  const discount = Number(item.discount ?? item.discount_amount ?? item.discountAmount ?? 0);
+  let tax = Number(item.tax ?? item.tax_amount ?? item.taxAmount ?? 0);
+  if (tax === 0) {
+    const taxItem = items.find(
+      (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'tax' ||
+             String(i.description ?? '').toLowerCase() === 'tax'
+    );
+    if (taxItem) {
+      tax = Number(taxItem.unit_price ?? taxItem.unitPrice ?? 0) * Number(taxItem.quantity ?? 1);
+    }
+  }
+
+  let discount = Number(item.discount ?? item.discount_amount ?? item.discountAmount ?? 0);
+  if (discount === 0) {
+    const discountItem = items.find(
+      (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'discount' ||
+             String(i.description ?? '').toLowerCase() === 'discount'
+    );
+    if (discountItem) {
+      discount = Number(discountItem.unit_price ?? discountItem.unitPrice ?? 0) * Number(discountItem.quantity ?? 1);
+    }
+  }
 
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
@@ -93,7 +112,11 @@ export async function fetchBillSummary(billId: string): Promise<BillSummaryDetai
       const base = mapApiBillToReceptionBill(item);
       const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
       const additionalCharges = items
-        .filter((i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() !== 'consultation')
+        .filter((i) => {
+          const type = String(i.item_type ?? i.itemType ?? '').toLowerCase();
+          const desc = String(i.description ?? '').toLowerCase();
+          return type !== 'consultation' && type !== 'tax' && desc !== 'tax' && type !== 'discount' && desc !== 'discount';
+        })
         .map((i) => ({
           description: String(i.description ?? 'Charge'),
           amount: Number(i.unit_price ?? i.unitPrice ?? 0) * Number(i.quantity ?? 1),
@@ -125,6 +148,7 @@ export async function generateBillSummary(payload: {
   const total = fee + tax - discount;
 
   const discountPercent = fee > 0 ? (discount / fee) * 100 : 0;
+  const gstRate = fee > 0 ? (tax / fee) * 100 : 0;
   const today = new Date().toISOString().split('T')[0];
 
   try {
@@ -142,29 +166,22 @@ export async function generateBillSummary(payload: {
       discountPercent: discountPercent,
       discount_amount: discount,
       discountAmount: discount,
-      gst_rate: 0,
-      gstRate: 0,
+      tax: tax,
+      tax_amount: tax,
+      taxAmount: tax,
+      gst_rate: gstRate,
+      gstRate: gstRate,
       items: [
         {
           description: 'Consultation Fee',
           quantity: 1,
           unit_price: fee,
           unitPrice: fee,
-          gst_rate: 0,
-          gstRate: 0,
+          gst_rate: gstRate,
+          gstRate: gstRate,
           item_type: 'consultation',
           itemType: 'consultation',
         },
-        ...(tax > 0 ? [{
-          description: 'Tax',
-          quantity: 1,
-          unit_price: tax,
-          unitPrice: tax,
-          gst_rate: 0,
-          gstRate: 0,
-          item_type: 'tax',
-          itemType: 'tax',
-        }] : []),
       ],
       notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
       payment_status: 'Pending',
