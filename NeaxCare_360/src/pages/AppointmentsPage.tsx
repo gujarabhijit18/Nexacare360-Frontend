@@ -36,6 +36,7 @@ import {
   listDoctorsApi,
   getPatientByIdApi,
   getDoctorByIdApi,
+  listPublicDoctorsApi,
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
@@ -556,6 +557,65 @@ export const AppointmentsPage: React.FC = () => {
         formattedTime = "11:00:00";
       } else if (formattedTime.split(':').length === 2) {
         formattedTime = `${formattedTime}:00`;
+      }
+
+      // Check Doctor Availability
+      const doctorIdStr = String(selectedApptDetails.doctorId || '');
+      if (doctorIdStr) {
+        const doctorsRes = await listPublicDoctorsApi({ date: rescheduleDate });
+        const publicDoctors = Array.isArray(doctorsRes?.data) ? doctorsRes.data : [];
+        const matchedDoc = publicDoctors.find((d: any) => String(d.id) === doctorIdStr);
+
+        const doctorFromDb = dbDoctors.find((d) => String(d.id) === doctorIdStr);
+        if (!matchedDoc || doctorFromDb?.availability_status === 'on_leave') {
+          showStatus("Doctor not available on selected date and time slot.", "error");
+          setLoading(false);
+          return;
+        }
+
+        const normalizeSlot = (timeStr: string): string => {
+          if (!timeStr) return '';
+          const parts = timeStr.split(':');
+          if (parts.length >= 2) {
+            return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`;
+          }
+          return timeStr.trim();
+        };
+
+        const normalizedInputTime = formattedTime.slice(0, 5);
+        const rawSlots: string[] = Array.isArray(matchedDoc.availability_slots) ? matchedDoc.availability_slots : [];
+        const hasSlotInAvailability = rawSlots.some(slot => normalizeSlot(slot) === normalizedInputTime);
+
+        if (!hasSlotInAvailability) {
+          showStatus("Doctor not available on selected date and time slot.", "error");
+          setLoading(false);
+          return;
+        }
+
+        // Check if slot is already booked by another appointment
+        const doctorName = matchedDoc.name 
+          ? (matchedDoc.name.toLowerCase().startsWith('dr.') ? matchedDoc.name : `Dr. ${matchedDoc.name}`)
+          : selectedApptDetails.doctorName;
+
+        const allAppointments = contextAppointments || appointmentsList || [];
+        const isAlreadyBooked = allAppointments.some((appt) => {
+          if (String(appt.id) === String(apptId)) return false;
+          const sameDoctor =
+            String(appt.doctorId) === doctorIdStr ||
+            (doctorName && appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
+          return (
+            sameDoctor &&
+            appt.date === rescheduleDate &&
+            normalizeSlot(appt.time) === normalizedInputTime &&
+            appt.status !== 'Cancelled'
+          );
+        });
+
+        if (isAlreadyBooked) {
+          showStatus("Doctor not available on selected date and time slot.", "error");
+          setLoading(false);
+          return;
+        }
       }
 
       const res = await rescheduleAppointmentApi({
@@ -1557,7 +1617,7 @@ export const AppointmentsPage: React.FC = () => {
               {selectedApptDetails.symptoms && (
                 <div className="p-3 rounded-xl border bg-rose-50/20 border-rose-100">
                   <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">Symptoms</span>
-                  <p className="text-[10px] leading-relaxed font-sans text-slate-700">
+                  <p className="text-[10px] leading-relaxed font-sans text-slate-700 break-words">
                     {selectedApptDetails.symptoms}
                   </p>
                 </div>
@@ -1565,7 +1625,7 @@ export const AppointmentsPage: React.FC = () => {
 
               <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                 <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
-                <p className="text-[10px] leading-relaxed font-sans text-slate-600">
+                <p className="text-[10px] leading-relaxed font-sans text-slate-600 break-words">
                   {reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")}
                 </p>
               </div>
@@ -1600,13 +1660,13 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               )}
 
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="grid grid-cols-2 gap-2 pt-1">
                 {canConfirmVisit &&
                   selectedApptDetails.status === 'Scheduled' &&
                   selectedApptDetails.date <= formatDateString(new Date()) && (
                     <button
                       onClick={() => handleConfirm(selectedApptDetails.id)}
-                      className="flex-1 min-w-[100px] py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      className="col-span-2 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
                     >
                       Confirm Visit
                     </button>
@@ -1621,7 +1681,7 @@ export const AppointmentsPage: React.FC = () => {
                         setRescheduleNotes(selectedApptDetails.notes);
                         setShowRescheduleModal(true);
                       }}
-                      className="flex-1 min-w-[100px] py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      className="py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
                     >
                       Reschedule
                     </button>
@@ -1630,7 +1690,7 @@ export const AppointmentsPage: React.FC = () => {
                         setCancelReason('');
                         setShowCancelModal(true);
                       }}
-                      className="flex-1 min-w-[100px] py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      className="py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
                     >
                       Cancel
                     </button>
@@ -1642,7 +1702,7 @@ export const AppointmentsPage: React.FC = () => {
                     setUpdateNotes(selectedApptDetails.notes);
                     setShowUpdateModal(true);
                   }}
-                  className="flex-1 min-w-[100px] py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                  className="py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
                 >
                   Update Notes
                 </button>
@@ -1652,14 +1712,14 @@ export const AppointmentsPage: React.FC = () => {
                     setApptIdToDelete(selectedApptDetails.id);
                     setShowDeleteModal(true);
                   }}
-                  className="flex-1 min-w-[100px] py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer transition-colors"
+                  className="py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer transition-colors"
                 >
                   Delete
                 </button>
 
                 <button
                   onClick={() => setSelectedApptDetails(null)}
-                  className="w-full py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold text-[10px] cursor-pointer transition-colors"
+                  className="col-span-2 py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold text-[10px] cursor-pointer transition-colors"
                 >
                   Close Panel
                 </button>

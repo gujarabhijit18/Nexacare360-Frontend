@@ -872,10 +872,19 @@ export const createStockTransactionApi = async (payload) =>
 
 // INVENTORY - VENDORS
 export const listVendorsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/inventory/vendors", { params }));
+  handleApiRequest(() => api.get("/vendors", { params }));
 
 export const createVendorApi = async (payload) =>
-  handleApiRequest(() => api.post("/inventory/vendors", payload));
+  handleApiRequest(() => api.post("/vendors", payload));
+
+export const getVendorByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/vendors/${id}`));
+
+export const updateVendorApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/vendors/${id}`, payload));
+
+export const deleteVendorApi = async (id) =>
+  handleApiRequest(() => api.delete(`/vendors/${id}`));
 
 // INVENTORY - WAREHOUSES
 export const listWarehousesApi = async (params = {}) =>

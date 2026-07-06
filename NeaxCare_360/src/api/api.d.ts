@@ -1117,6 +1117,9 @@ export declare const createStockTransactionApi: (payload: any) => Promise<ApiRes
 
 export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const getVendorByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
+export declare const updateVendorApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteVendorApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<any>>;

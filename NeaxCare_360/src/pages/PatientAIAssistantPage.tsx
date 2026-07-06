@@ -217,6 +217,45 @@ function normalizeDeptName(name: string): string {
   return name.toLowerCase().trim();
 }
 
+function isSpecialtyRelevantToDepartment(specialtyStr: string, departmentStr: string): boolean {
+  if (!specialtyStr || !departmentStr) return true;
+  const spec = specialtyStr.toLowerCase().trim();
+  const dept = departmentStr.toLowerCase().trim();
+
+  // If specialty contains department, or department contains specialty, it's relevant
+  if (spec.includes(dept) || dept.includes(spec)) return true;
+
+  // Check common mappings
+  if (dept.includes('cardio')) return spec.includes('cardio');
+  if (dept.includes('neuro')) return spec.includes('neuro');
+  if (dept.includes('ortho')) return spec.includes('ortho');
+  if (dept.includes('derm')) return spec.includes('derm') || spec.includes('skin');
+  if (dept.includes('pedia')) return spec.includes('pedia') || spec.includes('child');
+  if (dept.includes('gastro')) return spec.includes('gastro');
+  if (dept.includes('ent')) return spec.includes('ent') || spec.includes('ear') || spec.includes('throat');
+  if (dept.includes('ophthalm')) return spec.includes('eye') || spec.includes('ophthalm');
+  if (dept.includes('urolog')) return spec.includes('urolog');
+  if (dept.includes('nephrolog')) return spec.includes('nephrolog') || spec.includes('kidney');
+  if (dept.includes('pulmonolog')) return spec.includes('pulmonolog') || spec.includes('lung') || spec.includes('chest');
+  if (dept.includes('gynecolog')) return spec.includes('gynecolog') || spec.includes('obstet');
+  if (dept.includes('psychiatr')) return spec.includes('psychiatr') || spec.includes('mental');
+  if (dept.includes('endocrinolog')) return spec.includes('endocrinolog') || spec.includes('diabet') || spec.includes('thyroid');
+  if (dept.includes('oncolog')) return spec.includes('oncolog') || spec.includes('cancer');
+  if (dept.includes('dentist') || dept.includes('dental')) return spec.includes('dent') || spec.includes('dental') || spec.includes('orthodont');
+  if (dept.includes('general') || dept.includes('medicine')) return spec.includes('general') || spec.includes('physician') || spec.includes('practitioner') || spec.includes('medicine');
+  if (dept.includes('patho')) return spec.includes('patho');
+
+  // Check if specialty belongs to another major department
+  const otherDepts = ['cardio', 'neuro', 'ortho', 'derm', 'pedia', 'gastro', 'ent', 'ophthalm', 'urolog', 'nephrolog', 'pulmonolog', 'gynecolog', 'psychiatr', 'endocrinolog', 'oncolog', 'dentist', 'dental', 'general', 'patho'];
+  const matchedOther = otherDepts.find(d => spec.includes(d));
+  if (matchedOther) {
+    const deptMatchesOther = otherDepts.find(d => dept.includes(d));
+    return deptMatchesOther === matchedOther;
+  }
+
+  return true;
+}
+
 function resolveDepartmentId(departments: Department[], departmentName: string): number | null {
   const target = normalizeDeptName(departmentName);
   if (!target || !departments.length) return null;
@@ -858,7 +897,12 @@ export function PatientAIAssistantPage() {
           const activeDoctorsFromApi = res.data.filter((doc: any) => {
             const isActive = doc?.is_active !== false && doc?.active !== false && doc?.isActive !== false;
             const hasAvailability = Array.isArray(doc?.availability_slots) ? doc.availability_slots.length > 0 : true;
-            return isActive && hasAvailability;
+            const matchesDept = !selectedDepartmentId || 
+              Number(doc?.department_id) === Number(selectedDepartmentId) ||
+              (selectedDepartmentLabel && doc?.department && doc.department.toLowerCase().trim() === selectedDepartmentLabel.toLowerCase().trim());
+            const isRelevant = !selectedDepartmentLabel || !doc?.specialty || 
+              isSpecialtyRelevantToDepartment(doc.specialty, selectedDepartmentLabel);
+            return isActive && hasAvailability && matchesDept && isRelevant;
           });
 
           const mapped: PatientDoctor[] = activeDoctorsFromApi.map((doc: any, index: number) => {
