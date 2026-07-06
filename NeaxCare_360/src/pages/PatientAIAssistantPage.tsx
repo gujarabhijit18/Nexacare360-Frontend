@@ -38,7 +38,7 @@ import {
   Compass
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { patientDoctors, PatientDoctor } from '@/data/patientDoctors';
+import { PatientDoctor } from '@/data/patientDoctors';
 import { SymptomMapping } from '@/data/patientSymptoms';
 import { initialAppointments, PatientAppointment } from '@/data/patientAppointments';
 import { initialReminderLogs, ReminderLog } from '@/data/patientReminders';
@@ -50,7 +50,8 @@ import {
   type PortalLang,
 } from '@/locales/patient-ai-assistant';
 import { useApp } from '../context/AppContext';
-import { listPublicDoctorsApi } from '../api/api';
+import { listPublicDoctorsApi, listDepartmentsApi } from '../api/api';
+import type { Department } from '@/api/api';
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
 const PORTAL_FONT_FAMILY = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif";
@@ -212,94 +213,26 @@ function hasWordOrPhraseMatch(input: string, keyword: string): boolean {
   return regex.test(input);
 }
 
-function isDoctorMatch(d: PatientDoctor, department: string): boolean {
-  const docDept = (d.department || '').toLowerCase().trim();
-  const docSpec = (d.specialty || '').toLowerCase().trim();
-  const target = department.toLowerCase().trim();
+function normalizeDeptName(name: string): string {
+  return name.toLowerCase().trim();
+}
 
-  const mappings: Record<string, { depts: string[]; specs: string[] }> = {
-    'urology': {
-      depts: ['urology', 'urologist'],
-      specs: ['urology', 'urologist']
-    },
-    'cardiology': {
-      depts: ['cardiology', 'cardiologist', 'cardio'],
-      specs: ['cardiology', 'cardiologist', 'cardio', 'cardiovascular']
-    },
-    'neurology': {
-      depts: ['neurology', 'neurologist', 'neuro'],
-      specs: ['neurology', 'neurologist', 'neuro']
-    },
-    'dermatology': {
-      depts: ['dermatology', 'dermatologist', 'derma'],
-      specs: ['dermatology', 'dermatologist', 'derma']
-    },
-    'pediatrics': {
-      depts: ['pediatrics', 'pediatric', 'pediatrician', 'pedia'],
-      specs: ['pediatrics', 'pediatric', 'pediatrician', 'pedia']
-    },
-    'orthopedics': {
-      depts: ['orthopedics', 'orthopedic', 'orthopaedic', 'ortho'],
-      specs: ['orthopedics', 'orthopedic', 'orthopaedic', 'ortho']
-    },
-    'general medicine': {
-      depts: ['general', 'general medicine', 'general physician', 'medicine'],
-      specs: ['general', 'general practitioner', 'general physician', 'medicine']
-    },
-    'pulmonology': {
-      depts: ['pulmonology', 'pulmonologist', 'pulmono'],
-      specs: ['pulmonology', 'pulmonologist', 'pulmono', 'asthma']
-    },
-    'ophthalmology': {
-      depts: ['ophthalmology', 'ophthalmologist', 'eye'],
-      specs: ['ophthalmology', 'ophthalmologist', 'eye']
-    },
-    'ent': {
-      depts: ['ent', 'ear', 'nose', 'throat'],
-      specs: ['ent', 'ear', 'nose', 'throat']
-    },
-    'dentistry': {
-      depts: ['dentistry', 'dentist', 'dental'],
-      specs: ['dentistry', 'dentist', 'dental']
-    },
-    'gynecology': {
-      depts: ['gynecology', 'gynecologist', 'obstetrics'],
-      specs: ['gynecology', 'gynecologist', 'obstetrics']
-    },
-    'gastroenterology': {
-      depts: ['gastroenterology', 'gastroenterologist', 'gastro'],
-      specs: ['gastroenterology', 'gastroenterologist', 'gastro']
-    },
-    'nephrology': {
-      depts: ['nephrology', 'nephrologist'],
-      specs: ['nephrology', 'nephrologist']
-    },
-    'psychiatry': {
-      depts: ['psychiatry', 'psychiatrist'],
-      specs: ['psychiatry', 'psychiatrist']
-    },
-    'endocrinology': {
-      depts: ['endocrinology', 'endocrinologist'],
-      specs: ['endocrinology', 'endocrinologist']
-    },
-    'oncology': {
-      depts: ['oncology', 'oncologist'],
-      specs: ['oncology', 'oncologist']
-    },
-    'emergency medicine': {
-      depts: ['emergency', 'trauma'],
-      specs: ['emergency', 'trauma']
-    }
-  };
+function resolveDepartmentId(departments: Department[], departmentName: string): number | null {
+  const target = normalizeDeptName(departmentName);
+  if (!target || !departments.length) return null;
+  const match = departments.find((d) => normalizeDeptName(d.department_name) === target);
+  return match?.department_id ?? null;
+}
 
-  const map = mappings[target];
-  if (map) {
-    const deptMatch = map.depts.some(kw => docDept.includes(kw));
-    const specMatch = map.specs.some(kw => docSpec.includes(kw));
-    return deptMatch || specMatch;
-  }
+function resolveDepartmentLabel(departments: Department[], departmentId: number): string {
+  const match = departments.find((d) => d.department_id === departmentId);
+  return match?.department_name ?? '';
+}
 
-  return docDept.includes(target) || docSpec.includes(target) || target.includes(docDept) || target.includes(docSpec);
+function getDefaultBookingDate(): string {
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  return tomorrow.toISOString().split('T')[0];
 }
 
 function isDoctorActiveAndAvailable(d: PatientDoctor): boolean {
@@ -348,49 +281,51 @@ function matchRuleFromSymptoms(symptomsText: string): SymptomRule | null {
   return scored[0].rule;
 }
 
-function toSymptomMapping(rule: SymptomRule | null, symptomsText: string, doctorsList: PatientDoctor[]): SymptomMapping | null {
+function toSymptomMapping(
+  rule: SymptomRule | null,
+  symptomsText: string,
+  doctorsList: PatientDoctor[] = []
+): SymptomMapping | null {
   if (!rule) return null;
-  const suggestionDoctor = doctorsList.find((d) => isDoctorMatch(d, rule.department));
+  const suggestionDoctor = doctorsList.find((d) => isDoctorActiveAndAvailable(d)) ?? doctorsList[0];
   return {
     keywords: rule.keywords,
     department: rule.department,
     specialty: rule.specialty,
     urgency: rule.urgency,
     confidenceScore: 90,
-    explanation: `Symptoms mapped to ${rule.department} using specialization keywords and synonym matching.`,
-    suggestedDoctorId: suggestionDoctor?.id || 'pdoc-2',
-    alternativeDoctorId: suggestionDoctor?.id || 'pdoc-2',
-    slots: suggestionDoctor?.availability || ['10:00 AM'],
+    explanation: `Symptoms mapped to ${rule.department}.`,
+    suggestedDoctorId: suggestionDoctor?.id || '',
+    alternativeDoctorId: suggestionDoctor?.id || '',
+    slots: suggestionDoctor?.availability || [],
     insights: [`Primary symptom cluster indicates ${rule.department}.`, `Only doctors from ${rule.department} are recommended.`]
   };
 }
 
-function getDoctorsForSymptomType(symptomKey: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping | null } {
+function getSymptomDepartmentResolution(symptomKey: string): { mapping: SymptomMapping | null; departmentName: string | null } {
   const department = SYMPTOM_TYPE_TO_DEPARTMENT[symptomKey];
   if (!department) {
-    return { doctors: [], mapping: null };
+    return { mapping: null, departmentName: null };
   }
   const rule = SYMPTOM_RULES.find((r) => normalizeSymptomText(r.department) === normalizeSymptomText(department));
   if (!rule) {
-    return { doctors: [], mapping: null };
+    return { mapping: null, departmentName: null };
   }
-  const mapping = toSymptomMapping(rule, symptomKey, doctorsList);
-  const doctors = doctorsList.filter(
-    (d) => isDoctorActiveAndAvailable(d) && isDoctorMatch(d, rule.department)
-  );
-  return { doctors, mapping };
+  return {
+    mapping: toSymptomMapping(rule, symptomKey),
+    departmentName: rule.department,
+  };
 }
 
-function getDoctorsForManualSymptom(symptomsText: string, doctorsList: PatientDoctor[]): { doctors: PatientDoctor[]; mapping: SymptomMapping | null } {
+function getManualSymptomDepartmentResolution(symptomsText: string): { mapping: SymptomMapping | null; departmentName: string | null } {
   const matchedRule = matchRuleFromSymptoms(symptomsText);
   if (!matchedRule) {
-    return { doctors: [], mapping: null };
+    return { mapping: null, departmentName: null };
   }
-  const mapping = toSymptomMapping(matchedRule, symptomsText, doctorsList);
-  const doctors = doctorsList.filter(
-    (d) => isDoctorActiveAndAvailable(d) && isDoctorMatch(d, matchedRule.department)
-  );
-  return { doctors, mapping };
+  return {
+    mapping: toSymptomMapping(matchedRule, symptomsText),
+    departmentName: matchedRule.department,
+  };
 }
 
 function getNextWeekdays(count = 7): string[] {
@@ -598,27 +533,6 @@ function LanguageDropdown({
   );
 }
 
-const DEPARTMENTS_LIST = [
-  { key: 'cardiology', label: 'Cardiology' },
-  { key: 'general', label: 'General Medicine' },
-  { key: 'neurology', label: 'Neurology' },
-  { key: 'orthopedics', label: 'Orthopedics' },
-  { key: 'dermatology', label: 'Dermatology' },
-  { key: 'pediatrics', label: 'Pediatrics' },
-  { key: 'ent', label: 'ENT' },
-  { key: 'ophthalmology', label: 'Ophthalmology' },
-  { key: 'gastroenterology', label: 'Gastroenterology' },
-  { key: 'urology', label: 'Urology' },
-  { key: 'nephrology', label: 'Nephrology' },
-  { key: 'pulmonology', label: 'Pulmonology' },
-  { key: 'gynecology', label: 'Gynecology' },
-  { key: 'psychiatry', label: 'Psychiatry' },
-  { key: 'endocrinology', label: 'Endocrinology' },
-  { key: 'oncology', label: 'Oncology' },
-  { key: 'dentistry', label: 'Dentistry' },
-  { key: 'emergency', label: 'Emergency Medicine' }
-];
-
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
   const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment, patients, addPatient } = useApp();
@@ -765,9 +679,14 @@ export function PatientAIAssistantPage() {
   const [isBooking, setIsBooking] = useState(false);
 
   const [apiDoctors, setApiDoctors] = useState<PatientDoctor[]>([]);
+  const [apiDepartments, setApiDepartments] = useState<Department[]>([]);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<number | null>(null);
+  const [selectedDepartmentLabel, setSelectedDepartmentLabel] = useState('');
+  const [departmentSelectionMode, setDepartmentSelectionMode] = useState<'auto' | 'manual'>('auto');
+  const [doctorsLoading, setDoctorsLoading] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const activeDoctors = apiDoctors;
-  const quickDoctorsSource = apiDoctors.length > 0 ? apiDoctors : patientDoctors;
+  const quickDoctorsSource = apiDoctors;
 
   const simpleWeekdayDates = getNextWeekdays(7);
   const simpleSelectedDoctor = quickDoctorsSource.find((d) => d.id === simpleSelectedDoctorId);
@@ -850,15 +769,48 @@ export function PatientAIAssistantPage() {
     ]);
   }, [lang]);
 
-  // Load public doctors from API dynamically based on selected date & mode
   useEffect(() => {
-    const fetchDoctors = async () => {
+    (async () => {
       try {
-        const activeDate = bookingMode === 'quick' ? simpleBookingDate : bookingDate;
-        const params: Record<string, string> = {};
-        if (activeDate) {
-          params.date = activeDate;
-        }
+        const res = await listDepartmentsApi({ page: 1, size: 100 });
+        const items = res?.data?.items ?? [];
+        setApiDepartments(items);
+      } catch {
+        setApiDepartments([]);
+      }
+    })();
+  }, []);
+
+  const selectDepartmentById = (deptId: number, mode: 'auto' | 'manual' = 'manual') => {
+    const dept = apiDepartments.find((d) => d.department_id === deptId);
+    if (!dept) return;
+    setDepartmentSelectionMode(mode);
+    setSelectedDepartmentId(dept.department_id);
+    setSelectedDepartmentLabel(dept.department_name);
+    setSimpleSelectedDoctorId('');
+    setSelectedDoctorId('');
+    setSimpleSelectedSlot('');
+    setSelectedSlot('');
+  };
+
+  // Load public doctors from API filtered by department_id and date
+  useEffect(() => {
+    if (!selectedDepartmentId) {
+      setApiDoctors([]);
+      setSimpleRelatedDoctors([]);
+      return;
+    }
+
+    const fetchDoctors = async () => {
+      setDoctorsLoading(true);
+      try {
+        const activeDate = bookingMode === 'quick'
+          ? (simpleBookingDate || getDefaultBookingDate())
+          : (bookingDate || getDefaultBookingDate());
+        const params = {
+          date: activeDate,
+          department_id: selectedDepartmentId,
+        };
 
         const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
@@ -956,6 +908,7 @@ export function PatientAIAssistantPage() {
               name: doc.name,
               specialty: doc.specialty || 'General Physician',
               department: doc.department || 'General Medicine',
+              departmentId: doc.department_id,
               experience: typeof doc.experience === 'number'
                 ? `${doc.experience} years`
                 : (doc.experience ? (String(doc.experience).toLowerCase().includes('years') ? doc.experience : `${doc.experience} years`) : '5 years'),
@@ -971,16 +924,21 @@ export function PatientAIAssistantPage() {
             };
           });
           setApiDoctors(mapped);
+          setSimpleRelatedDoctors(mapped);
         } else {
           setApiDoctors([]);
+          setSimpleRelatedDoctors([]);
         }
       } catch (err) {
         console.error('Failed to load public doctors from API:', err);
         setApiDoctors([]);
+        setSimpleRelatedDoctors([]);
+      } finally {
+        setDoctorsLoading(false);
       }
     };
     fetchDoctors();
-  }, [simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
+  }, [selectedDepartmentId, simpleBookingDate, bookingDate, bookingMode, refreshTrigger]);
 
   // Keep selected slots in sync with the new fetched availabilities
   useEffect(() => {
@@ -1006,36 +964,60 @@ export function PatientAIAssistantPage() {
   }, [apiDoctors, simpleSelectedDoctorId, simpleBookingDate, appointments]);
 
   useEffect(() => {
+    if (departmentSelectionMode === 'manual') return;
+
     if (!simpleSymptomManual.trim() && !simpleSymptomType) {
+      setSelectedDepartmentId(null);
+      setSelectedDepartmentLabel('');
       setSimpleSelectedDoctorId('');
       setSimpleRelatedDoctors([]);
       setSimpleMapping(null);
+      return;
     }
-  }, [simpleSymptomManual, simpleSymptomType]);
 
-  useEffect(() => {
     const symptomText = simpleSymptomManual.trim();
-    if (!symptomText && !simpleSymptomType) return;
+    const resolution = symptomText
+      ? getManualSymptomDepartmentResolution(symptomText)
+      : getSymptomDepartmentResolution(simpleSymptomType || 'general');
 
-    const { doctors, mapping } = symptomText
-      ? getDoctorsForManualSymptom(symptomText, quickDoctorsSource)
-      : getDoctorsForSymptomType(simpleSymptomType || 'general', quickDoctorsSource);
+    setSimpleMapping(resolution.mapping);
 
-    setSimpleRelatedDoctors(doctors);
-    setSimpleMapping(mapping);
-    setSimpleSelectedDoctorId((prev) => (
-      prev && doctors.some((d) => d.id === prev) ? prev : ''
-    ));
-  }, [simpleSymptomManual, simpleSymptomType, quickDoctorsSource]);
+    if (resolution.departmentName) {
+      const deptId = resolveDepartmentId(apiDepartments, resolution.departmentName);
+      setSelectedDepartmentId(deptId);
+      setSelectedDepartmentLabel(
+        deptId ? resolveDepartmentLabel(apiDepartments, deptId) : resolution.departmentName
+      );
+    } else {
+      setSelectedDepartmentId(null);
+      setSelectedDepartmentLabel('');
+    }
+    setSimpleSelectedDoctorId('');
+  }, [simpleSymptomManual, simpleSymptomType, apiDepartments, departmentSelectionMode]);
 
   useEffect(() => {
-    if (!analysisResult || !symptomsInput.trim()) return;
-    const related = getDoctorsForManualSymptom(symptomsInput.trim(), quickDoctorsSource).doctors;
-    if (!related.length) return;
-    if (!related.some((d) => d.id === selectedDoctorId)) {
-      setSelectedDoctorId(related[0].id);
+    if (!analysisResult) return;
+
+    const deptId = analysisResult.department_id
+      ?? (analysisResult.department
+        ? resolveDepartmentId(apiDepartments, analysisResult.department)
+        : null);
+
+    if (deptId) {
+      setSelectedDepartmentId(deptId);
+      setSelectedDepartmentLabel(resolveDepartmentLabel(apiDepartments, deptId));
     }
-  }, [analysisResult, symptomsInput, quickDoctorsSource, selectedDoctorId]);
+  }, [analysisResult, apiDepartments]);
+
+  useEffect(() => {
+    if (bookingMode !== 'advanced' || !analysisResult || doctorsLoading) return;
+    if (apiDoctors.length === 0) return;
+    if (!selectedDoctorId || !apiDoctors.some((d) => d.id === selectedDoctorId)) {
+      const suggested = analysisResult.suggestedDoctorId;
+      const match = suggested ? apiDoctors.find((d) => d.id === suggested) : undefined;
+      setSelectedDoctorId(match ? match.id : apiDoctors[0].id);
+    }
+  }, [apiDoctors, analysisResult, selectedDoctorId, bookingMode, doctorsLoading]);
 
   useEffect(() => {
     let doc = activeDoctors.find((d) => d.id === selectedDoctorId);
@@ -1143,6 +1125,7 @@ export function PatientAIAssistantPage() {
         confidenceScore: Math.round((data.confidence_score || 0.85) * 100),
         specialty: data.specialty || 'General Practitioner',
         department: data.department || 'General Medicine',
+        department_id: data.department_id ?? null,
         suggestedDoctorId: `pdoc-${data.suggested_doctor_id}`,
         suggestedDoctorName: data.suggested_doctor_name || 'Dr. Radhika Sawala',
         explanation: data.insights || 'Symptom analysis completed successfully.',
@@ -1431,6 +1414,9 @@ export function PatientAIAssistantPage() {
     setSimpleSelectedSlot('');
     setSimpleRelatedDoctors([]);
     setSimpleMapping(null);
+    setSelectedDepartmentId(null);
+    setSelectedDepartmentLabel('');
+    setDepartmentSelectionMode('auto');
   };
 
   const handleSimpleNext = () => {
@@ -1451,11 +1437,11 @@ export function PatientAIAssistantPage() {
     if (simpleStep === 2) {
       const manual = simpleSymptomManual.trim();
       if (!simpleSymptomType && !manual) return;
-      const { doctors, mapping } = manual
-        ? getDoctorsForManualSymptom(manual, quickDoctorsSource)
-        : getDoctorsForSymptomType(simpleSymptomType || 'general', quickDoctorsSource);
-      setSimpleRelatedDoctors(doctors);
-      setSimpleMapping(mapping);
+      const resolution = manual
+        ? getManualSymptomDepartmentResolution(manual)
+        : getSymptomDepartmentResolution(simpleSymptomType || 'general');
+      if (!resolution.mapping && !resolution.departmentName) return;
+      setSimpleMapping(resolution.mapping);
       setSimpleSelectedDoctorId('');
       setSimpleStep(3);
       return;
@@ -2138,6 +2124,7 @@ export function PatientAIAssistantPage() {
                         value={simpleSymptomManual}
                         onChange={(e) => {
                           setSimpleSymptomManual(e.target.value);
+                          setDepartmentSelectionMode('auto');
                           if (e.target.value.trim()) setSimpleSymptomType('');
                         }}
                         placeholder={copy.simpleBooking.manualSymptomPlaceholder}
@@ -2148,7 +2135,7 @@ export function PatientAIAssistantPage() {
                           <button
                             key={opt.key}
                             type="button"
-                            onClick={() => { setSimpleSymptomType(opt.key); setSimpleSymptomManual(''); }}
+                            onClick={() => { setDepartmentSelectionMode('auto'); setSimpleSymptomType(opt.key); setSimpleSymptomManual(''); }}
                             className={`px-3 py-1.5 rounded-lg border text-sm font-semibold transition-all ${simpleSymptomType === opt.key
                               ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
                               : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300'
@@ -2178,8 +2165,11 @@ export function PatientAIAssistantPage() {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setDepartmentSelectionMode('auto');
                                   setSimpleSymptomManual('');
                                   setSimpleSymptomType('');
+                                  setSelectedDepartmentId(null);
+                                  setSelectedDepartmentLabel('');
                                 }}
                                 className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-bold text-rose-700 hover:bg-rose-100/50 transition-all shadow-sm"
                               >
@@ -2187,15 +2177,30 @@ export function PatientAIAssistantPage() {
                               </button>
                               <select
                                 onChange={(e) => {
-                                  setSimpleSymptomType(e.target.value);
-                                  setSimpleSymptomManual('');
+                                  const deptId = Number(e.target.value);
+                                  if (!deptId) return;
+                                  const dept = apiDepartments.find((d) => d.department_id === deptId);
+                                  if (!dept) return;
+                                  selectDepartmentById(deptId, 'manual');
+                                  setSimpleMapping({
+                                    keywords: [],
+                                    department: dept.department_name,
+                                    specialty: dept.department_name,
+                                    urgency: 'Medium',
+                                    confidenceScore: 100,
+                                    explanation: `Manually selected ${dept.department_name} department.`,
+                                    suggestedDoctorId: '',
+                                    alternativeDoctorId: '',
+                                    slots: [],
+                                    insights: [`User manually selected ${dept.department_name} specialty.`],
+                                  });
                                 }}
                                 className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-extrabold text-rose-800 focus:outline-none focus:ring-1 focus:ring-rose-500 shadow-sm"
                                 value=""
                               >
                                 <option value="" disabled>Select Specialization Manually</option>
-                                {DEPARTMENTS_LIST.map((dept) => (
-                                  <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                {apiDepartments.map((dept) => (
+                                  <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
                                 ))}
                               </select>
                             </div>
@@ -2206,15 +2211,30 @@ export function PatientAIAssistantPage() {
                       if (docList.length === 0) {
                         return (
                           <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4 space-y-3">
-                            <p className="text-sm text-amber-800 font-semibold leading-relaxed">
-                              No {simpleMapping.specialty || 'specialists'} are currently available for the selected symptoms. Please try again later or contact the hospital for assistance.
-                            </p>
+                            {selectedDepartmentLabel && (
+                              <p className="text-sm font-semibold text-emerald-800">
+                                Showing Doctors for: {selectedDepartmentLabel}
+                              </p>
+                            )}
+                            {doctorsLoading ? (
+                              <div className="flex items-center gap-2 text-sm text-slate-600">
+                                <RefreshCw className="h-4 w-4 animate-spin" />
+                                Loading doctors...
+                              </div>
+                            ) : (
+                              <p className="text-sm text-amber-800 font-semibold leading-relaxed">
+                                No doctors available in this department for the selected date. Please try again later or contact the hospital for assistance.
+                              </p>
+                            )}
                             <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
                               <button
                                 type="button"
                                 onClick={() => {
+                                  setDepartmentSelectionMode('auto');
                                   setSimpleSymptomManual('');
                                   setSimpleSymptomType('');
+                                  setSelectedDepartmentId(null);
+                                  setSelectedDepartmentLabel('');
                                 }}
                                 className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-bold text-amber-700 hover:bg-amber-100/50 transition-all shadow-sm"
                               >
@@ -2222,15 +2242,30 @@ export function PatientAIAssistantPage() {
                               </button>
                               <select
                                 onChange={(e) => {
-                                  setSimpleSymptomType(e.target.value);
-                                  setSimpleSymptomManual('');
+                                  const deptId = Number(e.target.value);
+                                  if (!deptId) return;
+                                  const dept = apiDepartments.find((d) => d.department_id === deptId);
+                                  if (!dept) return;
+                                  selectDepartmentById(deptId, 'manual');
+                                  setSimpleMapping({
+                                    keywords: [],
+                                    department: dept.department_name,
+                                    specialty: dept.department_name,
+                                    urgency: 'Medium',
+                                    confidenceScore: 100,
+                                    explanation: `Manually selected ${dept.department_name} department.`,
+                                    suggestedDoctorId: '',
+                                    alternativeDoctorId: '',
+                                    slots: [],
+                                    insights: [`User manually selected ${dept.department_name} specialty.`],
+                                  });
                                 }}
                                 className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-extrabold text-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-sm"
                                 value=""
                               >
                                 <option value="" disabled>Select Specialization Manually</option>
-                                {DEPARTMENTS_LIST.map((dept) => (
-                                  <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                {apiDepartments.map((dept) => (
+                                  <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
                                 ))}
                               </select>
                               <a
@@ -2246,6 +2281,17 @@ export function PatientAIAssistantPage() {
 
                       return (
                         <div className="space-y-2">
+                          {selectedDepartmentLabel && (
+                            <p className="text-sm font-semibold text-emerald-800">
+                              Showing Doctors for: {selectedDepartmentLabel}
+                            </p>
+                          )}
+                          {doctorsLoading && (
+                            <div className="flex items-center gap-2 text-sm text-slate-600">
+                              <RefreshCw className="h-4 w-4 animate-spin" />
+                              Loading doctors...
+                            </div>
+                          )}
                           <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
                             {copy.simpleBooking.selectDoctor}
                           </label>
@@ -2667,29 +2713,29 @@ export function PatientAIAssistantPage() {
 
                             {/* Recommendation Doctor Card */}
                             {(() => {
-                              // Keep doctor mapping consistent with quick booking for same symptom text.
-                              const manualMappingResult = getDoctorsForManualSymptom(symptomsInput.trim(), quickDoctorsSource);
-                              const symptomBasedDoctors = manualMappingResult.doctors;
+                              const manualMappingResult = symptomsInput.trim()
+                                ? getManualSymptomDepartmentResolution(symptomsInput.trim())
+                                : { mapping: null, departmentName: null };
                               const localMapping = manualMappingResult.mapping;
+                              const hasDepartmentContext = Boolean(
+                                selectedDepartmentId || analysisResult?.department || analysisResult?.department_id
+                              );
+                              const relatedDoctorsList = apiDoctors;
 
-                              let relatedDoctorsList = symptomBasedDoctors;
-
-                              let matchedDoc = relatedDoctorsList.find(d => d.id === selectedDoctorId);
-                              if (!matchedDoc && analysisResult && analysisResult.suggestedDoctorId) {
-                                matchedDoc = relatedDoctorsList.find(d =>
+                              let matchedDoc = relatedDoctorsList.find((d) => d.id === selectedDoctorId);
+                              if (!matchedDoc && analysisResult?.suggestedDoctorId) {
+                                matchedDoc = relatedDoctorsList.find((d) =>
                                   d.id === analysisResult.suggestedDoctorId ||
-                                  d.name.toLowerCase().includes(analysisResult.suggestedDoctorName.replace("Dr. ", "").trim().toLowerCase())
+                                  d.name.toLowerCase().includes(
+                                    (analysisResult.suggestedDoctorName || '').replace('Dr. ', '').trim().toLowerCase()
+                                  )
                                 );
                               }
                               if (!matchedDoc) {
                                 matchedDoc = relatedDoctorsList[0];
                               }
 
-                              if (matchedDoc && !relatedDoctorsList.some(d => d.id === matchedDoc.id)) {
-                                relatedDoctorsList = [matchedDoc, ...relatedDoctorsList];
-                              }
-
-                              if (!localMapping) {
+                              if (!localMapping && !hasDepartmentContext) {
                                  return (
                                    <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3 text-rose-900">
                                      <p className="text-sm font-semibold leading-relaxed">
@@ -2701,6 +2747,8 @@ export function PatientAIAssistantPage() {
                                          onClick={() => {
                                            setSymptomsInput('');
                                            setAnalysisResult(null);
+                                           setSelectedDepartmentId(null);
+                                           setSelectedDepartmentLabel('');
                                          }}
                                          className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-bold text-rose-700 hover:bg-rose-100/50 transition-all shadow-sm"
                                        >
@@ -2708,18 +2756,21 @@ export function PatientAIAssistantPage() {
                                        </button>
                                        <select
                                          onChange={(e) => {
-                                           const deptKey = e.target.value;
-                                           const deptLabel = DEPARTMENTS_LIST.find(d => d.key === deptKey)?.label || 'General Medicine';
-                                           setSymptomsInput(deptLabel);
+                                           const deptId = Number(e.target.value);
+                                           if (!deptId) return;
+                                           const dept = apiDepartments.find((d) => d.department_id === deptId);
+                                           if (!dept) return;
+                                           selectDepartmentById(deptId, 'manual');
                                            setAnalysisResult({
                                              urgency: 'Medium',
                                              confidenceScore: 100,
-                                             specialty: deptLabel,
-                                             department: deptLabel,
+                                             specialty: dept.department_name,
+                                             department: dept.department_name,
+                                             department_id: dept.department_id,
                                              suggestedDoctorId: '',
                                              suggestedDoctorName: '',
-                                             explanation: `Manually selected ${deptLabel} department.`,
-                                             insights: [`User manually selected ${deptLabel} specialty.`],
+                                             explanation: `Manually selected ${dept.department_name} department.`,
+                                             insights: [`User manually selected ${dept.department_name} specialty.`],
                                              available_slots: []
                                            });
                                          }}
@@ -2727,8 +2778,8 @@ export function PatientAIAssistantPage() {
                                          value=""
                                        >
                                          <option value="" disabled>Select Specialization Manually</option>
-                                         {DEPARTMENTS_LIST.map((dept) => (
-                                           <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                         {apiDepartments.map((dept) => (
+                                           <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
                                          ))}
                                        </select>
                                      </div>
@@ -2736,11 +2787,25 @@ export function PatientAIAssistantPage() {
                                  );
                                }
 
+                               if (doctorsLoading) {
+                                 return (
+                                   <div className="flex items-center gap-2 text-sm text-slate-600 py-2">
+                                     <RefreshCw className="h-4 w-4 animate-spin" />
+                                     Loading doctors...
+                                   </div>
+                                 );
+                               }
+
                                if (!matchedDoc || relatedDoctorsList.length === 0) {
                                  return (
                                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-900">
+                                     {selectedDepartmentLabel && (
+                                       <p className="text-sm font-semibold text-indigo-800">
+                                         Showing Doctors for: {selectedDepartmentLabel}
+                                       </p>
+                                     )}
                                      <p className="text-sm font-semibold leading-relaxed">
-                                       No {analysisResult.specialty || 'specialists'} are currently available for the selected symptoms. Please try again later or contact the hospital for assistance.
+                                       No doctors available in this department for the selected date. Please try again later or contact the hospital for assistance.
                                      </p>
                                      <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
                                        <button
@@ -2748,6 +2813,8 @@ export function PatientAIAssistantPage() {
                                          onClick={() => {
                                            setSymptomsInput('');
                                            setAnalysisResult(null);
+                                           setSelectedDepartmentId(null);
+                                           setSelectedDepartmentLabel('');
                                          }}
                                          className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-bold text-amber-700 hover:bg-amber-100/50 transition-all shadow-sm"
                                        >
@@ -2755,18 +2822,21 @@ export function PatientAIAssistantPage() {
                                        </button>
                                        <select
                                          onChange={(e) => {
-                                           const deptKey = e.target.value;
-                                           const deptLabel = DEPARTMENTS_LIST.find(d => d.key === deptKey)?.label || 'General Medicine';
-                                           setSymptomsInput(deptLabel);
+                                           const deptId = Number(e.target.value);
+                                           if (!deptId) return;
+                                           const dept = apiDepartments.find((d) => d.department_id === deptId);
+                                           if (!dept) return;
+                                           selectDepartmentById(deptId, 'manual');
                                            setAnalysisResult({
                                              urgency: 'Medium',
                                              confidenceScore: 100,
-                                             specialty: deptLabel,
-                                             department: deptLabel,
+                                             specialty: dept.department_name,
+                                             department: dept.department_name,
+                                             department_id: dept.department_id,
                                              suggestedDoctorId: '',
                                              suggestedDoctorName: '',
-                                             explanation: `Manually selected ${deptLabel} department.`,
-                                             insights: [`User manually selected ${deptLabel} specialty.`],
+                                             explanation: `Manually selected ${dept.department_name} department.`,
+                                             insights: [`User manually selected ${dept.department_name} specialty.`],
                                              available_slots: []
                                            });
                                          }}
@@ -2774,8 +2844,8 @@ export function PatientAIAssistantPage() {
                                          value=""
                                        >
                                          <option value="" disabled>Select Specialization Manually</option>
-                                         {DEPARTMENTS_LIST.map((dept) => (
-                                           <option key={dept.key} value={dept.key}>{dept.label}</option>
+                                         {apiDepartments.map((dept) => (
+                                           <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
                                          ))}
                                        </select>
                                        <a
@@ -2791,6 +2861,11 @@ export function PatientAIAssistantPage() {
 
                               return (
                                 <div className="space-y-4">
+                                  {selectedDepartmentLabel && (
+                                    <p className="text-sm font-semibold text-indigo-800">
+                                      Showing Doctors for: {selectedDepartmentLabel}
+                                    </p>
+                                  )}
                                   <div>
                                     <label className="text-sm uppercase font-bold text-slate-400 block mb-1.5">
                                       {copy.booking.recommendedSpecialist} / Choose Doctor

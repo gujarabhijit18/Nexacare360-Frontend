@@ -1152,6 +1152,25 @@ export const getLatestBedVitalsApi = async (bedId) =>
     })
   );
 
+// NURSE MEDICATIONS & PRESCRIPTIONS
+export const listNursePrescriptionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses/prescriptions", { params }));
+
+export const createNursePrescriptionApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses/prescriptions", payload));
+
+export const deleteNursePrescriptionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
+
+export const logNurseMedicationApi = async (prescriptionId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));
+
+export const deleteNurseMedicationLogApi = async (prescriptionId, logId) =>
+  handleApiRequest(() => api.delete(`/nurses/prescriptions/${prescriptionId}/logs/${logId}`));
+
+export const listNurseMedicationSchedulesApi = async () =>
+  handleApiRequest(() => api.get("/nurses/medication-schedules"));
+
 export default api;
 
 

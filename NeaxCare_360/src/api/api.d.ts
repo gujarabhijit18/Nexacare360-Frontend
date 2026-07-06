@@ -169,11 +169,13 @@ export interface PublicDoctor {
   name: string;
   specialty: string;
   department: string;
+  department_id?: number;
   experience: number;
   availability_slots: string[];
 }
 
 export declare const listPublicDoctorsApi: (params?: {
+  department_id?: number;
   department?: string;
   specialty?: string;
   date?: string;
@@ -1834,6 +1836,35 @@ export declare const downloadMedicalRecordReportApi: (
 export declare const downloadLabReportApi: (
   id: number | string
 ) => Promise<Blob>;
+
+export declare const listNursePrescriptionsApi: (params?: {
+  patient_id?: number | string;
+}) => Promise<ApiResponse<any[]>>;
+
+export declare const createNursePrescriptionApi: (
+  payload: any
+) => Promise<ApiResponse<any[]>>;
+
+export declare const deleteNursePrescriptionApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const logNurseMedicationApi: (
+  prescriptionId: number | string,
+  payload: {
+    status: string;
+    time_of_day_slot?: string;
+    notes?: string;
+    timestamp?: string;
+  }
+) => Promise<ApiResponse<any>>;
+
+export declare const deleteNurseMedicationLogApi: (
+  prescriptionId: number | string,
+  logId: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any[]>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;
