@@ -442,6 +442,7 @@ interface LabContextType {
   approveReport: (reportId: string, approvedBy: string) => Promise<void>;
   rejectReport: (reportId: string, rejectedBy: string, remarks?: string) => Promise<void>;
   downloadReport: (reportId: string) => Promise<void>;
+  updateReportSummary: (reportId: string, resultSummary: string) => void;
 
   shareReport: (shareData: {
     reportId: string;
@@ -794,6 +795,17 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       remarks: string;
     }
   ) => {
+    const isDuplicate = testOrders.some(
+      o =>
+        o.patientName.toLowerCase().trim() === patientData.name.toLowerCase().trim() &&
+        o.testType.toLowerCase().trim() === registrationData.testType.toLowerCase().trim() &&
+        (o.status === 'Pending' || o.status === 'In Progress')
+    );
+
+    if (isDuplicate) {
+      throw new Error(`An active order for "${registrationData.testType}" already exists for patient "${patientData.name}".`);
+    }
+
     const todayStr = new Date().toISOString().split('T')[0];
     let finalPatientId = patientData.patientId || '';
 
@@ -1005,6 +1017,17 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     priority: 'Normal' | 'Urgent' | 'Critical';
     notes: string;
   }) => {
+    const isDuplicate = testOrders.some(
+      o =>
+        o.patientName.toLowerCase().trim() === orderData.patientName.toLowerCase().trim() &&
+        o.testType.toLowerCase().trim() === orderData.testType.toLowerCase().trim() &&
+        (o.status === 'Pending' || o.status === 'In Progress')
+    );
+
+    if (isDuplicate) {
+      throw new Error(`An active order for "${orderData.testType}" already exists for patient "${orderData.patientName}".`);
+    }
+
     const todayStr = new Date().toISOString().split('T')[0];
     const orderId = `ORD-${1000 + testOrders.length + 1}`;
 
@@ -1561,30 +1584,89 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const url = window.URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `${reportObj.id}.html`;
+          a.download = `${reportObj.id}.pdf`;
           document.body.appendChild(a);
           a.click();
           document.body.removeChild(a);
           window.URL.revokeObjectURL(url);
           return;
         } catch (err) {
-          console.error('Failed to download report from backend:', err);
-          throw err;
+          console.warn('Failed to download report from backend, falling back to local generation:', err);
         }
       }
     }
 
-    // Fallback local mock download:
-    const dummyContent = `<html><body><h1>Lab Report ${reportObj.id}</h1><p>Patient: ${reportObj.patientName}</p><p>Summary: ${reportObj.resultSummary}</p></body></html>`;
-    const blob = new Blob([dummyContent], { type: 'text/html' });
+    // Fallback local PDF download:
+    const escapedSummary = (reportObj.resultSummary || '').replace(/[\(\)\\]/g, '\\$&');
+    const pdfContent = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 600 >>
+stream
+BT
+/F1 18 Tf
+70 700 Td
+(NEXACARE 360 - DIAGNOSTIC REPORT) Tj
+/F1 12 Tf
+0 -40 Td
+(Report ID: ${reportObj.id}) Tj
+0 -20 Td
+(Patient Name: ${reportObj.patientName}) Tj
+0 -20 Td
+(Age / Gender: ${reportObj.patientAge} / ${reportObj.patientGender}) Tj
+0 -20 Td
+(Referred Doctor: ${reportObj.doctorName}) Tj
+0 -20 Td
+(Test Name: ${reportObj.testName}) Tj
+0 -20 Td
+(Date: ${reportObj.generatedDate || ''}) Tj
+0 -30 Td
+(Diagnostic Result Summary:) Tj
+0 -20 Td
+(${escapedSummary}) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f
+0000000009 00000 n
+0000000058 00000 n
+0000000115 00000 n
+0000000232 00000 n
+0000000885 00000 n
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+954
+%%EOF`;
+
+    const blob = new Blob([pdfContent], { type: 'application/pdf' });
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${reportObj.id}.html`;
+    a.download = `${reportObj.id}.pdf`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     window.URL.revokeObjectURL(url);
+  };
+
+  const updateReportSummary = (reportId: string, resultSummary: string) => {
+    setReports(prev =>
+      prev.map(r => (r.id === reportId ? { ...r, resultSummary } : r))
+    );
   };
 
   const shareReport = (shareData: {
@@ -1800,6 +1882,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         approveReport,
         rejectReport,
         downloadReport,
+        updateReportSummary,
         shareReport,
         dismissAlert,
         refreshOrders,

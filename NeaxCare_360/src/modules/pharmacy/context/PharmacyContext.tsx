@@ -284,6 +284,7 @@ function mapBackendPrescription(
 
   return {
     id: item.prescription_number || `PRSC-${item.id}`,
+    dbId: Number(item.id),
     patientName,
     doctorName,
     date: String(item.created_at ?? '').split('T')[0],
@@ -331,8 +332,16 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     }
   }
 
+  const invoiceNumber = String(
+    item.invoice_number ??
+    item.invoiceNumber ??
+    item.invoice_no ??
+    item.invoiceNo ??
+    (item.id ? `INV-${5600 + Number(item.id)}` : '')
+  );
+
   return {
-    id: String(item.id),
+    id: invoiceNumber,
     patientName,
     medicines: medListStr,
     totalAmount: Number(item.total_amount ?? 0),
@@ -773,22 +782,32 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
-      const matchPatient = invoice.patientName.match(/#(\d+)/) || invoice.patientName.match(/\d+/);
-      const patientId = matchPatient ? Number(matchPatient[1] || matchPatient[0]) : null;
-
-      let patientIdVal = patientId;
-      if (!patientIdVal && patients.length > 0) {
-        patientIdVal = Number(patients[0].id);
+      const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/);
+      const rawPatientId = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
+      
+      let patientIdVal = 1;
+      const numId = Number(String(rawPatientId).replace(/\D/g, ''));
+      if (!isNaN(numId)) {
+        if (numId >= 1000) {
+          patientIdVal = numId - 1000;
+        } else {
+          patientIdVal = numId;
+        }
       }
-      if (!patientIdVal) {
+      if (patientIdVal <= 0) {
         patientIdVal = 1;
       }
 
-      let validPrescriptionId: number | null = null;
+      let validPrescriptionId: number | undefined = undefined;
       if (prescriptionId) {
-        const matchPres = prescriptionId.match(/\d+/);
-        if (matchPres) {
-          validPrescriptionId = Number(matchPres[0]);
+        const presObj = prescriptions.find((p) => p.id === prescriptionId);
+        if (presObj && presObj.dbId) {
+          validPrescriptionId = presObj.dbId;
+        } else {
+          const matchPres = prescriptionId.match(/\d+/);
+          if (matchPres) {
+            validPrescriptionId = Number(matchPres[0]);
+          }
         }
       }
 
@@ -796,43 +815,28 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const payload = {
         patient_id: patientIdVal,
+        patientId: patientIdVal,
         prescription_id: validPrescriptionId || undefined,
+        prescriptionId: validPrescriptionId || undefined,
         discount_amount: discountAmount,
+        discountAmount: discountAmount,
         items: items
           .map((it) => {
-            let medId = Number(it.medicineId);
-            let med = medicines.find((m) => m.id === it.medicineId);
+            const med = medicines.find((m) => m.id === it.medicineId);
+            const rawMedId = med ? med.id : it.medicineId;
+            const medId = Number(String(rawMedId).replace(/\D/g, ''));
 
-            // If parsed ID is NaN or medicine is not found in the fetched list
-            if (isNaN(medId) || !med) {
-              const initialMed = initialMedicines.find((m) => m.id === it.medicineId);
-              const searchName = initialMed?.name;
-              if (searchName) {
-                const dbMed = medicines.find((m) => m.name.toLowerCase() === searchName.toLowerCase());
-                if (dbMed) {
-                  med = dbMed;
-                  medId = Number(dbMed.id);
-                }
-              }
-            }
-
-            // Fallback to the first available medicine in the database if still invalid or not found
-            if (isNaN(medId) || !med) {
-              if (medicines.length > 0) {
-                med = medicines[0];
-                medId = Number(medicines[0].id);
-              }
-            }
-
-            if (isNaN(medId)) {
+            if (isNaN(medId) || medId <= 0) {
               return null;
             }
 
             const price = Number(it.unitPrice ?? med?.price ?? 50);
             return {
               medicine_id: medId,
+              medicineId: medId,
               quantity: Math.max(1, Math.floor(it.quantity || 1)),
               unit_price: isNaN(price) ? 50 : price,
+              unitPrice: isNaN(price) ? 50 : price,
             };
           })
           .filter((item): item is NonNullable<typeof item> => item !== null),

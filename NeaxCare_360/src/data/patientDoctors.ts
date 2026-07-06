@@ -3,6 +3,7 @@ export interface PatientDoctor {
   name: string;
   specialty: string;
   department: string;
+  departmentId?: number;
   experience: string;
   rating: number;
   patientsServed: number;

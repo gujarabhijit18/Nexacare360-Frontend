@@ -42,7 +42,10 @@ export interface ReceptionBill {
   totalAmount: number;
   paymentStatus: ReceptionPaymentStatus;
   createdAt?: string;
+  updatedAt?: string;
   sentToBilling?: boolean;
+  tax?: number;
+  discount?: number;
 }
 
 export interface BillSummaryDetail extends ReceptionBill {

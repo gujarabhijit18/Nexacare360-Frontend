@@ -766,56 +766,18 @@ export const getRevenueSummaryApi = async () =>
   handleApiRequest(() => api.get("/billing/revenue-summary"));
 
 // TOKEN / QUEUE MANAGEMENT
-export const listTokensApi = async (params = {}) => {
-  console.log("Mocked listTokensApi", params);
-  return {
-    success: true,
-    data: {
-      items: [],
-      total: 0,
-      page: 1,
-      size: 20,
-      pages: 1
-    }
-  };
-};
+export const listTokensApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/reception/tokens", { params }));
 
-export const generateTokenApi = async (payload) => {
-  console.log("Mocked generateTokenApi", payload);
-  return {
-    success: true,
-    message: "Token generated successfully",
-    data: {
-      id: Date.now(),
-      token_id: Date.now(),
-      appointment_id: payload.appointment_id,
-      token_number: `A-${Math.floor(10 + Math.random() * 90)}`,
-      status: "Waiting",
-      created_at: new Date().toISOString()
-    }
-  };
-};
+export const generateTokenApi = async (payload) =>
+  handleApiRequest(() => api.post("/reception/tokens", payload));
 
-export const callNextPatientApi = async () => {
-  console.log("Mocked callNextPatientApi");
-  return {
-    success: true,
-    message: "Next patient called successfully",
-    data: null
-  };
-};
+export const callNextPatientApi = async () =>
+  handleApiRequest(() => api.post("/reception/tokens/next"));
 
-export const updateTokenStatusApi = async (id, payload) => {
-  console.log("Mocked updateTokenStatusApi", id, payload);
-  return {
-    success: true,
-    message: "Token status updated successfully",
-    data: {
-      id,
-      status: payload.status
-    }
-  };
-};
+export const updateTokenStatusApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/reception/tokens/${id}`, payload));
+
 
 export const listPublicDoctorsApi = async (params = {}) =>
   handleDoctorRequest(() => api.get("/public/doctors", { params }));
@@ -1189,6 +1151,25 @@ export const getLatestBedVitalsApi = async (bedId) =>
       headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
     })
   );
+
+// NURSE MEDICATIONS & PRESCRIPTIONS
+export const listNursePrescriptionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses/prescriptions", { params }));
+
+export const createNursePrescriptionApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses/prescriptions", payload));
+
+export const deleteNursePrescriptionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
+
+export const logNurseMedicationApi = async (prescriptionId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));
+
+export const deleteNurseMedicationLogApi = async (prescriptionId, logId) =>
+  handleApiRequest(() => api.delete(`/nurses/prescriptions/${prescriptionId}/logs/${logId}`));
+
+export const listNurseMedicationSchedulesApi = async () =>
+  handleApiRequest(() => api.get("/nurses/medication-schedules"));
 
 export default api;
 

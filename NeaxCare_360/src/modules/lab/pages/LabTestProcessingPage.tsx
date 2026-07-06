@@ -442,32 +442,22 @@ export function LabTestProcessingPage() {
                         placeholder="E.g., 4.5 - 11.0"
                         value={normalRange}
                         readOnly
+                        disabled
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
-                      <select
-                        className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white bg-[#0b0f19] focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                        value={abnormalFlag}
-                        onChange={(e) => setAbnormalFlag(e.target.value as any)}
-                      >
-                        <option value="Normal">Normal</option>
-                        <option value="Abnormal">Abnormal</option>
-                        <option value="Critical">Critical (STAT Alert)</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[9px] font-semibold text-slate-400">Processed By (Technician)</label>
-                      <Input
-                        className="h-8 text-xs bg-white/5 border-white/10 text-white"
-                        placeholder="Operator name"
-                        value={processedBy}
-                        onChange={(e) => setProcessedBy(e.target.value)}
-                      />
-                    </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] font-semibold text-slate-400">Abnormal Indicator</label>
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white bg-[#0b0f19] focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={abnormalFlag}
+                      onChange={(e) => setAbnormalFlag(e.target.value as any)}
+                    >
+                      <option value="Normal">Normal</option>
+                      <option value="Abnormal">Abnormal</option>
+                      <option value="Critical">Critical (STAT Alert)</option>
+                    </select>
                   </div>
 
                   <div className="space-y-1">

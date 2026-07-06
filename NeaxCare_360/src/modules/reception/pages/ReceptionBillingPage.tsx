@@ -31,7 +31,7 @@ export function ReceptionBillingPage() {
   const [doctors, setDoctors] = useState<any[]>([]);
 
   useEffect(() => {
-    fetchDoctors().then(setDoctors).catch(() => {});
+    fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
   const [statusFilter, setStatusFilter] = useState('All');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -168,6 +168,20 @@ export function ReceptionBillingPage() {
       setError('Patient selection and consultation fee are required.');
       return;
     }
+
+    // Check if the patient already has an active bill in the system
+    const hasActiveBill = bills.some(
+      (b) =>
+        (b.patientId === genPatientId.trim() ||
+          (b.patientName && b.patientName !== 'Unknown Patient' && b.patientName.toLowerCase() === genPatientName.trim().toLowerCase())) &&
+        (b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial')
+    );
+
+    if (hasActiveBill) {
+      alert('This patient already has an active bill.');
+      setError('This patient already has an active bill.');
+      return;
+    }
     const fee = Number(genFee);
     if (Number.isNaN(fee) || fee <= 0) {
       setError('Consultation fee must be a positive number.');
@@ -227,7 +241,7 @@ export function ReceptionBillingPage() {
     }
   };
 
-  if (role !== 'reception') {
+  if (role !== 'reception' && role !== 'pharmacy') {
     return <Navigate to={`/${role}/dashboard`} replace />;
   }
 

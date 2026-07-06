@@ -219,8 +219,8 @@ export function LabPatientTestManagementPage() {
       setSelectedOrder(createdOrder);
       setShowSlipModal(true);
       handleResetForm();
-    } catch (err) {
-      showToast('Registration failed.', 'error');
+    } catch (err: any) {
+      showToast(err?.message || 'Registration failed.', 'error');
     }
   };
 
