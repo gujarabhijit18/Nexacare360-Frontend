@@ -75,6 +75,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
       String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
     ),
     createdAt: String(item.created_at ?? item.createdAt ?? ''),
+    updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     sentToBilling: Boolean(item.sent_to_billing ?? item.sentToBilling ?? false),
     tax,
     discount,
@@ -213,6 +214,7 @@ export async function generateBillSummary(payload: {
     totalAmount: total,
     paymentStatus: 'Pending',
     createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     sentToBilling: false,
     tax,
     discount,
@@ -247,7 +249,25 @@ function isToday(dateStr?: string): boolean {
       return true;
     }
 
-    // 2. Fallback: check if UTC date string matches today's local OR UTC date
+    // 2. Check if same year, month, and date in UTC timezone
+    if (
+      d.getUTCFullYear() === todayLocal.getUTCFullYear() &&
+      d.getUTCMonth() === todayLocal.getUTCMonth() &&
+      d.getUTCDate() === todayLocal.getUTCDate()
+    ) {
+      return true;
+    }
+
+    // 3. Fallback: check if date string starts with local today YYYY-MM-DD
+    const year = todayLocal.getFullYear();
+    const month = String(todayLocal.getMonth() + 1).padStart(2, '0');
+    const day = String(todayLocal.getDate()).padStart(2, '0');
+    const todayLocalStr = `${year}-${month}-${day}`;
+    if (dateStr.startsWith(todayLocalStr)) {
+      return true;
+    }
+
+    // 4. Fallback: check if date string starts with UTC today YYYY-MM-DD
     const todayUTCStr = todayLocal.toISOString().slice(0, 10);
     if (dateStr.startsWith(todayUTCStr)) {
       return true;
@@ -267,7 +287,11 @@ export interface BillingStats {
 }
 
 export async function fetchBillingStats(bills: ReceptionBill[]): Promise<BillingStats> {
-  const today = new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const today = `${year}-${month}-${day}`;
   let pendingFromApi = 0;
   let todayRevenue = 0;
 
@@ -293,10 +317,17 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 
   if (!todayRevenue || isNaN(todayRevenue)) {
     try {
-      const dailyRes = await getDailyReportApi({ date: today });
+      const dailyRes = await getDailyReportApi({ target_date: today });
       if (dailyRes?.success && dailyRes?.data) {
         const data = dailyRes.data as Record<string, unknown>;
-        todayRevenue = Number(data.total_revenue ?? data.totalRevenue ?? data.revenue ?? 0);
+        todayRevenue = Number(
+          data.total_collected ??
+          data.totalCollected ??
+          data.total_revenue ??
+          data.totalRevenue ??
+          data.revenue ??
+          0
+        );
       }
     } catch {
       // use local calc
@@ -309,7 +340,7 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 
   if (!todayRevenue || isNaN(todayRevenue)) {
     todayRevenue = bills
-      .filter((b) => b.paymentStatus === 'Paid' && isToday(b.createdAt))
+      .filter((b) => b.paymentStatus === 'Paid' && (isToday(b.updatedAt) || isToday(b.createdAt)))
       .reduce((sum, b) => sum + b.totalAmount, 0);
   }
 

@@ -105,6 +105,19 @@ export function TokenQueuePage() {
     if (!selectedAppointment) return;
     const appt = appointments.find((a) => a.id === selectedAppointment);
     if (!appt) return;
+
+    // Check if the patient already has an active token in the queue
+    const hasActiveToken = tokens.some(
+      (t) =>
+        (t.patientName ?? '').trim().toLowerCase() === (appt.patientName ?? '').trim().toLowerCase() &&
+        (t.status === 'Waiting' || t.status === 'Called' || t.status === 'In Consultation')
+    );
+
+    if (hasActiveToken) {
+      setError('This patient already has an active token in the queue.');
+      return;
+    }
+
     setActionLoading(true);
     try {
       await generateToken(appt.id, appt.patientName);
