@@ -34,6 +34,8 @@ import {
   getCalendarAppointmentsApi,
   listPatientsApi,
   listDoctorsApi,
+  getPatientByIdApi,
+  getDoctorByIdApi,
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
