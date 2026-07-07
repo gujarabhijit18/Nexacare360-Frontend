@@ -14,10 +14,20 @@ import {
   Sparkles,
   ClipboardCheck,
   UserCheck,
-  FileSpreadsheet
+  FileSpreadsheet,
+  Eye,
+  Trash2
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
+import {
+  listNursePrescriptionsApi,
+  createNursePrescriptionApi,
+  deleteNursePrescriptionApi,
+  logNurseMedicationApi,
+  deleteNurseMedicationLogApi,
+  listNurseMedicationSchedulesApi
+} from '@/api/api';
 
 interface Medication {
   medication_id: string;
@@ -30,6 +40,11 @@ interface Medication {
   frequency: string;
   start_date: string;
   end_date: string;
+  meal_timing?: string;
+  time_of_day?: string[];
+  exact_times?: Record<string, string>;
+  duration?: string;
+  special_instructions?: string;
 }
 
 interface MedicationAdmin {
@@ -119,7 +134,11 @@ const initialMedications: Medication[] = [
 export function NurseMedicationsPage() {
   const { patients, nurseMeds, markMedicationGiven, currentUser } = useApp();
   
-  const [medications, setMedications] = useState<Medication[]>(initialMedications);
+  const [medications, setMedications] = useState<any[]>([]);
+  const [apiSchedules, setApiSchedules] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
   const [activeTab, setActiveTab] = useState<'schedule' | 'ehr'>('schedule');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
@@ -127,7 +146,8 @@ export function NurseMedicationsPage() {
   // Modals / Alerts
   const [showLogModal, setShowLogModal] = useState(false);
   const [showAddMedModal, setShowAddMedModal] = useState(false);
-  const [selectedMedDetail, setSelectedMedDetail] = useState<Medication | null>(null);
+  const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
+  const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
   
   // Custom Log Form State
   const [logForm, setLogForm] = useState({
@@ -139,71 +159,63 @@ export function NurseMedicationsPage() {
   
   // Custom Prescription Form State
   const [prescriptionForm, setPrescriptionForm] = useState({
-    patientId: 'P-1001',
+    patientId: '1',
     medicineName: '',
     dosage: '',
     frequency: 'Once Daily',
     startDate: new Date().toISOString().split('T')[0],
     endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    doctorId: 'DOC-201',
-    doctorName: 'Dr. Alexander Ross'
+    doctorId: '1',
+    doctorName: 'Dr. Alexander Ross',
+    mealTiming: 'after_food',
+    timeOfDay: [] as string[],
+    times: {
+      Morning: '08:00',
+      Afternoon: '13:00',
+      Evening: '17:00',
+      Night: '20:00',
+      Bedtime: '22:00',
+    } as Record<string, string>,
+    durationValue: '7',
+    durationUnit: 'Days',
+    specialInstructions: ''
   });
 
-  // Local state to track administration records
-  const [admins, setAdmins] = useState<Record<string, { nurseId: string; nurseName: string; time: string; status: 'Administered' | 'Missed' }>>({});
-
-  // Sync log actions from global useApp or local additions
-  const enrichedMeds = nurseMeds.map(m => {
-    const numericPart = m.id.replace(/\D/g, '');
-    const medId = `MED-10${numericPart}`;
-    const adminId = `ADM-400${numericPart}`;
-    
-    const medDef = medications.find(med => med.medication_id === medId) || {
-      medication_id: medId,
-      patient_id: m.patientId || 'P-1001',
-      patient_name: m.patientName,
-      doctor_id: 'DOC-201',
-      doctor_name: 'Dr. Alexander Ross',
-      medicine_name: m.medicine,
-      dosage: m.dosage,
-      frequency: 'Once Daily',
-      start_date: '2026-06-25',
-      end_date: '2026-07-10',
-    };
-
-    const localLog = admins[m.id];
-    const isGiven = m.administered || localLog?.status === 'Administered';
-    const isMissed = m.missed || localLog?.status === 'Missed';
-
-    let adminTime = '—';
-    if (isGiven) {
-      adminTime = localLog?.time || '2026-07-01 08:30 AM';
-    } else if (isMissed) {
-      adminTime = '—';
+  const fetchPrescriptionsAndSchedules = async () => {
+    setLoading(true);
+    try {
+      const prescResponse = await listNursePrescriptionsApi();
+      if (prescResponse && prescResponse.data) {
+        setMedications(prescResponse.data);
+      }
+      const schedResponse = await listNurseMedicationSchedulesApi();
+      if (schedResponse && schedResponse.data) {
+        setApiSchedules(schedResponse.data);
+      }
+    } catch (err) {
+      console.error("Failed to load medication/prescription data from backend API:", err);
+    } finally {
+      setLoading(false);
     }
+  };
 
-    return {
-      id: m.id,
-      patientName: m.patientName,
-      room: m.room,
-      scheduledTime: m.scheduledTime,
-      medication_id: medDef.medication_id,
-      patient_id: medDef.patient_id,
-      doctor_id: medDef.doctor_id,
-      doctor_name: medDef.doctor_name,
-      medicine_name: medDef.medicine_name,
-      dosage: medDef.dosage,
-      frequency: medDef.frequency,
-      start_date: medDef.start_date,
-      end_date: medDef.end_date,
-      
-      admin_id: adminId,
-      nurse_id: isGiven ? (localLog?.nurseId || 'NUR-002') : '—',
-      nurse_name: isGiven ? (localLog?.nurseName || currentUser?.name || 'Nurse Clara Oswald') : '—',
-      administered_time: adminTime,
-      status: isGiven ? 'Administered' : (isMissed ? 'Missed' : 'Due') as 'Administered' | 'Due' | 'Missed'
-    };
-  });
+  useEffect(() => {
+    fetchPrescriptionsAndSchedules();
+  }, []);
+
+  useEffect(() => {
+    if (patients.length > 0 && !prescriptionForm.patientId) {
+      setPrescriptionForm(f => ({ ...f, patientId: patients[0].id }));
+    }
+  }, [patients]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const enrichedMeds = apiSchedules;
 
   const dueCount = enrichedMeds.filter(m => m.status === 'Due').length;
   const adminCount = enrichedMeds.filter(m => m.status === 'Administered').length;
@@ -231,90 +243,191 @@ export function NurseMedicationsPage() {
     return matchSearch;
   });
 
-  const handleMarkGiven = (id: string) => {
-    const nowStr = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) + ' Today';
-    setAdmins(prev => ({
-      ...prev,
-      [id]: {
-        nurseId: 'NUR-002',
-        nurseName: currentUser?.name || 'Nurse Clara Oswald',
-        time: nowStr,
-        status: 'Administered'
-      }
-    }));
-    markMedicationGiven(id);
+  const handleMarkGiven = async (id: string) => {
+    const sched = apiSchedules.find(s => s.id === id);
+    if (!sched) return;
+    try {
+      await logNurseMedicationApi(sched.prescription_db_id, {
+        status: "Administered",
+        time_of_day_slot: sched.time_of_day_slot,
+        notes: "Quick Administered"
+      });
+      setToast({ message: "Medication marked as given!", type: "success" });
+      fetchPrescriptionsAndSchedules();
+    } catch (err) {
+      console.error("Failed to log medication:", err);
+      setToast({ message: "Failed to mark medication as given.", type: "error" });
+    }
   };
 
-  const handleMarkMissed = (id: string) => {
-    setAdmins(prev => ({
-      ...prev,
-      [id]: {
-        nurseId: 'NUR-002',
-        nurseName: currentUser?.name || 'Nurse Clara Oswald',
-        time: '—',
-        status: 'Missed'
-      }
-    }));
+  const handleMarkMissed = async (id: string) => {
+    const sched = apiSchedules.find(s => s.id === id);
+    if (!sched) return;
+    try {
+      await logNurseMedicationApi(sched.prescription_db_id, {
+        status: "Missed",
+        time_of_day_slot: sched.time_of_day_slot,
+        notes: "Marked as missed"
+      });
+      setToast({ message: "Medication marked as missed!", type: "success" });
+      fetchPrescriptionsAndSchedules();
+    } catch (err) {
+      console.error("Failed to log medication:", err);
+      setToast({ message: "Failed to mark medication as missed.", type: "error" });
+    }
   };
 
-  const handleLogSubmit = (e: React.FormEvent) => {
+  const handleDeleteLog = async (id: string) => {
+    const sched = apiSchedules.find(s => s.id === id);
+    if (!sched || !sched.log_id) return;
+    try {
+      await deleteNurseMedicationLogApi(sched.prescription_db_id, sched.log_id);
+      setToast({ message: "Medication status reset successfully!", type: "success" });
+      fetchPrescriptionsAndSchedules();
+    } catch (err) {
+      console.error("Failed to delete log:", err);
+      setToast({ message: "Failed to reset status.", type: "error" });
+    }
+  };
+
+  const handleDeletePrescription = async (id: number) => {
+    try {
+      await deleteNursePrescriptionApi(id);
+      setToast({ message: "Prescription deleted successfully!", type: "success" });
+      fetchPrescriptionsAndSchedules();
+    } catch (err) {
+      console.error("Failed to delete prescription:", err);
+      setToast({ message: "Failed to delete prescription.", type: "error" });
+    }
+  };
+
+  const handleLogSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!logForm.medicationId) return;
 
-    const matchedSchedule = enrichedMeds.find(m => m.medication_id === logForm.medicationId);
-    const scheduleId = matchedSchedule?.id || `MED-${Date.now()}`;
-    const nowStr = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }) + ' Today';
+    const matchedPresc = medications.find(
+      m => String(m.id) === String(logForm.medicationId) || m.medication_id === logForm.medicationId
+    );
+    if (!matchedPresc) return;
 
-    setAdmins(prev => ({
-      ...prev,
-      [scheduleId]: {
-        nurseId: logForm.nurseId,
-        nurseName: currentUser?.name || 'Nurse Clara Oswald',
-        time: logForm.status === 'Administered' ? nowStr : '—',
-        status: logForm.status
-      }
-    }));
-
-    if (logForm.status === 'Administered' && matchedSchedule) {
-      markMedicationGiven(matchedSchedule.id);
+    try {
+      await logNurseMedicationApi(matchedPresc.id, {
+        status: logForm.status,
+        time_of_day_slot: "Morning",
+        notes: logForm.notes
+      });
+      setToast({ message: "Medication successfully logged!", type: "success" });
+      setShowLogModal(false);
+      setLogForm({ medicationId: '', nurseId: 'NUR-002', status: 'Administered', notes: '' });
+      fetchPrescriptionsAndSchedules();
+    } catch (err) {
+      console.error("Failed to log medication:", err);
+      setToast({ message: "Failed to log medication.", type: "error" });
     }
-
-    setShowLogModal(false);
-    setLogForm({ medicationId: '', nurseId: 'NUR-002', status: 'Administered', notes: '' });
   };
 
-  const handleAddMedSubmit = (e: React.FormEvent) => {
+  const getMedInstructionString = (med: any) => {
+    const dosage = med.dosage || '';
+    const freq = med.frequency || '';
+    
+    let mealStr = '';
+    if (med.meal_timing) {
+      const mapping: Record<string, string> = {
+        before_food: 'before food',
+        after_food: 'after food',
+        with_food: 'with food',
+        empty_stomach: 'on an empty stomach',
+        anytime: 'anytime'
+      };
+      mealStr = mapping[med.meal_timing] || med.meal_timing.replace('_', ' ');
+    }
+
+    let timeStr = '';
+    if (med.time_of_day && med.time_of_day.length > 0) {
+      const list = med.time_of_day.map((t: string) => {
+        const exactTime = med.exact_times?.[t];
+        return exactTime ? `${t.toLowerCase()} (${exactTime})` : t.toLowerCase();
+      });
+      
+      if (list.length === 1) {
+        timeStr = `in the ${list[0]}`;
+      } else if (list.length === 2) {
+        timeStr = `in the ${list[0]} and ${list[1]}`;
+      } else {
+        timeStr = `in the ${list.slice(0, -1).join(', ')}, and ${list[list.length - 1]}`;
+      }
+    }
+
+    const durStr = med.duration ? ` for ${med.duration}` : '';
+    const inst = `Take ${dosage} ${freq.toLowerCase()} ${mealStr} ${timeStr}${durStr}.`.replace(/\s+/g, ' ').trim();
+    return (inst.charAt(0).toUpperCase() + inst.slice(1)).replace(/\.\./g, '.');
+  };
+
+  const handleAddMedSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prescriptionForm.medicineName || !prescriptionForm.dosage) return;
 
-    const newMedId = `MED-10${medications.length + 1}`;
-    const patName = patients.find(p => p.id === prescriptionForm.patientId)?.name || 'Unknown Patient';
-    
-    const newMed: Medication = {
-      medication_id: newMedId,
-      patient_id: prescriptionForm.patientId,
-      patient_name: patName,
-      doctor_id: prescriptionForm.doctorId,
+    const exactTimesMap: Record<string, string> = {};
+    prescriptionForm.timeOfDay.forEach(t => {
+      const timeVal = prescriptionForm.times[t];
+      if (timeVal) {
+        const [hour, minute] = timeVal.split(':');
+        const h = parseInt(hour, 10);
+        const ampm = h >= 12 ? 'PM' : 'AM';
+        const formattedHour = h % 12 || 12;
+        exactTimesMap[t] = `${formattedHour}:${minute} ${ampm}`;
+      }
+    });
+
+    const payload = {
+      patient_id: Number(prescriptionForm.patientId),
+      doctor_id: Number(prescriptionForm.doctorId || 1),
       doctor_name: prescriptionForm.doctorName,
       medicine_name: prescriptionForm.medicineName,
       dosage: prescriptionForm.dosage,
       frequency: prescriptionForm.frequency,
       start_date: prescriptionForm.startDate,
-      end_date: prescriptionForm.endDate
+      end_date: prescriptionForm.endDate,
+      meal_timing: prescriptionForm.mealTiming,
+      time_of_day: prescriptionForm.timeOfDay,
+      times: exactTimesMap,
+      duration_value: prescriptionForm.durationValue,
+      duration_unit: prescriptionForm.durationUnit,
+      special_instructions: prescriptionForm.specialInstructions
     };
 
-    setMedications(prev => [...prev, newMed]);
-    setShowAddMedModal(false);
-    setPrescriptionForm({
-      patientId: 'P-1001',
-      medicineName: '',
-      dosage: '',
-      frequency: 'Once Daily',
-      startDate: new Date().toISOString().split('T')[0],
-      endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      doctorId: 'DOC-201',
-      doctorName: 'Dr. Alexander Ross'
-    });
+    try {
+      await createNursePrescriptionApi(payload);
+      setToast({ message: "Prescription successfully recorded!", type: "success" });
+      setShowAddMedModal(false);
+      
+      setPrescriptionForm({
+        patientId: patients[0]?.id || '1',
+        medicineName: '',
+        dosage: '',
+        frequency: 'Once Daily',
+        startDate: new Date().toISOString().split('T')[0],
+        endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        doctorId: '1',
+        doctorName: 'Dr. Alexander Ross',
+        mealTiming: 'after_food',
+        timeOfDay: [],
+        times: {
+          Morning: '08:00',
+          Afternoon: '13:00',
+          Evening: '17:00',
+          Night: '20:00',
+          Bedtime: '22:00',
+        },
+        durationValue: '7',
+        durationUnit: 'Days',
+        specialInstructions: ''
+      });
+      fetchPrescriptionsAndSchedules();
+    } catch (err) {
+      console.error("Failed to create prescription:", err);
+      setToast({ message: "Failed to record prescription.", type: "error" });
+    }
   };
 
   return (
@@ -327,7 +440,7 @@ export function NurseMedicationsPage() {
             Medication Management Station
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            View prescribed medicines, schedules, log administrations, and track missed doses (Medication & Medication_Admin logs)
+            View prescribed medicines, schedules, log given medications, and track missed doses (Medication & Medication Logs)
           </p>
         </div>
         <div className="flex gap-2">
@@ -336,7 +449,7 @@ export function NurseMedicationsPage() {
             onClick={() => setShowLogModal(true)}
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm"
           >
-            <ClipboardCheck size={14} className="mr-1.5" /> Log Administration
+            <ClipboardCheck size={14} className="mr-1.5" /> Log Given Medication
           </Button>
           <Button
             size="sm"
@@ -344,7 +457,7 @@ export function NurseMedicationsPage() {
             onClick={() => setShowAddMedModal(true)}
             className="border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold"
           >
-            <Plus size={14} className="mr-1.5" /> Record EHR Prescription
+            <Plus size={14} className="mr-1.5" /> Record New Prescription
           </Button>
         </div>
       </div>
@@ -355,7 +468,7 @@ export function NurseMedicationsPage() {
           <div className="space-y-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Prescriptions</p>
             <h3 className="text-2xl font-black text-slate-900">{medications.length}</h3>
-            <p className="text-[9px] text-slate-400">Active in EHR database</p>
+            <p className="text-[9px] text-slate-400">Active prescription records</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center text-blue-600">
             <FileSpreadsheet size={20} />
@@ -364,9 +477,9 @@ export function NurseMedicationsPage() {
 
         <div className="p-5 flex items-center justify-between bg-white border border-slate-200 rounded-2xl shadow-sm">
           <div className="space-y-1">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Administered Today</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Given Today</p>
             <h3 className="text-2xl font-black text-emerald-600">{adminCount}</h3>
-            <p className="text-[9px] text-slate-400">Logged in Medication_Admin</p>
+            <p className="text-[9px] text-slate-400">Logged in Medication Logs</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600">
             <UserCheck size={20} />
@@ -388,7 +501,7 @@ export function NurseMedicationsPage() {
           <div className="space-y-1">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Missed Doses</p>
             <h3 className="text-2xl font-black text-rose-600">{missedCount}</h3>
-            <p className="text-[9px] text-slate-400">Missed/delayed administration</p>
+            <p className="text-[9px] text-slate-400">Missed/delayed doses</p>
           </div>
           <div className="h-10 w-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-600">
             <AlertCircle size={20} />
@@ -406,7 +519,7 @@ export function NurseMedicationsPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          Active Schedule & Administration Log (Medication_Admin)
+          Active Schedule & Medication Log
         </button>
         <button
           onClick={() => { setActiveTab('ehr'); setSearch(''); }}
@@ -416,7 +529,7 @@ export function NurseMedicationsPage() {
               : 'border-transparent text-slate-500 hover:text-slate-800'
           }`}
         >
-          EHR Prescriptions Database (Medication)
+          Prescriptions Database
         </button>
       </div>
 
@@ -426,7 +539,7 @@ export function NurseMedicationsPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
-            placeholder={activeTab === 'schedule' ? "Search patient, medicine, IDs..." : "Search EHR records..."}
+            placeholder={activeTab === 'schedule' ? "Search patient, medicine, IDs..." : "Search prescriptions..."}
             className="pl-9 pr-4 py-2 w-full bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
             value={search}
             onChange={e => setSearch(e.target.value)}
@@ -445,7 +558,7 @@ export function NurseMedicationsPage() {
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                 }`}
               >
-                {opt}
+                {opt === 'Administered' ? 'Given' : opt}
               </button>
             ))}
           </div>
@@ -458,13 +571,13 @@ export function NurseMedicationsPage() {
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
               <tr>
-                <th className="py-3.5 px-4">Admin ID</th>
+                <th className="py-3.5 px-4">Log ID</th>
                 <th className="py-3.5 px-4">Medication ID</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">Medicine & Dosage</th>
                 <th className="py-3.5 px-4 text-center">Scheduled Time</th>
-                <th className="py-3.5 px-4">Administered By</th>
-                <th className="py-3.5 px-4">Administered Time</th>
+                <th className="py-3.5 px-4">Given By</th>
+                <th className="py-3.5 px-4">Given Time</th>
                 <th className="py-3.5 px-4 text-center">Status</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
@@ -502,24 +615,49 @@ export function NurseMedicationsPage() {
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-500">{row.administered_time}</td>
                     <td className="py-3.5 px-4 text-center">
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                        row.status === 'Administered'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                          : row.status === 'Missed'
-                            ? 'bg-rose-50 border-rose-200 text-rose-700'
-                            : 'bg-amber-50 border-amber-200 text-amber-700'
-                      }`}>
-                        {row.status}
-                      </span>
+                      {row.status === 'Administered' ? (
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 border-emerald-200 text-emerald-700">
+                          Given
+                        </span>
+                      ) : row.status === 'Missed' ? (
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 border-rose-200 text-rose-700">
+                          Missed
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      {row.status === 'Due' ? (
+                      {row.status === 'Administered' || row.status === 'Missed' ? (
+                        <div className="flex gap-2 justify-end items-center">
+                          <button
+                            onClick={() => setSelectedLogDetail(row)}
+                            title="View Log Details"
+                            className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Eye size={16} />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteLog(row.id)}
+                            title="Delete Log"
+                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      ) : (
                         <div className="flex gap-1 justify-end">
                           <button
-                            onClick={() => handleMarkGiven(row.id)}
+                            onClick={() => {
+                              setLogForm({
+                                medicationId: row.medication_id,
+                                nurseId: 'NUR-002',
+                                status: 'Administered',
+                                notes: ''
+                              });
+                              setShowLogModal(true);
+                            }}
                             className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer"
                           >
-                            Administer
+                            Give
                           </button>
                           <button
                             onClick={() => handleMarkMissed(row.id)}
@@ -528,8 +666,6 @@ export function NurseMedicationsPage() {
                             Miss
                           </button>
                         </div>
-                      ) : (
-                        <span className="text-slate-400 italic text-[11px]">Logged</span>
                       )}
                     </td>
                   </tr>
@@ -550,13 +686,13 @@ export function NurseMedicationsPage() {
                 <th className="py-3.5 px-4">Start Date</th>
                 <th className="py-3.5 px-4">End Date</th>
                 <th className="py-3.5 px-4">Prescribed By (Doctor)</th>
-                <th className="py-3.5 px-4 text-right">Details</th>
+                <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {filteredPrescriptions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400 italic">No prescription records found in EHR.</td>
+                  <td colSpan={8} className="py-8 text-center text-slate-400 italic">No prescription records found.</td>
                 </tr>
               ) : (
                 filteredPrescriptions.map(row => (
@@ -580,12 +716,22 @@ export function NurseMedicationsPage() {
                       <span className="text-[10px] text-slate-400">Code: {row.doctor_id}</span>
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setSelectedMedDetail(row)}
-                        className="text-cyan-600 hover:text-cyan-700 font-bold hover:underline cursor-pointer"
-                      >
-                        Details
-                      </button>
+                      <div className="flex gap-2 justify-end items-center">
+                        <button
+                          onClick={() => setSelectedMedDetail(row)}
+                          title="View Details"
+                          className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Eye size={16} />
+                        </button>
+                        <button
+                          onClick={() => handleDeletePrescription(row.id)}
+                          title="Delete Prescription"
+                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -601,7 +747,7 @@ export function NurseMedicationsPage() {
           <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
             <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
               <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <ClipboardCheck className="text-cyan-500" size={16} /> Log Medication Administration (Medication_Admin)
+                <ClipboardCheck className="text-cyan-500" size={16} /> Log Medication Given
               </h3>
               <button onClick={() => setShowLogModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X size={16} />
@@ -644,16 +790,16 @@ export function NurseMedicationsPage() {
                     value={logForm.status}
                     onChange={e => setLogForm({ ...logForm, status: e.target.value as any })}
                   >
-                    <option value="Administered">Administered</option>
+                    <option value="Administered">Given</option>
                     <option value="Missed">Missed</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Administration Notes</label>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Given Medication Notes</label>
                 <textarea
-                  placeholder="E.g., patient tolerated saline IV well, metoprolol administered with water..."
+                  placeholder="E.g., patient tolerated saline IV well, metoprolol given with water..."
                   rows={3}
                   className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
                   value={logForm.notes}
@@ -666,7 +812,7 @@ export function NurseMedicationsPage() {
                   Cancel
                 </Button>
                 <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                  Save Administration Log
+                  Save Medication Log
                 </Button>
               </div>
             </form>
@@ -680,7 +826,7 @@ export function NurseMedicationsPage() {
           <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
             <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
               <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <Pill className="text-cyan-500" size={16} /> Record EHR Prescription Details (Medication)
+                <Pill className="text-cyan-500" size={16} /> Record New Prescription Details
               </h3>
               <button onClick={() => setShowAddMedModal(false)} className="text-slate-400 hover:text-slate-600">
                 <X size={16} />
@@ -750,9 +896,14 @@ export function NurseMedicationsPage() {
                   >
                     <option value="Once Daily">Once Daily</option>
                     <option value="Twice Daily">Twice Daily</option>
+                    <option value="Three Times Daily">Three Times Daily</option>
+                    <option value="Every 6 Hours">Every 6 Hours</option>
                     <option value="Every 8 Hours">Every 8 Hours</option>
-                    <option value="Continuous">Continuous</option>
+                    <option value="Every 12 Hours">Every 12 Hours</option>
+                    <option value="Weekly">Weekly</option>
+                    <option value="Monthly">Monthly</option>
                     <option value="As Needed (PRN)">As Needed (PRN)</option>
+                    <option value="Continuous">Continuous</option>
                   </select>
                 </div>
                 <div>
@@ -777,12 +928,115 @@ export function NurseMedicationsPage() {
                 </div>
               </div>
 
+              {/* Medicine Instructions (Meal Timing & Time of Day) */}
+              <div className="border-t border-slate-100 pt-3">
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Medicine Instructions</h4>
+                
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Meal Timing *</label>
+                    <select
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={prescriptionForm.mealTiming}
+                      onChange={e => setPrescriptionForm({ ...prescriptionForm, mealTiming: e.target.value })}
+                    >
+                      <option value="before_food">Before Food</option>
+                      <option value="after_food">After Food</option>
+                      <option value="with_food">With Food</option>
+                      <option value="empty_stomach">Empty Stomach</option>
+                      <option value="anytime">Anytime</option>
+                    </select>
+                  </div>
+                  
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Time of Day *</label>
+                    <div className="space-y-1.5 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs max-h-40 overflow-y-auto">
+                      {['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime'].map(time => {
+                        const isChecked = prescriptionForm.timeOfDay.includes(time);
+                        return (
+                          <div key={time} className="flex flex-col gap-1">
+                            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={e => {
+                                  const updated = e.target.checked
+                                    ? [...prescriptionForm.timeOfDay, time]
+                                    : prescriptionForm.timeOfDay.filter(t => t !== time);
+                                  setPrescriptionForm({ ...prescriptionForm, timeOfDay: updated });
+                                }}
+                                className="rounded border-slate-300 text-cyan-600 focus:ring-cyan-500 h-3.5 w-3.5"
+                              />
+                              {time} {time === 'Morning' && '(Breakfast)'} {time === 'Afternoon' && '(Lunch)'} {time === 'Night' && '(Dinner)'}
+                            </label>
+                            
+                            {isChecked && (
+                              <div className="pl-6 flex items-center gap-1.5">
+                                <span className="text-[9px] text-slate-400 uppercase font-semibold">Time:</span>
+                                <input
+                                  type="time"
+                                  value={prescriptionForm.times[time]}
+                                  onChange={ev => {
+                                    setPrescriptionForm({
+                                      ...prescriptionForm,
+                                      times: { ...prescriptionForm.times, [time]: ev.target.value }
+                                    });
+                                  }}
+                                  className="bg-white border border-slate-200 rounded-md px-1.5 py-0.5 text-[10px] text-slate-700 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                                />
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Duration and Special Instructions */}
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3">
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Duration (Optional)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="e.g., 7"
+                      className="w-1/2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={prescriptionForm.durationValue}
+                      onChange={e => setPrescriptionForm({ ...prescriptionForm, durationValue: e.target.value })}
+                    />
+                    <select
+                      className="w-1/2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={prescriptionForm.durationUnit}
+                      onChange={e => setPrescriptionForm({ ...prescriptionForm, durationUnit: e.target.value })}
+                    >
+                      <option value="Days">Days</option>
+                      <option value="Weeks">Weeks</option>
+                      <option value="Months">Months</option>
+                    </select>
+                  </div>
+                </div>
+                
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Special Instructions</label>
+                  <textarea
+                    placeholder="e.g., Take with plenty of water."
+                    rows={2}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={prescriptionForm.specialInstructions}
+                    onChange={e => setPrescriptionForm({ ...prescriptionForm, specialInstructions: e.target.value })}
+                  />
+                </div>
+              </div>
+
               <div className="pt-2 flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setShowAddMedModal(false)} className="text-xs font-semibold">
                   Cancel
                 </Button>
                 <Button type="submit" className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                  Create EHR Medication
+                  Save Prescription
                 </Button>
               </div>
             </form>
@@ -849,6 +1103,38 @@ export function NurseMedicationsPage() {
                 </div>
               </div>
 
+              {/* Sig instructions view */}
+              {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
+                <div className="border-t border-slate-100 pt-3 text-xs">
+                  <span className="text-slate-400 block mb-1">Sig / Doctor Instructions</span>
+                  <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed">
+                    {getMedInstructionString(selectedMedDetail)}
+                  </p>
+                </div>
+              )}
+
+              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Meal Timing</span>
+                  <span className="font-semibold text-slate-800 capitalize">
+                    {selectedMedDetail.meal_timing?.replace('_', ' ') || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Duration</span>
+                  <span className="font-semibold text-slate-800">{selectedMedDetail.duration || '—'}</span>
+                </div>
+              </div>
+
+              {selectedMedDetail.special_instructions && (
+                <div className="border-t border-slate-100 pt-3 text-xs">
+                  <span className="text-slate-400 block mb-1">Special Instructions</span>
+                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                    {selectedMedDetail.special_instructions}
+                  </p>
+                </div>
+              )}
+
               <div className="pt-2 flex justify-end">
                 <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
                   Close Details
@@ -856,6 +1142,99 @@ export function NurseMedicationsPage() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Log Details Modal */}
+      {selectedLogDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
+            <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
+              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+                <FileText className="text-cyan-500" size={16} /> Medication Log Details
+              </h3>
+              <button onClick={() => setSelectedLogDetail(null)} className="text-slate-400 hover:text-slate-600">
+                <X size={16} />
+              </button>
+            </div>
+            
+            <div className="p-5 space-y-4">
+              <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Log ID</span>
+                  <span className="font-mono font-bold text-slate-800">{selectedLogDetail.admin_id}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Medication ID</span>
+                  <span className="font-mono font-semibold text-slate-800">{selectedLogDetail.medication_id}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-500">Patient</span>
+                  <span className="font-semibold text-slate-800">{selectedLogDetail.patientName}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Medicine Name</span>
+                  <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.medicine_name}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Dosage</span>
+                  <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.dosage}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Scheduled Time</span>
+                  <span className="font-bold text-slate-900">{selectedLogDetail.scheduledTime}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Status</span>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                    selectedLogDetail.status === 'Administered'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}>
+                    {selectedLogDetail.status === 'Administered' ? 'Given' : 'Missed'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Given By</span>
+                  <span className="font-semibold text-slate-800">{selectedLogDetail.nurse_name}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Given Time</span>
+                  <span className="font-semibold text-slate-800 font-mono">{selectedLogDetail.administered_time}</span>
+                </div>
+              </div>
+
+              {/* Show notes if any */}
+              <div className="border-t border-slate-100 pt-3 text-xs">
+                <span className="text-slate-400 block mb-1">Notes</span>
+                <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                  {selectedLogDetail.notes || 'No notes recorded.'}
+                </p>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <Button onClick={() => setSelectedLogDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
+                  Close Details
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {toast && (
+        <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
+          toast.type === 'success'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : 'bg-rose-50 text-rose-800 border-rose-200'
+        }`}>
+          {toast.message}
         </div>
       )}
 

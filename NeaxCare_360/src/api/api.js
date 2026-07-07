@@ -872,10 +872,19 @@ export const createStockTransactionApi = async (payload) =>
 
 // INVENTORY - VENDORS
 export const listVendorsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/inventory/vendors", { params }));
+  handleApiRequest(() => api.get("/vendors", { params }));
 
 export const createVendorApi = async (payload) =>
-  handleApiRequest(() => api.post("/inventory/vendors", payload));
+  handleApiRequest(() => api.post("/vendors", payload));
+
+export const getVendorByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/vendors/${id}`));
+
+export const updateVendorApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/vendors/${id}`, payload));
+
+export const deleteVendorApi = async (id) =>
+  handleApiRequest(() => api.delete(`/vendors/${id}`));
 
 // INVENTORY - WAREHOUSES
 export const listWarehousesApi = async (params = {}) =>
@@ -1151,6 +1160,25 @@ export const getLatestBedVitalsApi = async (bedId) =>
       headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
     })
   );
+
+// NURSE MEDICATIONS & PRESCRIPTIONS
+export const listNursePrescriptionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/nurses/prescriptions", { params }));
+
+export const createNursePrescriptionApi = async (payload) =>
+  handleApiRequest(() => api.post("/nurses/prescriptions", payload));
+
+export const deleteNursePrescriptionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/nurses/prescriptions/${id}`));
+
+export const logNurseMedicationApi = async (prescriptionId, payload) =>
+  handleApiRequest(() => api.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));
+
+export const deleteNurseMedicationLogApi = async (prescriptionId, logId) =>
+  handleApiRequest(() => api.delete(`/nurses/prescriptions/${prescriptionId}/logs/${logId}`));
+
+export const listNurseMedicationSchedulesApi = async () =>
+  handleApiRequest(() => api.get("/nurses/medication-schedules"));
 
 export default api;
 
