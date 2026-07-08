@@ -11,7 +11,7 @@ import {
   updateAppointmentApi,
 } from '@/api/api';
 
-type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked';
+type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked' | 'not_available';
 type Gender = 'Male' | 'Female' | 'Other';
 
 interface BookAppointmentModalProps {
@@ -27,20 +27,24 @@ interface BookAppointmentModalProps {
 
 function normalizeTime(timeStr: string): string {
   if (!timeStr) return '';
-  const match = timeStr.trim().match(/^(\d+):(\d+)(?::(\d+))?\s*(AM|PM)?$/i);
-  if (!match) return timeStr.trim().toLowerCase();
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!match) return '';
   let hours = parseInt(match[1], 10);
   const minutes = parseInt(match[2], 10);
   const modifier = match[4];
+  if (hours < 0 || hours > 12) return '';
   if (modifier && modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
   if (modifier && modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 function convert24hTo12h(timeStr: string): string {
+  if (!timeStr || typeof timeStr !== 'string') return '';
   const parts = timeStr.split(':');
+  if (parts.length < 2) return '';
   let hours = parseInt(parts[0], 10);
   const minutes = parts[1] ? parseInt(parts[1], 10) : 0;
+  if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return '';
   const modifier = hours >= 12 ? 'PM' : 'AM';
   if (hours > 12) hours -= 12;
   if (hours === 0) hours = 12;
@@ -115,6 +119,7 @@ const SLOT_MESSAGES: Record<Exclude<SlotStatus, 'idle' | 'available'>, string> =
     'No appointment slots are available for the selected doctor on this date. Please choose another date or another doctor.',
   on_leave: 'Selected doctor is unavailable on this date because of leave.',
   fully_booked: 'All appointment slots for this date have already been booked.',
+  not_available: 'The selected doctor is not available on this date. Please choose another date or doctor.',
 };
 
 const initialForm = () => ({
@@ -191,6 +196,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   useEffect(() => {
     appointmentsListRef.current = appointmentsList;
   }, [appointmentsList]);
+
+  useEffect(() => {
+    if (!open) {
+      setSlotStatus('idle');
+      setAvailableSlots([]);
+      return;
+    }
+    if (isDoctorRole && loggedInDoctorId) {
+      setForm((prev) => ({ ...prev, doctorId: loggedInDoctorId }));
+    }
+  }, [open, isDoctorRole, loggedInDoctorId]);
 
   // Lock background scroll while modal is open
   useEffect(() => {
@@ -280,13 +296,6 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     onClose();
   };
 
-  useEffect(() => {
-    if (!open) return;
-    if (isDoctorRole && loggedInDoctorId) {
-      setForm((prev) => ({ ...prev, doctorId: loggedInDoctorId }));
-    }
-  }, [open, isDoctorRole, loggedInDoctorId]);
-
   const validate = useCallback(
     (values: FormValues = form): Record<string, string> =>
       runValidation(values, todayStr, slotStatus, loadingSlots),
@@ -321,11 +330,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       const doctors = Array.isArray(res?.data) ? res.data : [];
       const matched = doctors.find((d: any) => String(d.id) === form.doctorId);
 
+      if (!matched) {
+        setSlotStatus('not_available');
+        setAvailableSlots([]);
+        return;
+      }
+
       let rawSlots: string[] = [];
-      if (matched && Array.isArray(matched.availability_slots)) {
+      if (Array.isArray(matched.availability_slots)) {
         rawSlots = Array.from(
           new Set<string>(matched.availability_slots.map(convert24hTo12h))
-        );
+        ).filter(Boolean);
       }
 
       if (rawSlots.length === 0) {
@@ -368,11 +383,14 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     }
   }, [form.doctorId, form.date, dbDoctors, selectedDoctor]);
 
+  const fetchSlotsRef = useRef(fetchSlots);
+  fetchSlotsRef.current = fetchSlots;
+
   useEffect(() => {
     if (!open) return;
     setForm((prev) => ({ ...prev, slot: '' }));
-    fetchSlots();
-  }, [form.doctorId, form.date, open, fetchSlots]);
+    fetchSlotsRef.current();
+  }, [form.doctorId, form.date, open]);
 
   const handleDoctorChange = (doctorId: string) => {
     const next = { ...form, doctorId, date: '', slot: '' };
