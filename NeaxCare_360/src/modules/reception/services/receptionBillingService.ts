@@ -41,14 +41,27 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ''
   );
 
-  let tax = Number(item.tax ?? item.tax_amount ?? item.taxAmount ?? 0);
+  let tax = Number(item.gst_rate ?? item.gstRate ?? 0);
   if (tax === 0) {
-    const taxItem = items.find(
-      (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'tax' ||
-        String(i.description ?? '').toLowerCase() === 'tax'
+    const gstItem = items.find(
+      (i) => i.gst_rate !== undefined || i.gstRate !== undefined
     );
-    if (taxItem) {
-      tax = Number(taxItem.unit_price ?? taxItem.unitPrice ?? 0) * Number(taxItem.quantity ?? 1);
+    if (gstItem) {
+      tax = Number(gstItem.gst_rate ?? gstItem.gstRate ?? 0);
+    } else {
+      let taxAmount = Number(item.tax ?? item.tax_amount ?? item.taxAmount ?? 0);
+      if (taxAmount === 0) {
+        const taxItem = items.find(
+          (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'tax' ||
+            String(i.description ?? '').toLowerCase() === 'tax'
+        );
+        if (taxItem) {
+          taxAmount = Number(taxItem.unit_price ?? taxItem.unitPrice ?? 0) * Number(taxItem.quantity ?? 1);
+        }
+      }
+      if (taxAmount > 0 && consultationFee > 0) {
+        tax = (taxAmount / consultationFee) * 100;
+      }
     }
   }
 
@@ -140,16 +153,16 @@ export async function generateBillSummary(payload: {
   patientName: string;
   appointmentId?: string;
   consultationFee: number;
-  tax?: number;
+  tax?: number; // Representing GST Rate (%)
   discount?: number;
 }): Promise<ReceptionBill> {
   const fee = payload.consultationFee;
-  const tax = payload.tax || 0;
+  const gstRate = payload.tax || 0;
+  const taxAmount = fee * (gstRate / 100);
   const discount = payload.discount || 0;
-  const total = fee + tax - discount;
+  const total = fee + taxAmount - discount;
 
   const discountPercent = fee > 0 ? (discount / fee) * 100 : 0;
-  const gstRate = fee > 0 ? (tax / fee) * 100 : 0;
   const today = new Date().toISOString().split('T')[0];
 
   try {
@@ -167,9 +180,9 @@ export async function generateBillSummary(payload: {
       discountPercent: discountPercent,
       discount_amount: discount,
       discountAmount: discount,
-      tax: tax,
-      tax_amount: tax,
-      taxAmount: tax,
+      tax: taxAmount,
+      tax_amount: taxAmount,
+      taxAmount: taxAmount,
       gst_rate: gstRate,
       gstRate: gstRate,
       items: [
@@ -196,7 +209,7 @@ export async function generateBillSummary(payload: {
         appointmentId: payload.appointmentId,
         consultationFee: payload.consultationFee,
         totalAmount: total,
-        tax,
+        tax: gstRate,
         discount,
       };
     }
@@ -216,7 +229,7 @@ export async function generateBillSummary(payload: {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     sentToBilling: false,
-    tax,
+    tax: gstRate,
     discount,
   };
 }
