@@ -31,13 +31,13 @@ export function LabDashboard() {
   const pendingTests = testOrders.filter(o => o.status === 'Pending').length;
   const inProgressTests = testOrders.filter(o => o.status === 'In Progress').length;
   const completedTests = testOrders.filter(o => o.status === 'Completed').length;
-  
+
   const approvedReports = reports.filter(r => r.status === 'Approved').length;
   const rejectedReports = reports.filter(r => r.status === 'Rejected').length;
-  
-  const criticalReportsCount = reports.filter(r => r.resultSummary.toLowerCase().includes('critical')).length + 
+
+  const criticalReportsCount = reports.filter(r => r.resultSummary.toLowerCase().includes('critical')).length +
     testOrders.filter(o => o.priority === 'Critical' && o.status !== 'Approved').length;
-    
+
   const samplesCollectedToday = samples.filter(s => s.collectionDate === todayStr && s.status !== 'Pending Collection').length;
 
   // Recent Test Orders (last 5)
@@ -188,12 +188,12 @@ export function LabDashboard() {
               <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2}/>
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.2}/>
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
@@ -398,11 +398,10 @@ export function LabDashboard() {
                     <p className="text-[10px] text-slate-400">{report.testName} • Date: {report.generatedDate}</p>
                   </div>
                   <div className="text-right">
-                    <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold ${
-                      report.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                      report.status === 'Rejected' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' :
-                      'bg-amber-500/10 text-amber-500 border border-amber-500/20'
-                    }`}>
+                    <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold ${report.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
+                        report.status === 'Rejected' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' :
+                          'bg-amber-500/10 text-amber-500 border border-amber-500/20'
+                      }`}>
                       {report.status}
                     </span>
                     <p className="text-[9px] text-slate-500 mt-1">ID: {report.id}</p>
