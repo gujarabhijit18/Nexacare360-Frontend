@@ -143,9 +143,13 @@ export const AppointmentsPage: React.FC = () => {
     setStatusMessage({ type, text });
   };
 
-  // Today / Upcoming Counts
+  // Today / Upcoming / Total / Status Counts
   const [todayCount, setTodayCount] = useState(0);
   const [upcomingCount, setUpcomingCount] = useState(0);
+  const [totalAppointmentsCount, setTotalAppointmentsCount] = useState(0);
+  const [scheduledCount, setScheduledCount] = useState(0);
+  const [completedCount, setCompletedCount] = useState(0);
+  const [cancelledCount, setCancelledCount] = useState(0);
 
   // Helper to get start of week (Monday) from a given date
   const getStartOfWeek = (date: Date): Date => {
@@ -405,6 +409,26 @@ export const AppointmentsPage: React.FC = () => {
         const filtered = upcomingRes.data.filter((item: any) => isDocItemMatch(item));
         setUpcomingCount(filtered.length);
       }
+
+      const allRes = await listAppointmentsApi({ page: 1, size: 1000 });
+      if (allRes?.success && allRes?.data) {
+        setTotalAppointmentsCount(allRes.data.total || 0);
+        const items = allRes.data.items || [];
+        let s = 0, c = 0, cn = 0;
+        for (const item of items) {
+          const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
+          if (apiStatus === 'completed' || apiStatus === 'confirmed' || apiStatus === 'in-progress' || apiStatus === 'in_progress') {
+            c++;
+          } else if (apiStatus === 'cancelled') {
+            cn++;
+          } else {
+            s++;
+          }
+        }
+        setScheduledCount(s);
+        setCompletedCount(c);
+        setCancelledCount(cn);
+      }
     } catch (err) {
       console.error('Failed to fetch counts:', err);
     }
@@ -593,7 +617,7 @@ export const AppointmentsPage: React.FC = () => {
         }
 
         // Check if slot is already booked by another appointment
-        const doctorName = matchedDoc.name 
+        const doctorName = matchedDoc.name
           ? (matchedDoc.name.toLowerCase().startsWith('dr.') ? matchedDoc.name : `Dr. ${matchedDoc.name}`)
           : selectedApptDetails.doctorName;
 
@@ -930,14 +954,14 @@ export const AppointmentsPage: React.FC = () => {
       </div>
 
       {/* Appointment stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
           <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl shrink-0">
             <Calendar size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total (Current Filtered View)</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{displayTotalItems}</h3>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total Appointments</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{totalAppointmentsCount}</h3>
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
@@ -950,12 +974,30 @@ export const AppointmentsPage: React.FC = () => {
           </div>
         </div>
         <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
-          <div className="p-3 bg-purple-50 text-purple-600 rounded-xl shrink-0">
+          <div className="p-3 bg-amber-50 text-amber-600 rounded-xl shrink-0">
             <Calendar size={22} />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Upcoming Limit 20</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{upcomingCount}</h3>
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Total Scheduled</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{scheduledCount}</h3>
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
+          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl shrink-0">
+            <Check size={22} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Completed</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{completedCount}</h3>
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4">
+          <div className="p-3 bg-rose-50 text-rose-600 rounded-xl shrink-0">
+            <X size={22} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Cancelled</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-0.5">{cancelledCount}</h3>
           </div>
         </div>
       </div>
@@ -2145,7 +2187,7 @@ export const AppointmentsPage: React.FC = () => {
             >
               <div className="flex items-center gap-3 mb-4">
                 <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${statusMessage.type === 'success' ? 'bg-emerald-50 text-emerald-600' :
-                    statusMessage.type === 'info' ? 'bg-indigo-50 text-indigo-600' : 'bg-rose-50 text-rose-600'
+                  statusMessage.type === 'info' ? 'bg-indigo-50 text-indigo-600' : 'bg-rose-50 text-rose-600'
                   }`}>
                   {statusMessage.type === 'success' ? (
                     <Check className="h-5 w-5" />
@@ -2174,8 +2216,8 @@ export const AppointmentsPage: React.FC = () => {
                     type="button"
                     onClick={() => setStatusMessage(null)}
                     className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${statusMessage.type === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' :
-                        statusMessage.type === 'info' ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20' :
-                          'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
+                      statusMessage.type === 'info' ? 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/20' :
+                        'bg-rose-600 hover:bg-rose-705 shadow-rose-600/20'
                       }`}
                   >
                     OK

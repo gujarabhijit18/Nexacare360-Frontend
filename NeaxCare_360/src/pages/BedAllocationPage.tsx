@@ -1041,12 +1041,12 @@ export function BedAllocationPage() {
     let occ = 0;
     floors.forEach((f) => {
       f.rooms.forEach((r) => {
-        if (r.type === 'ICU') {
-          r.beds.forEach((b) => {
+        r.beds.forEach((b) => {
+          if (b.type === 'ICU') {
             total++;
             if (b.status === 'Occupied') occ++;
-          });
-        }
+          }
+        });
       });
     });
     return [
@@ -1392,6 +1392,12 @@ export function BedAllocationPage() {
               <div className="flex justify-between text-xs font-bold text-slate-500">
                 <span>ICU Available Beds:</span>
                 <span className="text-emerald-600">{icuBedsStats[1].value} Beds</span>
+              </div>
+              <div className="flex justify-between text-xs font-bold text-slate-500 border-t border-slate-100 pt-2">
+                <span>Total ICU Beds:</span>
+                <span className="text-indigo-600">
+                  {icuAnalytics ? icuAnalytics.total_icu_beds : icuBedsStats[0].value + icuBedsStats[1].value} Beds
+                </span>
               </div>
             </div>
           </div>
