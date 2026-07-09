@@ -28,6 +28,14 @@ import {
   Mail,
   DollarSign
 } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -1757,650 +1765,607 @@ export const InventoryPage: React.FC = () => {
 
       {/* MODALS SECTION */}
 
-      {/* Modal: Add/Edit Item */}
-      <AnimatePresence>
-        {showItemModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowItemModal(false)}
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-[580px] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                  {itemModalMode === 'add' ? 'Register Batch Stock SKU' : 'Update Stock Item Details'}
-                </h3>
-                <button
-                  onClick={() => setShowItemModal(false)}
-                  className="p-1 rounded hover:bg-slate-100 cursor-pointer text-slate-400 hover:text-slate-700"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleItemSubmit} className="space-y-4 text-left text-xs">
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1 col-span-2">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Item Name</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Paracetamol 500mg Tablet"
-                      value={itemName}
-                      onChange={(e) => setItemName(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">SKU Code</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. MED-PARA-500"
-                      value={itemSku}
-                      onChange={(e) => setItemSku(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Barcode</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 8901234567890"
-                      value={itemBarcode}
-                      onChange={(e) => setItemBarcode(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Category</label>
-                    <select
-                      value={itemCategory}
-                      onChange={(e) => setItemCategory(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="Pharmaceuticals">Pharmaceuticals</option>
-                      <option value="Surgical Supplies">Surgical Supplies</option>
-                      <option value="Lab Reagents">Lab Reagents</option>
-                      <option value="PPE & Safety">PPE & Safety</option>
-                      <option value="General Equipment">General Equipment</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">In Stock Quantity</label>
-                    <input
-                      type="number"
-                      required
-                      min={0}
-                      value={itemQuantity}
-                      onChange={(e) => setItemQuantity(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Min Target (Reorder Level)</label>
-                    <input
-                      type="number"
-                      required
-                      min={0}
-                      value={itemMinRequired}
-                      onChange={(e) => setItemMinRequired(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Measurement Unit</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Tablets, Box, Vials"
-                      value={itemUnit}
-                      onChange={(e) => setItemUnit(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Unit Cost ($)</label>
-                    <input
-                      type="number"
-                      required
-                      step="0.01"
-                      min={0}
-                      value={itemPricePerUnit}
-                      onChange={(e) => setItemPricePerUnit(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Expiry Date (Optional)</label>
-                    <input
-                      type="text"
-                      placeholder="YYYY-MM-DD"
-                      value={itemExpiryDate}
-                      onChange={(e) => setItemExpiryDate(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Warehouse Depot</label>
-                    <select
-                      value={itemWarehouseId}
-                      required
-                      onChange={(e) => setItemWarehouseId(e.target.value ? Number(e.target.value) : '')}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="">Select Warehouse</option>
-                      {lookupWarehouses.map(w => (
-                        <option key={w.id} value={w.id}>{w.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Supplier Vendor</label>
-                    <select
-                      value={itemVendorId}
-                      required
-                      onChange={(e) => setItemVendorId(e.target.value ? Number(e.target.value) : '')}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="">Select Vendor</option>
-                      {lookupVendors.map(v => (
-                        <option key={v.id} value={v.id}>{v.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {itemModalMode === 'edit' && (
-                    <div className="space-y-1 col-span-2 flex items-center gap-2 py-1">
-                      <input
-                        type="checkbox"
-                        id="itemIsActive"
-                        checked={itemIsActive}
-                        onChange={(e) => setItemIsActive(e.target.checked)}
-                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <label htmlFor="itemIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                        Is Item Active
-                      </label>
-                    </div>
-                  )}
-
-                  <div className="space-y-1 col-span-2">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Description</label>
-                    <textarea
-                      placeholder="Enter description..."
-                      rows={2}
-                      value={itemDescription}
-                      onChange={(e) => setItemDescription(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full mt-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? 'Processing...' : 'Save Database Record'}
-                </button>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Modal: Post Stock Transaction */}
-      <AnimatePresence>
-        {showTxModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowTxModal(false)}
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-[550px] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                  Record Stock Transaction
-                </h3>
-                <button
-                  onClick={() => setShowTxModal(false)}
-                  className="p-1 rounded hover:bg-slate-100 cursor-pointer text-slate-400 hover:text-slate-700"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleTxSubmit} className="space-y-4 text-left text-xs">
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Target Item SKU</label>
-                  <select
-                    value={txItemId}
-                    onChange={(e) => setTxItemId(e.target.value)}
-                    required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="">Select Target Item</option>
-                    {lookupItems.map(i => (
-                      <option key={i.id} value={i.id}>{i.name} (SKU: {i.sku})</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Source Warehouse</label>
-                    <select
-                      value={txWarehouseId}
-                      onChange={(e) => setTxWarehouseId(e.target.value)}
-                      required
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="">Select Source Depot</option>
-                      {lookupWarehouses.map(w => (
-                        <option key={w.id} value={w.id?.toString()}>{w.name}</option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Transaction Type</label>
-                    <select
-                      value={txType}
-                      onChange={(e) => setTxType(e.target.value as any)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
-                    >
-                      <option value="INWARD">INWARD</option>
-                      <option value="OUTWARD">OUTWARD</option>
-                      <option value="TRANSFER">TRANSFER</option>
-                      <option value="ADJUSTMENT">ADJUSTMENT</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Quantity</label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={txQty}
-                      onChange={(e) => setTxQty(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Unit Cost ($)</label>
-                    <input
-                      type="number"
-                      required
-                      step="0.01"
-                      min={0}
-                      value={txUnitCost}
-                      onChange={(e) => setTxUnitCost(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Reference Type</label>
-                    <select
-                      value={txRefType}
-                      onChange={(e) => setTxRefType(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
-                    >
-                      <option value="MANUAL">MANUAL</option>
-                      <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
-                      <option value="SALES_ORDER">SALES_ORDER</option>
-                      <option value="TRANSFER_ORDER">TRANSFER_ORDER</option>
-                      <option value="ADJUSTMENT_LOG">ADJUSTMENT_LOG</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Reference ID</label>
-                    <input
-                      type="number"
-                      placeholder="e.g. 1001"
-                      value={txRefId}
-                      onChange={(e) => setTxRefId(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-                </div>
-
-                {txType === 'TRANSFER' && (
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500 text-indigo-600">Target Warehouse (Required)</label>
-                    <select
-                      value={txTargetWarehouseId}
-                      onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                      required
-                      className="w-full bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="">Select Target Depot</option>
-                      {lookupWarehouses.map(w => (
-                        <option key={w.id} value={w.id?.toString()}>{w.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
-                  <textarea
-                    placeholder="Provide reason for stock adjustment..."
-                    rows={2}
-                    value={txNotes}
-                    onChange={(e) => setTxNotes(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? 'Logging transaction...' : 'Commit Stock Ledger'}
-                </button>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Modal: Add Warehouse */}
-      <AnimatePresence>
-        {showWarehouseModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowWarehouseModal(false)}
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-[480px] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                  Add Storage Warehouse
-                </h3>
-                <button
-                  onClick={() => setShowWarehouseModal(false)}
-                  className="p-1 rounded hover:bg-slate-100 cursor-pointer text-slate-400 hover:text-slate-700"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleWarehouseSubmit} className="space-y-4 text-left text-xs">
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Warehouse Name</label>
+      {/* Sheet: Add/Edit Item */}
+      <Sheet open={showItemModal} onOpenChange={(open) => { if (!open) setShowItemModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Package className="text-indigo-600 inline mr-2" size={18} />
+              {itemModalMode === 'add' ? 'Register Batch Stock SKU' : 'Update Stock Item Details'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleItemSubmit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1 col-span-2">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Item Name</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. North wing Cold chain"
-                    value={whName}
-                    onChange={(e) => setWhName(e.target.value)}
+                    placeholder="e.g. Paracetamol 500mg Tablet"
+                    value={itemName}
+                    onChange={(e) => setItemName(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Depot Code</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. DEPOT-04"
-                      value={whCode}
-                      onChange={(e) => setWhCode(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Max Capacity Slots</label>
-                    <input
-                      type="number"
-                      required
-                      min={1}
-                      value={whCapacity}
-                      onChange={(e) => setWhCapacity(Number(e.target.value))}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-                </div>
-
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Physical Location</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">SKU Code</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Basement 2, Area A"
-                    value={whLocation}
-                    onChange={(e) => setWhLocation(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Description</label>
-                  <textarea
-                    placeholder="Description of stored goods and access controls..."
-                    rows={3}
-                    value={whDesc}
-                    onChange={(e) => setWhDesc(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
-                >
-                  {loading ? 'Saving...' : 'Register Storage Depot'}
-                </button>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Modal: Add Vendor */}
-      <AnimatePresence>
-        {showVendorModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowVendorModal(false)}
-              className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[460px] h-fit max-h-[85vh] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-                <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                  {vendorModalMode === 'edit' ? 'Edit Vendor Partner' : 'Add Vendor Partner'}
-                </h3>
-                <button
-                  onClick={() => setShowVendorModal(false)}
-                  className="p-1 rounded hover:bg-slate-100 cursor-pointer text-slate-400 hover:text-slate-700"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleVendorSubmit} className="space-y-4 text-left text-xs">
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Vendor / Company Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Novartis Global Logistics"
-                    value={vendorName}
-                    onChange={(e) => setVendorName(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Vendor Type</label>
-                    <select
-                      value={vendorType}
-                      onChange={(e: any) => setVendorType(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                      <option value="inventory">Inventory</option>
-                      <option value="expense">Expense</option>
-                      <option value="expenses">Expenses</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Service Type</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Supplies, Logistics"
-                      value={vendorServiceType}
-                      onChange={(e) => setVendorServiceType(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Primary Contact Person</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. John Doe"
-                    value={vendorContact}
-                    onChange={(e) => setVendorContact(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Email Address</label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="orders@company.com"
-                      value={vendorEmail}
-                      onChange={(e) => setVendorEmail(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-500">Phone Number</label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="+1 555-0123"
-                      value={vendorPhone}
-                      onChange={(e) => setVendorPhone(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">GST Number</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. 27AABCM1234K1Z5"
-                    value={vendorGst}
-                    onChange={(e) => setVendorGst(e.target.value)}
+                    placeholder="e.g. MED-PARA-500"
+                    value={itemSku}
+                    onChange={(e) => setItemSku(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Address / Delivery HQ</label>
-                  <textarea
-                    placeholder="Headquarters or dispatch center address..."
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Barcode</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 8901234567890"
+                    value={itemBarcode}
+                    onChange={(e) => setItemBarcode(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Category</label>
+                  <select
+                    value={itemCategory}
+                    onChange={(e) => setItemCategory(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Pharmaceuticals">Pharmaceuticals</option>
+                    <option value="Surgical Supplies">Surgical Supplies</option>
+                    <option value="Lab Reagents">Lab Reagents</option>
+                    <option value="PPE & Safety">PPE & Safety</option>
+                    <option value="General Equipment">General Equipment</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">In Stock Quantity</label>
+                  <input
+                    type="number"
                     required
-                    rows={3}
-                    value={vendorAddress}
-                    onChange={(e) => setVendorAddress(e.target.value)}
+                    min={0}
+                    value={itemQuantity}
+                    onChange={(e) => setItemQuantity(Number(e.target.value))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Min Target (Reorder Level)</label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={itemMinRequired}
+                    onChange={(e) => setItemMinRequired(Number(e.target.value))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Measurement Unit</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Tablets, Box, Vials"
+                    value={itemUnit}
+                    onChange={(e) => setItemUnit(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
-                {vendorModalMode === 'edit' && (
-                  <div className="flex items-center gap-2 py-1">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Unit Cost ($)</label>
+                  <input
+                    type="number"
+                    required
+                    step="0.01"
+                    min={0}
+                    value={itemPricePerUnit}
+                    onChange={(e) => setItemPricePerUnit(Number(e.target.value))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Expiry Date (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="YYYY-MM-DD"
+                    value={itemExpiryDate}
+                    onChange={(e) => setItemExpiryDate(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Warehouse Depot</label>
+                  <select
+                    value={itemWarehouseId}
+                    required
+                    onChange={(e) => setItemWarehouseId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select Warehouse</option>
+                    {lookupWarehouses.map(w => (
+                      <option key={w.id} value={w.id}>{w.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Supplier Vendor</label>
+                  <select
+                    value={itemVendorId}
+                    required
+                    onChange={(e) => setItemVendorId(e.target.value ? Number(e.target.value) : '')}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select Vendor</option>
+                    {lookupVendors.map(v => (
+                      <option key={v.id} value={v.id}>{v.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {itemModalMode === 'edit' && (
+                  <div className="space-y-1 col-span-2 flex items-center gap-2 py-1">
                     <input
                       type="checkbox"
-                      id="vendorIsActive"
-                      checked={vendorIsActive}
-                      onChange={(e) => setVendorIsActive(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                      id="itemIsActive"
+                      checked={itemIsActive}
+                      onChange={(e) => setItemIsActive(e.target.checked)}
+                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                     />
-                    <label htmlFor="vendorIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                      Active Partner Status
+                    <label htmlFor="itemIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
+                      Is Item Active
                     </label>
                   </div>
                 )}
 
+                <div className="space-y-1 col-span-2">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Description</label>
+                  <textarea
+                    value={itemDescription}
+                    onChange={(e) => setItemDescription(e.target.value)}
+                    rows={2}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-3 justify-end pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowItemModal(false)}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                >
+                  {loading ? 'Processing...' : 'Save Database Record'}
+                </button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: Post Stock Transaction */}
+      <Sheet open={showTxModal} onOpenChange={(open) => { if (!open) setShowTxModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Activity className="text-indigo-600 inline mr-2" size={18} />
+              Record Stock Transaction
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleTxSubmit} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Target Item SKU</label>
+                <select
+                  value={txItemId}
+                  onChange={(e) => setTxItemId(e.target.value)}
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">Select Target Item</option>
+                  {lookupItems.map(i => (
+                    <option key={i.id} value={i.id}>{i.name} (SKU: {i.sku})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Source Warehouse</label>
+                  <select
+                    value={txWarehouseId}
+                    onChange={(e) => setTxWarehouseId(e.target.value)}
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select Source Depot</option>
+                    {lookupWarehouses.map(w => (
+                      <option key={w.id} value={w.id?.toString()}>{w.name}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Transaction Type</label>
+                  <select
+                    value={txType}
+                    onChange={(e) => setTxType(e.target.value as any)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                  >
+                    <option value="INWARD">INWARD</option>
+                    <option value="OUTWARD">OUTWARD</option>
+                    <option value="TRANSFER">TRANSFER</option>
+                    <option value="ADJUSTMENT">ADJUSTMENT</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Quantity</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={txQty}
+                    onChange={(e) => setTxQty(Number(e.target.value))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Unit Cost ($)</label>
+                  <input
+                    type="number"
+                    required
+                    step="0.01"
+                    min={0}
+                    value={txUnitCost}
+                    onChange={(e) => setTxUnitCost(Number(e.target.value))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Reference Type</label>
+                  <select
+                    value={txRefType}
+                    onChange={(e) => setTxRefType(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                  >
+                    <option value="MANUAL">MANUAL</option>
+                    <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
+                    <option value="SALES_ORDER">SALES_ORDER</option>
+                    <option value="TRANSFER_ORDER">TRANSFER_ORDER</option>
+                    <option value="ADJUSTMENT_LOG">ADJUSTMENT_LOG</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Reference ID</label>
+                  <input
+                    type="number"
+                    placeholder="e.g. 1001"
+                    value={txRefId}
+                    onChange={(e) => setTxRefId(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              {txType === 'TRANSFER' && (
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500 text-indigo-600">Target Warehouse (Required)</label>
+                  <select
+                    value={txTargetWarehouseId}
+                    onChange={(e) => setTxTargetWarehouseId(e.target.value)}
+                    required
+                    className="w-full bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select Target Depot</option>
+                    {lookupWarehouses.map(w => (
+                      <option key={w.id} value={w.id?.toString()}>{w.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
+                <textarea
+                  rows={2}
+                  value={txNotes}
+                  onChange={(e) => setTxNotes(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex gap-3 justify-end pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowTxModal(false)}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                >
+                  {loading ? 'Logging transaction...' : 'Commit Stock Ledger'}
+                </button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: Add Warehouse */}
+      <Sheet open={showWarehouseModal} onOpenChange={(open) => { if (!open) setShowWarehouseModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Building className="text-indigo-600 inline mr-2" size={18} />
+              Add Storage Warehouse
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleWarehouseSubmit} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Warehouse Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. North wing Cold chain"
+                  value={whName}
+                  onChange={(e) => setWhName(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Depot Code</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. DEPOT-04"
+                    value={whCode}
+                    onChange={(e) => setWhCode(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Max Capacity Slots</label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={whCapacity}
+                    onChange={(e) => setWhCapacity(Number(e.target.value))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Physical Location</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Basement 2, Area A"
+                  value={whLocation}
+                  onChange={(e) => setWhLocation(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Description</label>
+                <textarea
+                  rows={3}
+                  value={whDesc}
+                  onChange={(e) => setWhDesc(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex gap-3 justify-end pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowWarehouseModal(false)}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                >
+                  {loading ? 'Saving...' : 'Register Storage Depot'}
+                </button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: Add Vendor */}
+      <Sheet open={showVendorModal} onOpenChange={(open) => { if (!open) setShowVendorModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Users className="text-indigo-600 inline mr-2" size={18} />
+              {vendorModalMode === 'edit' ? 'Edit Vendor Partner' : 'Add Vendor Partner'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Vendor / Company Name</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Novartis Global Logistics"
+                  value={vendorName}
+                  onChange={(e) => setVendorName(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Vendor Type</label>
+                  <select
+                    value={vendorType}
+                    onChange={(e: any) => setVendorType(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="inventory">Inventory</option>
+                    <option value="expense">Expense</option>
+                    <option value="expenses">Expenses</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Service Type</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Supplies, Logistics"
+                    value={vendorServiceType}
+                    onChange={(e) => setVendorServiceType(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Primary Contact Person</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. John Doe"
+                  value={vendorContact}
+                  onChange={(e) => setVendorContact(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="orders@company.com"
+                    value={vendorEmail}
+                    onChange={(e) => setVendorEmail(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Phone Number</label>
+                  <input
+                    type="tel"
+                    required
+                    placeholder="+1 555-0123"
+                    value={vendorPhone}
+                    onChange={(e) => setVendorPhone(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">GST Number</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. 27AABCM1234K1Z5"
+                  value={vendorGst}
+                  onChange={(e) => setVendorGst(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Address / Delivery HQ</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={vendorAddress}
+                  onChange={(e) => setVendorAddress(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {vendorModalMode === 'edit' && (
+                <div className="flex items-center gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    id="vendorIsActive"
+                    checked={vendorIsActive}
+                    onChange={(e) => setVendorIsActive(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <label htmlFor="vendorIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
+                    Active Partner Status
+                  </label>
+                </div>
+              )}
+
+              <div className="flex gap-3 justify-end pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowVendorModal(false)}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 >
                   {loading ? 'Saving...' : (vendorModalMode === 'edit' ? 'Update Vendor Profile' : 'Register Vendor Profile')}
                 </button>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
     </div>
   );

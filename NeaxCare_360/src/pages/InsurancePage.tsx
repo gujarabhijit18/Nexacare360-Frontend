@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     ShieldCheck,
@@ -14,7 +14,16 @@ import {
     Ban,
     RefreshCw
 } from 'lucide-react';
+import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetBody,
+    SheetCloseButton,
+} from '@/components/ui/sheet';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 
 interface InsuranceClaim {
     id: string;
@@ -69,6 +78,8 @@ export const InsurancePage: React.FC = () => {
 
     // Settlement Processing
     const [settleAmount, setSettleAmount] = useState('');
+    const [page, setPage] = useState(1);
+    const pageSize = 20;
 
     const filteredClaims = useMemo(() => {
         const list = activeTab === 'claims' ? claims : claims.filter(c => c.status !== 'Pending');
@@ -78,6 +89,19 @@ export const InsurancePage: React.FC = () => {
             return true;
         }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     }, [claims, searchQuery, statusFilter, activeTab]);
+
+    const totalPages = Math.max(1, Math.ceil(filteredClaims.length / pageSize));
+    const pagedClaims = filteredClaims.slice((page - 1) * pageSize, page * pageSize);
+
+    useEffect(() => {
+        setPage(1);
+    }, [activeTab, searchQuery, statusFilter]);
+
+    useEffect(() => {
+        if (page > totalPages) {
+            setPage(totalPages);
+        }
+    }, [page, totalPages]);
 
     const handleRecordClaim = (e: React.FormEvent) => {
         e.preventDefault();
@@ -251,7 +275,7 @@ export const InsurancePage: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {filteredClaims.map((claim) => (
+                                    {pagedClaims.map((claim) => (
                                         <tr key={claim.id} className="hover:bg-slate-50/50">
                                             <td className="py-3 px-3 font-mono font-bold text-slate-900">{claim.id}</td>
                                             <td className="py-3 px-3 text-slate-500 font-mono">{activeTab === 'settlements' && claim.settlementDate ? claim.settlementDate : claim.date}</td>
@@ -324,88 +348,85 @@ export const InsurancePage: React.FC = () => {
                             </table>
                         </div>
                     </div>
+                    <Pagination
+                        page={page}
+                        totalPages={totalPages}
+                        totalItems={filteredClaims.length}
+                        pageSize={pageSize}
+                        onPageChange={setPage}
+                        className="border-slate-200"
+                    />
                 </motion.div>
             </AnimatePresence>
 
             {/* New Claim Modal */}
-            <AnimatePresence>
-                {showClaimModal && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={handleCloseClaimModal} />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                            className="fixed inset-0 m-auto w-[90%] md:w-[600px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 shadow-2xl"
-                        >
-                            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                                    {editingClaim ? 'Edit Insurance Claim' : 'New Insurance Claim'}
-                                </h3>
-                                <button onClick={handleCloseClaimModal} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
+            <Sheet open={showClaimModal} onOpenChange={(open) => { if (!open) handleCloseClaimModal(); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            {editingClaim ? 'Edit Insurance Claim' : 'New Insurance Claim'}
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        <form onSubmit={handleRecordClaim} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Patient Name</label>
+                                    <input type="text" required value={newClaimPatient} onChange={e => setNewClaimPatient(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Provider</label>
+                                    <select value={newClaimProvider} onChange={e => setNewClaimProvider(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                        <option value="BlueCross">BlueCross Shield</option>
+                                        <option value="Aetna">Aetna</option>
+                                        <option value="Cigna">Cigna</option>
+                                        <option value="UnitedHealth">UnitedHealth Group</option>
+                                        <option value="Other">Other</option>
+                                    </select>
+                                </div>
                             </div>
-                            <form onSubmit={handleRecordClaim} className="space-y-4">
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Patient Name</label>
-                                        <input type="text" required value={newClaimPatient} onChange={e => setNewClaimPatient(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Provider</label>
-                                        <select value={newClaimProvider} onChange={e => setNewClaimProvider(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                            <option value="BlueCross">BlueCross Shield</option>
-                                            <option value="Aetna">Aetna</option>
-                                            <option value="Cigna">Cigna</option>
-                                            <option value="UnitedHealth">UnitedHealth Group</option>
-                                            <option value="Other">Other</option>
-                                        </select>
-                                    </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Policy Number</label>
+                                    <input type="text" required value={newClaimPolicy} onChange={e => setNewClaimPolicy(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono uppercase" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Policy Number</label>
-                                        <input type="text" required value={newClaimPolicy} onChange={e => setNewClaimPolicy(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono uppercase" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Claim Date</label>
-                                        <input type="date" required value={newClaimDate} onChange={e => setNewClaimDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Claim Date</label>
+                                    <input type="date" required value={newClaimDate} onChange={e => setNewClaimDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
-                                <div className="space-y-1 p-4 bg-slate-50 border border-slate-200 rounded-xl mt-2">
-                                    <label className="text-[9px] uppercase font-bold text-slate-500">Total Claimable Amount ($)</label>
-                                    <input type="number" required min="0.01" step="0.01" value={newClaimAmount} onChange={e => setNewClaimAmount(e.target.value)} className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 font-mono font-bold text-slate-900 mt-1" />
-                                </div>
-                                <div className="pt-4 flex gap-3">
-                                    <button type="button" onClick={handleCloseClaimModal} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
-                                    <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
-                                        {editingClaim ? 'Save Changes' : 'Submit Claim'}
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                            </div>
+                            <div className="space-y-1 p-4 bg-slate-50 border border-slate-200 rounded-xl mt-2">
+                                <label className="text-[9px] uppercase font-bold text-slate-500">Total Claimable Amount ($)</label>
+                                <input type="number" required min="0.01" step="0.01" value={newClaimAmount} onChange={e => setNewClaimAmount(e.target.value)} className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 font-mono font-bold text-slate-900 mt-1" />
+                            </div>
+                            <div className="pt-4 flex gap-3">
+                                <button type="button" onClick={handleCloseClaimModal} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
+                                <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700">
+                                    {editingClaim ? 'Save Changes' : 'Submit Claim'}
+                                </button>
+                            </div>
+                        </form>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
 
             {/* Claim Details & Processing Modal */}
-            <AnimatePresence>
-                {selectedClaim && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={() => setSelectedClaim(null)} />
-                        <motion.div
-                            initial={{ opacity: 0, x: 100 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 100 }}
-                            className="fixed right-0 top-0 bottom-0 w-full md:w-[450px] bg-white border-l border-slate-200 p-6 z-50 shadow-2xl flex flex-col overflow-y-auto"
-                        >
-                            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5 shrink-0">
-                                <div>
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Claim Dossier</span>
-                                    <div className="flex items-center gap-2 mt-1">
-                                        <FileText size={16} className="text-indigo-600" />
-                                        <h3 className="font-extrabold text-lg text-slate-900 font-mono">{selectedClaim.id}</h3>
-                                    </div>
-                                </div>
-                                <button onClick={() => setSelectedClaim(null)} className="p-1.5 rounded hover:bg-slate-100 text-slate-500"><X size={18} /></button>
-                            </div>
-
-                            <div className="space-y-6 flex-1">
+            <Sheet open={!!selectedClaim} onOpenChange={(open) => { if (!open) setSelectedClaim(null); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono block">Claim Dossier</span>
+                            <span className="flex items-center gap-2 mt-1">
+                                <FileText size={16} className="text-indigo-600" />
+                                <span className="font-extrabold text-lg text-slate-900 font-mono">{selectedClaim?.id}</span>
+                            </span>
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        {selectedClaim && (
+                            <div className="space-y-6">
                                 {/* Header Card */}
                                 <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200 shadow-sm relative overflow-hidden">
                                     <div className="absolute -right-4 -top-4 opacity-10 text-slate-900">
@@ -508,10 +529,10 @@ export const InsurancePage: React.FC = () => {
                                     </div>
                                 )}
                             </div>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                        )}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
 
             <AnimatePresence>
                 {toast && (

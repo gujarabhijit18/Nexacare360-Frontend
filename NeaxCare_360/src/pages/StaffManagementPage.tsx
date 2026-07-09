@@ -12,6 +12,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import {
@@ -843,338 +851,318 @@ export function StaffManagementPage() {
         />
       )}
 
-      {/* Profile Details Sliding Side Drawer */}
-      <AnimatePresence>
-        {selectedStaff && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex justify-end">
-            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={() => setSelectedStaff(null)} />
-
-            <motion.div
-              initial={{ x: 450 }}
-              animate={{ x: 0 }}
-              exit={{ x: 450 }}
-              className="relative w-full max-w-md h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-6 text-slate-800"
-            >
-              {/* Drawer Header */}
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-900">Roster Profile</h3>
-                <div className="flex gap-1.5">
-                  {isAdmin && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEditStaffModal(selectedStaff)}
-                        className="border-slate-200 hover:bg-slate-50 text-slate-700"
-                      >
-                        <Edit2 size={12} className="mr-1" /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => requestStaffDelete(selectedStaff)}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
-                      >
-                        <Trash2 size={12} className="mr-1" /> Remove
-                      </Button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => setSelectedStaff(null)}
-                    className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
+      {/* Profile Details Sheet Drawer */}
+      <Sheet open={selectedStaff != null} onOpenChange={(open) => { if (!open) setSelectedStaff(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Roster Profile</SheetTitle>
+            <div className="flex items-center gap-2">
+              {selectedStaff && isAdmin && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEditStaffModal(selectedStaff)}
+                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
                   >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
+                    <Edit2 size={12} className="mr-1" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => requestStaffDelete(selectedStaff)}
+                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
+                  >
+                    <Trash2 size={12} className="mr-1" /> Remove
+                  </Button>
+                </>
+              )}
+              <SheetCloseButton />
+            </div>
+          </SheetHeader>
 
-              {/* Bio Details */}
-              <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-xs">
-                  {getInitials(selectedStaff.full_name)}
+          <SheetBody>
+            {selectedStaff && (
+              <div className="flex flex-col gap-6 text-slate-800">
+                {/* Bio Details */}
+                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                  <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-xs">
+                    {getInitials(selectedStaff.full_name)}
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 leading-tight">{selectedStaff.full_name}</h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {selectedStaff.staff_code} • {ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}
+                    </p>
+                    <div className="mt-2 flex gap-1.5">
+                      <Badge variant={selectedStaff.status === 1 ? 'success' : 'secondary'}>
+                        {selectedStaff.status === 1 ? 'Active' : 'Inactive'}
+                      </Badge>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900 leading-tight">{selectedStaff.full_name}</h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    {selectedStaff.staff_code} • {ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}
-                  </p>
-                  <div className="mt-2 flex gap-1.5">
-                    <Badge variant={selectedStaff.status === 1 ? 'success' : 'secondary'}>
-                      {selectedStaff.status === 1 ? 'Active' : 'Inactive'}
-                    </Badge>
+
+                {/* Department Assignment */}
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assignments</h4>
+                  <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Department:</span>
+                      <span className="font-semibold text-slate-800">
+                        {departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Department ID:</span>
+                      <span className="font-mono font-bold text-emerald-600">{selectedStaff.department_id}</span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Role:</span>
+                      <span className="font-semibold text-slate-800">{ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Contact Info */}
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Contact Records</h4>
+                  <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
+                    <p className="flex items-center gap-2.5">
+                      <Phone size={13} className="text-slate-400" />
+                      <span className="font-semibold">{selectedStaff.phone || '—'}</span>
+                    </p>
+                    <p className="flex items-center gap-2.5">
+                      <Mail size={13} className="text-slate-400" />
+                      <span className="font-semibold truncate">{selectedStaff.email}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* System Audit */}
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Metadata</h4>
+                  <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs text-slate-600">
+                    <p className="flex justify-between">
+                      <span>Registered On:</span>
+                      <span>{new Date(selectedStaff.created_at).toLocaleString()}</span>
+                    </p>
+                    <p className="flex justify-between">
+                      <span>Last Updated:</span>
+                      <span>{new Date(selectedStaff.updated_at).toLocaleString()}</span>
+                    </p>
                   </div>
                 </div>
               </div>
-
-              {/* Department Assignment */}
-              <div className="space-y-4">
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assignments</h4>
-                <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl">
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500">Department:</span>
-                    <span className="font-semibold text-slate-800">
-                      {departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500">Department ID:</span>
-                    <span className="font-mono font-bold text-emerald-600">{selectedStaff.department_id}</span>
-                  </div>
-                  <div className="flex justify-between items-center text-xs">
-                    <span className="text-slate-500">Role:</span>
-                    <span className="font-semibold text-slate-800">{ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Contact Info */}
-              <div className="space-y-4">
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Contact Records</h4>
-                <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
-                  <p className="flex items-center gap-2.5">
-                    <Phone size={13} className="text-slate-400" />
-                    <span className="font-semibold">{selectedStaff.phone || '—'}</span>
-                  </p>
-                  <p className="flex items-center gap-2.5">
-                    <Mail size={13} className="text-slate-400" />
-                    <span className="font-semibold truncate">{selectedStaff.email}</span>
-                  </p>
-                </div>
-              </div>
-
-              {/* System Audit */}
-              <div className="space-y-4">
-                <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Metadata</h4>
-                <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs text-slate-600">
-                  <p className="flex justify-between">
-                    <span>Registered On:</span>
-                    <span>{new Date(selectedStaff.created_at).toLocaleString()}</span>
-                  </p>
-                  <p className="flex justify-between">
-                    <span>Last Updated:</span>
-                    <span>{new Date(selectedStaff.updated_at).toLocaleString()}</span>
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Modal: Add & Edit Staff */}
-      <AnimatePresence>
-        {showStaffModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-            <motion.div initial={{ scale: 0.95 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]">
+      <Sheet open={showStaffModal} onOpenChange={(open) => { if (!open) setShowStaffModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              {staffModalMode === 'add' ? 'Add Staff Member' : 'Edit Staff Member'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
 
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-950">
-                  {staffModalMode === 'add' ? 'Add Staff Member' : 'Edit Staff Member'}
-                </h3>
-                <button
-                  onClick={() => setShowStaffModal(false)}
-                  className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
-                {/* ID and Role Row */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Role Assign</label>
-                    <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
-                      value={staffForm.roleName}
-                      onChange={(e) => {
-                        const r = e.target.value as any;
-                        setStaffForm((prev) => ({ ...prev, roleName: r }));
-                      }}
-                    >
-                      {STAFF_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {ROLE_DISPLAY_NAMES[r] || r}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Staff Code <span className="text-rose-500">*</span></label>
-                    <Input
-                      className={`bg-slate-50 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'} font-mono`}
-                      value={staffForm.staffCode}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, staffCode: e.target.value }))}
-                      disabled={staffModalMode === 'edit'}
-                      required
-                    />
-                    {formErrors.staffCode && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.staffCode}</p>}
-                  </div>
-                </div>
-
-                {/* Name */}
+          <SheetBody>
+            <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 text-xs">
+              {/* ID and Role Row */}
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Full Name <span className="text-rose-500">*</span></label>
+                  <label className="font-semibold text-slate-500">Role Assign</label>
+                  <select
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
+                    value={staffForm.roleName}
+                    onChange={(e) => {
+                      const r = e.target.value as any;
+                      setStaffForm((prev) => ({ ...prev, roleName: r }));
+                    }}
+                  >
+                    {STAFF_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_DISPLAY_NAMES[r] || r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Staff Code <span className="text-rose-500">*</span></label>
                   <Input
-                    placeholder="e.g. Clara Oswald"
-                    value={staffForm.fullName}
-                    onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value }))}
-                    className={`bg-slate-50 ${formErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                    className={`bg-slate-50 ${formErrors.staffCode ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'} font-mono`}
+                    value={staffForm.staffCode}
+                    onChange={(e) => setStaffForm((prev) => ({ ...prev, staffCode: e.target.value }))}
+                    disabled={staffModalMode === 'edit'}
                     required
                   />
-                  {formErrors.fullName && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.fullName}</p>}
+                  {formErrors.staffCode && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.staffCode}</p>}
                 </div>
+              </div>
 
-                {/* Phone & Email */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Phone (10 digits) <span className="text-rose-500">*</span></label>
-                    <Input
-                      type="tel"
-                      inputMode="numeric"
-                      placeholder="e.g. 9876543210"
-                      value={staffForm.phone}
-                      maxLength={10}
-                      onChange={(e) => {
-                        const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
-                          setStaffForm((prev) => ({ ...prev, phone: cleaned }));
-                          if (formErrors.phone) {
-                            setFormErrors((prev) => {
-                              const next = { ...prev };
-                              delete next.phone;
-                              return next;
-                            });
-                          }
+              {/* Name */}
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Full Name <span className="text-rose-500">*</span></label>
+                <Input
+                  placeholder="e.g. Clara Oswald"
+                  value={staffForm.fullName}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                  className={`bg-slate-50 ${formErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                  required
+                />
+                {formErrors.fullName && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.fullName}</p>}
+              </div>
+
+              {/* Phone & Email */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Phone (10 digits) <span className="text-rose-500">*</span></label>
+                  <Input
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="e.g. 9876543210"
+                    value={staffForm.phone}
+                    maxLength={10}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
+                        setStaffForm((prev) => ({ ...prev, phone: cleaned }));
+                        if (formErrors.phone) {
+                          setFormErrors((prev) => {
+                            const next = { ...prev };
+                            delete next.phone;
+                            return next;
+                          });
                         }
-                      }}
-                      onBlur={() => {
-                        const phoneErr = getPhoneError(staffForm.phone);
+                      }
+                    }}
+                    onBlur={() => {
+                      const phoneErr = getPhoneError(staffForm.phone);
+                      setFormErrors((prev) => {
+                        const next = { ...prev };
+                        if (phoneErr) next.phone = phoneErr;
+                        else delete next.phone;
+                        return next;
+                      });
+                    }}
+                    className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                  />
+                  {formErrors.phone && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.phone}</p>}
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Email Address <span className="text-rose-500">*</span></label>
+                  <Input
+                    type="email"
+                    placeholder="e.g. name@gmail.com"
+                    value={staffForm.email}
+                    onChange={(e) => {
+                      setStaffForm((prev) => ({ ...prev, email: e.target.value }));
+                      if (formErrors.email) {
                         setFormErrors((prev) => {
                           const next = { ...prev };
-                          if (phoneErr) next.phone = phoneErr;
-                          else delete next.phone;
+                          delete next.email;
                           return next;
                         });
-                      }}
-                      className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
-                    />
-                    {formErrors.phone && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.phone}</p>}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Email Address <span className="text-rose-500">*</span></label>
-                    <Input
-                      type="email"
-                      placeholder="e.g. name@gmail.com"
-                      value={staffForm.email}
-                      onChange={(e) => {
-                        setStaffForm((prev) => ({ ...prev, email: e.target.value }));
-                        if (formErrors.email) {
-                          setFormErrors((prev) => {
-                            const next = { ...prev };
-                            delete next.email;
-                            return next;
-                          });
-                        }
-                      }}
-                      onBlur={() => {
-                        const emailErr = getEmailError(staffForm.email);
+                      }
+                    }}
+                    onBlur={() => {
+                      const emailErr = getEmailError(staffForm.email);
+                      setFormErrors((prev) => {
+                        const next = { ...prev };
+                        if (emailErr) next.email = emailErr;
+                        else delete next.email;
+                        return next;
+                      });
+                    }}
+                    className={`bg-slate-50 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                  />
+                  {formErrors.email && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.email}</p>}
+                </div>
+              </div>
+
+              {/* Password (only show in 'add' mode) */}
+              {staffModalMode === 'add' && (
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Password <span className="text-rose-500">*</span></label>
+                  <Input
+                    type="password"
+                    placeholder="e.g. SecurePass@123"
+                    value={staffForm.password}
+                    onChange={(e) => {
+                      setStaffForm((prev) => ({ ...prev, password: e.target.value }));
+                      if (formErrors.password) {
                         setFormErrors((prev) => {
                           const next = { ...prev };
-                          if (emailErr) next.email = emailErr;
-                          else delete next.email;
+                          delete next.password;
                           return next;
                         });
-                      }}
-                      className={`bg-slate-50 ${formErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
-                    />
-                    {formErrors.email && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.email}</p>}
-                  </div>
+                      }
+                    }}
+                    className={`bg-slate-50 ${formErrors.password ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {formErrors.password && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.password}</p>}
                 </div>
+              )}
 
-                {/* Password (only show in 'add' mode) */}
-                {staffModalMode === 'add' && (
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Password <span className="text-rose-500">*</span></label>
-                    <Input
-                      type="password"
-                      placeholder="e.g. SecurePass@123"
-                      value={staffForm.password}
-                      onChange={(e) => {
-                        setStaffForm((prev) => ({ ...prev, password: e.target.value }));
-                        if (formErrors.password) {
-                          setFormErrors((prev) => {
-                            const next = { ...prev };
-                            delete next.password;
-                            return next;
-                          });
-                        }
-                      }}
-                      className={`bg-slate-50 ${formErrors.password ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {formErrors.password && <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.password}</p>}
-                  </div>
-                )}
-
-                {/* Department */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Department Assign <span className="text-rose-500">*</span></label>
-                    <select
-                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-slate-200'}`}
-                      value={staffForm.departmentId}
-                      onChange={(e) => {
-                        setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }));
-                        if (formErrors.departmentId) {
-                          setFormErrors((prev) => {
-                            const next = { ...prev };
-                            delete next.departmentId;
-                            return next;
-                          });
-                        }
-                      }}
-                    >
-                      <option value="">Select department</option>
-                      {departments.map((dept) => (
-                        <option key={dept.department_id} value={String(dept.department_id)}>
-                          {dept.department_name} ({dept.department_id})
-                        </option>
-                      ))}
-                    </select>
-                    {formErrors.departmentId && (
-                      <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.departmentId}</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Status</label>
-                    <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
-                      value={staffForm.status}
-                      onChange={(e) => setStaffForm((prev) => ({ ...prev, status: Number(e.target.value) }))}
-                    >
-                      <option value={1}>Active</option>
-                      <option value={0}>Inactive</option>
-                    </select>
-                  </div>
+              {/* Department */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Department Assign <span className="text-rose-500">*</span></label>
+                  <select
+                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${formErrors.departmentId ? 'border-rose-400' : 'border-slate-200'}`}
+                    value={staffForm.departmentId}
+                    onChange={(e) => {
+                      setStaffForm((prev) => ({ ...prev, departmentId: e.target.value }));
+                      if (formErrors.departmentId) {
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.departmentId;
+                          return next;
+                        });
+                      }
+                    }}
+                  >
+                    <option value="">Select department</option>
+                    {departments.map((dept) => (
+                      <option key={dept.department_id} value={String(dept.department_id)}>
+                        {dept.department_name} ({dept.department_id})
+                      </option>
+                    ))}
+                  </select>
+                  {formErrors.departmentId && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.departmentId}</p>
+                  )}
                 </div>
-
-
-                {/* Submit footer */}
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-                  <Button type="button" variant="outline" onClick={() => setShowStaffModal(false)} className="border-slate-200 text-slate-700">
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5">
-                    {submitting && <Loader2 size={12} className="animate-spin" />}
-                    {staffModalMode === 'add' ? 'Confirm Addition' : 'Save Changes'}
-                  </Button>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Status</label>
+                  <select
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500"
+                    value={staffForm.status}
+                    onChange={(e) => setStaffForm((prev) => ({ ...prev, status: Number(e.target.value) }))}
+                  >
+                    <option value={1}>Active</option>
+                    <option value={0}>Inactive</option>
+                  </select>
                 </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </div>
+
+              {/* Submit footer */}
+              <div className="flex justify-end gap-2 pt-4">
+                <Button type="button" variant="outline" onClick={() => setShowStaffModal(false)} className="border-slate-200 text-slate-700">
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={submitting} className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5">
+                  {submitting && <Loader2 size={12} className="animate-spin" />}
+                  {staffModalMode === 'add' ? 'Confirm Addition' : 'Save Changes'}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Toast Messages */}
       <AnimatePresence>

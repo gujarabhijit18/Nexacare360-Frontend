@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Printer, Eye, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, X, Sparkles } from 'lucide-react';
+import { Search, Plus, Printer, Eye, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, Sparkles } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,8 +7,8 @@ import { useApp } from '@/context/AppContext';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
-import { motion, AnimatePresence } from 'framer-motion';
 import { listLabTestsApi, listDoctorsApi, hasApiAccessToken } from '@/api/api';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import type { LabTest } from '@/api/api';
 
 const getStatusBadgeClass = (status: string) => {
@@ -565,124 +565,110 @@ export function LabPatientTestManagementPage() {
       </div>
 
       {/* Slip Modal */}
-      <AnimatePresence>
-        {showSlipModal && selectedOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <Printer className="text-cyan-400" size={16} />
-                  Registration Slip Preview
-                </span>
-                <button onClick={() => setShowSlipModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
-
-              {/* Slip content printable area */}
-              <div className="p-5 space-y-4 bg-white text-slate-800 text-[10px] leading-relaxed font-mono select-none" id="printable-slip">
-                <div className="text-center pb-2 border-b border-dashed border-slate-300">
-                  <h4 className="font-extrabold text-sm text-slate-900">NEXACARE DIAGNOSTICS</h4>
-                  <p className="text-[8px] text-slate-500">123 Health Ave, Medical District</p>
-                  <p className="text-[8px] text-slate-500 font-bold mt-1">TEST REGISTRATION SLIP</p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-slate-700">
-                  <div><span className="font-bold">Lab Test ID:</span> {selectedOrder.labTestId}</div>
-                  <div><span className="font-bold">Order ID:</span> {selectedOrder.id}</div>
-                  <div><span className="font-bold">Date:</span> {selectedOrder.registrationDate}</div>
-                  <div><span className="font-bold">Priority:</span> {selectedOrder.priority}</div>
-                </div>
-
-                <div className="border-t border-slate-200 pt-2 space-y-1">
-                  <div className="text-xs font-bold text-slate-900 uppercase">Patient Information</div>
-                  <div><span className="font-bold">Name:</span> {selectedOrder.patientName}</div>
-                  <div><span className="font-bold">Age/Gender:</span> {selectedOrder.patientAge} Y / {selectedOrder.patientGender}</div>
-                  <div><span className="font-bold">Contact:</span> {selectedOrder.patientContact}</div>
-                </div>
-
-                <div className="border-t border-slate-200 pt-2 space-y-1">
-                  <div className="text-xs font-bold text-slate-900 uppercase">Registered Diagnostic</div>
-                  <div><span className="font-bold">Test Type:</span> {selectedOrder.testType}</div>
-                  <div><span className="font-bold">Ref Doctor:</span> {selectedOrder.referredDoctor}</div>
-                  {selectedOrder.remarks && <div><span className="font-bold">Remarks:</span> {selectedOrder.remarks}</div>}
-                </div>
-
-                <div className="text-center pt-4 border-t border-dashed border-slate-300 space-y-1">
-                  <div className="inline-block px-4 py-1.5 bg-slate-100 rounded text-center text-xs font-bold border border-slate-200 tracking-widest">
-                    * {selectedOrder.labTestId} *
+      <Sheet open={showSlipModal && !!selectedOrder} onOpenChange={(val) => { if (!val) setShowSlipModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <Printer className="text-cyan-400" size={16} />
+              Registration Slip Preview
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedOrder && (
+              <>
+                {/* Slip content printable area */}
+                <div className="p-5 space-y-4 bg-white text-slate-800 text-[10px] leading-relaxed font-mono select-none rounded-lg border border-slate-200" id="printable-slip">
+                  <div className="text-center pb-2 border-b border-dashed border-slate-300">
+                    <h4 className="font-extrabold text-sm text-slate-900">NEXACARE DIAGNOSTICS</h4>
+                    <p className="text-[8px] text-slate-500">123 Health Ave, Medical District</p>
+                    <p className="text-[8px] text-slate-500 font-bold mt-1">TEST REGISTRATION SLIP</p>
                   </div>
-                  <p className="text-[7px] text-slate-400 mt-1">Scan barcode at collection station.</p>
-                </div>
-              </div>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowSlipModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
-                  Close
-                </Button>
-                <Button size="sm" onClick={() => {
-                  window.print();
-                }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                  Print Slip
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+                  <div className="grid grid-cols-2 gap-2 text-slate-700">
+                    <div><span className="font-bold">Lab Test ID:</span> {selectedOrder.labTestId}</div>
+                    <div><span className="font-bold">Order ID:</span> {selectedOrder.id}</div>
+                    <div><span className="font-bold">Date:</span> {selectedOrder.registrationDate}</div>
+                    <div><span className="font-bold">Priority:</span> {selectedOrder.priority}</div>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-2 space-y-1">
+                    <div className="text-xs font-bold text-slate-900 uppercase">Patient Information</div>
+                    <div><span className="font-bold">Name:</span> {selectedOrder.patientName}</div>
+                    <div><span className="font-bold">Age/Gender:</span> {selectedOrder.patientAge} Y / {selectedOrder.patientGender}</div>
+                    <div><span className="font-bold">Contact:</span> {selectedOrder.patientContact}</div>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-2 space-y-1">
+                    <div className="text-xs font-bold text-slate-900 uppercase">Registered Diagnostic</div>
+                    <div><span className="font-bold">Test Type:</span> {selectedOrder.testType}</div>
+                    <div><span className="font-bold">Ref Doctor:</span> {selectedOrder.referredDoctor}</div>
+                    {selectedOrder.remarks && <div><span className="font-bold">Remarks:</span> {selectedOrder.remarks}</div>}
+                  </div>
+
+                  <div className="text-center pt-4 border-t border-dashed border-slate-300 space-y-1">
+                    <div className="inline-block px-4 py-1.5 bg-slate-100 rounded text-center text-xs font-bold border border-slate-200 tracking-widest">
+                      * {selectedOrder.labTestId} *
+                    </div>
+                    <p className="text-[7px] text-slate-400 mt-1">Scan barcode at collection station.</p>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-4 text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setShowSlipModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                    Close
+                  </Button>
+                  <Button size="sm" onClick={() => {
+                    window.print();
+                  }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                    Print Slip
+                  </Button>
+                </div>
+              </>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* History Modal */}
-      <AnimatePresence>
-        {showHistoryModal && selectedHistoryPatient && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-2xl bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <ClipboardList className="text-cyan-400" size={16} />
-                  Patient Test History
-                </span>
-                <button onClick={() => setShowHistoryModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-                <div className="flex gap-4 p-3 bg-white/5 border border-white/5 rounded-xl text-xs">
+      <Sheet open={showHistoryModal && !!selectedHistoryPatient} onOpenChange={(val) => { if (!val) setShowHistoryModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <ClipboardList className="text-cyan-400" size={16} />
+              Patient Test History
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedHistoryPatient && (
+              <>
+                <div className="flex gap-4 p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs mb-4">
                   <div>
                     <span className="text-[10px] text-slate-400 block font-semibold">Patient Name</span>
-                    <span className="font-bold text-white text-sm">{selectedHistoryPatient.name}</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedHistoryPatient.name}</span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block font-semibold">Age / Gender</span>
-                    <span className="text-white">{selectedHistoryPatient.age} Y / {selectedHistoryPatient.gender}</span>
+                    <span className="text-slate-800">{selectedHistoryPatient.age} Y / {selectedHistoryPatient.gender}</span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-400 block font-semibold">Contact</span>
-                    <span className="text-white">{selectedHistoryPatient.contact}</span>
+                    <span className="text-slate-800">{selectedHistoryPatient.contact}</span>
                   </div>
                 </div>
 
                 <div className="space-y-3.5">
-                  <p className="text-[11px] font-bold text-cyan-400 uppercase tracking-wider">Historical Registrations ({patientHistoryOrders.length})</p>
+                  <p className="text-[11px] font-bold text-cyan-600 uppercase tracking-wider">Historical Registrations ({patientHistoryOrders.length})</p>
                   
                   {patientHistoryOrders.length === 0 ? (
                     <p className="text-xs text-slate-400 py-6 text-center">No past diagnostic registrations found.</p>
                   ) : (
                     <div className="space-y-2">
                       {patientHistoryOrders.map((o) => (
-                        <div key={o.id} className="p-3 bg-white/5 border border-white/5 rounded-xl flex justify-between items-center text-xs">
+                        <div key={o.id} className="p-3 bg-white border border-slate-200 rounded-xl flex justify-between items-center text-xs">
                           <div>
-                            <p className="font-semibold text-white">{o.testType}</p>
+                            <p className="font-semibold text-slate-900">{o.testType}</p>
                             <p className="text-[10px] text-slate-400 mt-0.5">Order Ref: {o.id} • Doctor: {o.doctorName}</p>
                             {o.notes && <p className="text-[9px] text-slate-500 italic mt-1">Note: {o.notes}</p>}
                           </div>
@@ -697,17 +683,17 @@ export function LabPatientTestManagementPage() {
                     </div>
                   )}
                 </div>
-              </div>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end text-xs">
-                <Button size="sm" onClick={() => setShowHistoryModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                  Close
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+                <div className="flex justify-end pt-4 text-xs">
+                  <Button size="sm" onClick={() => setShowHistoryModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                    Close
+                  </Button>
+                </div>
+              </>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Toast Notification */}
       {toast && (

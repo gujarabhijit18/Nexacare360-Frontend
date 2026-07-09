@@ -10,6 +10,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import {
@@ -1298,678 +1306,633 @@ export function DoctorManagementPage() {
               </div>
             )}
           </div>
+
+          {!loading && pagination.total > 0 && (
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.pages}
+              totalItems={pagination.total}
+              pageSize={pagination.size}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+              className="rounded-b-2xl"
+            />
+          )}
         </div>
       )}
 
       {/* DRAWER */}
-      <AnimatePresence>
-        {selectedDoctorId != null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex justify-end"
-          >
-            <div
-              className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
-              onClick={closeDrawer}
-            />
-
-            <motion.div
-              initial={{ x: 450 }}
-              animate={{ x: 0 }}
-              exit={{ x: 450 }}
-              className="relative w-full max-w-md h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-6 text-slate-800"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-900">Doctor Profile</h3>
-                <div className="flex gap-2">
-                  {selectedDoctor && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEditStaffModal(selectedDoctor)}
-                        className="border-slate-200 hover:bg-slate-50 text-slate-700"
-                      >
-                        <Edit2 size={12} className="mr-1" /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => requestStaffDelete(selectedDoctor.id)}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
-                      >
-                        <Trash2 size={12} className="mr-1" /> Remove
-                      </Button>
-                    </>
-                  )}
-                  <button
-                    onClick={closeDrawer}
-                    className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
-
-              {drawerLoading && (
-                <div className="flex items-center justify-center py-12 text-slate-400 gap-2">
-                  <Loader2 size={20} className="animate-spin" />
-                  <span className="text-sm">Loading profile...</span>
-                </div>
-              )}
-
-              {!drawerLoading && selectedDoctor && (
+      <Sheet open={selectedDoctorId != null} onOpenChange={(open) => { if (!open) closeDrawer(); }}>
+        <SheetContent className="max-w-lg">
+          <SheetHeader>
+            <SheetTitle>Doctor Profile</SheetTitle>
+            <div className="flex items-center gap-2">
+              {selectedDoctor && (
                 <>
-                  <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                    {selectedDoctor.profile_image ? (
-                      <img
-                        src={selectedDoctor.profile_image}
-                        alt=""
-                        className="h-16 w-16 rounded-2xl object-cover border border-slate-200"
-                      />
-                    ) : (
-                      <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-sm">
-                        {getInitials(selectedDoctor)}
-                      </div>
-                    )}
-                    <div>
-                      <h2 className="text-lg font-bold text-slate-900 leading-tight">
-                        {displayName(selectedDoctor)}
-                      </h2>
-                      <p className="text-xs text-slate-400 mt-0.5">
-                        {selectedDoctor.doctor_code ?? `#${selectedDoctor.id}`} • Doctor
-                      </p>
-                      <div className="mt-2 flex gap-1.5 flex-wrap">
-                        <Badge
-                          variant={availabilityBadgeVariant(
-                            selectedDoctor.availability_status
-                          )}
-                        >
-                          {formatAvailabilityLabel(selectedDoctor.availability_status)}
-                        </Badge>
-                        <Badge variant="secondary">
-                          {formatCurrency(selectedDoctor.consultation_fee)}
-                        </Badge>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Availability Toggle */}
-                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 shrink-0">
-                      Status
-                    </span>
-                    <div className="flex gap-1.5 ml-auto">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          selectedDoctor.availability_status !== 'available' &&
-                          handleAvailabilityChange(selectedDoctor.id, 'available')
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'available'
-                            ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105'
-                            : 'bg-white border border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200'
-                          }`}
-                      >
-                        ✓ Available
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          selectedDoctor.availability_status !== 'on_leave' &&
-                          handleAvailabilityChange(selectedDoctor.id, 'on_leave')
-                        }
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'on_leave'
-                            ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-105'
-                            : 'bg-white border border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200'
-                          }`}
-                      >
-                        ⏸ On Leave
-                      </button>
-                    </div>
-                  </div>
-
-                  {selectedDoctor.bio && (
-                    <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                      {selectedDoctor.bio}
-                    </p>
-                  )}
-
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Clinical Assignments
-                    </h4>
-                    <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl">
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-500">Department:</span>
-                        <span className="font-semibold text-slate-800">
-                          {selectedDoctor.department || 'None'}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-500">Doctor Code:</span>
-                        <span className="font-mono font-bold text-cyan-600">
-                          {selectedDoctor.doctor_code ?? selectedDoctor.id}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-500">Specialization:</span>
-                        <span className="font-semibold text-slate-800">
-                          {selectedDoctor.specialization}
-                        </span>
-                      </div>
-                      {selectedDoctor.qualification && (
-                        <div className="flex justify-between items-center text-xs">
-                          <span className="text-slate-500">Qualification:</span>
-                          <span className="font-semibold text-slate-800">
-                            {selectedDoctor.qualification}
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex justify-between items-center text-xs">
-                        <span className="text-slate-500">Joined:</span>
-                        <span className="font-semibold text-slate-800">
-                          {formatDate(selectedDoctor.created_at)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                      <Calendar size={12} /> Weekly Schedule
-                    </h4>
-                    {drawerSchedule.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-xl border border-slate-100">
-                        No schedule slots configured.
-                      </p>
-                    ) : (
-                      <div className="space-y-2">
-                        {drawerSchedule.map((slot, idx) => (
-                          <div
-                            key={slot.id ?? idx}
-                            className="text-xs bg-slate-50 border border-slate-100 p-3 rounded-xl flex justify-between"
-                          >
-                            <span className="font-semibold text-slate-800">
-                              {DAYS.find((d) => DAY_TO_API[d] === slot.day_of_week) ??
-                                `Day ${slot.day_of_week}`}
-                            </span>
-                            <span className="text-slate-500">
-                              {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
-                              {slot.slot_duration_minutes
-                                ? ` (${slot.slot_duration_minutes}m slots)`
-                                : ''}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-
-
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Contact Records
-                    </h4>
-                    <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
-                      <p className="flex items-center gap-2.5">
-                        <Phone size={13} className="text-slate-400" />
-                        <span className="font-semibold">{selectedDoctor.phone}</span>
-                      </p>
-                      <p className="flex items-center gap-2.5">
-                        <Mail size={13} className="text-slate-400" />
-                        <span className="font-semibold truncate">{selectedDoctor.email}</span>
-                      </p>
-                    </div>
-                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEditStaffModal(selectedDoctor)}
+                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
+                  >
+                    <Edit2 size={12} className="mr-1" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => requestStaffDelete(selectedDoctor.id)}
+                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
+                  >
+                    <Trash2 size={12} className="mr-1" /> Remove
+                  </Button>
                 </>
               )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <SheetCloseButton />
+            </div>
+          </SheetHeader>
 
-      {/* MODAL: ADD & EDIT DOCTOR */}
-      <AnimatePresence>
-        {showStaffModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-            onClick={() => setShowStaffModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl p-6 overflow-y-auto max-h-[90vh]"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-950">
-                  {staffModalMode === 'add' ? 'Add Doctor' : 'Edit Doctor'}
-                </h3>
-                <button
-                  onClick={() => setShowStaffModal(false)}
-                  className="p-1 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
-                >
-                  <X size={18} />
-                </button>
+          <SheetBody>
+            {drawerLoading && (
+              <div className="flex items-center justify-center py-12 text-slate-400 gap-2">
+                <Loader2 size={20} className="animate-spin" />
+                <span className="text-sm">Loading profile...</span>
               </div>
+            )}
 
-              <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 pt-4 text-xs">
-                <div className="flex flex-col items-center gap-3 pb-1 border-b border-slate-100">
-                  <div className="relative group">
+            {!drawerLoading && selectedDoctor && (
+              <>
+                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                  {selectedDoctor.profile_image ? (
+                    <img
+                      src={selectedDoctor.profile_image}
+                      alt=""
+                      className="h-16 w-16 rounded-2xl object-cover border border-slate-200"
+                    />
+                  ) : (
+                    <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-sm">
+                      {getInitials(selectedDoctor)}
+                    </div>
+                  )}
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 leading-tight">
+                      {displayName(selectedDoctor)}
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {selectedDoctor.doctor_code ?? `#${selectedDoctor.id}`} • Doctor
+                    </p>
+                    <div className="mt-2 flex gap-1.5 flex-wrap">
+                      <Badge
+                        variant={availabilityBadgeVariant(
+                          selectedDoctor.availability_status
+                        )}
+                      >
+                        {formatAvailabilityLabel(selectedDoctor.availability_status)}
+                      </Badge>
+                      <Badge variant="secondary">
+                        {formatCurrency(selectedDoctor.consultation_fee)}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Availability Toggle */}
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 shrink-0">
+                    Status
+                  </span>
+                  <div className="flex gap-1.5 ml-auto">
                     <button
                       type="button"
-                      onClick={() => !photoCompressing && profilePhotoInputRef.current?.click()}
-                      disabled={photoCompressing}
-                      className="h-24 w-24 rounded-full overflow-hidden border-2 border-cyan-200 bg-gradient-to-br from-cyan-50 to-slate-50 flex items-center justify-center shadow-md hover:border-cyan-400 hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 disabled:opacity-70"
-                      aria-label="Upload profile photo"
+                      onClick={() =>
+                        selectedDoctor.availability_status !== 'available' &&
+                        handleAvailabilityChange(selectedDoctor.id, 'available')
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'available'
+                          ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105'
+                          : 'bg-white border border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200'
+                        }`}
                     >
-                      {photoCompressing ? (
-                        <Loader2 size={28} className="animate-spin text-cyan-600" />
-                      ) : profileImage ? (
-                        <img
-                          src={profileImage}
-                          alt="Profile"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-2xl font-bold text-cyan-600">
-                          {formPhotoInitials !== 'DR' ? (
-                            formPhotoInitials
-                          ) : (
-                            <User size={32} className="text-cyan-500" />
-                          )}
-                        </span>
-                      )}
+                      ✓ Available
                     </button>
-                    <span
-                      className="absolute bottom-0 right-0 h-8 w-8 rounded-full bg-cyan-600 text-white flex items-center justify-center border-2 border-white shadow-sm pointer-events-none"
-                      aria-hidden
+                    <button
+                      type="button"
+                      onClick={() =>
+                        selectedDoctor.availability_status !== 'on_leave' &&
+                        handleAvailabilityChange(selectedDoctor.id, 'on_leave')
+                      }
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'on_leave'
+                          ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-105'
+                          : 'bg-white border border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200'
+                        }`}
                     >
-                      <Camera size={14} />
-                    </span>
+                      ⏸ On Leave
+                    </button>
                   </div>
-                  <input
-                    ref={profilePhotoInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/*"
-                    className="hidden"
-                    onChange={handleProfilePhotoChange}
-                  />
-                  <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Profile Photo
+                </div>
+
+                {selectedDoctor.bio && (
+                  <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    {selectedDoctor.bio}
                   </p>
-                  <div className="flex gap-2">
+                )}
+
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Clinical Assignments
+                  </h4>
+                  <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl">
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Department:</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedDoctor.department || 'None'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Doctor Code:</span>
+                      <span className="font-mono font-bold text-cyan-600">
+                        {selectedDoctor.doctor_code ?? selectedDoctor.id}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Specialization:</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedDoctor.specialization}
+                      </span>
+                    </div>
+                    {selectedDoctor.qualification && (
+                      <div className="flex justify-between items-center text-xs">
+                        <span className="text-slate-500">Qualification:</span>
+                        <span className="font-semibold text-slate-800">
+                          {selectedDoctor.qualification}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Joined:</span>
+                      <span className="font-semibold text-slate-800">
+                        {formatDate(selectedDoctor.created_at)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Calendar size={12} /> Weekly Schedule
+                  </h4>
+                  {drawerSchedule.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-xl border border-slate-100">
+                      No schedule slots configured.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {drawerSchedule.map((slot, idx) => (
+                        <div
+                          key={slot.id ?? idx}
+                          className="text-xs bg-slate-50 border border-slate-100 p-3 rounded-xl flex justify-between"
+                        >
+                          <span className="font-semibold text-slate-800">
+                            {DAYS.find((d) => DAY_TO_API[d] === slot.day_of_week) ??
+                              `Day ${slot.day_of_week}`}
+                          </span>
+                          <span className="text-slate-500">
+                            {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
+                            {slot.slot_duration_minutes
+                              ? ` (${slot.slot_duration_minutes}m slots)`
+                              : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Contact Records
+                  </h4>
+                  <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
+                    <p className="flex items-center gap-2.5">
+                      <Phone size={13} className="text-slate-400" />
+                      <span className="font-semibold">{selectedDoctor.phone}</span>
+                    </p>
+                    <p className="flex items-center gap-2.5">
+                      <Mail size={13} className="text-slate-400" />
+                      <span className="font-semibold truncate">{selectedDoctor.email}</span>
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* MODAL: ADD & EDIT DOCTOR */}
+      <Sheet open={showStaffModal} onOpenChange={(open) => { if (!open) setShowStaffModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <User className="text-cyan-600 inline mr-2" size={18} />
+              {staffModalMode === 'add' ? 'Add Doctor' : 'Edit Doctor'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 text-xs">
+              <div className="flex flex-col items-center gap-3 pb-1 border-b border-slate-100">
+                <div className="relative group">
+                  <button
+                    type="button"
+                    onClick={() => !photoCompressing && profilePhotoInputRef.current?.click()}
+                    disabled={photoCompressing}
+                    className="h-24 w-24 rounded-full overflow-hidden border-2 border-cyan-200 bg-gradient-to-br from-cyan-50 to-slate-50 flex items-center justify-center shadow-md hover:border-cyan-400 hover:shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 disabled:opacity-70"
+                    aria-label="Upload profile photo"
+                  >
+                    {photoCompressing ? (
+                      <Loader2 size={28} className="animate-spin text-cyan-600" />
+                    ) : profileImage ? (
+                      <img
+                        src={profileImage}
+                        alt="Profile"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-2xl font-bold text-cyan-600">
+                        {formPhotoInitials !== 'DR' ? (
+                          formPhotoInitials
+                        ) : (
+                          <User size={32} className="text-cyan-500" />
+                        )}
+                      </span>
+                    )}
+                  </button>
+                  <span
+                    className="absolute bottom-0 right-0 h-8 w-8 rounded-full bg-cyan-600 text-white flex items-center justify-center border-2 border-white shadow-sm pointer-events-none"
+                    aria-hidden
+                  >
+                    <Camera size={14} />
+                  </span>
+                </div>
+                <input
+                  ref={profilePhotoInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/*"
+                  className="hidden"
+                  onChange={handleProfilePhotoChange}
+                />
+                <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Profile Photo
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={photoCompressing}
+                    onClick={() => profilePhotoInputRef.current?.click()}
+                    className="border-slate-200 text-slate-700 text-[11px] h-8"
+                  >
+                    {photoCompressing ? (
+                      <>
+                        <Loader2 size={12} className="mr-1 animate-spin" />
+                        Compressing...
+                      </>
+                    ) : (
+                      <>
+                        <Camera size={12} className="mr-1" />
+                        {profileImage ? 'Change photo' : 'Upload photo'}
+                      </>
+                    )}
+                  </Button>
+                  {profileImage && !photoCompressing && (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={photoCompressing}
-                      onClick={() => profilePhotoInputRef.current?.click()}
-                      className="border-slate-200 text-slate-700 text-[11px] h-8"
+                      onClick={() => setProfileImage('')}
+                      className="border-slate-200 text-slate-500 text-[11px] h-8"
                     >
-                      {photoCompressing ? (
-                        <>
-                          <Loader2 size={12} className="mr-1 animate-spin" />
-                          Compressing...
-                        </>
-                      ) : (
-                        <>
-                          <Camera size={12} className="mr-1" />
-                          {profileImage ? 'Change photo' : 'Upload photo'}
-                        </>
-                      )}
+                      Remove
                     </Button>
-                    {profileImage && !photoCompressing && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setProfileImage('')}
-                        className="border-slate-200 text-slate-500 text-[11px] h-8"
-                      >
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                  <p className="text-[10px] text-slate-400">JPG, PNG or WEBP · Max 2MB</p>
+                  )}
                 </div>
+                <p className="text-[10px] text-slate-400">JPG, PNG or WEBP · Max 2MB</p>
+              </div>
 
-                {staffModalMode === 'edit' && (
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Doctor Code / ID</label>
-                    <Input
-                      className="bg-slate-50 border-slate-200 font-mono"
-                      value={editDoctorCode}
-                      disabled
-                    />
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">First Name</label>
-                    <Input
-                      placeholder="Amit"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      className={`bg-slate-50 ${staffFormErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.firstName && (
-                      <p className="text-[10px] text-rose-600">{staffFormErrors.firstName}</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Last Name</label>
-                    <Input
-                      placeholder="Patil"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      className={`bg-slate-50 ${staffFormErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.lastName && (
-                      <p className="text-[10px] text-rose-600">{staffFormErrors.lastName}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Specialization</label>
-                    <Input
-                      placeholder="Cardiologist"
-                      value={staffSpecialization}
-                      onChange={(e) => setStaffSpecialization(e.target.value)}
-                      className={`bg-slate-50 ${staffFormErrors.specialization ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.specialization && (
-                      <p className="text-[10px] text-rose-600">
-                        {staffFormErrors.specialization}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Department</label>
-                    <select
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'
-                        }`}
-                      required
-                    >
-                      <option value="">Select department</option>
-                      {departmentOptions.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                    {staffFormErrors.department && (
-                      <p className="text-[10px] text-rose-600">{staffFormErrors.department}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Qualification</label>
-                    <Input
-                      placeholder="MBBS, MD"
-                      value={qualification}
-                      onChange={(e) => setQualification(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Experience (years)</label>
-                    <Input
-                      type="number"
-                      min={0}
-                      placeholder="8"
-                      value={experience}
-                      onChange={(e) => setExperience(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Phone (10 digits)</label>
-                    <Input
-                      type="tel"
-                      inputMode="numeric"
-                      placeholder="9876543210"
-                      value={staffPhone}
-                      onChange={(e) => handlePhoneChange(e.target.value)}
-                      onBlur={() =>
-                        setStaffFormErrors((prev) => ({
-                          ...prev,
-                          phone: getPhoneError(staffPhone),
-                        }))
-                      }
-                      maxLength={10}
-                      className={`bg-slate-50 ${staffFormErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.phone && (
-                      <p className="text-[10px] text-rose-600 font-medium mt-0.5">
-                        {staffFormErrors.phone}
-                      </p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Email</label>
-                    <Input
-                      type="email"
-                      placeholder="name@gmail.com"
-                      value={staffEmail}
-                      onChange={(e) => handleEmailChange(e.target.value)}
-                      onBlur={() =>
-                        setStaffFormErrors((prev) => ({
-                          ...prev,
-                          email: getEmailError(staffEmail),
-                        }))
-                      }
-                      className={`bg-slate-50 ${staffFormErrors.email ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.email && (
-                      <p className="text-[10px] text-rose-600 font-medium mt-0.5">
-                        {staffFormErrors.email}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Consultation Fee (₹)</label>
-                    <Input
-                      placeholder="700"
-                      value={consultationFee}
-                      onChange={(e) => setConsultationFee(e.target.value.replace(/\D/g, ''))}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">License Number</label>
-                    <Input
-                      placeholder="DOC12345"
-                      value={licenseNumber}
-                      onChange={(e) => setLicenseNumber(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                </div>
-
+              {staffModalMode === 'edit' && (
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Availability Status</label>
-                  <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
-                    value={availabilityStatus}
-                    onChange={(e) =>
-                      setAvailabilityStatus(e.target.value as AvailabilityStatus)
-                    }
-                  >
-                    <option value="available">Available</option>
-                    <option value="on_leave">On Leave</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Bio</label>
+                  <label className="font-semibold text-slate-500">Doctor Code / ID</label>
                   <Input
-                    placeholder="Experienced specialist..."
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
+                    className="bg-slate-50 border-slate-200 font-mono"
+                    value={editDoctorCode}
+                    disabled
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">First Name</label>
+                  <Input
+                    placeholder="Amit"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    className={`bg-slate-50 ${staffFormErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.firstName && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.firstName}</p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Last Name</label>
+                  <Input
+                    placeholder="Patil"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    className={`bg-slate-50 ${staffFormErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.lastName && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.lastName}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Specialization</label>
+                  <Input
+                    placeholder="Cardiologist"
+                    value={staffSpecialization}
+                    onChange={(e) => setStaffSpecialization(e.target.value)}
+                    className={`bg-slate-50 ${staffFormErrors.specialization ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.specialization && (
+                    <p className="text-[10px] text-rose-600">
+                      {staffFormErrors.specialization}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Department</label>
+                  <select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'
+                      }`}
+                    required
+                  >
+                    <option value="">Select department</option>
+                    {departmentOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                  {staffFormErrors.department && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.department}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Qualification</label>
+                  <Input
+                    placeholder="MBBS, MD"
+                    value={qualification}
+                    onChange={(e) => setQualification(e.target.value)}
                     className="bg-slate-50 border-slate-200"
                   />
                 </div>
-
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowStaffModal(false)}
-                    className="border-slate-200 text-slate-700"
-                    disabled={submitting || photoCompressing}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={submitting || photoCompressing}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 size={14} className="mr-1 animate-spin" /> Saving...
-                      </>
-                    ) : staffModalMode === 'add' ? (
-                      'Confirm Addition'
-                    ) : (
-                      'Save Changes'
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* MODAL: ADD SCHEDULE SLOT */}
-      <AnimatePresence>
-        {showScheduleModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-            onClick={() => setShowScheduleModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              className="w-full max-w-sm bg-white border border-slate-200 rounded-2xl shadow-2xl p-6"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-950">Add Schedule Slot</h3>
-                <button
-                  onClick={() => setShowScheduleModal(false)}
-                  className="p-1 hover:bg-slate-100 rounded-lg text-slate-400"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleScheduleSubmit} className="space-y-4 pt-4 text-xs">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Day of Week</label>
-                  <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
-                    value={scheduleDay}
-                    onChange={(e) => setScheduleDay(Number(e.target.value))}
-                  >
-                    <option value={0}>Sunday</option>
-                    <option value={1}>Monday</option>
-                    <option value={2}>Tuesday</option>
-                    <option value={3}>Wednesday</option>
-                    <option value={4}>Thursday</option>
-                    <option value={5}>Friday</option>
-                    <option value={6}>Saturday</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Start Time</label>
-                    <Input
-                      type="time"
-                      value={scheduleStart}
-                      onChange={(e) => setScheduleStart(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">End Time</label>
-                    <Input
-                      type="time"
-                      value={scheduleEnd}
-                      onChange={(e) => setScheduleEnd(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Slot Duration (minutes)</label>
+                  <label className="font-semibold text-slate-500">Experience (years)</label>
                   <Input
                     type="number"
-                    min={5}
-                    step={5}
-                    value={scheduleSlotMinutes}
-                    onChange={(e) => setScheduleSlotMinutes(Number(e.target.value))}
+                    min={0}
+                    placeholder="8"
+                    value={experience}
+                    onChange={(e) => setExperience(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Phone (10 digits)</label>
+                  <Input
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="9876543210"
+                    value={staffPhone}
+                    onChange={(e) => handlePhoneChange(e.target.value)}
+                    onBlur={() =>
+                      setStaffFormErrors((prev) => ({
+                        ...prev,
+                        phone: getPhoneError(staffPhone),
+                      }))
+                    }
+                    maxLength={10}
+                    className={`bg-slate-50 ${staffFormErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.phone && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">
+                      {staffFormErrors.phone}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Email</label>
+                  <Input
+                    type="email"
+                    placeholder="name@gmail.com"
+                    value={staffEmail}
+                    onChange={(e) => handleEmailChange(e.target.value)}
+                    onBlur={() =>
+                      setStaffFormErrors((prev) => ({
+                        ...prev,
+                        email: getEmailError(staffEmail),
+                      }))
+                    }
+                    className={`bg-slate-50 ${staffFormErrors.email ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.email && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">
+                      {staffFormErrors.email}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Consultation Fee (₹)</label>
+                  <Input
+                    placeholder="700"
+                    value={consultationFee}
+                    onChange={(e) => setConsultationFee(e.target.value.replace(/\D/g, ''))}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">License Number</label>
+                  <Input
+                    placeholder="DOC12345"
+                    value={licenseNumber}
+                    onChange={(e) => setLicenseNumber(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Availability Status</label>
+                <select
+                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
+                  value={availabilityStatus}
+                  onChange={(e) =>
+                    setAvailabilityStatus(e.target.value as AvailabilityStatus)
+                  }
+                >
+                  <option value="available">Available</option>
+                  <option value="on_leave">On Leave</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Bio</label>
+                <Input
+                  placeholder="Experienced specialist..."
+                  value={bio}
+                  onChange={(e) => setBio(e.target.value)}
+                  className="bg-slate-50 border-slate-200"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowStaffModal(false)}
+                  className="border-slate-200 text-slate-700"
+                  disabled={submitting || photoCompressing}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={submitting || photoCompressing}
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={14} className="mr-1 animate-spin" /> Saving...
+                    </>
+                  ) : staffModalMode === 'add' ? (
+                    'Confirm Addition'
+                  ) : (
+                    'Save Changes'
+                  )}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* MODAL: ADD SCHEDULE SLOT */}
+      <Sheet open={showScheduleModal} onOpenChange={(open) => { if (!open) setShowScheduleModal(false); }}>
+        <SheetContent className="sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>
+              <Calendar className="text-cyan-600 inline mr-2" size={18} />
+              Add Schedule Slot
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            <form onSubmit={handleScheduleSubmit} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Day of Week</label>
+                <select
+                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                  value={scheduleDay}
+                  onChange={(e) => setScheduleDay(Number(e.target.value))}
+                >
+                  <option value={0}>Sunday</option>
+                  <option value={1}>Monday</option>
+                  <option value={2}>Tuesday</option>
+                  <option value={3}>Wednesday</option>
+                  <option value={4}>Thursday</option>
+                  <option value={5}>Friday</option>
+                  <option value={6}>Saturday</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Start Time</label>
+                  <Input
+                    type="time"
+                    value={scheduleStart}
+                    onChange={(e) => setScheduleStart(e.target.value)}
                     className="bg-slate-50 border-slate-200"
                     required
                   />
                 </div>
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowScheduleModal(false)}
-                    className="border-slate-200"
-                    disabled={scheduleSubmitting}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={scheduleSubmitting}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    {scheduleSubmitting ? 'Adding...' : 'Add Slot'}
-                  </Button>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">End Time</label>
+                  <Input
+                    type="time"
+                    value={scheduleEnd}
+                    onChange={(e) => setScheduleEnd(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                    required
+                  />
                 </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Slot Duration (minutes)</label>
+                <Input
+                  type="number"
+                  min={5}
+                  step={5}
+                  value={scheduleSlotMinutes}
+                  onChange={(e) => setScheduleSlotMinutes(Number(e.target.value))}
+                  className="bg-slate-50 border-slate-200"
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowScheduleModal(false)}
+                  className="border-slate-200"
+                  disabled={scheduleSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={scheduleSubmitting}
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                >
+                  {scheduleSubmitting ? 'Adding...' : 'Add Slot'}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}

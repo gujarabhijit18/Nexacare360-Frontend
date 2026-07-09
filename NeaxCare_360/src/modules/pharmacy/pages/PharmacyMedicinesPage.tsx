@@ -7,7 +7,6 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
 
-const PAGE_SIZE = 6;
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
 function normalizeStatus(value?: string): MedicineStatus {
@@ -60,7 +59,6 @@ export function PharmacyMedicinesPage() {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
 
-  const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Medicine | null>(null);
@@ -125,9 +123,6 @@ export function PharmacyMedicinesPage() {
     [medicines, search]
   );
 
-  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -179,7 +174,8 @@ export function PharmacyMedicinesPage() {
       />
 
       <DataTable
-        rows={paginated}
+        rows={filtered}
+        pageSize={20}
         emptyText={loading ? 'Loading medicines...' : 'No medicines found.'}
         columns={[
           {
@@ -237,34 +233,6 @@ export function PharmacyMedicinesPage() {
           },
         ]}
       />
-
-      <div className="flex justify-end items-center gap-2 text-xs">
-        {loading && (
-          <span className="mr-auto inline-flex items-center gap-2 text-slate-400">
-            <Loader2 size={13} className="animate-spin" />
-            Fetching medicines
-          </span>
-        )}
-        <button
-          type="button"
-          disabled={page === 1}
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-          className="px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 disabled:opacity-40"
-        >
-          Prev
-        </button>
-        <span className="text-slate-400">
-          Page {page} / {totalPages}
-        </span>
-        <button
-          type="button"
-          disabled={page === totalPages}
-          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          className="px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 disabled:opacity-40"
-        >
-          Next
-        </button>
-      </div>
 
       <MedicineFormModal
         open={modalOpen}

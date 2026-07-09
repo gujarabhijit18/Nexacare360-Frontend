@@ -28,6 +28,14 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
+import {
   AreaChart,
   Area,
   XAxis,
@@ -37,6 +45,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   createBillApi,
   listBillsApi,
@@ -1254,30 +1263,14 @@ export const BillingPage: React.FC = () => {
                     </table>
                   </div>
 
-                  {/* Pagination Controls */}
-                  {totalPages > 1 && (
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        Showing page {page} of {totalPages} ({totalBills} invoices)
-                      </p>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setPage((p) => Math.max(1, p - 1))}
-                          disabled={page === 1}
-                          className="p-2 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <ChevronLeft size={14} />
-                        </button>
-                        <button
-                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                          disabled={page === totalPages}
-                          className="p-2 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <ChevronRight size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <Pagination
+                    page={page}
+                    totalPages={totalPages}
+                    totalItems={totalBills}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    className="border-slate-100"
+                  />
                 </div>
               )}
 
@@ -1616,275 +1609,229 @@ export const BillingPage: React.FC = () => {
 
       </AnimatePresence>
 
-      {/* BILL DETAILS DRAWER / MODAL */}
-      <AnimatePresence>
-        {selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedBillId(null)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, x: 100 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 100 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed right-0 top-0 bottom-0 w-full sm:w-[560px] bg-white border-l border-slate-200 p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl flex flex-col justify-between"
-            >
+      {/* BILL DETAILS SHEET */}
+      <Sheet open={!!selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm} onOpenChange={(open) => { if (!open) setSelectedBillId(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
               <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Invoice Ledger</span>
-                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">
-                      {selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...'}
-                    </h3>
-                  </div>
-                  <button
-                    onClick={() => setSelectedBillId(null)}
-                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-
-                {loadingDetail ? (
-                  <div className="space-y-6 py-12 flex flex-col items-center justify-center">
-                    <Loader2 className="animate-spin text-indigo-500" size={32} />
-                    <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
-                  </div>
-                ) : selectedBillDetail ? (
-                  <div className="space-y-6">
-
-                    {/* Status Box */}
-                    <div className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Bill Status</span>
-                        <p className="text-xs font-bold text-slate-800">
-                          {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
-                        </p>
-                      </div>
-                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadgeStyle(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus)}`}>
-                        {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
-                      </span>
-                    </div>
-
-                    {/* Patient & Dates */}
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Patient Detail</span>
-                        <p className="text-xs font-bold text-slate-900 truncate">{getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}</p>
-                        <p className="text-[8px] font-mono text-slate-500">ID: {selectedBillDetail.patient_id ?? selectedBillDetail.patientId}</p>
-                      </div>
-
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Due Date</span>
-                        <p className="text-xs font-bold text-amber-600">{formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}</p>
-                        <p className="text-[8px] font-mono text-slate-500">Created: {formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}</p>
-                      </div>
-                    </div>
-
-                    {/* Items table */}
-                    <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Billing Items</h4>
-                      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
-                            <tr>
-                              <th className="py-2.5 px-3">Description</th>
-                              <th className="py-2.5 px-2 text-center">Qty</th>
-                              <th className="py-2.5 px-2 text-right">Price</th>
-                              <th className="py-2.5 px-2 text-right">GST</th>
-                              <th className="py-2.5 px-3 text-right">Total</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
-                            {(selectedBillDetail.items && selectedBillDetail.items.length > 0) ? (
-                              selectedBillDetail.items.map((item, idx) => {
-                                const qty = item.quantity ?? 1;
-                                const price = item.unit_price ?? 0;
-                                const gst = item.gst_rate ?? 0;
-                                const sub = qty * price;
-                                const tax = sub * (gst / 100);
-                                const tot = sub + tax;
-
-                                return (
-                                  <tr key={idx}>
-                                    <td className="py-2.5 px-3 text-slate-900">
-                                      <p className="truncate max-w-[150px]">{item.description}</p>
-                                      <span className="text-[8px] text-slate-500 uppercase">{item.item_type}</span>
-                                    </td>
-                                    <td className="py-2.5 px-2 text-center text-slate-500 font-mono">{qty}</td>
-                                    <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{formatCurrency(price)}</td>
-                                    <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
-                                    <td className="py-2.5 px-3 text-right text-slate-900 font-mono">{formatCurrency(tot)}</td>
-                                  </tr>
-                                );
-                              })
-                            ) : (
-                              <tr>
-                                <td colSpan={5} className="py-8 text-center text-slate-500 italic">No bill items listed</td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    {/* Financial Summary */}
-                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
-                      <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
-
-                      {(() => {
-                        const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
-                        const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
-                        const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
-                        const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
-
-                        const items = selectedBillDetail.items ?? [];
-                        const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-                        const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
-                        const estGST = items.reduce((sum, item) => {
-                          const itemSub = Number(item.quantity) * Number(item.unit_price);
-                          return sum + (itemSub * (Number(item.gst_rate) / 100));
-                        }, 0);
-
-                        return (
-                          <>
-                            <div className="flex justify-between text-slate-600">
-                              <span>Subtotal</span>
-                              <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1.18))}</span>
-                            </div>
-                            <div className="flex justify-between text-rose-600">
-                              <span>Discount ({discountRate}%)</span>
-                              <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
-                            </div>
-                            <div className="flex justify-between text-slate-600">
-                              <span>GST Amount</span>
-                              <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / 1.18))}</span>
-                            </div>
-                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
-                              <span>Grand Total</span>
-                              <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
-                            </div>
-                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
-                              <span>Paid Amount</span>
-                              <span className="font-mono">{formatCurrency(paid)}</span>
-                            </div>
-                            <div className="flex justify-between text-amber-600 font-bold">
-                              <span>Balance Amount</span>
-                              <span className="font-mono">{formatCurrency(balance)}</span>
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Notes & Insurance */}
-                    {selectedBillDetail.notes && (
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
-                        <p className="text-xs text-slate-600 italic">"{selectedBillDetail.notes}"</p>
-                      </div>
-                    )}
-                    {selectedBillDetail.insurance && (
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
-                        <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
-                      </div>
-                    )}
-
-                  </div>
-                ) : (
-                  <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
-                )}
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Invoice Ledger</span>
+                <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">
+                  {selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...'}
+                </h3>
               </div>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
 
-              {/* Actions Footer */}
-              {selectedBillDetail && (
-                <div className="border-t border-slate-200 pt-5 mt-6 grid grid-cols-2 gap-3.5">
-                  <button
-                    onClick={() => setShowPaymentModal(true)}
-                    disabled={Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0) <= 0}
-                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <CreditCard size={14} /> Collect Payment
-                  </button>
+          <SheetBody>
+            {loadingDetail ? (
+              <div className="space-y-6 py-12 flex flex-col items-center justify-center">
+                <Loader2 className="animate-spin text-indigo-500" size={32} />
+                <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
+              </div>
+            ) : selectedBillDetail ? (
+              <div className="space-y-6">
 
-                  <button
-                    onClick={() => setShowRefundModal(true)}
-                    disabled={Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0) <= 0}
-                    className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <Clock size={14} /> Process Refund
-                  </button>
-                  <button
-                    onClick={() => setShowEditModal(true)}
-                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Edit2 size={14} /> Modify Invoice
-                  </button>
-                  <button
-                    onClick={() => handleDownloadInvoice(String(selectedBillDetail.id))}
-                    disabled={downloadingInvoiceId === String(selectedBillDetail.id)}
-                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {downloadingInvoiceId === String(selectedBillDetail.id) ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                    Get PDF Copy
-                  </button>
-                  <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Trash2 size={14} /> Void Invoice (Delete)
-                  </button>
+                {/* Status Box */}
+                <div className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Bill Status</span>
+                    <p className="text-xs font-bold text-slate-800">
+                      {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
+                    </p>
+                  </div>
+                  <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadgeStyle(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus)}`}>
+                    {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
+                  </span>
                 </div>
-              )}
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
 
-      {/* CREATE BILL MODAL */}
-      <AnimatePresence>
-        {showCreateModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowCreateModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] md:w-[760px] h-[85vh] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl flex flex-col justify-between"
-            >
-              <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                  <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                    Generate Patient Bill
-                  </h3>
-                  <button
-                    onClick={() => {
-                      setShowCreateModal(false);
-                      setNewBillDueDateError(null);
-                    }}
-                    className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    <X size={16} />
-                  </button>
+                {/* Patient & Dates */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Patient Detail</span>
+                    <p className="text-xs font-bold text-slate-900 truncate">{getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}</p>
+                    <p className="text-[8px] font-mono text-slate-500">ID: {selectedBillDetail.patient_id ?? selectedBillDetail.patientId}</p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Due Date</span>
+                    <p className="text-xs font-bold text-amber-600">{formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}</p>
+                    <p className="text-[8px] font-mono text-slate-500">Created: {formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}</p>
+                  </div>
                 </div>
+
+                {/* Items table */}
+                <div className="space-y-2">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Billing Items</h4>
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
+                        <tr>
+                          <th className="py-2.5 px-3">Description</th>
+                          <th className="py-2.5 px-2 text-center">Qty</th>
+                          <th className="py-2.5 px-2 text-right">Price</th>
+                          <th className="py-2.5 px-2 text-right">GST</th>
+                          <th className="py-2.5 px-3 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
+                        {(selectedBillDetail.items && selectedBillDetail.items.length > 0) ? (
+                          selectedBillDetail.items.map((item, idx) => {
+                            const qty = item.quantity ?? 1;
+                            const price = item.unit_price ?? 0;
+                            const gst = item.gst_rate ?? 0;
+                            const sub = qty * price;
+                            const tax = sub * (gst / 100);
+                            const tot = sub + tax;
+
+                            return (
+                              <tr key={idx}>
+                                <td className="py-2.5 px-3 text-slate-900">
+                                  <p className="truncate max-w-[150px]">{item.description}</p>
+                                  <span className="text-[8px] text-slate-500 uppercase">{item.item_type}</span>
+                                </td>
+                                <td className="py-2.5 px-2 text-center text-slate-500 font-mono">{qty}</td>
+                                <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{formatCurrency(price)}</td>
+                                <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
+                                <td className="py-2.5 px-3 text-right text-slate-900 font-mono">{formatCurrency(tot)}</td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-500 italic">No bill items listed</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Financial Summary */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
+                  <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
+
+                  {(() => {
+                    const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
+                    const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
+                    const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
+                    const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
+
+                    const items = selectedBillDetail.items ?? [];
+                    const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
+                    const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
+                    const estGST = items.reduce((sum, item) => {
+                      const itemSub = Number(item.quantity) * Number(item.unit_price);
+                      return sum + (itemSub * (Number(item.gst_rate) / 100));
+                    }, 0);
+
+                    return (
+                      <>
+                        <div className="flex justify-between text-slate-600">
+                          <span>Subtotal</span>
+                          <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1.18))}</span>
+                        </div>
+                        <div className="flex justify-between text-rose-600">
+                          <span>Discount ({discountRate}%)</span>
+                          <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>GST Amount</span>
+                          <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / 1.18))}</span>
+                        </div>
+                        <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
+                          <span>Grand Total</span>
+                          <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
+                        </div>
+                        <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
+                          <span>Paid Amount</span>
+                          <span className="font-mono">{formatCurrency(paid)}</span>
+                        </div>
+                        <div className="flex justify-between text-amber-600 font-bold">
+                          <span>Balance Amount</span>
+                          <span className="font-mono">{formatCurrency(balance)}</span>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                {/* Notes & Insurance */}
+                {selectedBillDetail.notes && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
+                    <p className="text-xs text-slate-600 italic">"{selectedBillDetail.notes}"</p>
+                  </div>
+                )}
+                {selectedBillDetail.insurance && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
+                    <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
+                  </div>
+                )}
+
+              </div>
+            ) : (
+              <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
+            )}
+
+            {/* Actions Footer */}
+            {selectedBillDetail && (
+              <div className="pt-5 mt-6 grid grid-cols-2 gap-3.5">
+                <button
+                  onClick={() => setShowPaymentModal(true)}
+                  disabled={Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0) <= 0}
+                  className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <CreditCard size={14} /> Collect Payment
+                </button>
+
+                <button
+                  onClick={() => setShowRefundModal(true)}
+                  disabled={Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0) <= 0}
+                  className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <Clock size={14} /> Process Refund
+                </button>
+                <button
+                  onClick={() => setShowEditModal(true)}
+                  className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Edit2 size={14} /> Modify Invoice
+                </button>
+                <button
+                  onClick={() => handleDownloadInvoice(String(selectedBillDetail.id))}
+                  disabled={downloadingInvoiceId === String(selectedBillDetail.id)}
+                  className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {downloadingInvoiceId === String(selectedBillDetail.id) ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  Get PDF Copy
+                </button>
+                <button
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Trash2 size={14} /> Void Invoice (Delete)
+                </button>
+              </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* CREATE BILL SHEET */}
+      <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Generate Patient Bill</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
 
                 <form onSubmit={handleCreateBill} className="space-y-4">
 
@@ -2147,7 +2094,7 @@ export const BillingPage: React.FC = () => {
                   </div>
 
                   {/* Action buttons */}
-                  <div className="pt-2 flex justify-end gap-3">
+                  <div className="flex justify-end gap-3">
                     <button
                       type="button"
                       onClick={() => setShowCreateModal(false)}
@@ -2171,36 +2118,18 @@ export const BillingPage: React.FC = () => {
                   </div>
 
                 </form>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+              </SheetBody>
+            </SheetContent>
+          </Sheet>
 
-      {/* EDIT BILL MODAL */}
-      <AnimatePresence>
-        {showEditModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowEditModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Modify Invoice</h3>
-                <button onClick={() => setShowEditModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
-                  <X size={16} />
-                </button>
-              </div>
-
+      {/* EDIT BILL SHEET */}
+      <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Modify Invoice</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <form onSubmit={handleEditBill} className="space-y-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
@@ -2239,7 +2168,7 @@ export const BillingPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="pt-2 flex gap-3">
+                <div className="flex gap-3">
                   <button
                     type="button"
                     onClick={() => setShowEditModal(false)}
@@ -2256,35 +2185,18 @@ export const BillingPage: React.FC = () => {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* COLLECT PAYMENT MODAL */}
-      <AnimatePresence>
-        {showPaymentModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowPaymentModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[420px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Collect Payment</h3>
-                <button onClick={() => setShowPaymentModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
-                  <X size={16} />
-                </button>
-              </div>
-
+      {/* COLLECT PAYMENT SHEET */}
+      <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Collect Payment</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <form onSubmit={handleCollectPayment} className="space-y-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Collect Amount ($)</label>
@@ -2329,7 +2241,7 @@ export const BillingPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="pt-2 flex gap-3">
+                <div className="flex gap-3">
                   <button
                     type="button"
                     onClick={() => setShowPaymentModal(false)}
@@ -2346,35 +2258,18 @@ export const BillingPage: React.FC = () => {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* PROCESS REFUND MODAL */}
-      <AnimatePresence>
-        {showRefundModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowRefundModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[420px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Process Refund</h3>
-                <button onClick={() => setShowRefundModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
-                  <X size={16} />
-                </button>
-              </div>
-
+      {/* PROCESS REFUND SHEET */}
+      <Sheet open={showRefundModal} onOpenChange={(open) => { if (!open) setShowRefundModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Process Refund</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <form onSubmit={handleProcessRefund} className="space-y-4">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Refund Amount ($)</label>
@@ -2406,7 +2301,7 @@ export const BillingPage: React.FC = () => {
                   />
                 </div>
 
-                <div className="pt-2 flex gap-3">
+                <div className="flex gap-3">
                   <button
                     type="button"
                     onClick={() => setShowRefundModal(false)}
@@ -2423,33 +2318,23 @@ export const BillingPage: React.FC = () => {
                   </button>
                 </div>
               </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* CONFIRM DELETE MODAL */}
-      <AnimatePresence>
-        {showDeleteConfirm && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowDeleteConfirm(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit bg-white border border-rose-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl space-y-4"
-            >
+      {/* CONFIRM DELETE SHEET */}
+      <Sheet open={showDeleteConfirm} onOpenChange={(open) => { if (!open) setShowDeleteConfirm(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
               <div className="flex items-center gap-3 text-rose-600">
                 <AlertCircle size={28} />
                 <h4 className="font-extrabold text-sm uppercase tracking-wider">Void Invoice Ledger?</h4>
               </div>
-
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <div className="space-y-2 text-xs">
                 <p className="text-slate-700">
                   Are you absolutely sure you want to delete this invoice?
@@ -2459,7 +2344,7 @@ export const BillingPage: React.FC = () => {
                 </p>
               </div>
 
-              <div className="pt-2 flex gap-3">
+              <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(false)}
@@ -2475,10 +2360,9 @@ export const BillingPage: React.FC = () => {
                   {submittingDelete ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Yes, Void Invoice'}
                 </button>
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* TOAST SYSTEM */}
       <AnimatePresence>

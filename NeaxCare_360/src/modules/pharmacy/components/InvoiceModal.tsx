@@ -1,5 +1,6 @@
-import { Printer, Download, X } from 'lucide-react';
+import { Printer, Download } from 'lucide-react';
 import type { InvoiceItem } from '../types';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 interface InvoiceModalProps {
   open: boolean;
@@ -11,8 +12,6 @@ interface InvoiceModalProps {
 }
 
 export function InvoiceModal({ open, patientName, items, taxPercent, discountPercent, onClose }: InvoiceModalProps) {
-  if (!open) return null;
-
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const tax = (subtotal * taxPercent) / 100;
   const discount = (subtotal * discountPercent) / 100;
@@ -21,16 +20,14 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
   const cleanPatientName = patientName.replace(/\s*\(?#\d+\)?/g, '').trim();
 
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
-      <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">Invoice Preview</h3>
-          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-white/5 text-slate-300">
-            <X size={16} />
-          </button>
-        </div>
-        <div className="space-y-3 text-xs text-slate-300">
+    <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
+      <SheetContent className="bg-[#0b0f19] border-white/10">
+        <SheetHeader className="border-white/10">
+          <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Invoice Preview</SheetTitle>
+          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+        </SheetHeader>
+        <SheetBody>
+          <div className="space-y-3 text-xs text-slate-300">
           <p>
             Patient: <span className="font-bold text-white">{cleanPatientName}</span>
           </p>
@@ -69,7 +66,8 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
             </button>
           </div>
         </div>
-      </div>
-    </>
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }

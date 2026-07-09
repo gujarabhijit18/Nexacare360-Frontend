@@ -10,6 +10,8 @@ export interface PaginationProps {
   className?: string;
 }
 
+const MAX_VISIBLE_PAGES = 5;
+
 export function Pagination({
   page,
   totalPages,
@@ -18,41 +20,86 @@ export function Pagination({
   onPageChange,
   className = '',
 }: PaginationProps) {
-  if (totalItems === 0) return null;
+  if (totalItems <= pageSize || totalPages <= 1) return null;
 
-  const start = (page - 1) * pageSize + 1;
-  const end = Math.min(page * pageSize, totalItems);
-  const canGoPrev = page > 1;
-  const canGoNext = page < totalPages;
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const canGoPrev = safePage > 1;
+  const canGoNext = safePage < totalPages;
+  const start = (safePage - 1) * pageSize + 1;
+  const end = Math.min(safePage * pageSize, totalItems);
+
+  const halfWindow = Math.floor(MAX_VISIBLE_PAGES / 2);
+  let startPage = Math.max(1, safePage - halfWindow);
+  let endPage = Math.min(totalPages, startPage + MAX_VISIBLE_PAGES - 1);
+  if (endPage - startPage + 1 < MAX_VISIBLE_PAGES) {
+    startPage = Math.max(1, endPage - MAX_VISIBLE_PAGES + 1);
+  }
+  const pageNumbers = Array.from({ length: endPage - startPage + 1 }, (_, i) => startPage + i);
+
+  const handlePageChange = (nextPage: number) => {
+    if (nextPage < 1 || nextPage > totalPages || nextPage === safePage) return;
+    onPageChange(nextPage);
+  };
 
   return (
     <div
-      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-slate-50 ${className}`}
+      className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white ${className}`}
     >
       <span className="text-xs text-slate-500 font-medium">
-        Showing {start}–{end} of {totalItems}
+        Showing {start}-{end} of {totalItems} results
       </span>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           disabled={!canGoPrev}
-          onClick={() => onPageChange(page - 1)}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-[10px] text-slate-700 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          onClick={() => handlePageChange(1)}
+          className="h-8 w-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <ChevronLeft size={12} />
-          Previous
+          «
         </button>
-        <span className="text-xs text-slate-500 font-medium px-1">
-          Page {page} of {totalPages}
-        </span>
+        <button
+          type="button"
+          disabled={!canGoPrev}
+          onClick={() => handlePageChange(safePage - 1)}
+          className="h-8 w-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+        >
+          <ChevronLeft size={14} />
+        </button>
+
+        {startPage > 1 && <span className="px-1 text-xs text-slate-400">...</span>}
+
+        {pageNumbers.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => handlePageChange(p)}
+            className={`h-8 w-8 rounded-full text-xs font-bold transition-all ${
+              p === safePage
+                ? 'bg-[#5B2D6E] text-white shadow-sm'
+                : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+
+        {endPage < totalPages && <span className="px-1 text-xs text-slate-400">...</span>}
+
         <button
           type="button"
           disabled={!canGoNext}
-          onClick={() => onPageChange(page + 1)}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-[10px] text-slate-700 shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          onClick={() => handlePageChange(safePage + 1)}
+          className="h-8 w-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
         >
-          Next
-          <ChevronRight size={12} />
+          <ChevronRight size={14} />
+        </button>
+        <button
+          type="button"
+          disabled={!canGoNext}
+          onClick={() => handlePageChange(totalPages)}
+          className="h-8 w-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-700 text-sm font-bold shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          »
         </button>
       </div>
     </div>
