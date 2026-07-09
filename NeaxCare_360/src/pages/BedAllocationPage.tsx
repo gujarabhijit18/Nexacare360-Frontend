@@ -512,6 +512,7 @@ export function BedAllocationPage() {
   const [bedName, setBedName] = useState('');
   const [bedType, setBedType] = useState<BedType>('Standard');
   const [bedStatus, setBedStatus] = useState<BedStatus>('Available');
+  const [bedHasAssignedPatient, setBedHasAssignedPatient] = useState(false);
 
   // Allocation Fields
   const [selectedPatientId, setSelectedPatientId] = useState('');
@@ -736,6 +737,7 @@ export function BedAllocationPage() {
       setBedName('');
       setBedType('Standard');
       setBedStatus('Available');
+      setBedHasAssignedPatient(false);
       setBedModal({ open: true, mode, floorId, roomId });
     } else if (mode === 'edit' && bedId) {
       const f = floors.find(x => x.id === floorId);
@@ -745,6 +747,7 @@ export function BedAllocationPage() {
         setBedName(b.name);
         setBedType(b.type);
         setBedStatus(b.status);
+        setBedHasAssignedPatient(!!b.patient);
         setBedModal({ open: true, mode, floorId, roomId, bedId });
       }
     }
@@ -1906,62 +1909,7 @@ export function BedAllocationPage() {
 
           </div>
 
-          {/* Sidebar Patient Waiting List panel (3 cols) */}
-          <div className="lg:col-span-3 space-y-6 sticky top-24">
-            
-            {/* Waiting list card */}
-            <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">
-              <div>
-                <h3 className="text-base font-black text-slate-800 leading-none">Admission Waiting List</h3>
-                <p className="text-slate-400 text-[10px] font-semibold mt-1">Patients registered & waiting for bed allocation</p>
-              </div>
 
-              {patients.length === 0 ? (
-                <div className="text-center py-6 text-slate-400 text-xs font-semibold bg-slate-50/50 rounded-2xl">
-                  Waiting list is empty
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {patients.map(p => (
-                    <div key={p.id} className="bg-slate-50 border border-slate-100 rounded-xl p-3 space-y-2 hover:border-slate-250 transition-all text-left">
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <h4 className="text-sm font-black text-slate-800">{p.name}</h4>
-                          <span className="text-[10px] text-slate-450 font-bold font-mono">{p.id} | Age: {p.age}</span>
-                        </div>
-                        <span className="text-[10px] font-bold py-0.5 px-2 rounded-full bg-amber-50 text-amber-600 border border-amber-200">
-                          Waiting
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center text-xs font-semibold">
-                        <span className="text-slate-500">Disease: <strong className="text-slate-700">{p.disease}</strong></span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Add Patient preset directly */}
-              <div className="border-t border-slate-100 pt-3">
-                <button
-                  onClick={async () => {
-                    try {
-                      await refreshPatients(floors);
-                      addToast('Waiting list refreshed from patient registry');
-                    } catch (err) {
-                      addToast(getApiErrorMessage(err), 'error');
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-dashed border-slate-300 hover:border-indigo-400 hover:text-indigo-650 text-slate-500 text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Patient to List
-                </button>
-              </div>
-
-            </div>
-
-          </div>
 
         </div>
       )}
@@ -2316,13 +2264,19 @@ export function BedAllocationPage() {
                     value={bedStatus}
                     onChange={(e) => setBedStatus(e.target.value as BedStatus)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
-                    disabled={bedStatus === 'Occupied'}
+                    disabled={bedHasAssignedPatient}
                   >
                     <option value="Available">Available</option>
+                    <option value="Occupied">Occupied</option>
                     <option value="Reserved">Reserved</option>
                     <option value="Cleaning">Cleaning</option>
                     <option value="Maintenance">Maintenance</option>
                   </select>
+                  {bedHasAssignedPatient && (
+                    <p className="mt-1 text-[11px] font-medium text-slate-400">
+                      Status cannot be changed while a patient is assigned to this bed.
+                    </p>
+                  )}
                 </div>
               </div>
 

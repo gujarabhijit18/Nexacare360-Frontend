@@ -1,10 +1,17 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetBody,
+    SheetCloseButton,
+} from '@/components/ui/sheet';
+import {
     ClipboardList,
     Search,
     Eye,
-    X,
     Check,
     AlertCircle,
     TrendingUp,
@@ -593,41 +600,13 @@ export const TransactionHistoryPage: React.FC = () => {
             </motion.div>
 
             {/* ── Detail Drawer ─────────────────────────────────────────────────── */}
-            <AnimatePresence>
-                {selectedEntry && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 0.4 }}
-                            exit={{ opacity: 0 }}
-                            className="fixed inset-0 bg-slate-900/40 z-40"
-                            onClick={() => setSelectedEntry(null)}
-                        />
-                        <motion.div
-                            initial={{ opacity: 0, x: 100 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: 100 }}
-                            className="fixed right-0 top-0 bottom-0 w-full sm:w-[420px] bg-white border-l border-slate-200 p-6 z-50 shadow-2xl flex flex-col"
-                        >
-                            {/* Drawer header */}
-                            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-                                <div>
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
-                                        Audit Event Detail
-                                    </span>
-                                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1 flex items-center gap-2">
-                                        {selectedEntry.reference}
-                                        {loadingDetail && <Loader2 className="animate-spin text-indigo-600 h-4 w-4" />}
-                                    </h3>
-                                </div>
-                                <button
-                                    id="txn-detail-close"
-                                    onClick={() => setSelectedEntry(null)}
-                                    className="p-1.5 rounded hover:bg-slate-100 text-slate-500"
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
+            <Sheet open={selectedEntry != null} onOpenChange={(open) => { if (!open) setSelectedEntry(null); }}>
+                <SheetContent side="right" className="w-full sm:w-[420px] p-0 flex flex-col">
+                    <SheetHeader>
+                        <SheetTitle>Audit Event Detail</SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody className="flex flex-col gap-5">
 
                             {/* Amount block */}
                             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2 mb-5">
@@ -702,10 +681,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                     </button>
                                 </div>
                             )}
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                        </SheetBody>
+                    </SheetContent>
+                </Sheet>
 
             {/* ── Toast ─────────────────────────────────────────────────────────── */}
             <AnimatePresence>

@@ -28,6 +28,14 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
+import {
   AreaChart,
   Area,
   XAxis,
@@ -37,6 +45,7 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   createBillApi,
   listBillsApi,
@@ -1253,30 +1262,14 @@ export const BillingPage: React.FC = () => {
                     </table>
                   </div>
 
-                  {/* Pagination Controls */}
-                  {totalPages > 1 && (
-                    <div className="flex items-center justify-between border-t border-slate-100 pt-4">
-                      <p className="text-[10px] text-slate-500 font-medium">
-                        Showing page {page} of {totalPages} ({totalBills} invoices)
-                      </p>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => setPage((p) => Math.max(1, p - 1))}
-                          disabled={page === 1}
-                          className="p-2 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <ChevronLeft size={14} />
-                        </button>
-                        <button
-                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                          disabled={page === totalPages}
-                          className="p-2 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-600 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                        >
-                          <ChevronRight size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <Pagination
+                    page={page}
+                    totalPages={totalPages}
+                    totalItems={totalBills}
+                    pageSize={pageSize}
+                    onPageChange={setPage}
+                    className="border-slate-100"
+                  />
                 </div>
               )}
 
@@ -1615,868 +1608,760 @@ export const BillingPage: React.FC = () => {
 
       </AnimatePresence>
 
-      {/* BILL DETAILS DRAWER / MODAL */}
-      <AnimatePresence>
-        {selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setSelectedBillId(null)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, x: 100 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 100 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed right-0 top-0 bottom-0 w-full sm:w-[560px] bg-white border-l border-slate-200 p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl flex flex-col justify-between"
-            >
+      {/* BILL DETAILS SHEET */}
+      <Sheet open={!!selectedBillId && !showEditModal && !showPaymentModal && !showRefundModal && !showDeleteConfirm} onOpenChange={(open) => { if (!open) setSelectedBillId(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
               <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-                  <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Invoice Ledger</span>
-                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">
-                      {selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...'}
-                    </h3>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Invoice Ledger</span>
+                <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">
+                  {selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...'}
+                </h3>
+              </div>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            {loadingDetail ? (
+              <div className="space-y-6 py-12 flex flex-col items-center justify-center">
+                <Loader2 className="animate-spin text-indigo-500" size={32} />
+                <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
+              </div>
+            ) : selectedBillDetail ? (
+              <div className="space-y-6">
+
+                {/* Status Box */}
+                <div className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="space-y-0.5">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Bill Status</span>
+                    <p className="text-xs font-bold text-slate-800">
+                      {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
+                    </p>
                   </div>
-                  <button
-                    onClick={() => setSelectedBillId(null)}
-                    className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    <X size={18} />
-                  </button>
+                  <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadgeStyle(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus)}`}>
+                    {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
+                  </span>
                 </div>
 
-                {loadingDetail ? (
-                  <div className="space-y-6 py-12 flex flex-col items-center justify-center">
-                    <Loader2 className="animate-spin text-indigo-500" size={32} />
-                    <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
+                {/* Patient & Dates */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Patient Detail</span>
+                    <p className="text-xs font-bold text-slate-900 truncate">{getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}</p>
+                    <p className="text-[8px] font-mono text-slate-500">ID: {selectedBillDetail.patient_id ?? selectedBillDetail.patientId}</p>
                   </div>
-                ) : selectedBillDetail ? (
-                  <div className="space-y-6">
 
-                    {/* Status Box */}
-                    <div className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                      <div className="space-y-0.5">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Bill Status</span>
-                        <p className="text-xs font-bold text-slate-800">
-                          {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
-                        </p>
-                      </div>
-                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadgeStyle(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus)}`}>
-                        {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
-                      </span>
-                    </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Due Date</span>
+                    <p className="text-xs font-bold text-amber-600">{formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}</p>
+                    <p className="text-[8px] font-mono text-slate-500">Created: {formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}</p>
+                  </div>
+                </div>
 
-                    {/* Patient & Dates */}
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Patient Detail</span>
-                        <p className="text-xs font-bold text-slate-900 truncate">{getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}</p>
-                      </div>
+                {/* Items table */}
+                <div className="space-y-2">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Billing Items</h4>
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
+                        <tr>
+                          <th className="py-2.5 px-3">Description</th>
+                          <th className="py-2.5 px-2 text-center">Qty</th>
+                          <th className="py-2.5 px-2 text-right">Price</th>
+                          <th className="py-2.5 px-2 text-right">GST</th>
+                          <th className="py-2.5 px-3 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
+                        {(selectedBillDetail.items && selectedBillDetail.items.length > 0) ? (
+                          selectedBillDetail.items.map((item, idx) => {
+                            const qty = item.quantity ?? 1;
+                            const price = item.unit_price ?? 0;
+                            const gst = item.gst_rate ?? 0;
+                            const sub = qty * price;
+                            const tax = sub * (gst / 100);
+                            const tot = sub + tax;
 
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Due Date</span>
-                        <p className="text-xs font-bold text-amber-600">{formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}</p>
-                        <p className="text-[8px] font-mono text-slate-500">Created: {formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}</p>
-                      </div>
-                    </div>
-
-                    {/* Items table */}
-                    <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Billing Items</h4>
-                      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
-                            <tr>
-                              <th className="py-2.5 px-3">Description</th>
-                              <th className="py-2.5 px-2 text-center">Qty</th>
-                              <th className="py-2.5 px-2 text-right">Price</th>
-                              <th className="py-2.5 px-2 text-right">GST</th>
-                              <th className="py-2.5 px-3 text-right">Total</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
-                            {(selectedBillDetail.items && selectedBillDetail.items.length > 0) ? (
-                              selectedBillDetail.items.map((item, idx) => {
-                                const qty = item.quantity ?? 1;
-                                const price = item.unit_price ?? 0;
-                                const gst = item.gst_rate ?? 0;
-                                const sub = qty * price;
-                                const tax = sub * (gst / 100);
-                                const tot = sub + tax;
-
-                                return (
-                                  <tr key={idx}>
-                                    <td className="py-2.5 px-3 text-slate-900">
-                                      <p className="truncate max-w-[150px]">{item.description}</p>
-                                      <span className="text-[8px] text-slate-500 uppercase">{item.item_type}</span>
-                                    </td>
-                                    <td className="py-2.5 px-2 text-center text-slate-500 font-mono">{qty}</td>
-                                    <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{formatCurrency(price)}</td>
-                                    <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
-                                    <td className="py-2.5 px-3 text-right text-slate-900 font-mono">{formatCurrency(tot)}</td>
-                                  </tr>
-                                );
-                              })
-                            ) : (
-                              <tr>
-                                <td colSpan={5} className="py-8 text-center text-slate-500 italic">No bill items listed</td>
+                            return (
+                              <tr key={idx}>
+                                <td className="py-2.5 px-3 text-slate-900">
+                                  <p className="truncate max-w-[150px]">{item.description}</p>
+                                  <span className="text-[8px] text-slate-500 uppercase">{item.item_type}</span>
+                                </td>
+                                <td className="py-2.5 px-2 text-center text-slate-500 font-mono">{qty}</td>
+                                <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{formatCurrency(price)}</td>
+                                <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
+                                <td className="py-2.5 px-3 text-right text-slate-900 font-mono">{formatCurrency(tot)}</td>
                               </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-
-                    {/* Financial Summary */}
-                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
-                      <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
-
-                      {(() => {
-                        const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
-                        const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
-                        const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
-                        const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
-
-                        const items = selectedBillDetail.items ?? [];
-                        const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-                        const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
-                        const estGST = items.reduce((sum, item) => {
-                          const itemSub = Number(item.quantity) * Number(item.unit_price);
-                          return sum + (itemSub * (Number(item.gst_rate) / 100));
-                        }, 0);
-
-                        return (
-                          <>
-                            <div className="flex justify-between text-slate-600">
-                              <span>Subtotal</span>
-                              <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1.18))}</span>
-                            </div>
-                            <div className="flex justify-between text-rose-600">
-                              <span>Discount ({discountRate}%)</span>
-                              <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
-                            </div>
-                            <div className="flex justify-between text-slate-600">
-                              <span>GST Amount</span>
-                              <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / 1.18))}</span>
-                            </div>
-                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
-                              <span>Grand Total</span>
-                              <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
-                            </div>
-                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
-                              <span>Paid Amount</span>
-                              <span className="font-mono">{formatCurrency(paid)}</span>
-                            </div>
-                            <div className="flex justify-between text-amber-600 font-bold">
-                              <span>Balance Amount</span>
-                              <span className="font-mono">{formatCurrency(balance)}</span>
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </div>
-
-                    {/* Notes & Insurance */}
-                    {selectedBillDetail.notes && (
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
-                        <p className="text-xs text-slate-600 italic">"{selectedBillDetail.notes}"</p>
-                      </div>
-                    )}
-                    {selectedBillDetail.insurance && (
-                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-                        <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
-                        <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
-                      </div>
-                    )}
-
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-500 italic">No bill items listed</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
-                ) : (
-                  <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
+                </div>
+
+                {/* Financial Summary */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
+                  <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
+
+                  {(() => {
+                    const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
+                    const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
+                    const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
+                    const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
+
+                    const items = selectedBillDetail.items ?? [];
+                    const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
+                    const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
+                    const estGST = items.reduce((sum, item) => {
+                      const itemSub = Number(item.quantity) * Number(item.unit_price);
+                      return sum + (itemSub * (Number(item.gst_rate) / 100));
+                    }, 0);
+
+                    return (
+                      <>
+                        <div className="flex justify-between text-slate-600">
+                          <span>Subtotal</span>
+                          <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1.18))}</span>
+                        </div>
+                        <div className="flex justify-between text-rose-600">
+                          <span>Discount ({discountRate}%)</span>
+                          <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>GST Amount</span>
+                          <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / 1.18))}</span>
+                        </div>
+                        <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
+                          <span>Grand Total</span>
+                          <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
+                        </div>
+                        <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
+                          <span>Paid Amount</span>
+                          <span className="font-mono">{formatCurrency(paid)}</span>
+                        </div>
+                        <div className="flex justify-between text-amber-600 font-bold">
+                          <span>Balance Amount</span>
+                          <span className="font-mono">{formatCurrency(balance)}</span>
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                {/* Notes & Insurance */}
+                {selectedBillDetail.notes && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
+                    <p className="text-xs text-slate-600 italic">"{selectedBillDetail.notes}"</p>
+                  </div>
                 )}
+                {selectedBillDetail.insurance && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
+                    <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
+                    <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
+                  </div>
+                )}
+
               </div>
+            ) : (
+              <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
+            )}
 
-              {/* Actions Footer */}
-              {selectedBillDetail && (
-                <div className="border-t border-slate-200 pt-5 mt-6 grid grid-cols-2 gap-3.5">
-                  <button
-                    onClick={() => setShowPaymentModal(true)}
-                    disabled={Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0) <= 0}
-                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <CreditCard size={14} /> Collect Payment
-                  </button>
+            {/* Actions Footer */}
+            {selectedBillDetail && (
+              <div className="pt-5 mt-6 grid grid-cols-2 gap-3.5">
+                <button
+                  onClick={() => setShowPaymentModal(true)}
+                  disabled={Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0) <= 0}
+                  className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <CreditCard size={14} /> Collect Payment
+                </button>
 
-                  <button
-                    onClick={() => setShowRefundModal(true)}
-                    disabled={Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0) <= 0}
-                    className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                  >
-                    <Clock size={14} /> Process Refund
-                  </button>
-                  <button
-                    onClick={() => setShowEditModal(true)}
-                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Edit2 size={14} /> Modify Invoice
-                  </button>
-                  <button
-                    onClick={() => handleDownloadInvoice(String(selectedBillDetail.id))}
-                    disabled={downloadingInvoiceId === String(selectedBillDetail.id)}
-                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                  >
-                    {downloadingInvoiceId === String(selectedBillDetail.id) ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                    Get PDF Copy
-                  </button>
-                  <button
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Trash2 size={14} /> Void Invoice (Delete)
-                  </button>
-                </div>
-              )}
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* CREATE BILL MODAL */}
-      <AnimatePresence>
-        {showCreateModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowCreateModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] md:w-[760px] h-[85vh] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl flex flex-col justify-between"
-            >
-              <div>
-                {/* Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                  <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                    Generate Patient Bill
-                  </h3>
-                  <button
-                    onClick={() => {
-                      setShowCreateModal(false);
-                      setNewBillDueDateError(null);
-                    }}
-                    className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-
-                <form onSubmit={handleCreateBill} className="space-y-4">
-
-                  {/* Select Patient & Meta */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection</label>
-                      <select
-                        required
-                        value={newBillPatientId}
-                        onChange={(e) => setNewBillPatientId(e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      >
-                        <option value="">Choose patient...</option>
-                        {patientsList.map((p) => {
-                          const code = p.patient_code ?? p.id;
-                          return (
-                            <option key={p.id} value={p.id}>
-                              {p.first_name} {p.last_name} ({code})
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
-                      <input
-                        type="date"
-                        required
-                        value={newBillDueDate}
-                        min={todayDateString}
-                        onChange={(e) => {
-                          const nextValue = e.target.value;
-                          if (!nextValue) {
-                            setNewBillDueDate('');
-                            setNewBillDueDateError(null);
-                            return;
-                          }
-                          if (nextValue < todayDateString) {
-                            setNewBillDueDateError('Due Date cannot be earlier than today.');
-                            return;
-                          }
-                          setNewBillDueDate(nextValue);
-                          setNewBillDueDateError(null);
-                        }}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                      {newBillDueDateError && (
-                        <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
-                      )}
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Discount</label>
-                      <div className="flex gap-2">
-                        <select
-                          value={newBillDiscountType}
-                          onChange={(e) => setNewBillDiscountType(e.target.value as any)}
-                          className="w-1/3 bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                        >
-                          <option value="percentage">%</option>
-                          <option value="amount">$</option>
-                        </select>
-                        <input
-                          type="number"
-                          min="0"
-                          value={newBillDiscount}
-                          onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
-                          className="w-2/3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Tax (%)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={newBillGstRate}
-                        onChange={(e) => {
-                          const val = Math.max(0, Math.min(100, Number(e.target.value)));
-                          setNewBillGstRate(val);
-                          setNewBillItems(prev => prev.map(item => ({ ...item, gst_rate: val })));
-                        }}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Link (Optional)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Apollo Corporate Policy"
-                        value={newBillInsurance}
-                        onChange={(e) => setNewBillInsurance(e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Remarks */}
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Notes / Remarks</label>
-                    <textarea
-                      placeholder="Enter billing instructions..."
-                      rows={2}
-                      value={newBillNotes}
-                      onChange={(e) => setNewBillNotes(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-
-                  {/* Items List */}
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
-                      <button
-                        type="button"
-                        onClick={handleAddItem}
-                        className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                      >
-                        <Plus size={12} /> Add Item
-                      </button>
-                    </div>
-
-                    <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
-                      {newBillItems.length > 0 && (
-                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
-                          <div className="flex-1 min-w-[120px]">Description</div>
-                          <div className="w-28 shrink-0">Item Type</div>
-                          <div className="w-16 shrink-0">Quantity</div>
-                          <div className="w-24 shrink-0">Rate (₹)</div>
-                          <div className="w-16 shrink-0">Tax (%)</div>
-                          <div className="w-7 shrink-0"></div>
-                        </div>
-                      )}
-                      {newBillItems.map((item, idx) => (
-                        <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
-
-                          {/* Description */}
-                          <div className="flex-1 min-w-[120px]">
-                            <input
-                              type="text"
-                              required
-                              placeholder="Description..."
-                              value={item.description}
-                              onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
-                            />
-                          </div>
-
-                          {/* Item Type */}
-                          <div className="w-28 shrink-0 flex flex-col gap-1">
-                            <select
-                              value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val === 'Other') {
-                                  handleItemChange(idx, 'item_type', 'Other');
-                                } else {
-                                  handleItemChange(idx, 'item_type', val);
-                                }
-                              }}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
-                            >
-                              <option value="Consultation">Consultation</option>
-                              <option value="Laboratory">Laboratory</option>
-                              <option value="Pharmacy">Pharmacy</option>
-                              <option value="Room Rent">Room Rent</option>
-                              <option value="Surgery">Surgery</option>
-                              <option value="Other">Other</option>
-                            </select>
-                            {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
-                              <input
-                                type="text"
-                                required
-                                placeholder="Specify type..."
-                                value={item.item_type === 'Other' ? '' : item.item_type}
-                                onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
-                                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
-                              />
-                            )}
-                          </div>
-
-                          {/* Qty */}
-                          <div className="w-16 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="1"
-                              placeholder="Qty"
-                              value={item.quantity}
-                              onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
-                          {/* Price */}
-                          <div className="w-24 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="0"
-                              step="0.01"
-                              placeholder="Price"
-                              value={item.unit_price}
-                              onChange={(e) => handleItemChange(idx, 'unit_price', Math.max(0, Number(e.target.value)))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
-                          {/* GST (%) */}
-                          <div className="w-16 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="0"
-                              max="100"
-                              placeholder="GST %"
-                              value={item.gst_rate}
-                              onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
-                          {/* Remove */}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(idx)}
-                            disabled={newBillItems.length === 1}
-                            className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Calculations Preview */}
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
-                    <div className="flex justify-between">
-                      <span>Service Total</span>
-                      <span className="text-slate-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-rose-600">
-                      <span>Discount Amount</span>
-                      <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Tax Amount</span>
-                      <span className="text-slate-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
-                      <span>Final Payable Amount</span>
-                      <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
-                    </div>
-                  </div>
-
-                  {/* Action buttons */}
-                  <div className="pt-2 flex justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateModal(false)}
-                      className="px-5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submittingBill}
-                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white disabled:opacity-50 cursor-pointer"
-                    >
-                      {submittingBill ? (
-                        <span className="flex items-center gap-1.5">
-                          <Loader2 size={12} className="animate-spin" /> Saving...
-                        </span>
-                      ) : (
-                        'Generate Bill'
-                      )}
-                    </button>
-                  </div>
-
-                </form>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* EDIT BILL MODAL */}
-      <AnimatePresence>
-        {showEditModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowEditModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Modify Invoice</h3>
-                <button onClick={() => setShowEditModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
-                  <X size={16} />
+                <button
+                  onClick={() => setShowRefundModal(true)}
+                  disabled={Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0) <= 0}
+                  className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  <Clock size={14} /> Process Refund
+                </button>
+                <button
+                  onClick={() => setShowEditModal(true)}
+                  className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Edit2 size={14} /> Modify Invoice
+                </button>
+                <button
+                  onClick={() => handleDownloadInvoice(String(selectedBillDetail.id))}
+                  disabled={downloadingInvoiceId === String(selectedBillDetail.id)}
+                  className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  {downloadingInvoiceId === String(selectedBillDetail.id) ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Download size={14} />
+                  )}
+                  Get PDF Copy
+                </button>
+                <button
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Trash2 size={14} /> Void Invoice (Delete)
                 </button>
               </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-              <form onSubmit={handleEditBill} className="space-y-4">
+      {/* CREATE BILL SHEET */}
+      <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Generate Patient Bill</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+
+            <form onSubmit={handleCreateBill} className="space-y-4">
+
+              {/* Select Patient & Meta */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection</label>
+                  <select
+                    required
+                    value={newBillPatientId}
+                    onChange={(e) => setNewBillPatientId(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Choose patient...</option>
+                    {patientsList.map((p) => {
+                      const code = p.patient_code ?? p.id;
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.first_name} {p.last_name} ({code})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={newBillDueDate}
+                    min={todayDateString}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      if (!nextValue) {
+                        setNewBillDueDate('');
+                        setNewBillDueDateError(null);
+                        return;
+                      }
+                      if (nextValue < todayDateString) {
+                        setNewBillDueDateError('Due Date cannot be earlier than today.');
+                        return;
+                      }
+                      setNewBillDueDate(nextValue);
+                      setNewBillDueDateError(null);
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                  {newBillDueDateError && (
+                    <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount</label>
+                  <div className="flex gap-2">
+                    <select
+                      value={newBillDiscountType}
+                      onChange={(e) => setNewBillDiscountType(e.target.value as any)}
+                      className="w-1/3 bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="percentage">%</option>
+                      <option value="amount">$</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newBillDiscount}
+                      onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
+                      className="w-2/3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Tax (%)</label>
                   <input
                     type="number"
                     min="0"
                     max="100"
-                    value={editDiscount}
-                    onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
+                    value={newBillGstRate}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(100, Number(e.target.value)));
+                      setNewBillGstRate(val);
+                      setNewBillItems(prev => prev.map(item => ({ ...item, gst_rate: val })));
+                    }}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="Pending">Pending</option>
-                    <option value="Partially Paid">Partially Paid</option>
-                    <option value="Paid">Paid</option>
-                    <option value="Cancelled">Cancelled</option>
-                    <option value="Refunded">Refunded</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
-                  <textarea
-                    rows={2}
-                    value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="pt-2 flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowEditModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingEdit}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
-                  >
-                    {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* COLLECT PAYMENT MODAL */}
-      <AnimatePresence>
-        {showPaymentModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowPaymentModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[420px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Collect Payment</h3>
-                <button onClick={() => setShowPaymentModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleCollectPayment} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Collect Amount ($)</label>
-                  <input
-                    type="number"
-                    required
-                    step="0.01"
-                    min="0.01"
-                    value={collectAmount}
-                    onChange={(e) => setCollectAmount(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  {selectedBillDetail && (
-                    <span className="text-[9px] text-slate-500 font-medium font-mono">
-                      Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
-                    </span>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Payment Mode</label>
-                  <select
-                    value={collectMethod}
-                    onChange={(e) => setCollectMethod(e.target.value as any)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Card">Card</option>
-                    <option value="UPI">UPI</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Transaction Reference</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Link (Optional)</label>
                   <input
                     type="text"
-                    placeholder="e.g. TXN182937482"
-                    value={collectReference}
-                    onChange={(e) => setCollectReference(e.target.value)}
+                    placeholder="e.g. Apollo Corporate Policy"
+                    value={newBillInsurance}
+                    onChange={(e) => setNewBillInsurance(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
+              </div>
 
-                <div className="pt-2 flex gap-3">
+              {/* Remarks */}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Notes / Remarks</label>
+                <textarea
+                  placeholder="Enter billing instructions..."
+                  rows={2}
+                  value={newBillNotes}
+                  onChange={(e) => setNewBillNotes(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Items List */}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
                   <button
                     type="button"
-                    onClick={() => setShowPaymentModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                    onClick={handleAddItem}
+                    className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
                   >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingPayment}
-                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                  >
-                    {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Confirm Payment'}
+                    <Plus size={12} /> Add Item
                   </button>
                 </div>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
 
-      {/* PROCESS REFUND MODAL */}
-      <AnimatePresence>
-        {showRefundModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowRefundModal(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[420px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Process Refund</h3>
-                <button onClick={() => setShowRefundModal(false)} className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-slate-900 cursor-pointer">
-                  <X size={16} />
+                <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                  {newBillItems.length > 0 && (
+                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                      <div className="flex-1 min-w-[120px]">Description</div>
+                      <div className="w-28 shrink-0">Item Type</div>
+                      <div className="w-16 shrink-0">Quantity</div>
+                      <div className="w-24 shrink-0">Rate (₹)</div>
+                      <div className="w-16 shrink-0">Tax (%)</div>
+                      <div className="w-7 shrink-0"></div>
+                    </div>
+                  )}
+                  {newBillItems.map((item, idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
+
+                      {/* Description */}
+                      <div className="flex-1 min-w-[120px]">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Description..."
+                          value={item.description}
+                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Item Type */}
+                      <div className="w-28 shrink-0 flex flex-col gap-1">
+                        <select
+                          value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'Other') {
+                              handleItemChange(idx, 'item_type', 'Other');
+                            } else {
+                              handleItemChange(idx, 'item_type', val);
+                            }
+                          }}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+                        >
+                          <option value="Consultation">Consultation</option>
+                          <option value="Laboratory">Laboratory</option>
+                          <option value="Pharmacy">Pharmacy</option>
+                          <option value="Room Rent">Room Rent</option>
+                          <option value="Surgery">Surgery</option>
+                          <option value="Other">Other</option>
+                        </select>
+                        {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                          <input
+                            type="text"
+                            required
+                            placeholder="Specify type..."
+                            value={item.item_type === 'Other' ? '' : item.item_type}
+                            onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                          />
+                        )}
+                      </div>
+
+                      {/* Qty */}
+                      <div className="w-16 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* Price */}
+                      <div className="w-24 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          step="0.01"
+                          placeholder="Price"
+                          value={item.unit_price}
+                          onChange={(e) => handleItemChange(idx, 'unit_price', Math.max(0, Number(e.target.value)))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* GST (%) */}
+                      <div className="w-16 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          max="100"
+                          placeholder="GST %"
+                          value={item.gst_rate}
+                          onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* Remove */}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        disabled={newBillItems.length === 1}
+                        className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Calculations Preview */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
+                <div className="flex justify-between">
+                  <span>Service Total</span>
+                  <span className="text-slate-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-rose-600">
+                  <span>Discount Amount</span>
+                  <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tax Amount</span>
+                  <span className="text-slate-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
+                </div>
+                <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
+                  <span>Final Payable Amount</span>
+                  <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingBill}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingBill ? (
+                    <span className="flex items-center gap-1.5">
+                      <Loader2 size={12} className="animate-spin" /> Saving...
+                    </span>
+                  ) : (
+                    'Generate Bill'
+                  )}
                 </button>
               </div>
 
-              <form onSubmit={handleProcessRefund} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Refund Amount ($)</label>
-                  <input
-                    type="number"
-                    required
-                    step="0.01"
-                    min="0.01"
-                    value={refundAmount}
-                    onChange={(e) => setRefundAmount(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  {selectedBillDetail && (
-                    <span className="text-[9px] text-slate-500 font-medium font-mono">
-                      Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
-                    </span>
-                  )}
-                </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Refund Reason</label>
-                  <textarea
-                    required
-                    rows={2}
-                    placeholder="Enter reason for reimbursement..."
-                    value={refundReason}
-                    onChange={(e) => setRefundReason(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
-
-                <div className="pt-2 flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowRefundModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingRefund}
-                    className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                  >
-                    {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Process Refund'}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* CONFIRM DELETE MODAL */}
-      <AnimatePresence>
-        {showDeleteConfirm && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 0.4 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowDeleteConfirm(false)}
-              className="fixed inset-0 bg-slate-900/40 z-40 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit bg-white border border-rose-200 rounded-2xl p-6 z-50 text-slate-800 shadow-2xl space-y-4"
-            >
-              <div className="flex items-center gap-3 text-rose-600">
-                <AlertCircle size={28} />
-                <h4 className="font-extrabold text-sm uppercase tracking-wider">Void Invoice Ledger?</h4>
+      {/* EDIT BILL SHEET */}
+      <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Modify Invoice</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleEditBill} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={editDiscount}
+                  onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
               </div>
 
-              <div className="space-y-2 text-xs">
-                <p className="text-slate-700">
-                  Are you absolutely sure you want to delete this invoice?
-                </p>
-                <p className="text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl">
-                  <strong>Warning:</strong> This operation will permanently remove the invoice from all sales reporting ledgers. Any payment records linked to this invoice will be voided.
-                </p>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Partially Paid">Partially Paid</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Cancelled">Cancelled</option>
+                  <option value="Refunded">Refunded</option>
+                </select>
               </div>
 
-              <div className="pt-2 flex gap-3">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setShowDeleteConfirm(false)}
+                  onClick={() => setShowEditModal(false)}
                   className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
-                  onClick={handleDeleteBill}
-                  disabled={submittingDelete}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                  type="submit"
+                  disabled={submittingEdit}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
                 >
-                  {submittingDelete ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Yes, Void Invoice'}
+                  {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
                 </button>
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* COLLECT PAYMENT SHEET */}
+      <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Collect Payment</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleCollectPayment} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Collect Amount ($)</label>
+                <input
+                  type="number"
+                  required
+                  step="0.01"
+                  min="0.01"
+                  value={collectAmount}
+                  onChange={(e) => setCollectAmount(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                />
+                {selectedBillDetail && (
+                  <span className="text-[9px] text-slate-500 font-medium font-mono">
+                    Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Payment Mode</label>
+                <select
+                  value={collectMethod}
+                  onChange={(e) => setCollectMethod(e.target.value as any)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Transaction Reference</label>
+                <input
+                  type="text"
+                  placeholder="e.g. TXN182937482"
+                  value={collectReference}
+                  onChange={(e) => setCollectReference(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingPayment}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                >
+                  {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Confirm Payment'}
+                </button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* PROCESS REFUND SHEET */}
+      <Sheet open={showRefundModal} onOpenChange={(open) => { if (!open) setShowRefundModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Process Refund</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleProcessRefund} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Refund Amount ($)</label>
+                <input
+                  type="number"
+                  required
+                  step="0.01"
+                  min="0.01"
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                />
+                {selectedBillDetail && (
+                  <span className="text-[9px] text-slate-500 font-medium font-mono">
+                    Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Refund Reason</label>
+                <textarea
+                  required
+                  rows={2}
+                  placeholder="Enter reason for reimbursement..."
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowRefundModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingRefund}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                >
+                  {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Process Refund'}
+                </button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* CONFIRM DELETE SHEET */}
+      <Sheet open={showDeleteConfirm} onOpenChange={(open) => { if (!open) setShowDeleteConfirm(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <div className="flex items-center gap-3 text-rose-600">
+                <AlertCircle size={28} />
+                <h4 className="font-extrabold text-sm uppercase tracking-wider">Void Invoice Ledger?</h4>
+              </div>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <div className="space-y-2 text-xs">
+              <p className="text-slate-700">
+                Are you absolutely sure you want to delete this invoice?
+              </p>
+              <p className="text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl">
+                <strong>Warning:</strong> This operation will permanently remove the invoice from all sales reporting ledgers. Any payment records linked to this invoice will be voided.
+              </p>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteBill}
+                disabled={submittingDelete}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+              >
+                {submittingDelete ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Yes, Void Invoice'}
+              </button>
+            </div>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* TOAST SYSTEM */}
       <AnimatePresence>

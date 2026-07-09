@@ -10,7 +10,6 @@ import {
   Plus,
   FileText,
   ShieldAlert,
-  X,
   Sparkles,
   ClipboardCheck,
   UserCheck,
@@ -20,6 +19,8 @@ import {
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
+import { Pagination } from '@/components/ui/Pagination';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import {
   listNursePrescriptionsApi,
   createNursePrescriptionApi,
@@ -142,6 +143,9 @@ export function NurseMedicationsPage() {
   const [activeTab, setActiveTab] = useState<'schedule' | 'ehr'>('schedule');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
+  const [schedulePage, setSchedulePage] = useState(1);
+  const [prescriptionPage, setPrescriptionPage] = useState(1);
+  const pageSize = 20;
   
   // Modals / Alerts
   const [showLogModal, setShowLogModal] = useState(false);
@@ -242,6 +246,35 @@ export function NurseMedicationsPage() {
       m.patient_id.toLowerCase().includes(search.toLowerCase());
     return matchSearch;
   });
+
+  const scheduleTotalPages = Math.max(1, Math.ceil(filteredSchedules.length / pageSize));
+  const prescriptionTotalPages = Math.max(1, Math.ceil(filteredPrescriptions.length / pageSize));
+
+  const paginatedSchedules = filteredSchedules.slice(
+    (schedulePage - 1) * pageSize,
+    schedulePage * pageSize
+  );
+  const paginatedPrescriptions = filteredPrescriptions.slice(
+    (prescriptionPage - 1) * pageSize,
+    prescriptionPage * pageSize
+  );
+
+  useEffect(() => {
+    setSchedulePage(1);
+    setPrescriptionPage(1);
+  }, [search, filter, activeTab]);
+
+  useEffect(() => {
+    if (schedulePage > scheduleTotalPages) {
+      setSchedulePage(scheduleTotalPages);
+    }
+  }, [schedulePage, scheduleTotalPages]);
+
+  useEffect(() => {
+    if (prescriptionPage > prescriptionTotalPages) {
+      setPrescriptionPage(prescriptionTotalPages);
+    }
+  }, [prescriptionPage, prescriptionTotalPages]);
 
   const handleMarkGiven = async (id: string) => {
     const sched = apiSchedules.find(s => s.id === id);
@@ -567,29 +600,30 @@ export function NurseMedicationsPage() {
 
       {/* Main Tables */}
       {activeTab === 'schedule' ? (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
-              <tr>
-                <th className="py-3.5 px-4">Log ID</th>
-                <th className="py-3.5 px-4">Medication ID</th>
-                <th className="py-3.5 px-4">Patient</th>
-                <th className="py-3.5 px-4">Medicine & Dosage</th>
-                <th className="py-3.5 px-4 text-center">Scheduled Time</th>
-                <th className="py-3.5 px-4">Given By</th>
-                <th className="py-3.5 px-4">Given Time</th>
-                <th className="py-3.5 px-4 text-center">Status</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredSchedules.length === 0 ? (
+        <>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-400 italic">No scheduled medications found matching filters.</td>
+                  <th className="py-3.5 px-4">Log ID</th>
+                  <th className="py-3.5 px-4">Medication ID</th>
+                  <th className="py-3.5 px-4">Patient</th>
+                  <th className="py-3.5 px-4">Medicine & Dosage</th>
+                  <th className="py-3.5 px-4 text-center">Scheduled Time</th>
+                  <th className="py-3.5 px-4">Given By</th>
+                  <th className="py-3.5 px-4">Given Time</th>
+                  <th className="py-3.5 px-4 text-center">Status</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
-              ) : (
-                filteredSchedules.map(row => (
-                  <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {filteredSchedules.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="py-8 text-center text-slate-400 italic">No scheduled medications found matching filters.</td>
+                  </tr>
+                ) : (
+                  paginatedSchedules.map(row => (
+                    <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-slate-500">{row.admin_id}</td>
                     <td className="py-3.5 px-4 font-mono text-slate-500">{row.medication_id}</td>
                     <td className="py-3.5 px-4">
@@ -668,35 +702,45 @@ export function NurseMedicationsPage() {
                         </div>
                       )}
                     </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={schedulePage}
+            totalPages={scheduleTotalPages}
+            totalItems={filteredSchedules.length}
+            pageSize={pageSize}
+            onPageChange={setSchedulePage}
+            className="border-slate-200"
+          />
+        </>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
-              <tr>
-                <th className="py-3.5 px-4">Medication ID</th>
-                <th className="py-3.5 px-4">Patient Name & ID</th>
-                <th className="py-3.5 px-4">Medicine & Dosage</th>
-                <th className="py-3.5 px-4">Frequency</th>
-                <th className="py-3.5 px-4">Start Date</th>
-                <th className="py-3.5 px-4">End Date</th>
-                <th className="py-3.5 px-4">Prescribed By (Doctor)</th>
-                <th className="py-3.5 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {filteredPrescriptions.length === 0 ? (
+        <>
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 font-bold uppercase text-[10px]">
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400 italic">No prescription records found.</td>
+                  <th className="py-3.5 px-4">Medication ID</th>
+                  <th className="py-3.5 px-4">Patient Name & ID</th>
+                  <th className="py-3.5 px-4">Medicine & Dosage</th>
+                  <th className="py-3.5 px-4">Frequency</th>
+                  <th className="py-3.5 px-4">Start Date</th>
+                  <th className="py-3.5 px-4">End Date</th>
+                  <th className="py-3.5 px-4">Prescribed By (Doctor)</th>
+                  <th className="py-3.5 px-4 text-right">Actions</th>
                 </tr>
-              ) : (
-                filteredPrescriptions.map(row => (
-                  <tr key={row.medication_id} className="hover:bg-slate-50/50 transition-colors">
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700">
+                {filteredPrescriptions.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400 italic">No prescription records found.</td>
+                  </tr>
+                ) : (
+                  paginatedPrescriptions.map(row => (
+                    <tr key={row.medication_id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-4 font-mono font-bold text-slate-900">{row.medication_id}</td>
                     <td className="py-3.5 px-4">
                       <div className="font-semibold text-slate-900">{row.patient_name}</div>
@@ -733,28 +777,34 @@ export function NurseMedicationsPage() {
                         </button>
                       </div>
                     </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={prescriptionPage}
+            totalPages={prescriptionTotalPages}
+            totalItems={filteredPrescriptions.length}
+            pageSize={pageSize}
+            onPageChange={setPrescriptionPage}
+            className="border-slate-200"
+          />
+        </>
       )}
 
       {/* Log Administration Modal */}
-      {showLogModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-            <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
-              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <ClipboardCheck className="text-cyan-500" size={16} /> Log Medication Given
-              </h3>
-              <button onClick={() => setShowLogModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X size={16} />
-              </button>
-            </div>
-            
-            <form onSubmit={handleLogSubmit} className="p-5 space-y-4">
+      <Sheet open={showLogModal} onOpenChange={(val) => { if (!val) setShowLogModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2 text-sm">
+              <ClipboardCheck className="text-cyan-500" size={16} /> Log Medication Given
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleLogSubmit} className="space-y-4">
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Select Patient Medication *</label>
                 <select
@@ -807,7 +857,7 @@ export function NurseMedicationsPage() {
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-4">
                 <Button type="button" variant="outline" onClick={() => setShowLogModal(false)} className="text-xs font-semibold">
                   Cancel
                 </Button>
@@ -816,23 +866,20 @@ export function NurseMedicationsPage() {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Record Prescription Modal */}
-      {showAddMedModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-            <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
-              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
-                <Pill className="text-cyan-500" size={16} /> Record New Prescription Details
-              </h3>
-              <button onClick={() => setShowAddMedModal(false)} className="text-slate-400 hover:text-slate-600">
-                <X size={16} />
-              </button>
-            </div>
-            
+      <Sheet open={showAddMedModal} onOpenChange={(val) => { if (!val) setShowAddMedModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2 text-sm">
+              <Pill className="text-cyan-500" size={16} /> Record New Prescription Details
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
             <form onSubmit={handleAddMedSubmit} className="p-5 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1031,7 +1078,7 @@ export function NurseMedicationsPage() {
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="flex justify-end gap-2 pt-4">
                 <Button type="button" variant="outline" onClick={() => setShowAddMedModal(false)} className="text-xs font-semibold">
                   Cancel
                 </Button>
@@ -1040,23 +1087,20 @@ export function NurseMedicationsPage() {
                 </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Prescription Details Drawer / Modal */}
-      {selectedMedDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-            <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
-              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-                <FileText className="text-cyan-500" size={16} /> Prescription Schema Record Detail
-              </h3>
-              <button onClick={() => setSelectedMedDetail(null)} className="text-slate-400 hover:text-slate-600">
-                <X size={16} />
-              </button>
-            </div>
-            
+      <Sheet open={!!selectedMedDetail} onOpenChange={(val) => { if (!val) setSelectedMedDetail(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <FileText className="text-cyan-500" size={16} /> Prescription Schema Record Detail
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
             <div className="p-5 space-y-4">
               <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
                 <div className="flex justify-between text-xs">
@@ -1135,30 +1179,28 @@ export function NurseMedicationsPage() {
                 </div>
               )}
 
-              <div className="pt-2 flex justify-end">
+              <div className="flex justify-end pt-4">
                 <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
                   Close Details
                 </Button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Log Details Modal */}
-      {selectedLogDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden">
-            <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100 bg-slate-50">
-              <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-                <FileText className="text-cyan-500" size={16} /> Medication Log Details
-              </h3>
-              <button onClick={() => setSelectedLogDetail(null)} className="text-slate-400 hover:text-slate-600">
-                <X size={16} />
-              </button>
-            </div>
-            
-            <div className="p-5 space-y-4">
+      <Sheet open={!!selectedLogDetail} onOpenChange={(val) => { if (!val) setSelectedLogDetail(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <FileText className="text-cyan-500" size={16} /> Medication Log Details
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedLogDetail && (
+              <div className="space-y-4">
               <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-500">Log ID</span>
@@ -1218,15 +1260,16 @@ export function NurseMedicationsPage() {
                 </p>
               </div>
 
-              <div className="pt-2 flex justify-end">
+              <div className="flex justify-end pt-4">
                 <Button onClick={() => setSelectedLogDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
                   Close Details
                 </Button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {toast && (
         <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${

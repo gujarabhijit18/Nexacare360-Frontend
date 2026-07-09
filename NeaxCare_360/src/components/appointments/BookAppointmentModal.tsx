@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Loader2, RefreshCw, Search } from 'lucide-react';
+import { Loader2, RefreshCw, Search } from 'lucide-react';
+import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetBody,
+    SheetCloseButton,
+} from '@/components/ui/sheet';
 import type { User } from '@/data/users';
 import type { Appointment } from '@/data/appointments';
 import {
@@ -114,6 +121,13 @@ function getMobileError(mobile: string): string | undefined {
   return undefined;
 }
 
+function getPatientNameError(name: string): string | undefined {
+  if (!name.trim()) return 'Patient name is required.';
+  if (name.startsWith(' ')) return 'Patient name cannot start with space.';
+  if (!/^[A-Za-z ]+$/.test(name)) return 'Patient name can contain alphabets only.';
+  return undefined;
+}
+
 const SLOT_MESSAGES: Record<Exclude<SlotStatus, 'idle' | 'available'>, string> = {
   no_slots:
     'No appointment slots are available for the selected doctor on this date. Please choose another date or another doctor.',
@@ -146,7 +160,8 @@ function runValidation(
 ): Record<string, string> {
   const errors: Record<string, string> = {};
 
-  if (!values.patientName.trim()) errors.patientName = 'Patient name is required.';
+  const patientNameErr = getPatientNameError(values.patientName);
+  if (patientNameErr) errors.patientName = patientNameErr;
 
   const mobileErr = getMobileError(values.mobile);
   if (mobileErr) errors.mobile = mobileErr;
@@ -513,40 +528,13 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const disabled = isBooking;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 0.4 }}
-            exit={{ opacity: 0 }}
-            onClick={handleClose}
-            className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm overscroll-none"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="fixed inset-0 m-auto w-[90%] sm:w-[520px] h-fit max-h-[90vh] overflow-y-auto overscroll-contain border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
-          >
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3 mb-4">
-              <div>
-                <h3 className="font-heading font-extrabold text-sm text-slate-900">
-                  Book Appointment
-                </h3>
-                <p className="text-[10px] text-slate-500 mt-0.5">
-                  Fill in the patient details to schedule a new appointment.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleClose}
-                disabled={disabled}
-                className="p-1 rounded cursor-pointer hover:bg-slate-100 text-slate-400"
-              >
-                <X size={16} />
-              </button>
-            </div>
+    <Sheet open={open} onOpenChange={(open) => { if (!open) handleClose(); }}>
+      <SheetContent side="right" className="w-full sm:max-w-xl p-0 flex flex-col">
+        <SheetHeader>
+          <SheetTitle>Book Appointment</SheetTitle>
+          <SheetCloseButton />
+        </SheetHeader>
+        <SheetBody className="flex flex-col gap-0">
 
             <form onSubmit={handleSubmit} className="space-y-5 text-left">
               {/* Patient Information */}
@@ -563,7 +551,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     type="text"
                     value={form.patientName}
                     disabled={disabled}
-                    onChange={(e) => setField('patientName', e.target.value)}
+                    onChange={(e) => {
+                      const rawValue = e.target.value;
+                      const sanitized = rawValue.replace(/[^A-Za-z ]/g, '').replace(/^\s+/, '');
+                      setField('patientName', sanitized);
+                    }}
                     onBlur={() => handleFieldBlur('patientName')}
                     className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
                     placeholder="Enter patient full name"
@@ -583,9 +575,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       maxLength={10}
                       value={form.mobile}
                       disabled={disabled}
-                      onChange={(e) =>
-                        setField('mobile', e.target.value.replace(/\D/g, '').slice(0, 10))
-                      }
+                      onChange={(e) => {
+                        const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                        if (digits.length > 0 && !/^[6-9]/.test(digits[0])) return;
+                        setField('mobile', digits);
+                      }}
                       onBlur={() => handleFieldBlur('mobile')}
                       className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
                       placeholder="10-digit number"
@@ -856,7 +850,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
               </div>
 
               {/* Actions */}
-              <div className="flex gap-2 pt-2 border-t border-slate-100">
+              <div className="flex gap-2 pt-2">
                 <button
                   type="submit"
                   disabled={isBooking}
@@ -881,9 +875,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 </button>
               </div>
             </form>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
   );
 };

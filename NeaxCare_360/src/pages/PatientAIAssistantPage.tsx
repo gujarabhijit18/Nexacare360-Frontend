@@ -2126,7 +2126,7 @@ export function PatientAIAssistantPage() {
                         <input
                           type="text"
                           value={patientName}
-                          onChange={(e) => setPatientName(e.target.value)}
+                          onChange={(e) => setPatientName(e.target.value.replace(/^\s+/, ''))}
                           placeholder={copy.booking.patientNamePlaceholder}
                           className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 placeholder-slate-400"
                         />
@@ -2532,7 +2532,7 @@ export function PatientAIAssistantPage() {
                               <input
                                 type="text"
                                 value={patientName}
-                                onChange={(e) => setPatientName(e.target.value)}
+                                onChange={(e) => setPatientName(e.target.value.replace(/^\s+/, ''))}
                                 placeholder={copy.booking.patientNamePlaceholder}
                                 className="w-full bg-slate-50/50 border border-slate-200 rounded-2xl px-4 py-3.5 text-base font-medium text-slate-900 focus:outline-none focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 leading-relaxed shadow-sm transition-all"
                               />

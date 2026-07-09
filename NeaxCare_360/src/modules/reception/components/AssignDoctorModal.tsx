@@ -1,5 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import type { DoctorOption, VisitAppointment } from '../types';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 interface AssignDoctorModalProps {
   open: boolean;
@@ -24,14 +25,15 @@ export function AssignDoctorModal({
   onClose,
   submitting,
 }: AssignDoctorModalProps) {
-  if (!open || !visit) return null;
-
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
-      <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-        <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">Assign Doctor</h3>
-        <div className="space-y-3 text-xs text-slate-300">
+    <Sheet open={open && !!visit} onOpenChange={(val) => { if (!val) onClose(); }}>
+      <SheetContent className="bg-[#0b0f19] border-white/10">
+        <SheetHeader className="border-white/10">
+          <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Assign Doctor</SheetTitle>
+          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+        </SheetHeader>
+        <SheetBody>
+          <div className="space-y-3 text-xs text-slate-300">
           <p>
             Patient: <span className="font-bold text-white">{visit.patientName}</span>
           </p>
@@ -78,7 +80,8 @@ export function AssignDoctorModal({
             </button>
           </div>
         </div>
-      </div>
-    </>
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }

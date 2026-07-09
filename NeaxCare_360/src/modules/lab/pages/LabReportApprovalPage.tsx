@@ -1,12 +1,12 @@
 import { useState, useMemo } from 'react';
-import { Search, ShieldCheck, XCircle, Printer, Download, Eye, FileText, Check, X, ShieldAlert, FileSignature, Edit } from 'lucide-react';
+import { Search, ShieldCheck, XCircle, Printer, Download, Eye, FileText, Check, ShieldAlert, FileSignature, Edit } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 export function LabReportApprovalPage() {
   const { reports, approveReport, rejectReport, downloadReport, updateReportSummary } = useLab();
@@ -256,26 +256,18 @@ export function LabReportApprovalPage() {
       </GlassCard>
 
       {/* Review & Approve Modal */}
-      <AnimatePresence>
-        {showReviewModal && selectedReport && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-lg bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <FileText className="text-cyan-400" size={16} />
-                  Clinical Report Review
-                </span>
-                <button onClick={() => setShowReviewModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto text-xs">
+      <Sheet open={showReviewModal && !!selectedReport} onOpenChange={(val) => { if (!val) setShowReviewModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <FileText className="text-cyan-400" size={16} />
+              Clinical Report Review
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody className="text-xs">
+            {selectedReport && (<>
+              <div className="space-y-4">
                 {/* Clinical Header */}
                 <div className="p-3 bg-white/5 border border-white/5 rounded-xl space-y-2">
                   <div className="flex justify-between items-center">
@@ -325,173 +317,176 @@ export function LabReportApprovalPage() {
                   </div>
                 )}
               </div>
+            </>)}
+          </SheetBody>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-between gap-2 text-xs">
-                <div>
-                  <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
-                    Close
-                  </Button>
-                </div>
-                
-                <div className="flex gap-2">
-                  {selectedReport.status === 'Pending Approval' ? (
-                    <>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setEditingReport(selectedReport);
-                          setEditSummary(selectedReport.resultSummary);
-                          setShowEditModal(true);
-                        }}
-                        className="text-amber-400 border-amber-500/20 hover:bg-amber-500/5 font-bold"
-                      >
-                        <Edit size={14} className="mr-1" />
-                        Edit
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowRejectModal(true)}
-                        className="text-rose-400 border-rose-500/20 hover:bg-rose-500/5 font-bold"
-                      >
-                        <XCircle size={14} className="mr-1" />
-                        Reject Report
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={handleApprove}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                      >
-                        <ShieldCheck size={14} className="mr-1" />
-                        Approve
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Button
-                        size="sm"
-                        onClick={() => handlePrint(selectedReport)}
-                        className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
-                      >
-                        <Printer size={14} className="mr-1" />
-                        Print Report
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={() => handleDownload(selectedReport)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                      >
-                        <Download size={14} className="mr-1" />
-                        Download File
-                      </Button>
-                    </>
-                  )}
-                </div>
+          {selectedReport && (
+            <div className="flex justify-between gap-2 px-6 py-4 shrink-0 bg-slate-50 border-t border-slate-200">
+              <div>
+                <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)} className="text-slate-700 border-slate-200 hover:bg-white">
+                  Close
+                </Button>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              
+              <div className="flex gap-2">
+                {selectedReport.status === 'Pending Approval' ? (
+                  <>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingReport(selectedReport);
+                        setEditSummary(selectedReport.resultSummary);
+                        setShowEditModal(true);
+                      }}
+                      className="text-amber-500 border-amber-200 hover:bg-amber-50 font-bold"
+                    >
+                      <Edit size={14} className="mr-1" />
+                      Edit
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowRejectModal(true)}
+                      className="text-rose-500 border-rose-200 hover:bg-rose-50 font-bold"
+                    >
+                      <XCircle size={14} className="mr-1" />
+                      Reject Report
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleApprove}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    >
+                      <ShieldCheck size={14} className="mr-1" />
+                      Approve
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() => handlePrint(selectedReport)}
+                      className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
+                    >
+                      <Printer size={14} className="mr-1" />
+                      Print Report
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => handleDownload(selectedReport)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                    >
+                      <Download size={14} className="mr-1" />
+                      Download File
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* Reject Report Remarks Modal */}
-      <AnimatePresence>
-        {showRejectModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl p-5 space-y-4 shadow-2xl"
-            >
-              <div className="flex gap-2.5 items-start text-xs">
-                <div className="p-2 bg-rose-500/10 text-rose-500 rounded-lg shrink-0">
-                  <ShieldAlert size={18} />
+      <Sheet open={showRejectModal} onOpenChange={(val) => { if (!val) setShowRejectModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">Reject Report</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedReport && (
+              <div className="space-y-4">
+                <div className="flex gap-2.5 items-start text-xs">
+                  <div className="p-2 bg-rose-100 text-rose-600 rounded-lg shrink-0">
+                    <ShieldAlert size={18} />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-900">Reject Report {selectedReport.id}?</h4>
+                    <p className="text-slate-500 mt-1">Please specify the reasons for rejecting this diagnostic output (e.g. invalid values, artifacts, mismatch).</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-bold text-sm text-white">Reject Report {selectedReport.id}?</h4>
-                  <p className="text-slate-400 mt-1">Please specify the reasons for rejecting this diagnostic output (e.g. invalid values, artifacts, mismatch).</p>
-                </div>
-              </div>
 
-              <div className="space-y-1">
-                <label className="text-[9px] font-semibold text-slate-400">Reason for Rejection *</label>
-                <textarea
-                  className="w-full min-h-[70px] rounded-lg bg-white/5 border border-white/10 p-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                  placeholder="Enter rejection comments..."
-                  value={rejectionRemarks}
-                  onChange={(e) => setRejectionRemarks(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowRejectModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
-                  Cancel
-                </Button>
-                <Button size="sm" onClick={handleReject} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
-                  Reject
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
-      {/* Edit Report Summary Modal */}
-      <AnimatePresence>
-        {showEditModal && editingReport && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-md bg-[#0b0f19] border border-white/10 rounded-2xl p-5 space-y-4 shadow-2xl"
-            >
-              <div className="flex gap-2.5 items-start text-xs">
-                <div className="p-2 bg-amber-500/10 text-amber-500 rounded-lg shrink-0">
-                  <Edit size={18} />
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-white">Edit Diagnostic Summary</h4>
-                  <p className="text-slate-400 mt-1">Modify the results for Report {editingReport.id}.</p>
-                </div>
-              </div>
-
-              <form onSubmit={handleSaveEdit} className="space-y-4">
-                <div className="space-y-1 text-xs">
-                  <label className="text-[9px] font-semibold text-slate-400">Result Summary *</label>
+                <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-slate-500">Reason for Rejection *</label>
                   <textarea
-                    className="w-full min-h-[120px] rounded-lg bg-white/5 border border-white/10 p-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    placeholder="Enter diagnostic summary..."
-                    value={editSummary}
-                    onChange={(e) => setEditSummary(e.target.value)}
+                    className="w-full min-h-[70px] rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    placeholder="Enter rejection comments..."
+                    value={rejectionRemarks}
+                    onChange={(e) => setRejectionRemarks(e.target.value)}
                     required
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 text-xs">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setShowEditModal(false);
-                      setEditingReport(null);
-                    }}
-                    className="text-slate-300 border-white/10 hover:bg-white/5"
-                  >
+                <div className="flex justify-end gap-2 text-xs pt-2">
+                  <Button variant="outline" size="sm" onClick={() => setShowRejectModal(false)} className="text-slate-700 border-slate-200 hover:bg-white">
                     Cancel
                   </Button>
-                  <Button type="submit" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
-                    Save Changes
+                  <Button size="sm" onClick={handleReject} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
+                    Reject
                   </Button>
                 </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Edit Report Summary Modal */}
+      <Sheet open={showEditModal && !!editingReport} onOpenChange={(val) => { if (!val) { setShowEditModal(false); setEditingReport(null); } }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">Edit Diagnostic Summary</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {editingReport && (
+              <div className="space-y-4">
+                <div className="flex gap-2.5 items-start text-xs">
+                  <div className="p-2 bg-amber-100 text-amber-600 rounded-lg shrink-0">
+                    <Edit size={18} />
+                  </div>
+                  <div>
+                    <p className="text-slate-500 mt-1 text-xs">Modify the results for Report {editingReport.id}.</p>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSaveEdit} className="space-y-4">
+                  <div className="space-y-1 text-xs">
+                    <label className="text-[9px] font-semibold text-slate-500">Result Summary *</label>
+                    <textarea
+                      className="w-full min-h-[120px] rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      placeholder="Enter diagnostic summary..."
+                      value={editSummary}
+                      onChange={(e) => setEditSummary(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="flex justify-end gap-2 text-xs pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setShowEditModal(false);
+                        setEditingReport(null);
+                      }}
+                      className="text-slate-700 border-slate-200 hover:bg-white"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
+                      Save Changes
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Toast Notification */}
       {toast && (
