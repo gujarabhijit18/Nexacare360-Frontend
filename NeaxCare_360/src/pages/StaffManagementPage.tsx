@@ -90,6 +90,13 @@ function getInitials(name: string) {
     .toUpperCase();
 }
 
+function stripCountryCode(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const clean = phone.replace(/\D/g, '');
+  if (clean.length > 10) return clean.slice(-10);
+  return phone;
+}
+
 export function StaffManagementPage() {
   const pageBg = 'bg-emerald-50';
   const pageTitle = 'Staff Management';
@@ -113,7 +120,7 @@ export function StaffManagementPage() {
 
   const [pagination, setPagination] = useState({
     page: 1,
-    size: 9,
+    size: 20,
     total: 0,
     pages: 1,
   });
@@ -341,7 +348,7 @@ export function StaffManagementPage() {
     setStaffForm({
       fullName: staff.full_name,
       email: staff.email,
-      phone: staff.phone ?? '',
+      phone: stripCountryCode(staff.phone),
       password: '',
       staffCode: staff.staff_code,
       departmentId: String(staff.department_id),
@@ -655,6 +662,7 @@ export function StaffManagementPage() {
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                  <th className="p-4">Sr. No.</th>
                   <th className="p-4">Staff Code</th>
                   <th className="p-4">Name & Email</th>
                   <th className="p-4">Role</th>
@@ -665,18 +673,20 @@ export function StaffManagementPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                {filteredStaffList.map((staff) => {
+                {filteredStaffList.map((staff, idx) => {
                   const dept = departments.find((d) => d.department_id === staff.department_id);
+                  const srNo = (pagination.page - 1) * pagination.size + idx + 1;
                   return (
                     <tr
                       key={staff.id}
                       onClick={() => handleSelectStaff(staff)}
                       className="hover:bg-slate-50/50 transition-colors cursor-pointer group"
                     >
+                      <td className="p-4 font-bold text-slate-500">{srNo}</td>
                       <td className="p-4 font-mono font-bold text-slate-500">{staff.staff_code}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
+                           <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
                             {getInitials(staff.full_name)}
                           </div>
                           <div>
@@ -696,7 +706,7 @@ export function StaffManagementPage() {
                         <div className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</div>
                         <div className="text-[9px] text-slate-400">ID: {staff.department_id}</div>
                       </td>
-                      <td className="p-4 text-slate-600">{staff.phone || '—'}</td>
+                      <td className="p-4 text-slate-600">{stripCountryCode(staff.phone) || '—'}</td>
                       <td className="p-4" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center gap-2">
                           <button
@@ -801,7 +811,7 @@ export function StaffManagementPage() {
                   </p>
                   <p className="flex items-center gap-2">
                     <Phone size={12} className="text-slate-400 shrink-0" />
-                    <span>{staff.phone || '—'}</span>
+                    <span>{stripCountryCode(staff.phone) || '—'}</span>
                   </p>
                   <p className="flex items-center gap-2">
                     <Mail size={12} className="text-slate-400 shrink-0" />
@@ -929,7 +939,7 @@ export function StaffManagementPage() {
                   <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
                     <p className="flex items-center gap-2.5">
                       <Phone size={13} className="text-slate-400" />
-                      <span className="font-semibold">{selectedStaff.phone || '—'}</span>
+                      <span className="font-semibold">{stripCountryCode(selectedStaff.phone) || '—'}</span>
                     </p>
                     <p className="flex items-center gap-2.5">
                       <Mail size={13} className="text-slate-400" />
