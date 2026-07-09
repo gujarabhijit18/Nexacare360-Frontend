@@ -7,12 +7,14 @@ import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
-import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi } from '@/api/api';
+import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi } from '@/api/api';
 import type { LabTest } from '@/api/api';
+import { mapApiAppointmentToFrontend } from '@/data/appointments';
+import type { Appointment } from '@/data/appointments';
 
 export function LabTestOrderManagementPage() {
   const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
-  const { patients } = useApp();
+  const { patients, appointments } = useApp();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Search & Filters
@@ -28,6 +30,93 @@ export function LabTestOrderManagementPage() {
   const [prescriptionNotes, setPrescriptionNotes] = useState('');
 
   const [labTests, setLabTests] = useState<LabTest[]>([]);
+  const [doctorsList, setDoctorsList] = useState<any[]>([]);
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
+  const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
+
+  useEffect(() => {
+    const fetchDoctors = async () => {
+      if (!hasApiAccessToken()) return;
+      try {
+        const res = await listDoctorsApi({ page: 1, size: 1000 });
+        if (res?.success && res?.data?.items) {
+          setDoctorsList(res.data.items);
+          if (res.data.items.length > 0) {
+            const firstDoc = res.data.items[0];
+            setPrescriptionDoctorName(`Dr. ${firstDoc.first_name} ${firstDoc.last_name}`);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch doctors:', err);
+      }
+    };
+    fetchDoctors();
+  }, []);
+
+  useEffect(() => {
+    const fetchAppointments = async () => {
+      if (!hasApiAccessToken()) return;
+      try {
+        const res = await listAppointmentsApi({ page: 1, size: 1000 });
+        if (res?.success && res?.data?.items) {
+          const mapped = res.data.items.map((item: any) => mapApiAppointmentToFrontend(item));
+          setAppointmentsList(mapped);
+        }
+      } catch (err) {
+        console.error('Failed to fetch appointments:', err);
+      }
+    };
+    fetchAppointments();
+  }, []);
+
+  useEffect(() => {
+    setSelectedAppointmentId('');
+  }, [prescriptionPatientName]);
+
+  const patientAppointments = useMemo(() => {
+    if (!prescriptionPatientName) return [];
+    
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    
+    const selectedPatient = patients.find(p => p.name.toLowerCase().trim() === prescriptionPatientName.toLowerCase().trim());
+    const listToFilter = appointmentsList.length > 0 ? appointmentsList : appointments;
+    
+    return listToFilter.filter(appt => {
+      const nameMatch = appt.patientName.toLowerCase().trim() === prescriptionPatientName.toLowerCase().trim();
+      const idMatch = selectedPatient ? String(appt.patientId) === String(selectedPatient.id) : false;
+      const dateMatch = appt.date ? appt.date <= todayStr : true;
+      return (nameMatch || idMatch) && dateMatch;
+    }).map(appt => {
+      let doctorName = appt.doctorName;
+      const isPlaceholder = !doctorName || 
+                            doctorName === 'Unknown Doctor' || 
+                            doctorName.toLowerCase().includes('doctor #') || 
+                            !isNaN(Number(doctorName)) || 
+                            doctorName.toLowerCase() === 'doctor';
+                            
+      if (isPlaceholder && doctorsList.length > 0) {
+        let lookupId = appt.doctorId && appt.doctorId !== 'undefined' ? appt.doctorId : '';
+        if (!lookupId && doctorName) {
+          if (!isNaN(Number(doctorName))) {
+            lookupId = doctorName;
+          } else {
+            const numMatch = doctorName.match(/\d+/);
+            if (numMatch) {
+              lookupId = numMatch[0];
+            }
+          }
+        }
+        if (lookupId) {
+          const matchedDoc = doctorsList.find(d => String(d.id) === String(lookupId));
+          if (matchedDoc) {
+            doctorName = `Dr. ${matchedDoc.first_name || ''} ${matchedDoc.last_name || ''}`.trim();
+          }
+        }
+      }
+      return { ...appt, doctorName };
+    });
+  }, [appointmentsList, appointments, prescriptionPatientName, patients, doctorsList]);
 
   useEffect(() => {
     const fetchLabTests = async () => {
@@ -164,12 +253,16 @@ export function LabTestOrderManagementPage() {
     }
 
     try {
+      const finalNotes = selectedAppointmentId
+        ? `[Appointment: #${selectedAppointmentId}] ${prescriptionNotes}`.trim()
+        : prescriptionNotes;
+
       await createOrderFromPrescription({
         patientName: prescriptionPatientName,
         doctorName: prescriptionDoctorName,
         testType: prescriptionTestType,
         priority: prescriptionPriority,
-        notes: prescriptionNotes,
+        notes: finalNotes,
       });
 
       showToast('Order created from prescription successfully.', 'success');
@@ -177,10 +270,15 @@ export function LabTestOrderManagementPage() {
       
       // Reset form
       setPrescriptionPatientName('');
-      setPrescriptionDoctorName('Dr. Alexander Ross');
-      setPrescriptionTestType('Complete Blood Count (CBC)');
+      if (doctorsList.length > 0) {
+        setPrescriptionDoctorName(`Dr. ${doctorsList[0].first_name} ${doctorsList[0].last_name}`);
+      } else {
+        setPrescriptionDoctorName('Dr. Alexander Ross');
+      }
+      setPrescriptionTestType(labTests.length > 0 ? labTests[0].test_name : 'Complete Blood Count (CBC)');
       setPrescriptionPriority('Normal');
       setPrescriptionNotes('');
+      setSelectedAppointmentId('');
     } catch (err: any) {
       showToast(err?.message || 'Failed to create order.', 'error');
     }
@@ -431,15 +529,58 @@ export function LabTestOrderManagementPage() {
                 </div>
 
                 <div className="space-y-1">
+                  <label className="text-[9px] font-semibold text-slate-400">Select Appointment</label>
+                  <select
+                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    value={selectedAppointmentId}
+                    onChange={(e) => {
+                      const apptId = e.target.value;
+                      setSelectedAppointmentId(apptId);
+                      const appt = patientAppointments.find(a => String(a.id) === apptId);
+                      if (appt?.doctorName) {
+                        setPrescriptionDoctorName(appt.doctorName);
+                      }
+                    }}
+                    disabled={!prescriptionPatientName}
+                  >
+                    <option className="bg-[#0b0f19]" value="">
+                      {!prescriptionPatientName 
+                        ? '-- Choose Patient First --' 
+                        : patientAppointments.length === 0 
+                          ? '-- No Appointments Found --' 
+                          : '-- Select Appointment --'}
+                    </option>
+                    {patientAppointments.map(appt => (
+                      <option key={appt.id} className="bg-[#0b0f19]" value={appt.id}>
+                        {appt.date} {appt.time} - {appt.type} ({appt.doctorName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
                   <label className="text-[9px] font-semibold text-slate-400">Doctor Name</label>
                   <select
                     className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     value={prescriptionDoctorName}
                     onChange={(e) => setPrescriptionDoctorName(e.target.value)}
                   >
-                    <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
-                    <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
-                    <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
+                    {doctorsList.length > 0 ? (
+                      doctorsList.map((d) => {
+                        const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+                        return (
+                          <option key={d.id} className="bg-[#0b0f19]" value={fullName}>
+                            {fullName} {d.specialization ? `(${d.specialization})` : ''}
+                          </option>
+                        );
+                      })
+                    ) : (
+                      <>
+                        <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
+                        <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
+                        <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
+                      </>
+                    )}
                   </select>
                 </div>
 
