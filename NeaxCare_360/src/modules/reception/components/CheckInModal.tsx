@@ -30,13 +30,13 @@ export function CheckInModal({
         <SheetBody>
           <div className="space-y-3 text-xs text-slate-300">
           <p>
-            Patient: <span className="font-bold text-white">{visit.patientName}</span>
+            Patient: <span className="font-bold text-white">{visit?.patientName}</span>
           </p>
           <p>
-            Appointment Time: <span className="text-white">{visit.appointmentTime}</span>
+            Appointment Time: <span className="text-white">{visit?.appointmentTime}</span>
           </p>
           <p>
-            Doctor: <span className="text-white">{visit.doctorName}</span>
+            Doctor: <span className="text-white">{visit?.doctorName}</span>
           </p>
           <div>
             <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Check-In Notes (optional)</label>
