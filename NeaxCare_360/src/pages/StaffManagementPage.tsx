@@ -686,7 +686,7 @@ export function StaffManagementPage() {
                       <td className="p-4 font-mono font-bold text-slate-500">{staff.staff_code}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-3">
-                           <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
+                          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
                             {getInitials(staff.full_name)}
                           </div>
                           <div>
@@ -712,20 +712,17 @@ export function StaffManagementPage() {
                           <button
                             onClick={(e) => handleToggleStatus(staff, e)}
                             disabled={!isAdmin}
-                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                              staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-200'
-                            } ${!isAdmin ? 'cursor-not-allowed opacity-60' : ''}`}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-200'
+                              } ${!isAdmin ? 'cursor-not-allowed opacity-60' : ''}`}
                             aria-label={`Toggle status for ${staff.full_name}`}
                           >
                             <span
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                                staff.status === 1 ? 'translate-x-4' : 'translate-x-0'
-                              }`}
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${staff.status === 1 ? 'translate-x-4' : 'translate-x-0'
+                                }`}
                             />
                           </button>
-                          <span className={`text-[10px] font-bold ${
-                            staff.status === 1 ? 'text-emerald-700' : 'text-slate-500'
-                          }`}>
+                          <span className={`text-[10px] font-bold ${staff.status === 1 ? 'text-emerald-700' : 'text-slate-500'
+                            }`}>
                             {staff.status === 1 ? 'Active' : 'Inactive'}
                           </span>
                         </div>
