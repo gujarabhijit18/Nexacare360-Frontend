@@ -1195,7 +1195,6 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <div className="font-bold text-slate-900">{getPatientDisplay(patId)}</div>
-                                <div className="text-[9px] text-slate-500 font-mono mt-0.5">ID: {patId}</div>
                               </td>
                               <td className="py-4 px-3 font-mono font-semibold text-slate-900">
                                 {formatCurrency(total)}
@@ -1833,294 +1832,294 @@ export const BillingPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
 
-                <form onSubmit={handleCreateBill} className="space-y-4">
+            <form onSubmit={handleCreateBill} className="space-y-4">
 
-                  {/* Select Patient & Meta */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection</label>
-                      <select
-                        required
-                        value={newBillPatientId}
-                        onChange={(e) => setNewBillPatientId(e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      >
-                        <option value="">Choose patient...</option>
-                        {patientsList.map((p) => {
-                          const code = p.patient_code ?? p.id;
-                          return (
-                            <option key={p.id} value={p.id}>
-                              {p.first_name} {p.last_name} ({code})
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
+              {/* Select Patient & Meta */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection</label>
+                  <select
+                    required
+                    value={newBillPatientId}
+                    onChange={(e) => setNewBillPatientId(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Choose patient...</option>
+                    {patientsList.map((p) => {
+                      const code = p.patient_code ?? p.id;
+                      return (
+                        <option key={p.id} value={p.id}>
+                          {p.first_name} {p.last_name} ({code})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
-                      <input
-                        type="date"
-                        required
-                        value={newBillDueDate}
-                        min={todayDateString}
-                        onChange={(e) => {
-                          const nextValue = e.target.value;
-                          if (!nextValue) {
-                            setNewBillDueDate('');
-                            setNewBillDueDateError(null);
-                            return;
-                          }
-                          if (nextValue < todayDateString) {
-                            setNewBillDueDateError('Due Date cannot be earlier than today.');
-                            return;
-                          }
-                          setNewBillDueDate(nextValue);
-                          setNewBillDueDateError(null);
-                        }}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                      {newBillDueDateError && (
-                        <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
-                      )}
-                    </div>
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={newBillDueDate}
+                    min={todayDateString}
+                    onChange={(e) => {
+                      const nextValue = e.target.value;
+                      if (!nextValue) {
+                        setNewBillDueDate('');
+                        setNewBillDueDateError(null);
+                        return;
+                      }
+                      if (nextValue < todayDateString) {
+                        setNewBillDueDateError('Due Date cannot be earlier than today.');
+                        return;
+                      }
+                      setNewBillDueDate(nextValue);
+                      setNewBillDueDateError(null);
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                  {newBillDueDateError && (
+                    <p className="text-[10px] font-semibold text-rose-600">{newBillDueDateError}</p>
+                  )}
+                </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Discount</label>
-                      <div className="flex gap-2">
-                        <select
-                          value={newBillDiscountType}
-                          onChange={(e) => setNewBillDiscountType(e.target.value as any)}
-                          className="w-1/3 bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                        >
-                          <option value="percentage">%</option>
-                          <option value="amount">$</option>
-                        </select>
-                        <input
-                          type="number"
-                          min="0"
-                          value={newBillDiscount}
-                          onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
-                          className="w-2/3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Tax (%)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={newBillGstRate}
-                        onChange={(e) => {
-                          const val = Math.max(0, Math.min(100, Number(e.target.value)));
-                          setNewBillGstRate(val);
-                          setNewBillItems(prev => prev.map(item => ({ ...item, gst_rate: val })));
-                        }}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Link (Optional)</label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Apollo Corporate Policy"
-                        value={newBillInsurance}
-                        onChange={(e) => setNewBillInsurance(e.target.value)}
-                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Remarks */}
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Notes / Remarks</label>
-                    <textarea
-                      placeholder="Enter billing instructions..."
-                      rows={2}
-                      value={newBillNotes}
-                      onChange={(e) => setNewBillNotes(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount</label>
+                  <div className="flex gap-2">
+                    <select
+                      value={newBillDiscountType}
+                      onChange={(e) => setNewBillDiscountType(e.target.value as any)}
+                      className="w-1/3 bg-white border border-slate-200 rounded-xl px-2 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="percentage">%</option>
+                      <option value="amount">$</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0"
+                      value={newBillDiscount}
+                      onChange={(e) => setNewBillDiscount(Math.max(0, Number(e.target.value)))}
+                      className="w-2/3 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
+                </div>
 
-                  {/* Items List */}
-                  <div className="space-y-2">
-                    <div className="flex justify-between items-center">
-                      <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Tax (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={newBillGstRate}
+                    onChange={(e) => {
+                      const val = Math.max(0, Math.min(100, Number(e.target.value)));
+                      setNewBillGstRate(val);
+                      setNewBillItems(prev => prev.map(item => ({ ...item, gst_rate: val })));
+                    }}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Link (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Apollo Corporate Policy"
+                    value={newBillInsurance}
+                    onChange={(e) => setNewBillInsurance(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              {/* Remarks */}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Notes / Remarks</label>
+                <textarea
+                  placeholder="Enter billing instructions..."
+                  rows={2}
+                  value={newBillNotes}
+                  onChange={(e) => setNewBillNotes(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Items List */}
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
+                  <button
+                    type="button"
+                    onClick={handleAddItem}
+                    className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                  >
+                    <Plus size={12} /> Add Item
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                  {newBillItems.length > 0 && (
+                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                      <div className="flex-1 min-w-[120px]">Description</div>
+                      <div className="w-28 shrink-0">Item Type</div>
+                      <div className="w-16 shrink-0">Quantity</div>
+                      <div className="w-24 shrink-0">Rate (₹)</div>
+                      <div className="w-16 shrink-0">Tax (%)</div>
+                      <div className="w-7 shrink-0"></div>
+                    </div>
+                  )}
+                  {newBillItems.map((item, idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
+
+                      {/* Description */}
+                      <div className="flex-1 min-w-[120px]">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Description..."
+                          value={item.description}
+                          onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Item Type */}
+                      <div className="w-28 shrink-0 flex flex-col gap-1">
+                        <select
+                          value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'Other') {
+                              handleItemChange(idx, 'item_type', 'Other');
+                            } else {
+                              handleItemChange(idx, 'item_type', val);
+                            }
+                          }}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+                        >
+                          <option value="Consultation">Consultation</option>
+                          <option value="Laboratory">Laboratory</option>
+                          <option value="Pharmacy">Pharmacy</option>
+                          <option value="Room Rent">Room Rent</option>
+                          <option value="Surgery">Surgery</option>
+                          <option value="Other">Other</option>
+                        </select>
+                        {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                          <input
+                            type="text"
+                            required
+                            placeholder="Specify type..."
+                            value={item.item_type === 'Other' ? '' : item.item_type}
+                            onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                          />
+                        )}
+                      </div>
+
+                      {/* Qty */}
+                      <div className="w-16 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* Price */}
+                      <div className="w-24 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          step="0.01"
+                          placeholder="Price"
+                          value={item.unit_price}
+                          onChange={(e) => handleItemChange(idx, 'unit_price', Math.max(0, Number(e.target.value)))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* GST (%) */}
+                      <div className="w-16 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          max="100"
+                          placeholder="GST %"
+                          value={item.gst_rate}
+                          onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+
+                      {/* Remove */}
                       <button
                         type="button"
-                        onClick={handleAddItem}
-                        className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                        onClick={() => handleRemoveItem(idx)}
+                        disabled={newBillItems.length === 1}
+                        className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
                       >
-                        <Plus size={12} /> Add Item
+                        <X size={14} />
                       </button>
                     </div>
+                  ))}
+                </div>
+              </div>
 
-                    <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
-                      {newBillItems.length > 0 && (
-                        <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
-                          <div className="flex-1 min-w-[120px]">Description</div>
-                          <div className="w-28 shrink-0">Item Type</div>
-                          <div className="w-16 shrink-0">Quantity</div>
-                          <div className="w-24 shrink-0">Rate (₹)</div>
-                          <div className="w-16 shrink-0">Tax (%)</div>
-                          <div className="w-7 shrink-0"></div>
-                        </div>
-                      )}
-                      {newBillItems.map((item, idx) => (
-                        <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
+              {/* Calculations Preview */}
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
+                <div className="flex justify-between">
+                  <span>Service Total</span>
+                  <span className="text-slate-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
+                </div>
+                <div className="flex justify-between text-rose-600">
+                  <span>Discount Amount</span>
+                  <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Tax Amount</span>
+                  <span className="text-slate-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
+                </div>
+                <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
+                  <span>Final Payable Amount</span>
+                  <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
+                </div>
+              </div>
 
-                          {/* Description */}
-                          <div className="flex-1 min-w-[120px]">
-                            <input
-                              type="text"
-                              required
-                              placeholder="Description..."
-                              value={item.description}
-                              onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
-                            />
-                          </div>
+              {/* Action buttons */}
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingBill}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white disabled:opacity-50 cursor-pointer"
+                >
+                  {submittingBill ? (
+                    <span className="flex items-center gap-1.5">
+                      <Loader2 size={12} className="animate-spin" /> Saving...
+                    </span>
+                  ) : (
+                    'Generate Bill'
+                  )}
+                </button>
+              </div>
 
-                          {/* Item Type */}
-                          <div className="w-28 shrink-0 flex flex-col gap-1">
-                            <select
-                              value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                if (val === 'Other') {
-                                  handleItemChange(idx, 'item_type', 'Other');
-                                } else {
-                                  handleItemChange(idx, 'item_type', val);
-                                }
-                              }}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
-                            >
-                              <option value="Consultation">Consultation</option>
-                              <option value="Laboratory">Laboratory</option>
-                              <option value="Pharmacy">Pharmacy</option>
-                              <option value="Room Rent">Room Rent</option>
-                              <option value="Surgery">Surgery</option>
-                              <option value="Other">Other</option>
-                            </select>
-                            {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
-                              <input
-                                type="text"
-                                required
-                                placeholder="Specify type..."
-                                value={item.item_type === 'Other' ? '' : item.item_type}
-                                onChange={(e) => handleItemChange(idx, 'item_type', e.target.value || 'Other')}
-                                className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
-                              />
-                            )}
-                          </div>
-
-                          {/* Qty */}
-                          <div className="w-16 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="1"
-                              placeholder="Qty"
-                              value={item.quantity}
-                              onChange={(e) => handleItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
-                          {/* Price */}
-                          <div className="w-24 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="0"
-                              step="0.01"
-                              placeholder="Price"
-                              value={item.unit_price}
-                              onChange={(e) => handleItemChange(idx, 'unit_price', Math.max(0, Number(e.target.value)))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
-                          {/* GST (%) */}
-                          <div className="w-16 shrink-0">
-                            <input
-                              type="number"
-                              required
-                              min="0"
-                              max="100"
-                              placeholder="GST %"
-                              value={item.gst_rate}
-                              onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                            />
-                          </div>
-
-                          {/* Remove */}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(idx)}
-                            disabled={newBillItems.length === 1}
-                            className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
-                          >
-                            <X size={14} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Calculations Preview */}
-                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
-                    <div className="flex justify-between">
-                      <span>Service Total</span>
-                      <span className="text-slate-900 font-mono">{formatCurrency(newBillCalculations.subtotal)}</span>
-                    </div>
-                    <div className="flex justify-between text-rose-600">
-                      <span>Discount Amount</span>
-                      <span className="font-mono">-{formatCurrency(newBillCalculations.discountAmount)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span>Tax Amount</span>
-                      <span className="text-slate-900 font-mono">+{formatCurrency(newBillCalculations.gstAmount)}</span>
-                    </div>
-                    <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
-                      <span>Final Payable Amount</span>
-                      <span className="font-mono text-indigo-600">{formatCurrency(newBillCalculations.grandTotal)}</span>
-                    </div>
-                  </div>
-
-                  {/* Action buttons */}
-                  <div className="flex justify-end gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowCreateModal(false)}
-                      className="px-5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submittingBill}
-                      className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white disabled:opacity-50 cursor-pointer"
-                    >
-                      {submittingBill ? (
-                        <span className="flex items-center gap-1.5">
-                          <Loader2 size={12} className="animate-spin" /> Saving...
-                        </span>
-                      ) : (
-                        'Generate Bill'
-                      )}
-                    </button>
-                  </div>
-
-                </form>
-              </SheetBody>
-            </SheetContent>
-          </Sheet>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* EDIT BILL SHEET */}
       <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
@@ -2130,61 +2129,61 @@ export const BillingPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <form onSubmit={handleEditBill} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    value={editDiscount}
-                    onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+            <form onSubmit={handleEditBill} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  value={editDiscount}
+                  onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="Pending">Pending</option>
-                    <option value="Partially Paid">Partially Paid</option>
-                    <option value="Paid">Paid</option>
-                    <option value="Cancelled">Cancelled</option>
-                    <option value="Refunded">Refunded</option>
-                  </select>
-                </div>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="Partially Paid">Partially Paid</option>
+                  <option value="Paid">Paid</option>
+                  <option value="Cancelled">Cancelled</option>
+                  <option value="Refunded">Refunded</option>
+                </select>
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
-                  <textarea
-                    rows={2}
-                    value={editNotes}
-                    onChange={(e) => setEditNotes(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
+                <textarea
+                  rows={2}
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowEditModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingEdit}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
-                  >
-                    {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
-                  </button>
-                </div>
-              </form>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingEdit}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
+                >
+                  {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
+                </button>
+              </div>
+            </form>
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -2197,67 +2196,67 @@ export const BillingPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <form onSubmit={handleCollectPayment} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Collect Amount ($)</label>
-                  <input
-                    type="number"
-                    required
-                    step="0.01"
-                    min="0.01"
-                    value={collectAmount}
-                    onChange={(e) => setCollectAmount(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  {selectedBillDetail && (
-                    <span className="text-[9px] text-slate-500 font-medium font-mono">
-                      Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
-                    </span>
-                  )}
-                </div>
+            <form onSubmit={handleCollectPayment} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Collect Amount ($)</label>
+                <input
+                  type="number"
+                  required
+                  step="0.01"
+                  min="0.01"
+                  value={collectAmount}
+                  onChange={(e) => setCollectAmount(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                />
+                {selectedBillDetail && (
+                  <span className="text-[9px] text-slate-500 font-medium font-mono">
+                    Max Balance: {formatCurrency(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount)}
+                  </span>
+                )}
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Payment Mode</label>
-                  <select
-                    value={collectMethod}
-                    onChange={(e) => setCollectMethod(e.target.value as any)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="Cash">Cash</option>
-                    <option value="Card">Card</option>
-                    <option value="UPI">UPI</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                  </select>
-                </div>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Payment Mode</label>
+                <select
+                  value={collectMethod}
+                  onChange={(e) => setCollectMethod(e.target.value as any)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="Card">Card</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Transaction Reference</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. TXN182937482"
-                    value={collectReference}
-                    onChange={(e) => setCollectReference(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Transaction Reference</label>
+                <input
+                  type="text"
+                  placeholder="e.g. TXN182937482"
+                  value={collectReference}
+                  onChange={(e) => setCollectReference(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowPaymentModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingPayment}
-                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                  >
-                    {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Confirm Payment'}
-                  </button>
-                </div>
-              </form>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingPayment}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                >
+                  {submittingPayment ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Confirm Payment'}
+                </button>
+              </div>
+            </form>
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -2270,54 +2269,54 @@ export const BillingPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <form onSubmit={handleProcessRefund} className="space-y-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Refund Amount ($)</label>
-                  <input
-                    type="number"
-                    required
-                    step="0.01"
-                    min="0.01"
-                    value={refundAmount}
-                    onChange={(e) => setRefundAmount(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
-                  />
-                  {selectedBillDetail && (
-                    <span className="text-[9px] text-slate-500 font-medium font-mono">
-                      Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
-                    </span>
-                  )}
-                </div>
+            <form onSubmit={handleProcessRefund} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Refund Amount ($)</label>
+                <input
+                  type="number"
+                  required
+                  step="0.01"
+                  min="0.01"
+                  value={refundAmount}
+                  onChange={(e) => setRefundAmount(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                />
+                {selectedBillDetail && (
+                  <span className="text-[9px] text-slate-500 font-medium font-mono">
+                    Max Refundable: {formatCurrency(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount)}
+                  </span>
+                )}
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Refund Reason</label>
-                  <textarea
-                    required
-                    rows={2}
-                    placeholder="Enter reason for reimbursement..."
-                    value={refundReason}
-                    onChange={(e) => setRefundReason(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Refund Reason</label>
+                <textarea
+                  required
+                  rows={2}
+                  placeholder="Enter reason for reimbursement..."
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
 
-                <div className="flex gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowRefundModal(false)}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={submittingRefund}
-                    className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                  >
-                    {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Process Refund'}
-                  </button>
-                </div>
-              </form>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowRefundModal(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingRefund}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+                >
+                  {submittingRefund ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Process Refund'}
+                </button>
+              </div>
+            </form>
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -2335,31 +2334,31 @@ export const BillingPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <div className="space-y-2 text-xs">
-                <p className="text-slate-700">
-                  Are you absolutely sure you want to delete this invoice?
-                </p>
-                <p className="text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl">
-                  <strong>Warning:</strong> This operation will permanently remove the invoice from all sales reporting ledgers. Any payment records linked to this invoice will be voided.
-                </p>
-              </div>
+            <div className="space-y-2 text-xs">
+              <p className="text-slate-700">
+                Are you absolutely sure you want to delete this invoice?
+              </p>
+              <p className="text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl">
+                <strong>Warning:</strong> This operation will permanently remove the invoice from all sales reporting ledgers. Any payment records linked to this invoice will be voided.
+              </p>
+            </div>
 
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleDeleteBill}
-                  disabled={submittingDelete}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-                >
-                  {submittingDelete ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Yes, Void Invoice'}
-                </button>
-              </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(false)}
+                className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteBill}
+                disabled={submittingDelete}
+                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
+              >
+                {submittingDelete ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Yes, Void Invoice'}
+              </button>
+            </div>
           </SheetBody>
         </SheetContent>
       </Sheet>

@@ -152,7 +152,7 @@ export const ExpensesPage: React.FC = () => {
                     status: c.is_active === false ? 'Inactive' as const : 'Active' as const
                 }));
                 setCategories(mapped);
-                
+
                 if (catRes.data && !Array.isArray(catRes.data)) {
                     setCategoriesPage(catRes.data.page || page);
                     setTotalCategoriesPages(catRes.data.pages || 1);
@@ -180,7 +180,7 @@ export const ExpensesPage: React.FC = () => {
             if (res?.success && res?.data) {
                 const items = Array.isArray(res.data) ? res.data : (res.data?.items || []);
                 setDropdownCategories(items);
-                
+
                 // Keep allCategories in sync
                 const mapped = items.map((c: any) => ({
                     id: `CAT-${c.id}`,
@@ -309,7 +309,7 @@ export const ExpensesPage: React.FC = () => {
                     listVendorPaymentsApi({ page: 1, size: 20 }),
                     fetchExpenses()
                 ]);
-                
+
                 if (allCatRes?.success && allCatRes?.data) {
                     const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
                     console.log("Categories response:", allCatRes);
@@ -392,7 +392,7 @@ export const ExpensesPage: React.FC = () => {
                 listVendorPaymentsApi({ page: 1, size: 20 }),
                 fetchExpenses()
             ]);
-            
+
             if (allCatRes?.success && allCatRes?.data) {
                 const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
                 setDropdownCategories(items);
@@ -570,7 +570,7 @@ export const ExpensesPage: React.FC = () => {
 
                 if (res?.success && res?.data) {
                     console.log("POST /api/v1/expenses response:", res);
-                    
+
                     // Refresh the expense history from the server immediately
                     await fetchExpenses();
 
@@ -733,7 +733,7 @@ export const ExpensesPage: React.FC = () => {
                         description: createdItem.description || '—',
                         status: 'Active'
                     };
-                    
+
                     setAllCategories(prev => [catObj, ...prev]);
                     if (allCategories.length === 0) {
                         setNewExpCategory(createdItem.name);
@@ -1169,65 +1169,65 @@ export const ExpensesPage: React.FC = () => {
                                 <p className="text-xs text-slate-500 font-medium">Loading categories...</p>
                             </div>
                         ) : (
-            <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                    {categories.map(cat => (
-                        <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
-                            <div>
-                                <div className="flex justify-between items-start mb-3">
-                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                                        <List size={16} />
-                                    </div>
-                                    {cat.status === 'Inactive' && (
-                                        <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
-                                            Inactive
-                                        </span>
+                            <>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                                    {categories.map(cat => (
+                                        <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
+                                            <div>
+                                                <div className="flex justify-between items-start mb-3">
+                                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                                        <List size={16} />
+                                                    </div>
+                                                    {cat.status === 'Inactive' && (
+                                                        <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
+                                                            Inactive
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <h4 className="font-bold text-slate-900">{cat.name}</h4>
+                                                <p className="text-xs text-slate-500">{cat.description}</p>
+                                            </div>
+                                            <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
+                                                <button
+                                                    onClick={() => handleStartEditCategory(cat)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    onClick={() => handleToggleCategoryStatus(cat.id)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
+                                                >
+                                                    {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDeleteCategory(cat.id)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {categories.length === 0 && (
+                                        <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
+                                            No expense categories found.
+                                        </div>
                                     )}
                                 </div>
-                                <h4 className="font-bold text-slate-900">{cat.name}</h4>
-                                <p className="text-xs text-slate-500">{cat.description}</p>
-                            </div>
-                            <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
-                                <button
-                                    onClick={() => handleStartEditCategory(cat)}
-                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
-                                >
-                                    Edit
-                                </button>
-                                <button
-                                    onClick={() => handleToggleCategoryStatus(cat.id)}
-                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
-                                >
-                                    {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
-                                </button>
-                                <button
-                                    onClick={() => handleDeleteCategory(cat.id)}
-                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
-                                >
-                                    Delete
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                    {categories.length === 0 && (
-                        <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
-                            No expense categories found.
-                        </div>
-                    )}
-                </div>
 
-                {totalCategoriesCount > 0 && (
-                    <Pagination
-                        page={categoriesPage}
-                        totalPages={totalCategoriesPages}
-                        totalItems={totalCategoriesCount}
-                        pageSize={20}
-                        onPageChange={setCategoriesPage}
-                        className="mt-5 rounded-2xl border border-slate-200"
-                    />
-                )}
-            </>
-        )}
+                                {totalCategoriesCount > 0 && (
+                                    <Pagination
+                                        page={categoriesPage}
+                                        totalPages={totalCategoriesPages}
+                                        totalItems={totalCategoriesCount}
+                                        pageSize={20}
+                                        onPageChange={setCategoriesPage}
+                                        className="mt-5 rounded-2xl border border-slate-200"
+                                    />
+                                )}
+                            </>
+                        )}
                     </motion.div>
                 )}
 

@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, listLabOrdersApi, createLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Pagination } from '@/components/ui/Pagination';
@@ -42,7 +42,7 @@ interface TestOrder {
 
 
 export function LabReportsPage() {
-  const { theme } = useApp();
+  const { theme, currentUser } = useApp();
   const [tests, setTests] = useState<LabTest[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -59,6 +59,15 @@ export function LabReportsPage() {
   const [loadingLists, setLoadingLists] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
+
+  const [loggedInDoctor, setLoggedInDoctor] = useState<any | null>(null);
+  const [loadingDoctorProfile, setLoadingDoctorProfile] = useState(false);
+
+  const loggedInDoctorDept = useMemo(() => {
+    return loggedInDoctor?.department || null;
+  }, [loggedInDoctor]);
+
+
   const [ordersPagination, setOrdersPagination] = useState({
     page: 1,
     size: 20,
@@ -82,6 +91,24 @@ export function LabReportsPage() {
   const [orderPriority, setOrderPriority] = useState<TestOrder['priority']>('normal');
   const [orderNotes, setOrderNotes] = useState('');
   const [orderErrors, setOrderErrors] = useState<Record<string, string>>({});
+
+  const filteredOrderAppointments = useMemo(() => {
+    if (!orderPatientId) return [];
+
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    return appointmentsList.filter((a: any) => {
+      if (String(a.patient_id) !== String(orderPatientId)) return false;
+      const apptDate = a.appointment_date || a.date;
+      if (!apptDate) return false;
+      const apptDateOnly = String(apptDate).split(/[T ]/)[0];
+      return apptDateOnly <= todayStr;
+    });
+  }, [orderPatientId, appointmentsList]);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [downloadingOrderId, setDownloadingOrderId] = useState<number | null>(null);
 
@@ -194,6 +221,38 @@ export function LabReportsPage() {
   }, [ordersPagination.page, ordersPagination.size]);
 
   useEffect(() => {
+    const fetchDoctorProfile = async () => {
+      if (!currentUser || currentUser.role !== 'doctor') return;
+      setLoadingDoctorProfile(true);
+      try {
+        const res = await listDoctorsApi({ page: 1, size: 1000 });
+        if (res?.success && res?.data?.items) {
+          const match = res.data.items.find(
+            (d: any) =>
+              (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+              `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
+              (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+          );
+          if (match) {
+            const detailRes = await getDoctorByIdApi(match.id);
+            if (detailRes?.success && detailRes?.data) {
+              setLoggedInDoctor(detailRes.data);
+            } else {
+              setLoggedInDoctor(match);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load logged-in doctor profile:', err);
+      } finally {
+        setLoadingDoctorProfile(false);
+      }
+    };
+
+    fetchDoctorProfile();
+  }, [currentUser]);
+
+  useEffect(() => {
     loadOrderDropdownData();
     fetchDepartments();
   }, [loadOrderDropdownData, fetchDepartments]);
@@ -204,11 +263,20 @@ export function LabReportsPage() {
     }
   }, [activeTab, fetchLabOrders]);
 
+
+
+  // Auto-select logged-in doctor for Order Lab Test modal
+  useEffect(() => {
+    if (currentUser?.role === 'doctor' && loggedInDoctor && showOrderModal && orderModalMode === 'create') {
+      setOrderDoctorId(String(loggedInDoctor.id));
+    }
+  }, [currentUser, loggedInDoctor, showOrderModal, orderModalMode]);
+
   const handleOpenOrderModal = () => {
     setOrderModalMode('create');
     setEditingOrder(null);
     setOrderPatientId(patientsList[0]?.id ? String(patientsList[0].id) : '');
-    setOrderDoctorId(doctorsList[0]?.id ? String(doctorsList[0].id) : '');
+    setOrderDoctorId((currentUser?.role === 'doctor' && loggedInDoctor) ? String(loggedInDoctor.id) : (doctorsList[0]?.id ? String(doctorsList[0].id) : ''));
     setOrderLabTestId(tests[0]?.id ? String(tests[0].id) : '');
     setOrderAppointmentId('');
     setOrderPriority('normal');
@@ -675,7 +743,7 @@ export function LabReportsPage() {
   const [testName, setTestName] = useState('');
   const [category, setCategory] = useState('');
   const [customCategory, setCustomCategory] = useState('');
-  const [department, setDepartment] = useState('Pathology');
+  const [department, setDepartment] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState(0);
   const [sampleType, setSampleType] = useState('');
@@ -695,7 +763,7 @@ export function LabReportsPage() {
     setTestName('');
     setCategory('');
     setCustomCategory('');
-    setDepartment('Pathology');
+    setDepartment(departments[0]?.department_name || '');
     setDescription('');
     setPrice(0);
     setSampleType('blood');
@@ -731,7 +799,7 @@ export function LabReportsPage() {
       setCustomSampleType(t.sample_type || '');
     }
 
-    setDepartment(t.department || 'Pathology');
+    setDepartment(t.department || '');
     setDescription(t.description || '');
     setPrice(t.price || 0);
     setTurnaroundHours(t.turnaround_hours || 0);
@@ -1433,32 +1501,18 @@ export function LabReportsPage() {
           </SheetHeader>
           <SheetBody>
               <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Test Code
-                    </label>
-                    <Input
-                      value={testCode}
-                      onChange={(e) => setTestCode(e.target.value)}
-                      className="bg-slate-50 border-slate-200 text-slate-800"
-                      placeholder="e.g. TST-001"
-                      disabled
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Status
-                    </label>
-                    <select
-                      value={isActive ? 'active' : 'inactive'}
-                      onChange={(e) => setIsActive(e.target.value === 'active')}
-                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                    >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={isActive ? 'active' : 'inactive'}
+                    onChange={(e) => setIsActive(e.target.value === 'active')}
+                    className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
                 </div>
 
                 <div>
@@ -1552,23 +1606,12 @@ export function LabReportsPage() {
                     className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
                     required
                   >
-                    {departments.length > 0 ? (
-                      departments.map((dept) => (
-                        <option key={dept.department_id} value={dept.department_name}>
-                          {dept.department_name}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="Pathology">Pathology</option>
-                        <option value="Radiology">Radiology</option>
-                        <option value="Hematology">Hematology</option>
-                        <option value="Microbiology">Microbiology</option>
-                        <option value="Biochemistry">Biochemistry</option>
-                        <option value="Immunology">Immunology</option>
-                        <option value="Cardiology">Cardiology</option>
-                      </>
-                    )}
+                    <option value="">Select Department</option>
+                    {departments.map((dept) => (
+                      <option key={dept.department_id} value={dept.department_name}>
+                        {dept.department_name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1696,7 +1739,10 @@ export function LabReportsPage() {
                   </label>
                   <select
                     value={orderPatientId}
-                    onChange={(e) => setOrderPatientId(e.target.value)}
+                    onChange={(e) => {
+                      setOrderPatientId(e.target.value);
+                      setOrderAppointmentId('');
+                    }}
                     className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.patient ? 'border-rose-400' : 'border-slate-200'
                       }`}
                     required
@@ -1744,14 +1790,23 @@ export function LabReportsPage() {
                     <select
                       value={orderDoctorId}
                       onChange={(e) => setOrderDoctorId(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed"
+                      disabled={currentUser?.role === 'doctor'}
                     >
-                      <option value="">Choose Doctor</option>
-                      {doctorsList.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || `Doctor #${d.id}`}
+                      {currentUser?.role === 'doctor' && loggedInDoctor ? (
+                        <option value={loggedInDoctor.id}>
+                          {`Dr. ${loggedInDoctor.first_name || ''} ${loggedInDoctor.last_name || ''}`.trim() || `Doctor #${loggedInDoctor.id}`}
                         </option>
-                      ))}
+                      ) : (
+                        <>
+                          <option value="">Choose Doctor</option>
+                          {doctorsList.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || `Doctor #${d.id}`}
+                            </option>
+                          ))}
+                        </>
+                      )}
                     </select>
                   </div>
 
@@ -1765,7 +1820,7 @@ export function LabReportsPage() {
                       className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
                     >
                       <option value="">Choose Appointment</option>
-                      {appointmentsList.map((a) => (
+                      {filteredOrderAppointments.map((a) => (
                         <option key={a.id} value={a.id}>
                           Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
                         </option>
