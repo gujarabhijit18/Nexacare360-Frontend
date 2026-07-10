@@ -41,7 +41,7 @@ interface AddedMedicine {
 }
 
 export function PrescriptionManagementPage() {
-  const { theme } = useApp();
+  const { theme, currentUser } = useApp();
   const [rawPrescriptions, setRawPrescriptions] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -85,6 +85,70 @@ export function PrescriptionManagementPage() {
   const [duration, setDuration] = useState('');
   const [notes, setNotes] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
+
+  const loggedInDoctorId = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'doctor') return null;
+    const match = doctorsList.find(
+      (d) =>
+        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+        `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
+        (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+    );
+    return match ? String(match.id) : null;
+  }, [currentUser, doctorsList]);
+
+  // Auto-select logged-in doctor if role is doctor
+  useEffect(() => {
+    if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+      setSelectedDoctorId(loggedInDoctorId);
+    }
+  }, [currentUser, loggedInDoctorId]);
+
+  const [appointmentsListForPatient, setAppointmentsListForPatient] = useState<any[]>([]);
+
+  useEffect(() => {
+    setSelectedAppointmentId('');
+    if (!selectedPatientId) {
+      setAppointmentsListForPatient([]);
+      return;
+    }
+
+    const fetchPatientAppointments = async () => {
+      try {
+        const res = await listAppointmentsApi({ patient_id: Number(selectedPatientId) });
+        if (res?.success && res?.data) {
+          const data = res.data as any;
+          const items = Array.isArray(data) ? data : (data.items || data.data || []);
+          setAppointmentsListForPatient(items);
+        }
+      } catch (err) {
+        console.error('Failed to fetch patient appointments:', err);
+      }
+    };
+
+    fetchPatientAppointments();
+  }, [selectedPatientId]);
+
+  const filteredAppointments = useMemo(() => {
+    if (!selectedPatientId) return [];
+    const listToFilter = appointmentsListForPatient.length > 0 ? appointmentsListForPatient : appointmentsList;
+    
+    // Get today's date formatted as YYYY-MM-DD in local time
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    return listToFilter.filter((a: any) => {
+      if (String(a.patient_id) !== String(selectedPatientId)) return false;
+      const apptDate = a.appointment_date || a.date;
+      if (!apptDate) return false;
+      // Get the YYYY-MM-DD portion
+      const apptDateOnly = String(apptDate).split(/[T ]/)[0];
+      return apptDateOnly <= todayStr;
+    });
+  }, [selectedPatientId, appointmentsList, appointmentsListForPatient]);
 
   // Dialog and Toast states
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
@@ -247,8 +311,12 @@ export function PrescriptionManagementPage() {
     resetForm();
 
     if (patientsList.length > 0) setSelectedPatientId(String(patientsList[0].id));
-    if (doctorsList.length > 0) setSelectedDoctorId(String(doctorsList[0].id));
-    if (appointmentsList.length > 0) setSelectedAppointmentId(String(appointmentsList[0].id));
+    if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+      setSelectedDoctorId(loggedInDoctorId);
+    } else if (doctorsList.length > 0) {
+      setSelectedDoctorId(String(doctorsList[0].id));
+    }
+    setSelectedAppointmentId('');
     if (medicinesList.length > 0) setSelectedMedicineId(String(medicinesList[0].id));
 
     setShowModal(true);
@@ -647,15 +715,26 @@ export function PrescriptionManagementPage() {
                         <select
                           value={selectedDoctorId}
                           onChange={(e) => setSelectedDoctorId(e.target.value)}
-                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed"
                           required
+                          disabled={currentUser?.role === 'doctor'}
                         >
                           <option value="">Select Doctor</option>
-                          {doctorsList.map((d: any) => (
-                            <option key={d.id} value={d.id}>
-                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
-                            </option>
-                          ))}
+                          {currentUser?.role === 'doctor' ? (
+                            doctorsList
+                              .filter((d: any) => String(d.id) === loggedInDoctorId)
+                              .map((d: any) => (
+                                <option key={d.id} value={d.id}>
+                                  {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
+                                </option>
+                              ))
+                          ) : (
+                            doctorsList.map((d: any) => (
+                              <option key={d.id} value={d.id}>
+                                {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
+                              </option>
+                            ))
+                          )}
                         </select>
                         {formErrors.selectedDoctorId && (
                           <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedDoctorId}</p>
@@ -674,7 +753,7 @@ export function PrescriptionManagementPage() {
                         required
                       >
                         <option value="">Select Appointment</option>
-                        {appointmentsList.map((a: any) => (
+                        {filteredAppointments.map((a: any) => (
                           <option key={a.id} value={a.id}>
                             Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
                           </option>

@@ -3,28 +3,77 @@ import { Calendar, Users, Activity, Loader2 } from 'lucide-react';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
-import { getDoctorDashboardApi } from '@/api/api';
+import { getDoctorDashboardApi, listPatientsApi, listDoctorsApi, listDepartmentsApi } from '@/api/api';
 import type { DoctorDashboardData } from '@/api/api';
 
 export function DoctorDashboard() {
   const [dashboardData, setDashboardData] = useState<DoctorDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [patients, setPatients] = useState<any[]>([]);
+  const [doctors, setDoctors] = useState<any[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
 
   useEffect(() => {
     async function fetchDashboard() {
       try {
-        const res = await getDoctorDashboardApi();
-        if (res?.success && res?.data) {
-          setDashboardData(res.data);
+        const [dashRes, patientsRes, doctorsRes, deptsRes] = await Promise.all([
+          getDoctorDashboardApi(),
+          listPatientsApi({ page: 1, size: 200 }),
+          listDoctorsApi({ page: 1, size: 200 }),
+          listDepartmentsApi({ page: 1, size: 100 })
+        ]);
+
+        if (dashRes?.success && dashRes?.data) {
+          setDashboardData(dashRes.data);
+        }
+
+        if (patientsRes?.success && patientsRes?.data) {
+          const pData = patientsRes.data as any;
+          setPatients(Array.isArray(pData) ? pData : (pData.items || pData.data || []));
+        }
+
+        if (doctorsRes?.success && doctorsRes?.data) {
+          const dData = doctorsRes.data as any;
+          setDoctors(Array.isArray(dData) ? dData : (dData.items || dData.data || []));
+        }
+
+        if (deptsRes?.success && deptsRes?.data) {
+          const deptData = deptsRes.data as any;
+          setDepartments(Array.isArray(deptData) ? deptData : (deptData.items || deptData.data || []));
         }
       } catch (err) {
-        console.error('Failed to fetch doctor dashboard data:', err);
+        console.error('Failed to fetch dashboard and list data:', err);
       } finally {
         setLoading(false);
       }
     }
     fetchDashboard();
   }, []);
+
+  const getPatientName = (patientId: number, backendPatientName?: string) => {
+    if (backendPatientName) return backendPatientName;
+    const patient = patients.find((p) => String(p.id) === String(patientId));
+    if (patient) {
+      return `${patient.first_name || ''} ${patient.last_name || ''}`.trim();
+    }
+    return `Patient ID: ${patientId}`;
+  };
+
+  const getDoctorName = (doctorId: number) => {
+    const doctor = doctors.find((d) => String(d.id) === String(doctorId));
+    if (doctor) {
+      return `Dr. ${doctor.first_name || ''} ${doctor.last_name || ''}`.trim();
+    }
+    return `Doctor ID: ${doctorId}`;
+  };
+
+  const getDepartmentName = (deptId: number) => {
+    const dept = departments.find((d) => String(d.department_id) === String(deptId));
+    if (dept) {
+      return dept.department_name;
+    }
+    return `Department ID: ${deptId}`;
+  };
 
   const renderKpiValue = (value: React.ReactNode) => {
     if (loading) {
@@ -103,23 +152,20 @@ export function DoctorDashboard() {
                     <div className="flex flex-wrap justify-between items-start gap-4 pb-3 border-b border-white/5">
                       <div>
                         <div className="flex items-center gap-2 flex-wrap text-slate-400 font-mono text-xs">
-                          <span>ID: {a.id}</span>
-                          <span>•</span>
                           <span className="font-semibold text-slate-200">No: {a.appointment_number}</span>
                         </div>
                         <p className="font-semibold text-lg text-white mt-1">
-                          {a.patient_name || `Patient ID: ${a.patient_id}`}
+                          {getPatientName(a.patient_id, a.patient_name)}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
-                          className={`text-xs px-2.5 py-1 rounded-full font-medium border ${
-                            a.appointment_status?.toLowerCase() === 'completed'
+                          className={`text-xs px-2.5 py-1 rounded-full font-medium border ${a.appointment_status?.toLowerCase() === 'completed'
                               ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
                               : a.appointment_status?.toLowerCase() === 'cancelled'
-                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
-                              : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                          }`}
+                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                            }`}
                         >
                           Status: {a.appointment_status}
                         </span>
@@ -129,11 +175,10 @@ export function DoctorDashboard() {
                           </span>
                         )}
                         <span
-                          className={`text-xs px-2 py-1 rounded border ${
-                            a.reminder_sent
+                          className={`text-xs px-2 py-1 rounded border ${a.reminder_sent
                               ? 'bg-purple-500/10 text-purple-400 border-purple-500/20'
                               : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
-                          }`}
+                            }`}
                         >
                           Reminder: {a.reminder_sent ? 'Sent' : 'Not Sent'}
                         </span>
@@ -143,8 +188,8 @@ export function DoctorDashboard() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                       <div className="space-y-1">
                         <p className="text-xs text-slate-400 font-medium">Doctor / Dept</p>
-                        <p className="text-slate-200">Doctor ID: {a.doctor_id}</p>
-                        <p className="text-slate-400 text-xs">Department ID: {a.department_id}</p>
+                        <p className="text-slate-200">{getDoctorName(a.doctor_id)}</p>
+                        <p className="text-slate-400 text-xs">{getDepartmentName(a.department_id)}</p>
                       </div>
 
                       <div className="space-y-1">

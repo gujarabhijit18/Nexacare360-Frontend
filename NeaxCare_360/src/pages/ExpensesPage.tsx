@@ -1767,16 +1767,27 @@ export const ExpensesPage: React.FC = () => {
                                         ) : (
                                             <select
                                                 value={paymentExpenseId}
-                                                onChange={e => setPaymentExpenseId(e.target.value)}
+                                                onChange={e => {
+                                                    const selectedId = e.target.value;
+                                                    setPaymentExpenseId(selectedId);
+                                                    const relatedExp = expenses.find(exp => exp.id === selectedId);
+                                                    if (relatedExp) {
+                                                        setPaymentAmount(String(relatedExp.amount));
+                                                    } else {
+                                                        setPaymentAmount('');
+                                                    }
+                                                }}
                                                 className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
                                                 required
                                             >
                                                 <option value="">Select Expense</option>
-                                                {expenses.map(exp => (
-                                                    <option key={exp.id} value={exp.id}>
-                                                        {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
-                                                    </option>
-                                                ))}
+                                                {expenses
+                                                    .filter(exp => exp.status === 'Pending' || exp.id === paymentExpenseId)
+                                                    .map(exp => (
+                                                        <option key={exp.id} value={exp.id}>
+                                                            {exp.description}
+                                                        </option>
+                                                    ))}
                                             </select>
                                         )}
                                     </div>

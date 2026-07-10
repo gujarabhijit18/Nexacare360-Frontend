@@ -1186,7 +1186,6 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <div className="font-bold text-slate-900">{getPatientDisplay(patId)}</div>
-                                <div className="text-[9px] text-slate-500 font-mono mt-0.5">ID: {patId}</div>
                               </td>
                               <td className="py-4 px-3 font-mono font-semibold text-slate-900">
                                 {formatCurrency(total)}
@@ -1677,7 +1676,6 @@ export const BillingPage: React.FC = () => {
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                         <span className="text-[9px] uppercase font-bold text-slate-400">Patient Detail</span>
                         <p className="text-xs font-bold text-slate-900 truncate">{getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}</p>
-                        <p className="text-[8px] font-mono text-slate-500">ID: {selectedBillDetail.patient_id ?? selectedBillDetail.patientId}</p>
                       </div>
 
                       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">

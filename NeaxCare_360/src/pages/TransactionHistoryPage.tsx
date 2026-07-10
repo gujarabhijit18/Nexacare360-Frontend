@@ -221,7 +221,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         status: normalizeStatus(item.status),
                         date: item.event_date || item.created_at || new Date().toISOString(),
                         actor: 'System',
-                        meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
+                        meta: item.source_module ? `Module: ${item.source_module}` : '—',
                         relatedTo: item.source_module ? `${item.source_module}` : '—',
                         sourceId: item.source_id ? Number(item.source_id) : undefined,
                         sourceModule: item.source_module || undefined
@@ -266,7 +266,7 @@ export const TransactionHistoryPage: React.FC = () => {
                     status: normalizeStatus(item.status),
                     date: item.event_date || item.created_at || new Date().toISOString(),
                     actor: 'System',
-                    meta: item.source_module ? `Module: ${item.source_module} | ID: ${item.source_id}` : '—',
+                    meta: item.source_module ? `Module: ${item.source_module}` : '—',
                     relatedTo: item.source_module ? `${item.source_module}` : '—',
                     sourceId: item.source_id ? Number(item.source_id) : undefined,
                     sourceModule: item.source_module || undefined
