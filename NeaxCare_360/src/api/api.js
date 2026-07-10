@@ -386,7 +386,31 @@ export const createDoctorApi = async (payload) => {
 
 export const updateDoctorApi = async (id, payload) => {
   clearApiCache("/doctors");
-  return handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
+  let department_id = payload.department_id;
+  if (!department_id && payload.department) {
+    try {
+      const res = await listDepartmentsApi({ page: 1, size: 100 });
+      const items = res?.data?.items || res?.items || [];
+      const dept = items.find(
+        (d) =>
+          String(d.department_name).trim().toLowerCase() ===
+          String(payload.department).trim().toLowerCase()
+      );
+      if (dept) {
+        department_id = dept.department_id;
+      }
+    } catch (err) {
+      console.error("Failed to resolve department_id in updateDoctorApi", err);
+    }
+  }
+
+  const updatePayload = { ...payload };
+  delete updatePayload.department;
+  if (department_id) {
+    updatePayload.department_id = department_id;
+  }
+
+  return handleDoctorRequest(() => api.put(`/doctors/${id}`, updatePayload));
 };
 
 export const deleteDoctorApi = async (id) => {

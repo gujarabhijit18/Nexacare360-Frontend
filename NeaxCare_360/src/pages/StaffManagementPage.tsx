@@ -369,8 +369,19 @@ export function StaffManagementPage() {
     if (!staffForm.staffCode.trim()) errors.staffCode = 'Staff code is required.';
     if (!staffForm.departmentId) errors.departmentId = 'Department is required.';
 
-    if (staffModalMode === 'add' && !staffForm.password.trim()) {
-      errors.password = 'Password is required.';
+    if (staffModalMode === 'add') {
+      const pw = staffForm.password.trim();
+      if (!pw) {
+        errors.password = 'Password is required.';
+      } else if (!/(?=.*[a-z])/.test(pw)) {
+        errors.password = 'Password must contain at least one lowercase letter.';
+      } else if (!/(?=.*[A-Z])/.test(pw)) {
+        errors.password = 'Password must contain at least one uppercase letter.';
+      } else if (!/(?=.*\d)/.test(pw)) {
+        errors.password = 'Password must contain at least one number.';
+      } else if (!/(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?])/.test(pw)) {
+        errors.password = 'Password must contain at least one special character.';
+      }
     }
 
     const phoneErr = getPhoneError(staffForm.phone);
@@ -686,7 +697,7 @@ export function StaffManagementPage() {
                       <td className="p-4 font-mono font-bold text-slate-500">{staff.staff_code}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-3">
-                           <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
+                          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
                             {getInitials(staff.full_name)}
                           </div>
                           <div>
@@ -1015,7 +1026,8 @@ export function StaffManagementPage() {
                 <Input
                   placeholder="e.g. Clara Oswald"
                   value={staffForm.fullName}
-                  onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                  maxLength={40}
+                  onChange={(e) => setStaffForm((prev) => ({ ...prev, fullName: e.target.value.slice(0, 41) }))}
                   className={`bg-slate-50 ${formErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : 'border-slate-200'}`}
                   required
                 />

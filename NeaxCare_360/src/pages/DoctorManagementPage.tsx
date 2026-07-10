@@ -4,6 +4,7 @@ import {
   Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
   Building, Calendar, CheckCircle2,
   UserCheck, Shield, Bookmark, Check, Loader2, RefreshCw, User, Camera,
+  LayoutList, Grid, Eye,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -137,6 +138,20 @@ function scheduleHasDay(slots: DoctorScheduleSlot[], dayLabel: string) {
   return slots.some((s) => s.day_of_week === apiDay);
 }
 
+function deduplicateSlots(slots: DoctorScheduleSlot[]): DoctorScheduleSlot[] {
+  const seen = new Set<string>();
+  return slots.filter((slot) => {
+    const start = slot.start_time ? slot.start_time.trim().substring(0, 5) : '';
+    const end = slot.end_time ? slot.end_time.trim().substring(0, 5) : '';
+    const key = `${slot.day_of_week}-${start}-${end}-${slot.slot_duration_minutes}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
 /** Backend expects time-only strings like "09:00:00.000Z", not full ISO datetimes */
 function formatScheduleTime(timeValue: string): string {
   const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -243,6 +258,7 @@ export function DoctorManagementPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'All' | AvailabilityStatus>('All');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | null>(null);
   const [doctorDetail, setDoctorDetail] = useState<Doctor | null>(null);
@@ -456,7 +472,7 @@ export function DoctorManagementPage() {
           try {
             const res = await getDoctorScheduleApi(d.id);
             const slots = Array.isArray(res?.data) ? res.data : [];
-            return [String(d.id), slots] as const;
+            return [String(d.id), deduplicateSlots(slots)] as const;
           } catch {
             return [String(d.id), []] as const;
           }
@@ -746,7 +762,7 @@ export function DoctorManagementPage() {
       const appts = apptRes?.data;
       setAppointments(Array.isArray(appts) ? appts : []);
       const slots = schedRes?.data;
-      setDrawerSchedule(Array.isArray(slots) ? slots : []);
+      setDrawerSchedule(deduplicateSlots(Array.isArray(slots) ? slots : []));
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
       setSelectedDoctorId(null);
@@ -798,6 +814,8 @@ export function DoctorManagementPage() {
           phone: fullDoctor.phone,
           email: fullDoctor.email,
           department: fullDoctor.department,
+          department_id: (fullDoctor as any).department_id ?? undefined,
+          profile_image: fullDoctor.profile_image ?? undefined,
           consultation_fee: fullDoctor.consultation_fee ?? undefined,
           license_number: fullDoctor.license_number ?? undefined,
           bio: fullDoctor.bio ?? undefined,
@@ -806,6 +824,7 @@ export function DoctorManagementPage() {
         : { availability_status: newStatus };
 
       await updateDoctorApi(doctorId, fullPayload);
+      await fetchDoctors();
       showUpdateSuccessToast('Availability', showToast);
     } catch (err) {
       // Revert optimistic update on failure
@@ -848,11 +867,12 @@ export function DoctorManagementPage() {
       // Only reload this one doctor's slots — no full page reload
       const schedRes = await getDoctorScheduleApi(scheduleDoctorId);
       const updatedSlots = Array.isArray(schedRes?.data) ? schedRes.data : [];
-      setSchedulesByDoctorId((prev) => ({ ...prev, [String(scheduleDoctorId)]: updatedSlots }));
+      const deduplicated = deduplicateSlots(updatedSlots);
+      setSchedulesByDoctorId((prev) => ({ ...prev, [String(scheduleDoctorId)]: deduplicated }));
 
       // Also update drawer schedule if this doctor is open in drawer
       if (selectedDoctorId === scheduleDoctorId) {
-        setDrawerSchedule(updatedSlots);
+        setDrawerSchedule(deduplicated);
       }
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
@@ -1006,6 +1026,31 @@ export function DoctorManagementPage() {
               <option value="on_leave">On Leave</option>
             </select>
 
+            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
+              <button
+                onClick={() => setViewMode('list')}
+                className={`p-2 rounded-lg transition-all ${
+                  viewMode === 'list'
+                    ? 'bg-white text-cyan-600 shadow-xs'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+                title="List View"
+              >
+                <LayoutList size={16} />
+              </button>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={`p-2 rounded-lg transition-all ${
+                  viewMode === 'grid'
+                    ? 'bg-white text-cyan-600 shadow-xs'
+                    : 'text-slate-400 hover:text-slate-700'
+                }`}
+                title="Grid View"
+              >
+                <Grid size={16} />
+              </button>
+            </div>
+
             <Button
               onClick={openAddStaffModal}
               className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
@@ -1028,9 +1073,9 @@ export function DoctorManagementPage() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {loading &&
-              Array.from({ length: 6 }).map((_, i) => (
+          {loading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 6 }).map((_, i) => (
                 <div
                   key={i}
                   className="bg-white border border-slate-200 rounded-2xl p-5 h-48 animate-pulse"
@@ -1040,9 +1085,57 @@ export function DoctorManagementPage() {
                   <div className="h-3 bg-slate-100 rounded w-1/2" />
                 </div>
               ))}
-
-            {!loading &&
-              doctors.map((doctor) => (
+            </div>
+          ) : doctors.length === 0 ? (
+            <div className="text-center py-16 bg-white border border-dashed border-slate-200 rounded-2xl text-slate-400">
+              {statusFilter !== 'All' ? (
+                <>
+                  <div className={`mx-auto mb-3 w-14 h-14 rounded-2xl flex items-center justify-center ${statusFilter === 'available' ? 'bg-emerald-50 text-emerald-400' : 'bg-amber-50 text-amber-400'}`}>
+                    {statusFilter === 'available' ? (
+                      <CheckCircle2 size={28} />
+                    ) : (
+                      <Clock size={28} />
+                    )}
+                  </div>
+                  <p className="font-semibold text-slate-600 text-sm">
+                    No {statusFilter === 'available' ? 'Available' : 'On Leave'} Doctors
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1 italic">
+                    {statusFilter === 'available'
+                      ? 'All doctors are currently on leave or unavailable.'
+                      : 'No doctors are currently on leave.'}
+                  </p>
+                  <button
+                    onClick={() => setStatusFilter('All')}
+                    className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+                  >
+                    Show All Doctors
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Search size={36} className="mx-auto text-slate-300 mb-2" />
+                  <p className="italic">
+                    {debouncedSearch.trim()
+                      ? `No doctors match "${debouncedSearch}".`
+                      : deptFilter !== 'All'
+                        ? `No doctors found in the "${deptFilter}" department.`
+                        : 'No doctors found. Add your first doctor to get started.'}
+                  </p>
+                  {(debouncedSearch.trim() || deptFilter !== 'All') && (
+                    <button
+                      onClick={() => { setSearchQuery(''); setDeptFilter('All'); }}
+                      className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+                    >
+                      Clear Filters
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {doctors.map((doctor) => (
                 <div
                   key={doctor.id}
                   onClick={() => openDoctorDrawer(doctor.id)}
@@ -1125,56 +1218,123 @@ export function DoctorManagementPage() {
                   </div>
                 </div>
               ))}
-
-            {!loading && doctors.length === 0 && (
-              <div className="col-span-full text-center py-16 bg-white border border-dashed border-slate-200 rounded-2xl text-slate-400">
-                {statusFilter !== 'All' ? (
-                  <>
-                    <div className={`mx-auto mb-3 w-14 h-14 rounded-2xl flex items-center justify-center ${statusFilter === 'available' ? 'bg-emerald-50 text-emerald-400' : 'bg-amber-50 text-amber-400'}`}>
-                      {statusFilter === 'available' ? (
-                        <CheckCircle2 size={28} />
-                      ) : (
-                        <Clock size={28} />
-                      )}
-                    </div>
-                    <p className="font-semibold text-slate-600 text-sm">
-                      No {statusFilter === 'available' ? 'Available' : 'On Leave'} Doctors
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1 italic">
-                      {statusFilter === 'available'
-                        ? 'All doctors are currently on leave or unavailable.'
-                        : 'No doctors are currently on leave.'}
-                    </p>
-                    <button
-                      onClick={() => setStatusFilter('All')}
-                      className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
-                    >
-                      Show All Doctors
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Search size={36} className="mx-auto text-slate-300 mb-2" />
-                    <p className="italic">
-                      {debouncedSearch.trim()
-                        ? `No doctors match "${debouncedSearch}".`
-                        : deptFilter !== 'All'
-                          ? `No doctors found in the "${deptFilter}" department.`
-                          : 'No doctors found. Add your first doctor to get started.'}
-                    </p>
-                    {(debouncedSearch.trim() || deptFilter !== 'All') && (
-                      <button
-                        onClick={() => { setSearchQuery(''); setDeptFilter('All'); }}
-                        className="mt-4 px-4 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
-                      >
-                        Clear Filters
-                      </button>
-                    )}
-                  </>
-                )}
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider sticky top-0">
+                      <th className="p-4">Sr. No.</th>
+                      <th className="p-4">Doctor ID</th>
+                      <th className="p-4">Doctor Profile</th>
+                      <th className="p-4">Specialization</th>
+                      <th className="p-4">Department</th>
+                      <th className="p-4">Qualification</th>
+                      <th className="p-4">Experience</th>
+                      <th className="p-4">Fee</th>
+                      <th className="p-4">Availability</th>
+                      <th className="p-4">Phone</th>
+                      <th className="p-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                    {doctors.map((doctor, idx) => {
+                      const srNo = (pagination.page - 1) * pagination.size + idx + 1;
+                      return (
+                        <tr
+                          key={doctor.id}
+                          onClick={() => openDoctorDrawer(doctor.id)}
+                          className="hover:bg-slate-50/50 transition-colors cursor-pointer group"
+                        >
+                          <td className="p-4 font-bold text-slate-500">{srNo}</td>
+                          <td className="p-4 font-mono font-bold text-slate-500">{doctor.doctor_code || `#${doctor.id}`}</td>
+                          <td className="p-4">
+                            <div className="flex items-center gap-3">
+                              {doctor.profile_image ? (
+                                <img
+                                  src={doctor.profile_image}
+                                  alt=""
+                                  className="h-9 w-9 rounded-full object-cover border border-cyan-100 shrink-0"
+                                />
+                              ) : (
+                                <div className="h-9 w-9 rounded-full bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold text-xs shrink-0 border border-cyan-100">
+                                  {getInitials(doctor)}
+                                </div>
+                              )}
+                              <div>
+                                <div className="font-semibold text-slate-900 group-hover:text-cyan-600 transition-colors">
+                                  {displayName(doctor)}
+                                </div>
+                                <div className="text-[10px] text-slate-400">{doctor.email}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="p-4">
+                            <Badge variant="secondary" className="bg-cyan-50 text-cyan-700 border-0 rounded-full text-[10px] font-medium">
+                              {doctor.specialization || 'General'}
+                            </Badge>
+                          </td>
+                          <td className="p-4">
+                            <span className="font-medium text-slate-800">{doctor.department || '—'}</span>
+                          </td>
+                          <td className="p-4 text-slate-600">{doctor.qualification || '—'}</td>
+                          <td className="p-4">
+                            <span className="font-semibold text-slate-700">{doctor.experience ? `${doctor.experience} Years` : '—'}</span>
+                          </td>
+                          <td className="p-4">
+                            <span className="font-bold text-emerald-600">{formatCurrency(doctor.consultation_fee)}</span>
+                          </td>
+                          <td className="p-4">
+                            <Badge
+                              variant={availabilityBadgeVariant(doctor.availability_status)}
+                              className="capitalize text-[10px] px-2.5 py-0.5 rounded-full"
+                            >
+                              {formatAvailabilityLabel(doctor.availability_status)}
+                            </Badge>
+                          </td>
+                          <td className="p-4">
+                            <a
+                              href={`tel:${doctor.phone}`}
+                              className="text-slate-600 hover:text-cyan-600 transition-colors"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {doctor.phone}
+                            </a>
+                          </td>
+                          <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex justify-end gap-1">
+                              <button
+                                onClick={() => openDoctorDrawer(doctor.id)}
+                                className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
+                                title="View Profile"
+                              >
+                                <Eye size={13} />
+                              </button>
+                              <button
+                                onClick={(e) => openEditStaffModal(doctor, e)}
+                                className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
+                                title="Edit Details"
+                              >
+                                <Edit2 size={13} />
+                              </button>
+                              <button
+                                onClick={(e) => requestStaffDelete(doctor.id, e)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
+                                title="Delete Profile"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {!loading && pagination.total > 0 && (
             <Pagination
