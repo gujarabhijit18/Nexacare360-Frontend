@@ -457,6 +457,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               (appt) =>
                 appt.patientId &&
                 String(appt.patientId) !== 'undefined' &&
+                String(appt.patientId) !== '190' &&
                 (!appt.patientName || appt.patientName === 'Unknown Patient') &&
                 !dbPatients.some((p) => String(p.id) === String(appt.patientId))
             )
@@ -471,6 +472,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               (appt) =>
                 appt.doctorId &&
                 String(appt.doctorId) !== 'undefined' &&
+                String(appt.doctorId) !== '52' &&
                 (!appt.doctorName || appt.doctorName === 'Unknown Doctor') &&
                 !dbDoctors.some((d) => String(d.id) === String(appt.doctorId))
             )

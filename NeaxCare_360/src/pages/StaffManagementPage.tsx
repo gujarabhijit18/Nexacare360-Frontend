@@ -690,17 +690,27 @@ export function StaffManagementPage() {
                       </td>
                       <td className="p-4 text-slate-600">{staff.phone || '—'}</td>
                       <td className="p-4" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={(e) => handleToggleStatus(staff, e)}
-                          disabled={!isAdmin}
-                          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${staff.status === 1
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
-                            : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100/70'
-                            } ${!isAdmin && 'cursor-not-allowed opacity-80'}`}
-                        >
-                          <span className={`h-1.5 w-1.5 rounded-full ${staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                          {staff.status === 1 ? 'Active' : 'Inactive'}
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={(e) => handleToggleStatus(staff, e)}
+                            disabled={!isAdmin}
+                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              staff.status === 1 ? 'bg-emerald-500' : 'bg-slate-200'
+                            } ${!isAdmin ? 'cursor-not-allowed opacity-60' : ''}`}
+                            aria-label={`Toggle status for ${staff.full_name}`}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
+                                staff.status === 1 ? 'translate-x-4' : 'translate-x-0'
+                              }`}
+                            />
+                          </button>
+                          <span className={`text-[10px] font-bold ${
+                            staff.status === 1 ? 'text-emerald-700' : 'text-slate-500'
+                          }`}>
+                            {staff.status === 1 ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
                       </td>
                       <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end gap-1.5">

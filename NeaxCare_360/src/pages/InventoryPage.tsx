@@ -41,6 +41,9 @@ import {
   createStockTransactionApi,
   listVendorsApi,
   createVendorApi,
+  getVendorByIdApi,
+  updateVendorApi,
+  deleteVendorApi,
   listWarehousesApi,
   createWarehouseApi,
   getReorderAlertsApi,
@@ -64,14 +67,17 @@ interface Warehouse {
 interface Vendor {
   id?: number | string;
   name: string;
+  vendor_type: 'expense' | 'expenses' | 'inventory';
   contact_person?: string;
-  email: string;
-  phone: string;
+  email?: string;
+  phone?: string;
   address?: string;
   gst_number?: string;
-  is_active?: boolean;
-  created_at?: string;
+  service_type?: string;
   status?: string;
+  created_at?: string;
+  updated_at?: string;
+  is_active?: boolean;
 }
 
 interface StockTransaction {
@@ -101,7 +107,16 @@ interface StockSummary {
 }
 
 export const InventoryPage: React.FC = () => {
-  const { theme } = useApp();
+  const { theme, currentUser } = useApp();
+
+  const hasVendorPermission = useCallback((action: 'create' | 'read' | 'update' | 'delete') => {
+    const role = (currentUser?.role || '').toLowerCase();
+    if (role === 'admin') return true;
+    if (action === 'read') {
+      return ['admin', 'accountant', 'pharmacy'].includes(role);
+    }
+    return false;
+  }, [currentUser]);
 
   // Navigation & View Tabs
   const [activeTab, setActiveTab] = useState<'items' | 'warehouses' | 'vendors' | 'reports'>('items');
@@ -161,6 +176,9 @@ export const InventoryPage: React.FC = () => {
   const [showTxModal, setShowTxModal] = useState(false);
   const [showWarehouseModal, setShowWarehouseModal] = useState(false);
   const [showVendorModal, setShowVendorModal] = useState(false);
+  const [vendorModalMode, setVendorModalMode] = useState<'add' | 'edit'>('add');
+  const [selectedVendorId, setSelectedVendorId] = useState<number | string | null>(null);
+  const [vendorIsActive, setVendorIsActive] = useState<boolean>(true);
 
   // Form Fields - Item
   const [itemName, setItemName] = useState('');
@@ -202,6 +220,8 @@ export const InventoryPage: React.FC = () => {
   const [vendorPhone, setVendorPhone] = useState('');
   const [vendorAddress, setVendorAddress] = useState('');
   const [vendorGst, setVendorGst] = useState('');
+  const [vendorType, setVendorType] = useState<'expense' | 'expenses' | 'inventory'>('inventory');
+  const [vendorServiceType, setVendorServiceType] = useState('');
 
   // Display Toast helper
   const triggerToast = (message: string, type: 'success' | 'error' | 'info') => {
@@ -306,6 +326,10 @@ export const InventoryPage: React.FC = () => {
 
   // Load Vendors table list (paginated)
   const loadVendorsOnly = useCallback(async () => {
+    if (!hasVendorPermission('read')) {
+      setVendors([]);
+      return;
+    }
     setLoading(true);
     try {
       const params = {
@@ -327,7 +351,7 @@ export const InventoryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [vendPage]);
+  }, [vendPage, hasVendorPermission]);
 
   // Load transactions list (paginated)
   const loadTransactionsOnly = useCallback(async () => {
@@ -407,12 +431,14 @@ export const InventoryPage: React.FC = () => {
         }
       }
 
-      const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
-      if (vendorsRes?.success && vendorsRes.data) {
-        const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
-        setLookupVendors(vItems);
-        if (vendTotal === 0) {
-          setVendTotal(vItems.length);
+      if (hasVendorPermission('read')) {
+        const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
+        if (vendorsRes?.success && vendorsRes.data) {
+          const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
+          setLookupVendors(vItems);
+          if (vendTotal === 0) {
+            setVendTotal(vItems.length);
+          }
         }
       }
 
@@ -424,7 +450,7 @@ export const InventoryPage: React.FC = () => {
     } catch (err) {
       console.error("Failed to load lookups:", err);
     }
-  }, [whTotal, vendTotal]);
+  }, [whTotal, vendTotal, hasVendorPermission]);
 
   // Initial sync & fetch analytics on load
   useEffect(() => {
@@ -703,23 +729,88 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  // Handle Vendor Create
+  // Open Add Vendor form
+  const openAddVendor = () => {
+    setVendorModalMode('add');
+    setSelectedVendorId(null);
+    setVendorName('');
+    setVendorContact('');
+    setVendorEmail('');
+    setVendorPhone('');
+    setVendorAddress('');
+    setVendorGst('');
+    setVendorType('inventory');
+    setVendorServiceType('Supplies');
+    setVendorIsActive(true);
+    setShowVendorModal(true);
+  };
+
+  // Open Edit Vendor form and load details from single GET API
+  const openEditVendor = async (vendorId: number | string) => {
+    setLoading(true);
+    try {
+      const res = await getVendorByIdApi(vendorId);
+      if (res?.success && res.data) {
+        const v = res.data;
+        setVendorModalMode('edit');
+        setSelectedVendorId(vendorId);
+        setVendorName(v.name || '');
+        setVendorContact(v.contact_person || '');
+        setVendorEmail(v.email || '');
+        setVendorPhone(v.phone || '');
+        setVendorAddress(v.address || '');
+        setVendorGst(v.gst_number || '');
+        setVendorType(v.vendor_type || 'inventory');
+        setVendorServiceType(v.service_type || '');
+        setVendorIsActive(v.is_active !== false);
+        setShowVendorModal(true);
+      } else {
+        throw new Error(res?.message || "Failed to fetch vendor details.");
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle Vendor Delete
+  const handleVendorDelete = async (vendorId: number | string) => {
+    if (!window.confirm("Are you sure you want to delete this vendor partner?")) return;
+    setLoading(true);
+    try {
+      const res = await deleteVendorApi(vendorId);
+      if (res?.success) {
+        triggerToast(res.message || "Vendor partner deleted successfully.", "success");
+        loadVendorsOnly();
+        loadStaticLookups();
+      } else {
+        throw new Error(res?.message || "Failed to delete vendor.");
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle Vendor Create or Update Submission
   const handleVendorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!vendorName.trim()) {
-      triggerToast("Vendor Name cannot be empty.", "error");
+    if (!vendorName.trim() || vendorName.trim().length > 255) {
+      triggerToast("Vendor Name must be between 1 and 255 characters.", "error");
       return;
     }
-    if (!vendorContact.trim()) {
-      triggerToast("Contact Person cannot be empty.", "error");
+    if (!vendorContact.trim() || vendorContact.trim().length > 255) {
+      triggerToast("Contact Person must be between 1 and 255 characters.", "error");
       return;
     }
 
     // Email format validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!vendorEmail.trim() || !emailRegex.test(vendorEmail.trim())) {
-      triggerToast("Please enter a valid email address.", "error");
+    if (!vendorEmail.trim() || !emailRegex.test(vendorEmail.trim()) || vendorEmail.trim().length > 255) {
+      triggerToast("Please enter a valid email address under 255 characters.", "error");
       return;
     }
 
@@ -738,28 +829,46 @@ export const InventoryPage: React.FC = () => {
       triggerToast("Address cannot be empty.", "error");
       return;
     }
+    if (!vendorServiceType.trim() || vendorServiceType.trim().length > 255) {
+      triggerToast("Service Type must be between 1 and 255 characters.", "error");
+      return;
+    }
 
-    const payload = {
+    const payload: any = {
       name: vendorName.trim(),
+      vendor_type: vendorType,
       contact_person: vendorContact.trim(),
       phone: vendorPhone.trim(),
       email: vendorEmail.trim(),
       address: vendorAddress.trim(),
-      gst_number: vendorGst.trim()
+      gst_number: vendorGst.trim(),
+      service_type: vendorServiceType.trim()
     };
 
     setLoading(true);
     try {
-      const res = await createVendorApi(payload);
-      if (res?.success) {
-        triggerToast("Supplier profile created successfully.", "success");
-        setShowVendorModal(false);
-
-        // Refresh dynamic lookups list and grid
-        loadStaticLookups();
-        loadVendorsOnly();
+      if (vendorModalMode === 'edit') {
+        if (!selectedVendorId) throw new Error("Invalid vendor ID");
+        payload.is_active = vendorIsActive;
+        const res = await updateVendorApi(selectedVendorId, payload);
+        if (res?.success) {
+          triggerToast(res.message || "Vendor updated successfully.", "success");
+          setShowVendorModal(false);
+          loadStaticLookups();
+          loadVendorsOnly();
+        } else {
+          throw new Error(res?.message || "Server rejected vendor update");
+        }
       } else {
-        throw new Error("Server rejected vendor creation");
+        const res = await createVendorApi(payload);
+        if (res?.success) {
+          triggerToast(res.message || "Supplier profile created successfully.", "success");
+          setShowVendorModal(false);
+          loadStaticLookups();
+          loadVendorsOnly();
+        } else {
+          throw new Error(res?.message || "Server rejected vendor creation");
+        }
       }
     } catch (err) {
       triggerToast(getApiErrorMessage(err), "error");
@@ -791,13 +900,7 @@ export const InventoryPage: React.FC = () => {
       setWhDesc('');
       setShowWarehouseModal(true);
     } else if (activeTab === 'vendors') {
-      setVendorName('');
-      setVendorContact('');
-      setVendorEmail('');
-      setVendorPhone('');
-      setVendorAddress('');
-      setVendorGst('');
-      setShowVendorModal(true);
+      openAddVendor();
     } else if (activeTab === 'reports') {
       setTxItemId(lookupItems[0]?.id?.toString() || '');
       setTxWarehouseId(lookupWarehouses[0]?.id?.toString() || '');
@@ -877,13 +980,15 @@ export const InventoryPage: React.FC = () => {
             Refresh
           </button>
 
-          <button
-            onClick={handleDynamicButtonClick}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer"
-          >
-            <Plus size={14} />
-            <span>{getDynamicButtonLabel()}</span>
-          </button>
+          {!(activeTab === 'vendors' && !hasVendorPermission('create')) && (
+            <button
+              onClick={handleDynamicButtonClick}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-sm cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>{getDynamicButtonLabel()}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1242,18 +1347,22 @@ export const InventoryPage: React.FC = () => {
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
                       <th className="py-3 px-4">Vendor Partner</th>
+                      <th className="py-3 px-4">Type & Service</th>
                       <th className="py-3 px-4">Key Contact</th>
-                      <th className="py-3 px-4">Email Address</th>
-                      <th className="py-3 px-4">Phone Number</th>
+                      <th className="py-3 px-4">Contact Info</th>
                       <th className="py-3 px-4">GST Number</th>
                       <th className="py-3 px-4">Logistics Depot</th>
-                      <th className="py-3 px-4 text-right">Status</th>
+                      <th className="py-3 px-4">Timeline</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      {(hasVendorPermission('update') || hasVendorPermission('delete')) && (
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {vendors.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={hasVendorPermission('update') || hasVendorPermission('delete') ? 9 : 8} className="text-center py-8 text-slate-400 font-semibold">
                           No supply partners registered.
                         </td>
                       </tr>
@@ -1266,28 +1375,73 @@ export const InventoryPage: React.FC = () => {
                               <span className="text-[9px] text-slate-400 block font-mono">ID: {vendor.id}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-500">{vendor.contact_person || 'N/A'}</td>
-                          <td className="py-3.5 px-4 font-mono text-indigo-600">
-                            <div className="flex items-center gap-1.5">
-                              <Mail size={12} className="text-slate-400" />
-                              {vendor.email}
+                          <td className="py-3.5 px-4">
+                            <div className="space-y-1">
+                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border
+                                ${vendor.vendor_type === 'inventory' ? 'bg-blue-50 border-blue-100 text-blue-600' : 'bg-amber-50 border-amber-100 text-amber-600'}`}>
+                                {vendor.vendor_type}
+                              </span>
+                              <div className="text-[10px] text-slate-500 font-medium">{vendor.service_type || 'N/A'}</div>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-slate-600">
-                            <div className="flex items-center gap-1.5">
-                              <Phone size={12} className="text-slate-400" />
-                              {vendor.phone}
+                          <td className="py-3.5 px-4 text-slate-600 font-semibold">{vendor.contact_person || 'N/A'}</td>
+                          <td className="py-3.5 px-4">
+                            <div className="space-y-1 text-slate-500 font-mono text-[11px]">
+                              {vendor.email && (
+                                <div className="flex items-center gap-1 text-indigo-600">
+                                  <Mail size={10} className="text-slate-400" />
+                                  {vendor.email}
+                                </div>
+                              )}
+                              {vendor.phone && (
+                                <div className="flex items-center gap-1 text-slate-600">
+                                  <Phone size={10} className="text-slate-400" />
+                                  {vendor.phone}
+                                </div>
+                              )}
                             </div>
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-500">{vendor.gst_number || 'N/A'}</td>
-                          <td className="py-3.5 px-4 text-slate-500">{vendor.address || 'N/A'}</td>
-                          <td className="py-3.5 px-4 text-right">
+                          <td className="py-3.5 px-4 text-slate-500 max-w-[150px] truncate" title={vendor.address}>
+                            {vendor.address || 'N/A'}
+                          </td>
+                          <td className="py-3.5 px-4 text-[10px] text-slate-500 space-y-0.5 font-mono">
+                            <div>Registered: {vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}</div>
+                            {vendor.updated_at && (
+                              <div className="text-slate-400">Updated: {new Date(vendor.updated_at).toLocaleDateString()}</div>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
                             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
                               ${vendor.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
                                 'bg-rose-50 border-rose-100 text-rose-600'}`}>
                               {vendor.is_active !== false ? 'Active' : 'Inactive'}
                             </span>
                           </td>
+                          {(hasVendorPermission('update') || hasVendorPermission('delete')) && (
+                            <td className="py-3.5 px-4 text-right">
+                              <div className="flex justify-end gap-1.5">
+                                {hasVendorPermission('update') && (
+                                  <button
+                                    onClick={() => openEditVendor(vendor.id!)}
+                                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                    title="Edit Vendor Details"
+                                  >
+                                    <Edit size={12} />
+                                  </button>
+                                )}
+                                {hasVendorPermission('delete') && (
+                                  <button
+                                    onClick={() => handleVendorDelete(vendor.id!)}
+                                    className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
+                                    title="Delete Vendor"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          )}
                         </tr>
                       ))
                     )}
@@ -2103,11 +2257,11 @@ export const InventoryPage: React.FC = () => {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="fixed inset-0 m-auto w-[90%] sm:w-[440px] h-[520px] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl"
+              className="fixed inset-0 m-auto w-[90%] sm:w-[460px] h-fit max-h-[85vh] bg-white border border-slate-200 rounded-2xl p-6 z-50 overflow-y-auto text-slate-800 shadow-2xl"
             >
               <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
                 <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                  Add Vendor Partner
+                  {vendorModalMode === 'edit' ? 'Edit Vendor Partner' : 'Add Vendor Partner'}
                 </h3>
                 <button
                   onClick={() => setShowVendorModal(false)}
@@ -2129,6 +2283,33 @@ export const InventoryPage: React.FC = () => {
                     onChange={(e) => setVendorName(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-slate-500">Vendor Type</label>
+                    <select
+                      value={vendorType}
+                      onChange={(e: any) => setVendorType(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    >
+                      <option value="inventory">Inventory</option>
+                      <option value="expense">Expense</option>
+                      <option value="expenses">Expenses</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-slate-500">Service Type</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Supplies, Logistics"
+                      value={vendorServiceType}
+                      onChange={(e) => setVendorServiceType(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -2193,12 +2374,27 @@ export const InventoryPage: React.FC = () => {
                   />
                 </div>
 
+                {vendorModalMode === 'edit' && (
+                  <div className="flex items-center gap-2 py-1">
+                    <input
+                      type="checkbox"
+                      id="vendorIsActive"
+                      checked={vendorIsActive}
+                      onChange={(e) => setVendorIsActive(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                    />
+                    <label htmlFor="vendorIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
+                      Active Partner Status
+                    </label>
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={loading}
                   className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 >
-                  {loading ? 'Saving...' : 'Register Vendor Profile'}
+                  {loading ? 'Saving...' : (vendorModalMode === 'edit' ? 'Update Vendor Profile' : 'Register Vendor Profile')}
                 </button>
               </form>
             </motion.div>

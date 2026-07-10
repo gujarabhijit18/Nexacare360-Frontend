@@ -959,13 +959,18 @@ export function BedAllocationPage() {
   // --- FILTERS & HIERARCHY TREE LOGIC ---
   const filteredFloors = useMemo(() => {
     return floors.map(f => {
+      const floorMatchesQuery = searchQuery.trim()
+        ? f.name.toLowerCase().includes(searchQuery.toLowerCase().trim()) ||
+          f.type.toLowerCase().includes(searchQuery.toLowerCase().trim())
+        : false;
+
       const matchedRooms = f.rooms.map(r => {
         const matchedBeds = r.beds.filter(b => {
           // Status filter
           if (statusFilter !== 'All' && b.status !== statusFilter) return false;
           
           // Search query match (patient name, patient id, bed ID)
-          if (searchQuery.trim()) {
+          if (searchQuery.trim() && !floorMatchesQuery) {
             const query = searchQuery.toLowerCase().trim();
             const matchesPatient = b.patient?.name.toLowerCase().includes(query) || b.patient?.id.toLowerCase().includes(query);
             const matchesBed = b.name.toLowerCase().includes(query) || b.id.toLowerCase().includes(query);
@@ -978,7 +983,7 @@ export function BedAllocationPage() {
         if (roomTypeFilter !== 'All' && r.type !== roomTypeFilter) return null;
 
         // Search query match on room metadata
-        if (searchQuery.trim() && matchedBeds.length === 0) {
+        if (searchQuery.trim() && !floorMatchesQuery && matchedBeds.length === 0) {
           const query = searchQuery.toLowerCase().trim();
           const matchesRoom = r.number.toLowerCase().includes(query) || r.name.toLowerCase().includes(query) || r.type.toLowerCase().includes(query);
           if (!matchesRoom) return null;
@@ -990,9 +995,10 @@ export function BedAllocationPage() {
       return { ...f, rooms: matchedRooms };
     }).filter(f => {
       // Only show floor if it matches search or has visible rooms
-      if (searchQuery.trim() && f.rooms.length === 0) {
+      if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
-        return f.name.toLowerCase().includes(query) || f.type.toLowerCase().includes(query);
+        const floorMatches = f.name.toLowerCase().includes(query) || f.type.toLowerCase().includes(query);
+        return floorMatches || f.rooms.length > 0;
       }
       return f.rooms.length > 0 || roomTypeFilter === 'All';
     });
@@ -1035,12 +1041,12 @@ export function BedAllocationPage() {
     let occ = 0;
     floors.forEach((f) => {
       f.rooms.forEach((r) => {
-        if (r.type === 'ICU') {
-          r.beds.forEach((b) => {
+        r.beds.forEach((b) => {
+          if (b.type === 'ICU') {
             total++;
             if (b.status === 'Occupied') occ++;
-          });
-        }
+          }
+        });
       });
     });
     return [
@@ -1386,6 +1392,12 @@ export function BedAllocationPage() {
               <div className="flex justify-between text-xs font-bold text-slate-500">
                 <span>ICU Available Beds:</span>
                 <span className="text-emerald-600">{icuBedsStats[1].value} Beds</span>
+              </div>
+              <div className="flex justify-between text-xs font-bold text-slate-500 border-t border-slate-100 pt-2">
+                <span>Total ICU Beds:</span>
+                <span className="text-indigo-600">
+                  {icuAnalytics ? icuAnalytics.total_icu_beds : icuBedsStats[0].value + icuBedsStats[1].value} Beds
+                </span>
               </div>
             </div>
           </div>

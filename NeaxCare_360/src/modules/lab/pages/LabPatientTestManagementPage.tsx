@@ -288,7 +288,7 @@ export function LabPatientTestManagementPage() {
               >
                 <option className="bg-[#0b0f19]" value="new">-- Register New Patient --</option>
                 {patients.map(p => (
-                  <option key={p.id} className="bg-[#0b0f19]" value={p.id}>{p.name} ({p.id})</option>
+                  <option key={p.id} className="bg-[#0b0f19]" value={p.id}>{p.name}</option>
                 ))}
               </select>
             </div>

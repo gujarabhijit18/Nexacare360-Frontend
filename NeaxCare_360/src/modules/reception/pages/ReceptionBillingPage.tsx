@@ -31,7 +31,7 @@ export function ReceptionBillingPage() {
   const [doctors, setDoctors] = useState<any[]>([]);
 
   useEffect(() => {
-    fetchDoctors().then(setDoctors).catch(() => {});
+    fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
   const [statusFilter, setStatusFilter] = useState('All');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function ReceptionBillingPage() {
   const [genPatientId, setGenPatientId] = useState('');
   const [genAppointmentId, setGenAppointmentId] = useState('');
   const [genFee, setGenFee] = useState('500');
-  const [genTax, setGenTax] = useState('0');
+  const [genTax, setGenTax] = useState('18');
   const [genDiscount, setGenDiscount] = useState('0');
 
   const handlePatientChange = (patientId: string) => {
@@ -168,15 +168,29 @@ export function ReceptionBillingPage() {
       setError('Patient selection and consultation fee are required.');
       return;
     }
+
+    // Check if the patient already has an active bill in the system
+    const hasActiveBill = bills.some(
+      (b) =>
+        (b.patientId === genPatientId.trim() ||
+          (b.patientName && b.patientName !== 'Unknown Patient' && b.patientName.toLowerCase() === genPatientName.trim().toLowerCase())) &&
+        (b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial')
+    );
+
+    if (hasActiveBill) {
+      alert('This patient already has an active bill.');
+      setError('This patient already has an active bill.');
+      return;
+    }
     const fee = Number(genFee);
     if (Number.isNaN(fee) || fee <= 0) {
       setError('Consultation fee must be a positive number.');
       return;
     }
-    const tax = Number(genTax) || 0;
+    const gstRate = Number(genTax) || 0;
     const discount = Number(genDiscount) || 0;
-    if (Number.isNaN(tax) || tax < 0) {
-      setError('Tax must be a non-negative number.');
+    if (Number.isNaN(gstRate) || gstRate < 0) {
+      setError('GST Rate must be a non-negative number.');
       return;
     }
     if (Number.isNaN(discount) || discount < 0) {
@@ -190,7 +204,7 @@ export function ReceptionBillingPage() {
         patientName: genPatientName.trim(),
         appointmentId: genAppointmentId.trim() || undefined,
         consultationFee: fee,
-        tax,
+        tax: gstRate,
         discount,
       });
       if (created) {
@@ -201,7 +215,7 @@ export function ReceptionBillingPage() {
         setGenPatientId('');
         setGenAppointmentId('');
         setGenFee('500');
-        setGenTax('0');
+        setGenTax('18');
         setGenDiscount('0');
         await loadBills();
       }
@@ -429,7 +443,7 @@ export function ReceptionBillingPage() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Tax (Rs.)</label>
+                  <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">GST Rate (%)</label>
                   <input
                     type="number"
                     min={0}

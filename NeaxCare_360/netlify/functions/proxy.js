@@ -1,6 +1,6 @@
 // netlify/functions/proxy.js
 
-exports.handler = async function (event, context) {
+export const handler = async function (event, context) {
   // Extract the relative subpath after the function route prefix
   let subpath = '';
   if (event.path.includes('/.netlify/functions/proxy/')) {

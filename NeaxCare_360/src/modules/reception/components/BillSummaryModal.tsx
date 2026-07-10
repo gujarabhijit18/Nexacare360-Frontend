@@ -20,7 +20,8 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
   );
 
   const cleanPatientName = bill ? bill.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : '';
-  const taxAmount = bill?.tax || (taxCharge ? taxCharge.amount : 0);
+  const gstRate = bill?.tax ?? 0;
+  const taxAmount = bill ? (bill.consultationFee * gstRate) / 100 : (taxCharge ? taxCharge.amount : 0);
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
 
   return (
@@ -75,7 +76,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                 </div>
               )}
               <div className="flex justify-between pt-1 border-t border-white/10">
-                <span>Tax</span>
+                <span>Tax ({gstRate}%)</span>
                 <span className="text-white font-semibold">Rs. {taxAmount.toLocaleString()}</span>
               </div>
               <div className="flex justify-between pt-1 border-t border-white/10">
