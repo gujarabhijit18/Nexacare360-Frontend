@@ -697,7 +697,7 @@ export function StaffManagementPage() {
                       <td className="p-4 font-mono font-bold text-slate-500">{staff.staff_code}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-3">
-                          <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
+                           <div className="h-8 w-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs shrink-0 border border-emerald-100">
                             {getInitials(staff.full_name)}
                           </div>
                           <div>
