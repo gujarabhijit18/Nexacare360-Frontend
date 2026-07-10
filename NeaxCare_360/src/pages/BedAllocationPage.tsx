@@ -91,7 +91,7 @@ export interface PatientInfo {
 }
 
 export type BedStatus = 'Available' | 'Occupied' | 'Reserved' | 'Cleaning' | 'Maintenance';
-export type BedType = 'Standard' | 'ICU' | 'Ventilator' | 'Pediatric' | 'Emergency' | 'General';
+export type BedType = 'General' | 'ICU' | 'Ventilator' | 'Deluxe';
 export type RoomType = 'General' | 'ICU' | 'Emergency' | 'Deluxe' | 'Private' | 'Semi-Private';
 
 export interface Bed {
@@ -148,7 +148,7 @@ const generateBedsForRoom = (roomNumber: string, bedCount: number, roomType: Roo
   Array.from({ length: bedCount }).map((_, idx) => ({
     id: `bed-${roomNumber}-${String.fromCharCode(65 + idx)}1`,
     name: `Bed ${String.fromCharCode(65 + idx)}${idx + 1}`,
-    type: roomType === 'ICU' ? 'ICU' : 'Standard',
+    type: roomType === 'ICU' ? 'ICU' : 'General',
     status: 'Available' as BedStatus
   }));
 
@@ -209,8 +209,8 @@ function normalizeBedStatus(status?: string): BedStatus {
 }
 
 function normalizeBedType(type?: string): BedType {
-  const valid: BedType[] = ['Standard', 'ICU', 'Ventilator', 'Pediatric', 'Emergency', 'General'];
-  return valid.includes(type as BedType) ? (type as BedType) : 'Standard';
+  const valid: BedType[] = ['General', 'ICU', 'Ventilator', 'Deluxe'];
+  return valid.includes(type as BedType) ? (type as BedType) : 'General';
 }
 
 function normalizeRoomType(type?: string): RoomType {
@@ -510,7 +510,7 @@ export function BedAllocationPage() {
 
   // Bed Fields
   const [bedName, setBedName] = useState('');
-  const [bedType, setBedType] = useState<BedType>('Standard');
+  const [bedType, setBedType] = useState<BedType>('General');
   const [bedStatus, setBedStatus] = useState<BedStatus>('Available');
   const [bedHasAssignedPatient, setBedHasAssignedPatient] = useState(false);
 
@@ -735,7 +735,7 @@ export function BedAllocationPage() {
   const openBedModal = (mode: 'add' | 'edit', floorId: string, roomId: string, bedId?: string) => {
     if (mode === 'add') {
       setBedName('');
-      setBedType('Standard');
+      setBedType('General');
       setBedStatus('Available');
       setBedHasAssignedPatient(false);
       setBedModal({ open: true, mode, floorId, roomId });
@@ -2247,11 +2247,10 @@ export function BedAllocationPage() {
                     onChange={(e) => setBedType(e.target.value as BedType)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
                   >
-                    <option value="Standard">Standard</option>
+                    <option value="General">General</option>
                     <option value="ICU">ICU</option>
                     <option value="Ventilator">Ventilator</option>
-                    <option value="Pediatric">Pediatric</option>
-                    <option value="Emergency">Emergency</option>
+                    <option value="Deluxe">Deluxe</option>
                   </select>
                 </div>
                 <div>

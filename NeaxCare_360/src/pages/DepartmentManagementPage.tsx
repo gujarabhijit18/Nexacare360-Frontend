@@ -670,6 +670,7 @@ export function DepartmentManagementPage() {
                   placeholder="e.g. Oncology, Nephrology..."
                   value={deptNameInput}
                   onChange={(e) => setDeptNameInput(e.target.value)}
+                  maxLength={15}
                   className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100"
                   required
                 />

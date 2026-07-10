@@ -58,6 +58,7 @@ export interface CreateDoctorPayload {
   phone: string;
   email: string;
   department: string;
+  department_id?: number;
   consultation_fee?: number;
   license_number?: string;
   availability_status: AvailabilityStatus;
