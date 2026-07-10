@@ -8,6 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { Pagination } from '@/components/ui/Pagination';
 import {
   listDepartmentsApi,
@@ -44,6 +52,12 @@ function formatDateTime(iso?: string) {
   }
 }
 
+function getDepartmentCode(dept?: Partial<Department> | null) {
+  if (!dept) return '';
+  const departmentCode = (dept as Department & { department_code?: string }).department_code;
+  return String(departmentCode ?? dept.department_id ?? '').trim();
+}
+
 
 export function DepartmentManagementPage() {
   const pageBg = 'bg-violet-50';
@@ -51,6 +65,15 @@ export function DepartmentManagementPage() {
   const pageSubtitle = 'Admin Portal • Manage hospital departments and clinical units';
 
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
+  const [departmentCodes, setDepartmentCodes] = useState<Record<string, string>>(() => {
+    if (typeof window === 'undefined') return {};
+    try {
+      const raw = window.localStorage.getItem('department-code-map');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
   const [allDoctors, setAllDoctors] = useState<any[]>([]);
   const [allStaff, setAllStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -92,6 +115,11 @@ export function DepartmentManagementPage() {
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem('department-code-map', JSON.stringify(departmentCodes));
+  }, [departmentCodes]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
@@ -143,15 +171,32 @@ export function DepartmentManagementPage() {
     fetchDepartments();
   }, [fetchDepartments]);
 
+  const getDisplayDepartmentCode = useCallback((dept?: Partial<Department> | null) => {
+    if (!dept) return '';
+    const apiCode = (dept as Department & { department_code?: string }).department_code;
+    const mappedCode =
+      dept.department_id != null ? departmentCodes[String(dept.department_id)] : undefined;
+    return String(apiCode ?? mappedCode ?? getDepartmentCode(dept)).trim();
+  }, [departmentCodes]);
+
+  const saveDepartmentCode = useCallback((departmentId: number | string, code: string) => {
+    const normalizedCode = code.trim();
+    if (!normalizedCode) return;
+    setDepartmentCodes((prev) => ({
+      ...prev,
+      [String(departmentId)]: normalizedCode,
+    }));
+  }, []);
+
   const filteredDepartments = useMemo(() => {
     if (!debouncedSearch.trim()) return allDepartments;
     const q = debouncedSearch.toLowerCase().trim();
     return allDepartments.filter(
       (dept) =>
         dept.department_name.toLowerCase().includes(q) ||
-        String(dept.department_id).includes(q)
+        getDisplayDepartmentCode(dept).toLowerCase().includes(q)
     );
-  }, [allDepartments, debouncedSearch]);
+  }, [allDepartments, debouncedSearch, getDisplayDepartmentCode]);
 
   const paginatedDepartments = useMemo(() => {
     const total = filteredDepartments.length;
@@ -193,7 +238,7 @@ export function DepartmentManagementPage() {
   const openEditDeptModal = async (dept: Department) => {
     setDeptModalMode('edit');
     setEditingDeptId(dept.department_id);
-    setDeptIdInput(String(dept.department_id));
+    setDeptIdInput(getDisplayDepartmentCode(dept));
     setDeptNameInput(dept.department_name);
     setShowDeptModal(true);
 
@@ -201,7 +246,7 @@ export function DepartmentManagementPage() {
       const res = await getDepartmentByIdApi(dept.department_id);
       if (res?.data) {
         setEditingDeptId(res.data.department_id);
-        setDeptIdInput(String(res.data.department_id));
+        setDeptIdInput(getDisplayDepartmentCode(res.data));
         setDeptNameInput(res.data.department_name);
       }
     } catch (err) {
@@ -213,22 +258,41 @@ export function DepartmentManagementPage() {
     e.preventDefault();
     if (!deptNameInput || !deptIdInput) return;
 
-    if (deptModalMode === 'add') {
-      if (allDepartments.some((d) => String(d.department_id).toLowerCase() === deptIdInput.toLowerCase())) {
-        alert('Department ID already exists. Please use a unique ID.');
+    const trimmedDeptCode = deptIdInput.trim();
+    const trimmedDeptName = deptNameInput.trim();
+    const normalizedCurrentCode = trimmedDeptCode.toLowerCase();
+
+    if (
+      allDepartments.some(
+        (d) =>
+          getDisplayDepartmentCode(d).toLowerCase() === normalizedCurrentCode &&
+          (deptModalMode === 'add' || d.department_id !== editingDeptId)
+      )
+    ) {
+        alert('Department Code already exists. Please use a unique code.');
         return;
-      }
     }
 
     setSubmitting(true);
     try {
       if (deptModalMode === 'add') {
-        const res = await createDepartmentApi({ department_name: deptNameInput.trim() });
+        const res = await createDepartmentApi({
+          department_code: trimmedDeptCode,
+          department_name: trimmedDeptName,
+        } as any);
+        if (res?.data?.department_id != null) {
+          saveDepartmentCode(res.data.department_id, trimmedDeptCode);
+        }
         showToast(res?.message ?? 'Department created successfully', 'success');
       } else if (editingDeptId != null) {
         const res = await updateDepartmentApi(editingDeptId, {
-          department_name: deptNameInput.trim(),
-        });
+          department_code: trimmedDeptCode,
+          department_name: trimmedDeptName,
+        } as any);
+        saveDepartmentCode(editingDeptId, trimmedDeptCode);
+        if (res?.data?.department_id != null) {
+          saveDepartmentCode(res.data.department_id, trimmedDeptCode);
+        }
         showToast(res?.message ?? 'Department updated successfully', 'success');
       }
       setShowDeptModal(false);
@@ -357,7 +421,7 @@ export function DepartmentManagementPage() {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <Input
               className="pl-10 bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400"
-              placeholder="Search by department ID or name..."
+              placeholder="Search by department code or name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -374,7 +438,8 @@ export function DepartmentManagementPage() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                <th className="p-4">Dept ID (PK)</th>
+                <th className="p-4">Sr No</th>
+                <th className="p-4">Department Code</th>
                 <th className="p-4">Department Name</th>
                 <th className="p-4">Created At</th>
                 <th className="p-4">Updated At</th>
@@ -385,7 +450,7 @@ export function DepartmentManagementPage() {
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400">
+                  <td colSpan={7} className="p-8 text-center text-slate-400">
                     <span className="inline-flex items-center gap-2">
                       <Loader2 size={16} className="animate-spin" /> Loading departments...
                     </span>
@@ -393,22 +458,24 @@ export function DepartmentManagementPage() {
                 </tr>
               ) : paginatedDepartments.items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-8 text-center text-slate-400 italic">
+                  <td colSpan={7} className="p-8 text-center text-slate-400 italic">
                     {debouncedSearch.trim()
                       ? 'No departments match your search.'
                       : 'No departments found.'}
                   </td>
                 </tr>
               ) : (
-                paginatedDepartments.items.map((dept) => {
+                paginatedDepartments.items.map((dept, index) => {
                   const staffCount = getStaffCountForDepartment(dept.department_id);
+                  const serialNumber = (paginatedDepartments.page - 1) * pagination.size + index + 1;
                   return (
                     <tr
                       key={dept.department_id}
                       className="hover:bg-slate-50/50 transition-colors cursor-pointer"
                       onClick={() => openViewDept(dept)}
                     >
-                      <td className="p-4 font-mono text-cyan-600 font-bold">{dept.department_id}</td>
+                      <td className="p-4 font-semibold text-slate-700">{serialNumber}</td>
+                      <td className="p-4 font-mono text-cyan-600 font-bold">{getDisplayDepartmentCode(dept)}</td>
                       <td className="p-4 font-semibold text-slate-900">{dept.department_name}</td>
                       <td className="p-4 text-slate-500">{formatDateTime(dept.created_at)}</td>
                       <td className="p-4 text-slate-500">{formatDateTime(dept.updated_at)}</td>
@@ -471,220 +538,174 @@ export function DepartmentManagementPage() {
         </div>
       </div>
 
-      <AnimatePresence>
-        {selectedDeptId != null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex justify-end"
-          >
-            <div
-              className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
-              onClick={() => {
-                setSelectedDeptId(null);
-                setDeptDetail(null);
-              }}
-            />
-            <motion.div
-              initial={{ x: 450 }}
-              animate={{ x: 0 }}
-              exit={{ x: 450 }}
-              className="relative w-full max-w-md h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-6 text-slate-800"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-base text-slate-900">Department Details</h3>
-                <div className="flex gap-2">
-                  {selectedDept && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEditDeptModal(selectedDept)}
-                        className="border-slate-200 hover:bg-slate-50 text-slate-700"
-                      >
-                        <Edit2 size={12} className="mr-1" /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => requestDeptDelete(selectedDept.department_id)}
-                        className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
-                      >
-                        <Trash2 size={12} className="mr-1" /> Delete
-                      </Button>
-                    </>
-                  )}
-                  <button
-                    onClick={() => {
-                      setSelectedDeptId(null);
-                      setDeptDetail(null);
-                    }}
-                    className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition"
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
-
-              {drawerLoading ? (
-                <div className="flex justify-center py-12 gap-2 text-slate-400">
-                  <Loader2 className="animate-spin" size={20} />
-                  <span className="text-sm">Loading department...</span>
-                </div>
-              ) : selectedDept ? (
+      <Sheet open={selectedDeptId != null} onOpenChange={(open) => { if (!open) { setSelectedDeptId(null); setDeptDetail(null); } }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Department Details</SheetTitle>
+            <div className="flex items-center gap-2">
+              {selectedDept && (
                 <>
-                  <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                    <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-slate-200 shadow-sm">
-                      <Building size={24} />
-                    </div>
-                    <div>
-                      <h2 className="text-lg font-bold text-slate-900 leading-tight">
-                        {selectedDept.department_name}
-                      </h2>
-                      <p className="text-xs text-slate-400 mt-0.5 font-mono">
-                        ID: {selectedDept.department_id}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Department Information
-                    </h4>
-                    <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Department ID (PK):</span>
-                        <span className="font-mono font-bold text-cyan-600">
-                          {selectedDept.department_id}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Department Name:</span>
-                        <span className="font-semibold text-slate-800">
-                          {selectedDept.department_name}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Created At:</span>
-                        <span className="font-semibold text-slate-800">
-                          {formatDateTime(selectedDept.created_at)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Updated At:</span>
-                        <span className="font-semibold text-slate-800">
-                          {formatDateTime(selectedDept.updated_at)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center">
-                        <span className="text-slate-500">Linked Clinicians:</span>
-                        {getStaffCountForDepartment(selectedDept.department_id) === 0 ? (
-                          <span className="text-xs font-semibold text-slate-400 italic">
-                            No Staff Assigned
-                          </span>
-                        ) : (
-                          <Badge variant="secondary">
-                            {getStaffCountForDepartment(selectedDept.department_id)} staff
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEditDeptModal(selectedDept)}
+                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
+                  >
+                    <Edit2 size={12} className="mr-1" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => requestDeptDelete(selectedDept.department_id)}
+                    className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200"
+                  >
+                    <Trash2 size={12} className="mr-1" /> Delete
+                  </Button>
                 </>
-              ) : null}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              )}
+              <SheetCloseButton />
+            </div>
+          </SheetHeader>
 
-      <AnimatePresence>
-        {showDeptModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-            onClick={() => setShowDeptModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.95 }}
-              animate={{ scale: 1 }}
-              exit={{ scale: 0.95 }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm bg-white dark:bg-[#0b0f19] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-6"
-            >
-              <div className="flex justify-between items-center border-b border-slate-100 dark:border-white/10 pb-3">
-                <h3 className="font-bold text-base text-slate-950 dark:text-white">
-                  {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
-                </h3>
-                <button
-                  onClick={() => setShowDeptModal(false)}
-                  className="p-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition"
-                >
-                  <X size={18} />
-                </button>
+          <SheetBody>
+            {drawerLoading ? (
+              <div className="flex justify-center py-12 gap-2 text-slate-400">
+                <Loader2 className="animate-spin" size={20} />
+                <span className="text-sm">Loading department...</span>
+              </div>
+            ) : selectedDept ? (
+              <div className="flex flex-col gap-6 text-slate-800">
+                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                  <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-slate-200 shadow-sm">
+                    <Building size={24} />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 leading-tight">
+                      {selectedDept.department_name}
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5 font-mono">
+                      Department Code: {getDisplayDepartmentCode(selectedDept)}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Department Information
+                  </h4>
+                  <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Department Code:</span>
+                      <span className="font-mono font-bold text-cyan-600">
+                        {getDisplayDepartmentCode(selectedDept)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Department Name:</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedDept.department_name}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Created At:</span>
+                      <span className="font-semibold text-slate-800">
+                        {formatDateTime(selectedDept.created_at)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Updated At:</span>
+                      <span className="font-semibold text-slate-800">
+                        {formatDateTime(selectedDept.updated_at)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Linked Clinicians:</span>
+                      {getStaffCountForDepartment(selectedDept.department_id) === 0 ? (
+                        <span className="text-xs font-semibold text-slate-400 italic">
+                          No Staff Assigned
+                        </span>
+                      ) : (
+                        <Badge variant="secondary">
+                          {getStaffCountForDepartment(selectedDept.department_id)} staff
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={showDeptModal} onOpenChange={(open) => { if (!open) setShowDeptModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              {deptModalMode === 'add' ? 'Add Department' : 'Edit Department'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            <form onSubmit={handleDeptSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-500">
+                  Department Code
+                </label>
+                <Input
+                  placeholder="e.g. DEP-108"
+                  value={deptIdInput}
+                  onChange={(e) => setDeptIdInput(e.target.value)}
+                  className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40"
+                  required
+                />
               </div>
 
-              <form onSubmit={handleDeptSubmit} className="space-y-4 pt-4">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    Department ID (department_id PK)
-                  </label>
-                  <Input
-                    placeholder="e.g. DEP-108"
-                    value={deptIdInput}
-                    onChange={(e) => setDeptIdInput(e.target.value)}
-                    disabled={deptModalMode === 'edit'}
-                    className="h-10 text-xs font-medium bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:opacity-100"
-                    required
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-500">
+                  Department Name
+                </label>
+                <Input
+                  placeholder="e.g. Oncology, Nephrology..."
+                  value={deptNameInput}
+                  onChange={(e) => setDeptNameInput(e.target.value)}
+                  maxLength={15}
+                  className="h-10 text-xs font-medium bg-white border-slate-200 text-slate-800 placeholder:text-slate-400 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 disabled:opacity-100"
+                  required
+                />
+              </div>
 
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    Department Name
-                  </label>
-                  <Input
-                    placeholder="e.g. Oncology, Nephrology..."
-                    value={deptNameInput}
-                    onChange={(e) => setDeptNameInput(e.target.value)}
-                    className="h-10 text-xs font-medium bg-white dark:bg-[#0b0f19] border-slate-200 dark:border-white/10 text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:ring-cyan-500/40 disabled:cursor-not-allowed disabled:bg-slate-100 dark:disabled:bg-white/5 disabled:text-slate-500 dark:disabled:text-slate-400 disabled:opacity-100"
-                    required
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/10">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowDeptModal(false)}
-                    className="border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 bg-white dark:bg-transparent hover:bg-slate-50 dark:hover:bg-white/5"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={submitting}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    {submitting ? (
-                      <span className="inline-flex items-center gap-1.5">
-                        <Loader2 size={14} className="animate-spin" />
-                        Saving...
-                      </span>
-                    ) : deptModalMode === 'add' ? (
-                      'Create'
-                    ) : (
-                      'Save Changes'
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowDeptModal(false)}
+                  className="border-slate-200 text-slate-700 bg-white hover:bg-slate-50"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                >
+                  {submitting ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 size={14} className="animate-spin" />
+                      Saving...
+                    </span>
+                  ) : deptModalMode === 'add' ? (
+                    'Create'
+                  ) : (
+                    'Save Changes'
+                  )}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       <AnimatePresence>
         {toast && (

@@ -1,7 +1,8 @@
-import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import type { Medicine } from '../types';
 import { getApiErrorMessage } from '@/api/api';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 interface MedicineFormModalProps {
   open: boolean;
@@ -47,8 +48,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       return () => clearTimeout(timer);
     }
   }, [localError]);
-
-  if (!open) return null;
 
   const todayStr = (() => {
     const today = new Date();
@@ -152,18 +151,16 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   };
 
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
-      <div className="fixed inset-0 m-auto w-[92%] sm:w-[540px] h-fit max-h-[90vh] overflow-y-auto z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold uppercase tracking-wider text-white">
+    <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
+      <SheetContent className="bg-[#0b0f19] border-white/10">
+        <SheetHeader className="border-white/10">
+          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-white">
             {initialValue ? 'Edit Medicine' : 'Add Medicine'}
-          </h3>
-          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-white/5 text-slate-300">
-            <X size={16} />
-          </button>
-        </div>
-        <form
+          </SheetTitle>
+          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+        </SheetHeader>
+        <SheetBody>
+          <form
           onSubmit={async (e) => {
             e.preventDefault();
             setLocalError(null);
@@ -278,7 +275,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             {saving ? 'Saving Medicine' : 'Save Medicine'}
           </button>
         </form>
-      </div>
-    </>
+      </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }

@@ -1,11 +1,11 @@
 import { useState, useMemo } from 'react';
-import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, X, RefreshCw, Layers } from 'lucide-react';
+import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 const isScanOrRay = (type: string) => {
   if (!type) return false;
@@ -238,26 +238,17 @@ export function LabSampleCollectionPage() {
       </GlassCard>
 
       {/* Record Collection Modal */}
-      <AnimatePresence>
-        {showCollectModal && selectedSample && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <FlaskConical className="text-cyan-400" size={16} />
-                  Record Sample Collection
-                </span>
-                <button onClick={() => setShowCollectModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleCollect} className="p-5 space-y-4 text-xs">
+      <Sheet open={showCollectModal && !!selectedSample} onOpenChange={(val) => { if (!val) setShowCollectModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <FlaskConical className="text-cyan-400" size={16} />
+              Record Sample Collection
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleCollect} className="space-y-4 text-xs">
                 <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
                   <div className="text-[10px] text-slate-400 font-semibold uppercase">Patient</div>
                   <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
@@ -319,7 +310,7 @@ export function LabSampleCollectionPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 flex justify-end gap-2 text-xs">
+                <div className="flex justify-end gap-2 pt-4 text-xs">
                   <Button variant="outline" size="sm" type="button" onClick={() => setShowCollectModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
                     Cancel
                   </Button>
@@ -328,69 +319,62 @@ export function LabSampleCollectionPage() {
                   </Button>
                 </div>
               </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
 
       {/* Vial Barcode Sticker Modal */}
-      <AnimatePresence>
-        {showLabelModal && selectedSample && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <Printer className="text-cyan-400" size={16} />
-                  Print Barcode Sticker
-                </span>
-                <button onClick={() => setShowLabelModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
-
-              {/* Barcode label visual sticker */}
-              <div className="p-4 bg-white flex justify-center">
-                <div className="w-[240px] border-2 border-slate-900 p-3 bg-white text-slate-900 font-mono text-[9px] rounded shadow-sm leading-tight select-none">
-                  <div className="flex justify-between font-bold border-b border-slate-400 pb-1 mb-1.5 text-[10px]">
-                    <span>{selectedSample.sampleType.toUpperCase()}</span>
-                    <span>{selectedSample.id}</span>
-                  </div>
-                  <div><span className="font-bold">PATIENT:</span> {selectedSample.patientName}</div>
-                  <div><span className="font-bold">ORDER ID:</span> {selectedSample.orderId}</div>
-                  <div><span className="font-bold">COLLECTED:</span> {selectedSample.collectionDate || new Date().toISOString().split('T')[0]} {selectedSample.collectionTime || '08:30'}</div>
-                  <div><span className="font-bold">BY:</span> {selectedSample.collectedBy || 'Sarah Jenkins'}</div>
-                  
-                  {/* barcode graphic lines */}
-                  <div className="mt-3 pt-2 border-t border-slate-200 flex flex-col items-center gap-1">
-                    <div className="h-6 w-full bg-slate-950 flex gap-[1.5px] items-stretch px-1">
-                      {Array.from({ length: 42 }).map((_, i) => (
-                        <div key={i} className="bg-white flex-1" style={{ opacity: i % 3 === 0 || i % 7 === 0 ? 0 : 1 }} />
-                      ))}
+      <Sheet open={showLabelModal && !!selectedSample} onOpenChange={(val) => { if (!val) setShowLabelModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <Printer className="text-cyan-400" size={16} />
+              Print Barcode Sticker
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedSample && (
+              <>
+                {/* Barcode label visual sticker */}
+                <div className="p-4 bg-white flex justify-center rounded-lg border border-slate-200 mb-4">
+                  <div className="w-[240px] border-2 border-slate-900 p-3 bg-white text-slate-900 font-mono text-[9px] rounded shadow-sm leading-tight select-none">
+                    <div className="flex justify-between font-bold border-b border-slate-400 pb-1 mb-1.5 text-[10px]">
+                      <span>{selectedSample.sampleType.toUpperCase()}</span>
+                      <span>{selectedSample.id}</span>
                     </div>
-                    <span className="text-[7px] text-slate-500 font-bold">{selectedSample.id}</span>
+                    <div><span className="font-bold">PATIENT:</span> {selectedSample.patientName}</div>
+                    <div><span className="font-bold">ORDER ID:</span> {selectedSample.orderId}</div>
+                    <div><span className="font-bold">COLLECTED:</span> {selectedSample.collectionDate || new Date().toISOString().split('T')[0]} {selectedSample.collectionTime || '08:30'}</div>
+                    <div><span className="font-bold">BY:</span> {selectedSample.collectedBy || 'Sarah Jenkins'}</div>
+                    
+                    {/* barcode graphic lines */}
+                    <div className="mt-3 pt-2 border-t border-slate-200 flex flex-col items-center gap-1">
+                      <div className="h-6 w-full bg-slate-950 flex gap-[1.5px] items-stretch px-1">
+                        {Array.from({ length: 42 }).map((_, i) => (
+                          <div key={i} className="bg-white flex-1" style={{ opacity: i % 3 === 0 || i % 7 === 0 ? 0 : 1 }} />
+                        ))}
+                      </div>
+                      <span className="text-[7px] text-slate-500 font-bold">{selectedSample.id}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
-                <Button variant="outline" size="sm" onClick={() => setShowLabelModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
-                  Close
-                </Button>
-                <Button size="sm" onClick={() => {
-                  window.print();
-                }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                  Print Sticker
-                </Button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+                <div className="flex justify-end gap-2 text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setShowLabelModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                    Close
+                  </Button>
+                  <Button size="sm" onClick={() => {
+                    window.print();
+                  }} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                    Print Sticker
+                  </Button>
+                </div>
+              </>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Toast Notification */}
       {toast && (

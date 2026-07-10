@@ -1,6 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import type { BillSummaryDetail } from '../types';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 interface BillSummaryModalProps {
   open: boolean;
@@ -10,8 +11,6 @@ interface BillSummaryModalProps {
 }
 
 export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryModalProps) {
-  if (!open) return null;
-
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -24,19 +23,16 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
 
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
-      <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[520px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+    <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
+      <SheetContent className="bg-[#0b0f19] border-white/10">
+        <SheetHeader className="border-white/10">
+          <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">
             Bill Summary {bill && `#${bill.billNumber || bill.billId}`}
-          </h3>
-          <button type="button" onClick={onClose} className="p-1 rounded hover:bg-white/5 text-slate-300 text-xs">
-            Close
-          </button>
-        </div>
-
-        {loading ? (
+          </SheetTitle>
+          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+        </SheetHeader>
+        <SheetBody>
+          {loading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
           </div>
@@ -100,7 +96,8 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
         ) : (
           <p className="text-center text-slate-500 py-8">Bill details unavailable.</p>
         )}
-      </div>
-    </>
+      </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }
