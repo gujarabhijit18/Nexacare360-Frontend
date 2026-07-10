@@ -154,47 +154,51 @@ export function HospitalAdminDashboard() {
       )}
 
       {!loading && !error && dashboard && (
-        <BentoGrid>
-          {metrics.map((metric) => (
-            <BentoCell key={metric.title}>
-              <AdminKpiStatCard {...metric} />
-            </BentoCell>
-          ))}
+        <div className="space-y-6">
+          {/* KPI Cards in 1 row of 5 columns */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+            {metrics.map((metric) => (
+              <AdminKpiStatCard key={metric.title} {...metric} />
+            ))}
+          </div>
 
-          <BentoCell span={2}>
-            <GlassCard className="h-full" hover={false}>
-              <div className="flex items-center gap-2 mb-4">
-                <div className="p-2 rounded-lg border text-blue-600 bg-blue-50 border-blue-200">
-                  <Building2 size={18} />
+          {/* Department Statistics below it */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+            <div className="lg:col-span-2">
+              <GlassCard hover={false}>
+                <div className="flex items-center gap-2 mb-4">
+                  <div className="p-2 rounded-lg border text-blue-600 bg-blue-50 border-blue-200">
+                    <Building2 size={18} />
+                  </div>
+                  <h4 className="font-bold text-sm text-white">Department Statistics</h4>
                 </div>
-                <h4 className="font-bold text-sm text-white">Department Statistics</h4>
-              </div>
 
-              {dashboard.department_statistics.length === 0 ? (
-                <p className="text-sm text-slate-400">No department data available.</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-white/10 text-left text-slate-400">
-                        <th className="py-2 pr-4 font-medium">Department</th>
-                        <th className="py-2 font-medium">Count</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dashboard.department_statistics.map((item, index) => (
-                        <tr key={index} className="border-b border-white/5">
-                          <td className="py-3 pr-4 text-white">{getDepartmentLabel(item)}</td>
-                          <td className="py-3 text-cyan-400 font-semibold">{getDepartmentValue(item)}</td>
+                {dashboard.department_statistics.length === 0 ? (
+                  <p className="text-sm text-slate-400">No department data available.</p>
+                ) : (
+                  <div className="overflow-y-auto max-h-[390px] pr-2">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 bg-[#0b0f19] z-10">
+                        <tr className="border-b border-white/10 text-left text-slate-400">
+                          <th className="py-2 pr-4 font-medium bg-[#0b0f19]">Department</th>
+                          <th className="py-2 font-medium bg-[#0b0f19]">Count</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </GlassCard>
-          </BentoCell>
-        </BentoGrid>
+                      </thead>
+                      <tbody>
+                        {dashboard.department_statistics.map((item, index) => (
+                          <tr key={index} className="border-b border-white/5">
+                            <td className="py-3 pr-4 text-white">{getDepartmentLabel(item)}</td>
+                            <td className="py-3 text-cyan-400 font-semibold">{getDepartmentValue(item)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </GlassCard>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
