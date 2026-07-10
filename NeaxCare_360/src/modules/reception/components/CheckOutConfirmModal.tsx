@@ -20,10 +20,10 @@ export function CheckOutConfirmModal({ open, visit, onConfirm, onClose, submitti
         <SheetBody>
           <div className="space-y-3 text-xs text-slate-300">
           <p>
-            Check out <span className="font-bold text-white">{visit.patientName}</span>?
+            Check out <span className="font-bold text-white">{visit?.patientName}</span>?
           </p>
           <p>
-            Appointment Number: <span className="text-white">{visit.appointmentNumber || visit.appointmentId}</span>
+            Appointment Number: <span className="text-white">{visit?.appointmentNumber || visit?.appointmentId}</span>
           </p>
           <p className="text-slate-400">
             This will mark the visit as complete and release the patient from the consultation flow.
