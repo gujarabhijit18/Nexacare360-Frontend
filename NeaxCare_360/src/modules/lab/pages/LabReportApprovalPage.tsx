@@ -206,32 +206,18 @@ export function LabReportApprovalPage() {
                 render: (row) => (
                   <div className="flex gap-2">
                     {row.status === 'Pending Approval' ? (
-                      <>
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setSelectedReport(row);
-                            setReviewerName(row.doctorName || 'Dr. Alexander Ross');
-                            setShowReviewModal(true);
-                          }}
-                          className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
-                        >
-                          <FileSignature size={10} className="mr-1" />
-                          Verify
-                        </Button>
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setEditingReport(row);
-                            setEditSummary(row.resultSummary);
-                            setShowEditModal(true);
-                          }}
-                          className="bg-amber-500 hover:bg-amber-600 text-white text-[9px] h-6 px-2.5 font-bold"
-                        >
-                          <Edit size={10} className="mr-1" />
-                          Edit
-                        </Button>
-                      </>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setSelectedReport(row);
+                          setReviewerName(row.doctorName || 'Dr. Alexander Ross');
+                          setShowReviewModal(true);
+                        }}
+                        className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
+                      >
+                        <FileSignature size={10} className="mr-1" />
+                        Verify
+                      </Button>
                     ) : (
                       <>
                         <button
