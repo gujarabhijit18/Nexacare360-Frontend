@@ -13,7 +13,6 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
   if (!open) return null;
 
   const additionalCharges = bill?.additionalCharges || [];
-  const taxCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'tax');
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
     (c) => c.description.toLowerCase() !== 'tax' && c.description.toLowerCase() !== 'discount'
@@ -21,7 +20,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
 
   const cleanPatientName = bill ? bill.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : '';
   const gstRate = bill?.tax ?? 0;
-  const taxAmount = bill ? (bill.consultationFee * gstRate) / 100 : (taxCharge ? taxCharge.amount : 0);
+  const gstAmount = bill ? (bill.consultationFee * gstRate) / 100 : 0;
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
 
   return (
@@ -76,8 +75,8 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                 </div>
               )}
               <div className="flex justify-between pt-1 border-t border-white/10">
-                <span>Tax ({gstRate}%)</span>
-                <span className="text-white font-semibold">Rs. {taxAmount.toLocaleString()}</span>
+                <span>GST ({gstRate}%)</span>
+                <span className="text-white font-semibold">Rs. {gstAmount.toLocaleString()}</span>
               </div>
               <div className="flex justify-between pt-1 border-t border-white/10">
                 <span>Discount</span>
