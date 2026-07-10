@@ -1259,8 +1259,8 @@ export function BedAllocationPage() {
         <button
           onClick={() => setActiveTab('infrastructure')}
           className={`flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'infrastructure'
-              ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
+            ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
+            : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
             }`}
         >
           <Layers className="h-4 w-4" />
@@ -1269,8 +1269,8 @@ export function BedAllocationPage() {
         <button
           onClick={() => setActiveTab('analytics')}
           className={`flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-extrabold transition-all duration-300 cursor-pointer ${activeTab === 'analytics'
-              ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
-              : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
+            ? 'bg-white text-[#5B2D6E] shadow-md scale-100'
+            : 'text-slate-500 hover:text-slate-900 hover:bg-white/40'
             }`}
         >
           <TrendingUp className="h-4 w-4" />
@@ -1417,8 +1417,8 @@ export function BedAllocationPage() {
               {logs.map((log) => (
                 <div key={log.id} className="flex gap-4 items-start border-b border-slate-50 pb-3 hover:bg-slate-50/50 p-2 rounded-xl transition-colors duration-150">
                   <div className={`p-2 rounded-xl shrink-0 ${log.type === 'allocation' ? 'bg-rose-50 text-rose-500 border border-rose-100' :
-                      log.type === 'release' ? 'bg-emerald-50 text-emerald-500 border border-emerald-100' :
-                        log.type === 'transfer' ? 'bg-blue-50 text-blue-500 border border-blue-100' : 'bg-slate-50 text-slate-500 border border-slate-100'
+                    log.type === 'release' ? 'bg-emerald-50 text-emerald-500 border border-emerald-100' :
+                      log.type === 'transfer' ? 'bg-blue-50 text-blue-500 border border-blue-100' : 'bg-slate-50 text-slate-500 border border-slate-100'
                     }`}>
                     {log.type === 'allocation' ? <UserPlus className="h-4 w-4" /> :
                       log.type === 'release' ? <UserMinus className="h-4 w-4" /> :
@@ -1664,8 +1664,8 @@ export function BedAllocationPage() {
                                         <div className="flex items-center gap-2.5">
                                           <span className="text-base font-black text-slate-800">{room.number} - {room.name}</span>
                                           <span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-lg border ${room.type === 'ICU' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                                              room.type === 'Deluxe' ? 'bg-purple-50 text-purple-650 border-purple-100' :
-                                                'bg-slate-50 text-slate-600 border-slate-200'
+                                            room.type === 'Deluxe' ? 'bg-purple-50 text-purple-650 border-purple-100' :
+                                              'bg-slate-50 text-slate-600 border-slate-200'
                                             }`}>
                                             {room.type} Room
                                           </span>
@@ -1840,8 +1840,8 @@ export function BedAllocationPage() {
                                                     <button
                                                       onClick={() => openAllocationModal(floor.id, room.id, bed.id)}
                                                       className={`px-3 py-1.5 text-white rounded-xl font-bold text-[11px] transition-all cursor-pointer shadow-sm ${bed.status === 'Reserved'
-                                                          ? 'bg-amber-500 hover:bg-amber-600 hover:shadow'
-                                                          : 'bg-emerald-500 hover:bg-emerald-600 hover:shadow'
+                                                        ? 'bg-amber-500 hover:bg-amber-600 hover:shadow'
+                                                        : 'bg-emerald-500 hover:bg-emerald-600 hover:shadow'
                                                         }`}
                                                     >
                                                       Allocate
