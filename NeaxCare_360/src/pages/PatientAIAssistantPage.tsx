@@ -1659,6 +1659,12 @@ export function PatientAIAssistantPage() {
   const handleSaveReschedule = () => {
     if (!reschedulingAppointment) return;
 
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (newRescheduleDate < todayStr) {
+      triggerToast('Appointments can only be rescheduled to today or a future date.');
+      return;
+    }
+
     setAppointments(prev =>
       prev.map(app =>
         app.id === reschedulingAppointment.id
@@ -2506,7 +2512,7 @@ export function PatientAIAssistantPage() {
                           !simpleSelectedDoctorId ||
                           !simpleBookingDate ||
                           !simpleSelectedSlot ||
-                          (simpleSelectedDoctor &&
+                          !!(simpleSelectedDoctor &&
                             simpleSelectedDoctor.availableDays &&
                             simpleSelectedDoctor.availableDays.length > 0 &&
                             !simpleSelectedDoctor.availableDays.includes(getDayName(simpleBookingDate)))
@@ -3548,6 +3554,7 @@ export function PatientAIAssistantPage() {
                       type="date"
                       value={newRescheduleDate}
                       onChange={(e) => setNewRescheduleDate(e.target.value)}
+                      min={new Date().toISOString().split('T')[0]}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
                     />
                   </div>
