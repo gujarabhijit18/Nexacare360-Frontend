@@ -527,6 +527,23 @@ export const uploadMedicalRecordApi = async (formData, onUploadProgress) => {
 export const listMedicalRecordsApi = async (params = {}) =>
   handleDoctorRequest(() => api.get("/doctors/medical-records", { params }));
 
+export const getMedicalRecordByIdApi = async (id) =>
+  handleDoctorRequest(() => api.get(`/doctors/medical-records/${id}`));
+
+export const updateMedicalRecordApi = async (id, formData) => {
+  try {
+    const response = await api.put(`/doctors/medical-records/${id}`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+  } catch (error) {
+    throw error.response?.data ?? { message: getApiErrorMessage(error) };
+  }
+};
+
+export const deleteMedicalRecordApi = async (id) =>
+  handleDoctorRequest(() => api.delete(`/doctors/medical-records/${id}`));
+
 export const listFamilyMembersApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}/family-members`));
 
@@ -829,6 +846,15 @@ export const createPrescriptionApi = async (payload) =>
 
 export const listPrescriptionsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/prescriptions", { params }));
+
+export const getPrescriptionByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/pharmacy/prescriptions/${id}`));
+
+export const deletePrescriptionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/pharmacy/prescriptions/${id}`));
+
+export const updatePrescriptionApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/pharmacy/prescriptions/${id}`, payload));
 
 // PHARMACY - INVOICES
 export const createInvoiceApi = async (payload) =>

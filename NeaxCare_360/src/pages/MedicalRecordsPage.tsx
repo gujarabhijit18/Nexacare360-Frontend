@@ -12,8 +12,13 @@ import {
   uploadMedicalRecordApi,
   listMedicalRecordsApi,
   listPatientsApi,
+  listDoctorsApi,
+  listAppointmentsApi,
   getApiErrorMessage,
-  downloadMedicalRecordReportApi
+  downloadMedicalRecordReportApi,
+  getMedicalRecordByIdApi,
+  updateMedicalRecordApi,
+  deleteMedicalRecordApi
 } from '@/api/api';
 
 interface MedicalRecord {
@@ -24,10 +29,15 @@ interface MedicalRecord {
   reportsRef: string;
   createdDate: string;
   filePath?: string;
+  reportTitle?: string;
+  reportType?: string;
+  patientId?: number;
+  doctorId?: number | null;
+  appointmentId?: number | null;
 }
 
 export function MedicalRecordsPage() {
-  const { theme } = useApp();
+  const { theme, currentUser } = useApp();
   const [records, setRecords] = useState<MedicalRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -51,12 +61,62 @@ export function MedicalRecordsPage() {
   const [loadingRecords, setLoadingRecords] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [loadingRecordDetail, setLoadingRecordDetail] = useState(false);
 
   // New API Form Fields
   const [selectedPatientId, setSelectedPatientId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const [selectedAppointmentId, setSelectedAppointmentId] = useState('');
+  const [doctorsList, setDoctorsList] = useState<any[]>([]);
+  const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
   const [reportTitle, setReportTitle] = useState('');
   const [reportType, setReportType] = useState('Medical Report');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+  const loggedInDoctorId = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'doctor') return null;
+    const match = doctorsList.find(
+      (d) =>
+        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+        `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
+        (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+    );
+    return match ? String(match.id) : null;
+  }, [currentUser, doctorsList]);
+
+  // Pre-fill doctor ID
+  useEffect(() => {
+    if (loggedInDoctorId) {
+      setSelectedDoctorId(loggedInDoctorId);
+    }
+  }, [loggedInDoctorId]);
+
+  // Fetch patient appointments
+  useEffect(() => {
+    setSelectedAppointmentId('');
+    if (!selectedPatientId) {
+      setAppointmentsList([]);
+      return;
+    }
+
+    const fetchPatientAppointments = async () => {
+      try {
+        const res = await listAppointmentsApi({ patient_id: Number(selectedPatientId) });
+        if (res?.success && res?.data) {
+          const data = res.data as any;
+          const items = Array.isArray(data) ? data : (data.items || data.data || []);
+          setAppointmentsList(items);
+          if (items.length > 0) {
+            setSelectedAppointmentId(String(items[0].id));
+          }
+        }
+      } catch (err) {
+        console.error('Failed to fetch patient appointments:', err);
+      }
+    };
+
+    fetchPatientAppointments();
+  }, [selectedPatientId]);
 
   // Confirmation & Toast
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
@@ -105,13 +165,19 @@ export function MedicalRecordsPage() {
     setLoadingOptions(true);
     setLoadingRecords(true);
     try {
-      const [patientsRes, recordsRes] = await Promise.allSettled([
+      const [patientsRes, recordsRes, doctorsRes] = await Promise.allSettled([
         listPatientsApi({ page: 1, size: 100 }),
-        listMedicalRecordsApi({ page: 1, size: 100 })
+        listMedicalRecordsApi({ page: 1, size: 100 }),
+        listDoctorsApi({ page: 1, size: 100 })
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
         setPatientsList(patientsRes.value.data?.items || []);
+      }
+
+      if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
+        const data = doctorsRes.value.data as any;
+        setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
 
       if (recordsRes.status === 'fulfilled' && recordsRes.value?.success) {
@@ -123,7 +189,12 @@ export function MedicalRecordsPage() {
           treatmentNotes: r.notes || '—',
           reportsRef: r.file_name || '—',
           createdDate: r.created_at ? r.created_at.split('T')[0] : '—',
-          filePath: r.file_path || ''
+          filePath: r.file_path || '',
+          reportTitle: r.report_title || '',
+          reportType: r.report_type || '',
+          patientId: r.patient_id,
+          doctorId: r.doctor_id,
+          appointmentId: r.appointment_id
         }));
 
         setRecords(mappedBackend);
@@ -160,6 +231,8 @@ export function MedicalRecordsPage() {
     setTreatmentNotes('');
     setReportsRef('');
     setSelectedPatientId('');
+    setSelectedDoctorId(loggedInDoctorId || '');
+    setSelectedAppointmentId('');
     setReportTitle('');
     setReportType('Medical Report');
     setSelectedFile(null);
@@ -178,6 +251,10 @@ export function MedicalRecordsPage() {
       setPatientName(`${firstPat.first_name || ''} ${firstPat.last_name || ''}`.trim());
     }
 
+    if (loggedInDoctorId) {
+      setSelectedDoctorId(loggedInDoctorId);
+    }
+
     setShowFormModal(true);
   };
 
@@ -187,14 +264,52 @@ export function MedicalRecordsPage() {
     setPatientName(r.patientName);
     setDiagnosis(r.diagnosis);
     setTreatmentNotes(r.treatmentNotes);
-    setReportsRef(r.reportsRef);
+    setReportsRef(r.reportsRef === '—' ? '' : r.reportsRef);
+    setSelectedPatientId(r.patientId ? String(r.patientId) : '');
+    setSelectedDoctorId(r.doctorId ? String(r.doctorId) : '');
+    setSelectedAppointmentId(r.appointmentId ? String(r.appointmentId) : '');
+    setReportTitle(r.reportTitle || '');
+    setReportType(r.reportType || 'Medical Report');
+    setSelectedFile(null);
     setFormErrors({});
     setShowFormModal(true);
   };
 
-  const openViewModal = (r: MedicalRecord) => {
+  const selectedRecordDoctorName = useMemo(() => {
+    if (!selectedRecord || !(selectedRecord as any).doctorId) return '';
+    const docId = String((selectedRecord as any).doctorId);
+    const doc = doctorsList.find(d => String(d.id) === docId);
+    return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : `Doctor #${docId}`;
+  }, [selectedRecord, doctorsList]);
+
+  const openViewModal = async (r: MedicalRecord) => {
     setSelectedRecord(r);
     setShowViewModal(true);
+    setLoadingRecordDetail(true);
+    try {
+      const dbId = r.id.replace('REC-', '');
+      const res = await getMedicalRecordByIdApi(dbId);
+      if (res?.success && res?.data) {
+        const d = res.data;
+        const detailedRecord: MedicalRecord & { symptoms?: string | null; doctorId?: number | null; patientId?: number } = {
+          id: `REC-${d.id}`,
+          patientName: d.patient_name || `Patient #${d.patient_id}`,
+          diagnosis: d.diagnosis || '—',
+          treatmentNotes: d.notes || '—',
+          reportsRef: d.file_name || '—',
+          createdDate: d.created_at ? d.created_at.split('T')[0] : '—',
+          filePath: d.file_path || '',
+          symptoms: d.symptoms || null,
+          doctorId: d.doctor_id || null,
+          patientId: d.patient_id
+        };
+        setSelectedRecord(detailedRecord);
+      }
+    } catch (err) {
+      console.error('Failed to load medical record details:', err);
+    } finally {
+      setLoadingRecordDetail(false);
+    }
   };
 
   const validateForm = () => {
@@ -204,11 +319,11 @@ export function MedicalRecordsPage() {
       if (!selectedPatientId) {
         errors.patientName = 'Patient selection is required.';
       }
-      if (!reportTitle.trim()) {
-        errors.reportTitle = 'Report title is required.';
+      if (!selectedAppointmentId) {
+        errors.appointment = 'Appointment selection is required.';
       }
-      if (!reportType.trim()) {
-        errors.reportType = 'Report type is required.';
+      if (!selectedDoctorId) {
+        errors.doctor = 'Doctor selection is required.';
       }
     } else {
       if (!patientName.trim()) {
@@ -239,11 +354,12 @@ export function MedicalRecordsPage() {
       setUploadProgress(0);
       try {
         const formData = new FormData();
-        formData.append('patient_id', selectedPatientId);
-        formData.append('patient_name', patientName.trim());
+        formData.append('patient_id', String(selectedPatientId));
+        formData.append('appointment_id', String(selectedAppointmentId));
+        formData.append('doctor_id', String(selectedDoctorId));
+        formData.append('diagnosis', diagnosis.trim());
         formData.append('report_title', reportTitle.trim());
         formData.append('report_type', reportType.trim());
-        formData.append('diagnosis', diagnosis.trim());
         formData.append('notes', treatmentNotes.trim());
 
         if (selectedFile) {
@@ -281,30 +397,73 @@ export function MedicalRecordsPage() {
         setUploadProgress(0);
       }
     } else if (editingId) {
-      setRecords(prev =>
-        prev.map(r =>
-          r.id === editingId
-            ? {
-              ...r,
-              patientName: patientName.trim(),
-              diagnosis: diagnosis.trim(),
-              treatmentNotes: treatmentNotes.trim(),
-              reportsRef: reportsRef.trim()
-            }
-            : r
-        )
-      );
-      showToast('Medical record updated successfully', 'success');
-      setShowFormModal(false);
-      resetForm();
+      setSubmitting(true);
+      setUploadProgress(0);
+      try {
+        const dbId = editingId.replace('REC-', '');
+        const formData = new FormData();
+        formData.append('report_title', reportTitle.trim());
+        formData.append('report_type', reportType.trim());
+        formData.append('diagnosis', diagnosis.trim());
+        formData.append('notes', treatmentNotes.trim());
+
+        if (selectedFile) {
+          formData.append('file', selectedFile);
+        }
+
+        const res = await updateMedicalRecordApi(dbId, formData);
+
+        if (res?.success && res?.data) {
+          const apiRecord = res.data;
+          setRecords(prev =>
+            prev.map(r =>
+              r.id === editingId
+                ? {
+                  ...r,
+                  patientName: apiRecord.patient_name || patientName || `Patient #${apiRecord.patient_id}`,
+                  diagnosis: apiRecord.diagnosis || diagnosis.trim(),
+                  treatmentNotes: apiRecord.notes || treatmentNotes.trim(),
+                  reportsRef: apiRecord.file_name || reportsRef || '—',
+                  filePath: apiRecord.file_path || '',
+                  reportTitle: apiRecord.report_title || '',
+                  reportType: apiRecord.report_type || '',
+                  patientId: apiRecord.patient_id,
+                  doctorId: apiRecord.doctor_id,
+                  appointmentId: apiRecord.appointment_id
+                }
+                : r
+            )
+          );
+          showToast(res.message || 'Medical record updated successfully', 'success');
+          setShowFormModal(false);
+          resetForm();
+        } else {
+          showToast(res?.message || 'Failed to update medical record', 'error');
+        }
+      } catch (err) {
+        showToast(getApiErrorMessage(err), 'error');
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 
-  const executeConfirmedDelete = () => {
+  const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
-    setRecords(prev => prev.filter(r => r.id !== deleteConfirm.id));
-    showToast('Medical record deleted successfully', 'success');
-    setDeleteConfirm(null);
+    try {
+      const dbId = deleteConfirm.id.replace('REC-', '');
+      const res = await deleteMedicalRecordApi(dbId);
+      if (res?.success) {
+        setRecords(prev => prev.filter(r => r.id !== deleteConfirm.id));
+        showToast(res.message || 'Medical record deleted successfully', 'success');
+      } else {
+        showToast(res?.message || 'Failed to delete medical record', 'error');
+      }
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setDeleteConfirm(null);
+    }
   };
 
 
@@ -475,39 +634,50 @@ export function MedicalRecordsPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Report Title <span className="text-rose-600">*</span>
+                          Appointment <span className="text-rose-600">*</span>
                         </label>
-                        <Input
-                          value={reportTitle}
-                          onChange={(e) => setReportTitle(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.reportTitle ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. Asthma Follow-up Report"
+                        <select
+                          value={selectedAppointmentId}
+                          onChange={(e) => setSelectedAppointmentId(e.target.value)}
+                          className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.appointment ? 'border-rose-400' : 'border-slate-200'
+                            }`}
                           required
-                        />
-                        {formErrors.reportTitle && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.reportTitle}</p>
+                        >
+                          <option value="">Select Appointment</option>
+                          {appointmentsList.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {`Appt #${a.id} - ${a.appointment_date ? a.appointment_date.split('T')[0] : a.date || ''} (${a.type || a.status || ''})`}
+                            </option>
+                          ))}
+                        </select>
+                        {formErrors.appointment && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.appointment}</p>
+                        )}
+                        {selectedPatientId && appointmentsList.length === 0 && (
+                          <p className="text-amber-600 text-[10px] mt-0.5">No appointments found for this patient.</p>
                         )}
                       </div>
 
                       <div>
                         <label className="font-semibold text-slate-500 block mb-1">
-                          Report Type <span className="text-rose-600">*</span>
+                          Doctor <span className="text-rose-600">*</span>
                         </label>
                         <select
-                          value={reportType}
-                          onChange={(e) => setReportType(e.target.value)}
-                          className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.reportType ? 'border-rose-400' : 'border-slate-200'
+                          value={selectedDoctorId}
+                          onChange={(e) => setSelectedDoctorId(e.target.value)}
+                          className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.doctor ? 'border-rose-400' : 'border-slate-200'
                             }`}
                           required
                         >
-                          <option value="Medical Report">Medical Report</option>
-                          <option value="Lab Report">Lab Report</option>
-                          <option value="Prescription">Prescription</option>
-                          <option value="Discharge Summary">Discharge Summary</option>
-                          <option value="Other">Other</option>
+                          <option value="">Select Doctor</option>
+                          {doctorsList.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
+                            </option>
+                          ))}
                         </select>
-                        {formErrors.reportType && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.reportType}</p>
+                        {formErrors.doctor && (
+                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.doctor}</p>
                         )}
                       </div>
                     </div>
@@ -515,20 +685,53 @@ export function MedicalRecordsPage() {
                 ) : (
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">
-                      Patient Name <span className="text-rose-600">*</span>
+                      Patient Name
                     </label>
                     <Input
                       value={patientName}
-                      onChange={(e) => setPatientName(e.target.value)}
-                      className={`bg-slate-50 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'}`}
-                      placeholder="e.g. John Doe"
-                      required
+                      disabled
+                      className="bg-slate-100 border-slate-200 text-slate-500 cursor-not-allowed font-medium"
                     />
-                    {formErrors.patientName && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
-                    )}
                   </div>
                 )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Report Title
+                    </label>
+                    <Input
+                      value={reportTitle}
+                      onChange={(e) => setReportTitle(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                      placeholder="e.g. Throat X-ray"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Report Type
+                    </label>
+                    <select
+                      value={reportType}
+                      onChange={(e) => setReportType(e.target.value)}
+                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                    >
+                      <option value="">Select Type</option>
+                      <option value="X-ray">X-ray</option>
+                      <option value="Blood Test">Blood Test</option>
+                      <option value="MRI">MRI</option>
+                      <option value="CT Scan">CT Scan</option>
+                      <option value="Ultrasound">Ultrasound</option>
+                      <option value="ECG">ECG</option>
+                      <option value="Medical Report">Medical Report</option>
+                      <option value="Lab Report">Lab Report</option>
+                      <option value="Prescription">Prescription</option>
+                      <option value="Discharge Summary">Discharge Summary</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
 
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
@@ -677,6 +880,7 @@ export function MedicalRecordsPage() {
                 <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
                   <FileText className="text-cyan-600 dark:text-cyan-400" />
                   Medical Record Detail
+                  {loadingRecordDetail && <Loader2 size={14} className="animate-spin text-cyan-600 ml-2" />}
                 </h3>
                 <button onClick={() => setShowViewModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
                   <X size={18} />
@@ -693,6 +897,12 @@ export function MedicalRecordsPage() {
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Record ID</span>
                     <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedRecord.id}</span>
                   </div>
+                  {selectedRecordDoctorName && (
+                    <div className="col-span-2">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
+                      <span className="text-sm font-semibold text-slate-900 dark:text-white">{selectedRecordDoctorName}</span>
+                    </div>
+                  )}
                   <div className="col-span-2">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Created Date</span>
                     <span className="text-slate-800 dark:text-slate-200">{selectedRecord.createdDate}</span>
@@ -703,6 +913,13 @@ export function MedicalRecordsPage() {
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Diagnosis</span>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">{selectedRecord.diagnosis}</p>
                 </div>
+
+                {(selectedRecord as any).symptoms && (
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Symptoms</span>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">{(selectedRecord as any).symptoms}</p>
+                  </div>
+                )}
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reports / Documents Reference</span>

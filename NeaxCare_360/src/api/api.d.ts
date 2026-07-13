@@ -343,10 +343,12 @@ export interface MedicalRecordData {
   id: number;
   patient_id: number;
   doctor_id?: number | null;
+  appointment_id?: number | null;
   patient_name: string;
   report_title: string;
   report_type: string;
   diagnosis: string;
+  symptoms?: string | null;
   notes: string;
   file_name: string;
   file_type: string;
@@ -370,6 +372,19 @@ export declare const listMedicalRecordsApi: (params?: {
   size: number;
   pages: number;
 }>>;
+
+export declare const getMedicalRecordByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<MedicalRecordData>>;
+
+export declare const updateMedicalRecordApi: (
+  id: number | string,
+  formData: FormData
+) => Promise<ApiResponse<MedicalRecordData>>;
+
+export declare const deleteMedicalRecordApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
 export declare const listFamilyMembersApi: (
   id: number | string
@@ -865,6 +880,19 @@ export declare const listPrescriptionsApi: (params?: {
   page?: number;
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyPrescriptions>>;
+
+export declare const getPrescriptionByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyPrescription>>;
+
+export declare const deletePrescriptionApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const updatePrescriptionApi: (
+  id: number | string,
+  payload: CreatePharmacyPrescriptionPayload
+) => Promise<ApiResponse<PharmacyPrescription>>;
 
 export declare const createInvoiceApi: (
   payload: CreatePharmacyInvoicePayload
