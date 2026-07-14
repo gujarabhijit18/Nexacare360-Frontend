@@ -124,7 +124,7 @@ export function PharmacySuppliersPage() {
     setValidationError(null);
 
     // Auto-sanitize inputs before validation
-    let name = form.name.trim();
+    let name = (form.name || '').trim();
     let contactPerson = (form.contactPerson || '').trim();
     let contact = (form.contact || '').replace(/\D/g, ''); // strip non-digits
     let email = (form.email || '').trim();
@@ -186,6 +186,14 @@ export function PharmacySuppliersPage() {
       return;
     }
 
+    const duplicateGst = suppliers.find(
+      (s) => s.gstNumber && String(s.gstNumber).toUpperCase() === gstNumber.toUpperCase() && s.id !== form.id
+    );
+    if (duplicateGst) {
+      setValidationError(`GST Number is already registered with supplier "${duplicateGst.name}".`);
+      return;
+    }
+
     const next = { 
       ...form, 
       name,
@@ -208,7 +216,7 @@ export function PharmacySuppliersPage() {
       setEditing(null);
       setForm(emptySupplier);
     } catch (err) {
-      setPageError(getApiErrorMessage(err));
+      setValidationError(getApiErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -228,8 +236,8 @@ export function PharmacySuppliersPage() {
 
   const filtered = suppliers.filter(
     (supplier) =>
-      supplier.name.toLowerCase().includes(search.toLowerCase()) ||
-      supplier.email.toLowerCase().includes(search.toLowerCase())
+      (supplier?.name || '').toLowerCase().includes(search.toLowerCase()) ||
+      (supplier?.email || '').toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -333,9 +341,11 @@ export function PharmacySuppliersPage() {
           emptyText={loading ? 'Loading suppliers...' : 'No suppliers found.'}
           columns={[
             { key: 'name', header: 'Supplier', render: (row) => <span className="font-semibold text-white">{row.name}</span> },
+            { key: 'contactPerson', header: 'Contact Person', render: (row) => row.contactPerson ?? '-' },
             { key: 'contact', header: 'Contact', render: (row) => row.contact },
             { key: 'email', header: 'Email', render: (row) => row.email },
             { key: 'address', header: 'Address', render: (row) => row.address },
+            { key: 'gstNumber', header: 'GST Number', render: (row) => <span className="font-mono">{row.gstNumber ?? '-'}</span> },
             {
               key: 'actions',
               header: 'Actions',
@@ -418,15 +428,15 @@ export function PharmacySuppliersPage() {
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
             <h3 className="text-sm font-bold text-white mb-3">{editing ? 'Edit Supplier' : 'Add Supplier'}</h3>
             {validationError && (
-              <div className="mb-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-300 flex items-center justify-between gap-2.5 shadow-md animate-in fade-in duration-200">
+              <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2.5 shadow-md animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
-                  <AlertCircle size={14} className="shrink-0 text-rose-400" />
-                  <span>{validationError}</span>
+                  <AlertCircle size={14} className="shrink-0 text-rose-450" />
+                  <span className="font-semibold text-rose-100">{validationError}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setValidationError(null)}
-                  className="p-1 hover:bg-white/5 rounded-lg text-rose-300 transition-all shrink-0 cursor-pointer animate-none"
+                  className="p-1 hover:bg-white/5 rounded-lg text-rose-200 hover:text-rose-100 transition-all shrink-0 cursor-pointer animate-none"
                 >
                   <X size={14} />
                 </button>

@@ -11,17 +11,17 @@ export function PharmacyPrescriptionsPage() {
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
 
-  const rows = prescriptions.filter((item) => {
-    const matchesSearch =
-      item.id.toLowerCase().includes(search.toLowerCase()) ||
-      item.patientName.toLowerCase().includes(search.toLowerCase()) ||
-      item.doctorName.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = status === 'All' || item.status === status;
-    return matchesSearch && matchesStatus;
-  });
+  const rows = prescriptions
+    .filter((item) => item.status === 'Approved')
+    .filter((item) => {
+      const matchesSearch =
+        item.id.toLowerCase().includes(search.toLowerCase()) ||
+        item.patientName.toLowerCase().includes(search.toLowerCase()) ||
+        item.doctorName.toLowerCase().includes(search.toLowerCase());
+      return matchesSearch;
+    });
 
   const getMedicineValidation = (name: string) => {
     const med = medicines.find((m) => m.name.toLowerCase() === name.toLowerCase());
@@ -77,10 +77,6 @@ export function PharmacyPrescriptionsPage() {
         searchValue={search}
         onSearchChange={setSearch}
         placeholder="Search prescription, patient, doctor..."
-        filterLabel="Status"
-        filterValue={status}
-        filterOptions={['All', 'Approved', 'Pending', 'Completed']}
-        onFilterChange={setStatus}
       />
 
       <DataTable

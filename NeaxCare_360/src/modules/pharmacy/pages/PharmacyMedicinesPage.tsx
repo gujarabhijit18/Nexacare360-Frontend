@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X, Power } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
@@ -70,6 +70,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (pageError) {
@@ -112,6 +113,22 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       setPageError(getApiErrorMessage(err));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleToggleMedicineActive = async (medicine: Medicine) => {
+    const nextActive = medicine.isActive === false ? true : false;
+    setTogglingId(medicine.id);
+    setPageError(null);
+    try {
+      await updateMedicine({
+        ...medicine,
+        isActive: nextActive,
+      });
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -202,14 +219,9 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             key: 'medicine',
             header: 'Medicine',
             render: (row) => (
-              <div className="flex items-center gap-2">
-                <div className="h-9 w-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-slate-400">
-                  IMG
-                </div>
-                <div>
-                  <p className="font-semibold text-white">{row.name}</p>
-                  <p className="text-[10px] text-slate-500">{row.category}</p>
-                </div>
+              <div>
+                <p className="font-semibold text-white">{row.name}</p>
+                <p className="text-[10px] text-slate-500">{row.category}</p>
               </div>
             ),
           },
@@ -228,8 +240,26 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   type="button"
                   onClick={() => setViewing(row)}
                   className="p-1 rounded bg-teal-500/10 text-teal-300 border border-teal-500/20"
+                  title="View Details"
                 >
                   <Eye size={12} />
+                </button>
+                <button
+                  type="button"
+                  disabled={togglingId === row.id}
+                  onClick={() => handleToggleMedicineActive(row)}
+                  className={`p-1 rounded border disabled:cursor-not-allowed disabled:opacity-60 transition-colors ${
+                    row.isActive !== false
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20 hover:bg-rose-500/20'
+                  }`}
+                  title={row.isActive !== false ? 'Deactivate Medicine' : 'Activate Medicine'}
+                >
+                  {togglingId === row.id ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Power size={12} />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -238,6 +268,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                     setModalOpen(true);
                   }}
                   className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
+                  title="Edit Medicine"
                 >
                   <Pencil size={12} />
                 </button>
@@ -245,6 +276,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   type="button"
                   onClick={() => setDeleteTarget(row)}
                   className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
+                  title="Delete Medicine"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -308,13 +340,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             <div className="space-y-4 text-xs">
               {/* Medicine Basic Info Card */}
               <div className="flex gap-4 items-start bg-white/5 p-3 rounded-xl border border-white/5">
-                <div className="h-16 w-16 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-slate-400 overflow-hidden shrink-0">
-                  {viewing.imageUrl ? (
-                    <img src={viewing.imageUrl} alt={viewing.name} className="h-full w-full object-cover" />
-                  ) : (
-                    'NO IMAGE'
-                  )}
-                </div>
                 <div className="space-y-1 min-w-0">
                   <h4 className="font-bold text-sm text-white truncate">{viewing.name}</h4>
                   <p className="text-slate-400 truncate">Generic: <span className="text-slate-200">{viewing.genericName || '—'}</span></p>

@@ -20,6 +20,7 @@ export interface Medicine {
   status: MedicineStatus;
   description?: string;
   imageUrl?: string;
+  isActive?: boolean;
 }
 
 export interface InventoryMovement {
@@ -82,6 +83,7 @@ export interface PurchaseOrder {
   deliveryStatus: PurchaseStatus;
   medicines?: string;
   purchaseNumber?: string;
+  expiryDate?: string;
 }
 
 export interface DailySalesPoint {

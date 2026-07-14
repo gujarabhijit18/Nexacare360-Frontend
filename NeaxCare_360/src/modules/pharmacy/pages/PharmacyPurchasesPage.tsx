@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List, Eye, Edit2, Trash2 } from 'lucide-react';
+import { Plus, LayoutGrid, List, Eye, Edit2, Trash2, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
@@ -26,12 +26,13 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
   const [quantity, setQuantity] = useState<number | ''>(50);
   const [customPrice, setCustomPrice] = useState<number | ''>('');
-  const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number }[]>([]);
+  const [expiryDate, setExpiryDate] = useState<string>('');
+  const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
   const selectedSupplier = suppliers[supplierIndex];
   const supplierMeds = selectedSupplier
-    ? medicines.filter((m) => m.supplier.toLowerCase() === selectedSupplier.name.toLowerCase())
+    ? medicines.filter((m) => (m.supplier || '').toLowerCase() === (selectedSupplier.name || '').toLowerCase())
     : [];
   
   const medicinesToOrder = supplierMeds.length > 0 ? supplierMeds : medicines;
@@ -43,10 +44,14 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     setOrderItems([]);
   }, [supplierIndex]);
 
-  // Keep custom price blank by default before adding medicine
+  // Default custom price to medicine's standard price
   useEffect(() => {
-    setCustomPrice('');
-  }, [selectedMedicineId, supplierIndex]);
+    if (selectedMed) {
+      setCustomPrice(selectedMed.price);
+    } else {
+      setCustomPrice('');
+    }
+  }, [selectedMedicineId, supplierIndex, selectedMed]);
 
   const pending = purchases.filter((order) => order.deliveryStatus === 'Pending').length;
   const completed = purchases.filter((order) => order.deliveryStatus === 'Delivered').length;
@@ -54,6 +59,21 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
   const [pageError, setPageError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
+
+  useEffect(() => {
+    const handleError = (event: ErrorEvent) => {
+      setPageError(`Runtime Error: ${event.message} at ${event.filename}:${event.lineno}`);
+    };
+    const handleRejection = (event: PromiseRejectionEvent) => {
+      setPageError(`Promise Rejected: ${event.reason?.message || String(event.reason)}`);
+    };
+    window.addEventListener('error', handleError);
+    window.addEventListener('unhandledrejection', handleRejection);
+    return () => {
+      window.removeEventListener('error', handleError);
+      window.removeEventListener('unhandledrejection', handleRejection);
+    };
+  }, []);
 
   // View Purchase State
   const [viewingPurchase, setViewingPurchase] = useState<any | null>(null);
@@ -90,18 +110,21 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       setOrderItems(prev => prev.map((item, idx) => idx === existingIndex ? {
         ...item,
         quantity: item.quantity + Number(quantity),
-        price: Number(customPrice)
+        price: Number(customPrice),
+        expiryDate: expiryDate || item.expiryDate
       } : item));
     } else {
       setOrderItems(prev => [...prev, {
         medicineId: selectedMed.id,
         medicineName: selectedMed.name,
         quantity: Number(quantity),
-        price: Number(customPrice)
+        price: Number(customPrice),
+        expiryDate: expiryDate || undefined
       }]);
     }
     setCustomPrice('');
     setSelectedMedicineId('');
+    setExpiryDate('');
   };
 
   const handleRemoveItem = (medicineId: string) => {
@@ -110,18 +133,44 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
   const handleCreateOrder = async () => {
     if (!selectedSupplier) return;
-    if (orderItems.length === 0) {
-      setPageError('Please add at least one medicine to the order.');
+    
+    let currentItems = [...orderItems];
+    
+    if (currentItems.length === 0 && selectedMed) {
+      if (Number(quantity) <= 0 || !Number.isInteger(Number(quantity))) {
+        setPageError('Please add only positive values for Quantity.');
+        return;
+      }
+      if (customPrice === '' || Number(customPrice) <= 0) {
+        setPageError('Please enter a valid positive price.');
+        return;
+      }
+      currentItems.push({
+        medicineId: selectedMed.id,
+        medicineName: selectedMed.name,
+        quantity: Number(quantity),
+        price: Number(customPrice),
+        expiryDate: expiryDate || undefined
+      });
+    }
+
+    if (currentItems.length === 0) {
+      setPageError('Please select a medicine and enter a valid quantity and price first.');
       return;
     }
+
     setPageError(null);
     try {
-      await createPurchaseOrder(selectedSupplier.name, orderItems.map(item => ({
+      await createPurchaseOrder(selectedSupplier.name, currentItems.map(item => ({
         medicineId: item.medicineId,
         quantity: item.quantity,
-        price: item.price
+        price: item.price,
+        expiryDate: item.expiryDate
       })));
       setOrderItems([]);
+      setCustomPrice('');
+      setSelectedMedicineId('');
+      setExpiryDate('');
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -287,8 +336,11 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       </div>
 
       {(error || pageError) && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-          <span>Failed to create/sync/update purchase orders: {error || pageError}.</span>
+        <div className="rounded-xl border border-rose-500/40 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2.5 shadow-lg animate-in fade-in duration-200">
+          <AlertCircle size={15} className="shrink-0 text-rose-400" />
+          <span className="font-bold text-rose-100">
+            Failed to create/sync/update purchase orders: {error || pageError}
+          </span>
         </div>
       )}
 
@@ -300,7 +352,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             <p className="text-xs text-slate-400">Please configure medicines and suppliers first.</p>
           ) : (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
                 <label className="text-[10px] text-slate-400 uppercase font-bold block">
                   Supplier
                   <select
@@ -369,6 +421,16 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     </span>
                   )}
                 </div>
+
+                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                  Expiry Date
+                  <input
+                    type="date"
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  />
+                </label>
               </div>
 
               <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-slate-350">
@@ -389,10 +451,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 <button
                   type="button"
                   onClick={handleCreateOrder}
-                  disabled={orderItems.length === 0}
+                  disabled={!selectedSupplier || (orderItems.length === 0 && !selectedMedicineId)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Create Purchase Order ({orderItems.length} items)
+                  Create Purchase Order {orderItems.length > 0 ? `(${orderItems.length} items)` : ''}
                 </button>
               </div>
 
@@ -415,6 +477,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                         <th className="p-2.5 text-right">Price</th>
                         <th className="p-2.5 text-right">Qty</th>
                         <th className="p-2.5 text-right">Total</th>
+                        <th className="p-2.5 text-center">Expiry Date</th>
                         <th className="p-2.5 text-center">Action</th>
                       </tr>
                     </thead>
@@ -425,6 +488,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                           <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                           <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                           <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
+                          <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
                           <td className="p-2.5 text-center">
                             <button
                               type="button"
@@ -441,7 +505,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                         <td className="p-2.5 text-right text-emerald-400 font-mono">
                           Rs. {orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}
                         </td>
-                        <td></td>
+                        <td colSpan={2}></td>
                       </tr>
                     </tbody>
                   </table>
@@ -472,6 +536,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
             { key: 'amount', header: 'Total Amount', render: (row) => `Rs. ${row.totalAmount.toLocaleString()}` },
             { key: 'date', header: 'Order Date', render: (row) => row.orderDate },
+            { key: 'expiry', header: 'Expiry Date', render: (row) => row.expiryDate || '—' },
             { key: 'status', header: 'Delivery Status', render: (row) => <StatusBadge status={row.deliveryStatus} /> },
             {
               key: 'actions',
@@ -640,8 +705,9 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             </div>
 
             {editError && (
-              <div className="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                {editError}
+              <div className="rounded-xl border border-rose-500/30 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2 shadow-md">
+                <AlertCircle size={14} className="shrink-0 text-rose-450" />
+                <span className="font-bold text-rose-100">{editError}</span>
               </div>
             )}
 
