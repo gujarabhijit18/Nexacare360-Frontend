@@ -13,7 +13,7 @@ export function PharmacyBillingPage() {
 
   const prefilled = location.state?.prefilledInvoice;
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState(prefilled?.prescriptionId ?? '');
-  const [patientName, setPatientName] = useState(prefilled?.patientName ?? 'Walk-in Patient');
+  const [patientName, setPatientName] = useState(prefilled?.patientName ?? 'None');
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (prefilled?.items && prefilled.items.length > 0) {
@@ -74,17 +74,17 @@ export function PharmacyBillingPage() {
         <h3 className="text-sm font-bold text-white">Create Invoice</h3>
 
         {validationError && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-300">
+          <div className="rounded-xl border border-rose-500/40 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2.5 shadow-lg animate-in fade-in duration-200">
             <div className="flex items-center gap-2">
-              <AlertCircle size={14} className="shrink-0" />
-              <span>{validationError}</span>
+              <AlertCircle size={14} className="shrink-0 text-rose-450" />
+              <span className="font-bold text-rose-100">{validationError}</span>
             </div>
             <button
               type="button"
               onClick={() => setValidationError(null)}
-              className="p-0.5 hover:bg-white/5 rounded text-rose-300 shrink-0"
+              className="p-1 hover:bg-white/5 rounded-lg text-rose-200 hover:text-rose-100 transition-all shrink-0 cursor-pointer"
             >
-              <X size={13} />
+              <X size={14} />
             </button>
           </div>
         )}
@@ -118,6 +118,7 @@ export function PharmacyBillingPage() {
                   setItems(invoiceItems);
                 }
               } else {
+                setPatientName('None');
                 if (medicines.length > 0) {
                   setItems([
                     {
@@ -144,9 +145,10 @@ export function PharmacyBillingPage() {
           <select
             value={patientName}
             onChange={(e) => setPatientName(e.target.value)}
-            className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+            disabled={!!selectedPrescriptionId}
+            className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <option value="Walk-in Patient">Walk-in Patient</option>
+            <option value="None">None</option>
             {patients.map((p: any) => {
               const fullName = p.name || `${p.first_name} ${p.last_name}`;
               const value = `${fullName} (#${p.id})`;
@@ -289,6 +291,15 @@ export function PharmacyBillingPage() {
             onClick={() => {
               setValidationError(null);
 
+              if (!selectedPrescriptionId) {
+                setValidationError('Please select a prescription.');
+                return;
+              }
+              if (!patientName || patientName === 'None') {
+                setValidationError('Please select a patient.');
+                return;
+              }
+
               if (Number(taxPercent) < 0) {
                 setValidationError('Tax percentage cannot be negative.');
                 return;
@@ -364,6 +375,7 @@ export function PharmacyBillingPage() {
 
       <DataTable
         rows={invoices}
+        pageSize={5}
         columns={[
           { key: 'id', header: 'Invoice', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
           { key: 'patient', header: 'Patient', render: (row) => <span className="text-white">{row.patientName}</span> },

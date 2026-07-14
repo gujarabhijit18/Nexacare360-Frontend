@@ -70,7 +70,7 @@ const LOCAL_ADDRESS_TEXTS = {
     hospitalName: "NexaCare 360 Multi-Specialty Hospital",
     badgeHQ: "HQ & Trauma Center",
     addressLabel: "Address",
-    addressValue: "NexaCare 360 Healthcare Tower, Plot No. 45, Sector 12, Dwarka, New Delhi, Delhi 110075",
+    addressValue: "NexaCare 360 Healthcare Tower, Plot No. 45, Sector 12, Pune",
     phoneLabel: "General Queries",
     phoneValue: "+91 11 4567 8900",
     emergencyLabel: "Emergency Helpline (24/7)",
@@ -93,7 +93,7 @@ const LOCAL_ADDRESS_TEXTS = {
     hospitalName: "नेक्साकेयर 360 मल्टी-स्पेशलिटी अस्पताल",
     badgeHQ: "मुख्यालय और ट्रॉमा सेंटर",
     addressLabel: "पता",
-    addressValue: "नेक्साकेयर 360 हेल्थकेयर टावर, प्लॉट नंबर 45, सेक्टर 12, द्वारका, नई दिल्ली, दिल्ली 110075",
+    addressValue: "नेक्साकेयर 360 हेल्थकेयर टावर, प्लॉट नंबर 45, सेक्टर 12, द्वारका,पुणे",
     phoneLabel: "सामान्य पूछताछ",
     phoneValue: "+91 11 4567 8900",
     emergencyLabel: "आपातकालीन हेल्पलाइन (24/7)",
@@ -116,7 +116,7 @@ const LOCAL_ADDRESS_TEXTS = {
     hospitalName: "नेक्साकेअर 360 मल्टी-स्पेशालिटी रुग्णालय",
     badgeHQ: "मुख्यालय आणि ट्रॉमा सेंटर",
     addressLabel: "पत्ता",
-    addressValue: "नेक्साकेअर 360 हेल्थकेअर टॉवर, प्लॉट नंबर 45, सेक्टर 12, द्वारका, नवी दिल्ली, दिल्ली 110075",
+    addressValue: "नेक्साकेअर 360 हेल्थकेअर टॉवर, प्लॉट नंबर 45, सेक्टर 12, द्वारका, पुणे",
     phoneLabel: "सामान्य चौकशी",
     phoneValue: "+91 11 4567 8900",
     emergencyLabel: "आणीबाणी हेल्पलाइन (24/7)",
@@ -711,6 +711,7 @@ export function PatientAIAssistantPage() {
   const [simpleSymptomType, setSimpleSymptomType] = useState('');
   const [simpleSymptomManual, setSimpleSymptomManual] = useState('');
   const [simpleSelectedDoctorId, setSimpleSelectedDoctorId] = useState('');
+  const [simpleSelectedDoctor, setSimpleSelectedDoctor] = useState<PatientDoctor | null>(null);
   const [simpleBookingDate, setSimpleBookingDate] = useState('');
   const [simpleSelectedSlot, setSimpleSelectedSlot] = useState('');
   const [simpleRelatedDoctors, setSimpleRelatedDoctors] = useState<PatientDoctor[]>([]);
@@ -728,7 +729,6 @@ export function PatientAIAssistantPage() {
   const quickDoctorsSource = apiDoctors;
 
   const simpleWeekdayDates = getNextWeekdays(7);
-  const simpleSelectedDoctor = quickDoctorsSource.find((d) => d.id === simpleSelectedDoctorId);
   const simpleSymptomLabel = simpleSymptomManual.trim()
     ? simpleSymptomManual.trim()
     : copy.simpleBooking.symptomTypes.find((s) => s.key === simpleSymptomType)?.label ?? simpleSymptomType;
@@ -844,12 +844,14 @@ export function PatientAIAssistantPage() {
       setDoctorsLoading(true);
       try {
         const activeDate = bookingMode === 'quick'
-          ? (simpleBookingDate || getDefaultBookingDate())
+          ? simpleBookingDate
           : (bookingDate || getDefaultBookingDate());
-        const params = {
-          date: activeDate,
+        const params: any = {
           department_id: selectedDepartmentId,
         };
+        if (activeDate) {
+          params.date = activeDate;
+        }
 
         const res = await listPublicDoctorsApi(params);
         if (res?.success && Array.isArray(res.data)) {
@@ -896,11 +898,14 @@ export function PatientAIAssistantPage() {
 
           const activeDoctorsFromApi = res.data.filter((doc: any) => {
             const isActive = doc?.is_active !== false && doc?.active !== false && doc?.isActive !== false;
-            const hasAvailability = Array.isArray(doc?.availability_slots) ? doc.availability_slots.length > 0 : true;
-            const matchesDept = !selectedDepartmentId || 
+            const isDateSelected = bookingMode === 'quick' ? Boolean(simpleBookingDate) : Boolean(bookingDate || getDefaultBookingDate());
+            const hasAvailability = isDateSelected
+              ? (Array.isArray(doc?.availability_slots) ? doc.availability_slots.length > 0 : true)
+              : true;
+            const matchesDept = !selectedDepartmentId ||
               Number(doc?.department_id) === Number(selectedDepartmentId) ||
               (selectedDepartmentLabel && doc?.department && doc.department.toLowerCase().trim() === selectedDepartmentLabel.toLowerCase().trim());
-            const isRelevant = !selectedDepartmentLabel || !doc?.specialty || 
+            const isRelevant = !selectedDepartmentLabel || !doc?.specialty ||
               isSpecialtyRelevantToDepartment(doc.specialty, selectedDepartmentLabel);
             return isActive && hasAvailability && matchesDept && isRelevant;
           });
@@ -986,6 +991,10 @@ export function PatientAIAssistantPage() {
 
   // Keep selected slots in sync with the new fetched availabilities
   useEffect(() => {
+    if (!simpleBookingDate || !simpleSelectedDoctorId) {
+      setSimpleSelectedSlot('');
+      return;
+    }
     const doc = activeDoctors.find((d) => d.id === simpleSelectedDoctorId);
     if (doc) {
       const availableSlots = doc.availability.filter((time: string) => {
@@ -998,14 +1007,29 @@ export function PatientAIAssistantPage() {
         return !isBooked;
       });
       if (availableSlots.length > 0) {
-        if (!availableSlots.includes(simpleSelectedSlot)) {
-          setSimpleSelectedSlot(availableSlots[0]);
+        if (simpleSelectedSlot && !availableSlots.includes(simpleSelectedSlot)) {
+          setSimpleSelectedSlot('');
         }
       } else {
         setSimpleSelectedSlot('');
       }
     }
   }, [apiDoctors, simpleSelectedDoctorId, simpleBookingDate, appointments]);
+
+  // Sync simpleSelectedDoctor when simpleSelectedDoctorId or apiDoctors change
+  useEffect(() => {
+    if (!simpleSelectedDoctorId) {
+      setSimpleSelectedDoctor(null);
+      return;
+    }
+    const matchingDoc = apiDoctors.find((d) => d.id === simpleSelectedDoctorId);
+    if (matchingDoc) {
+      setSimpleSelectedDoctor(matchingDoc);
+    } else {
+      // Keep the selected doctor's details but clear their slots since they aren't working on this day
+      setSimpleSelectedDoctor((prev) => prev ? { ...prev, availability: [] } : null);
+    }
+  }, [apiDoctors, simpleSelectedDoctorId]);
 
   useEffect(() => {
     if (departmentSelectionMode === 'manual') return;
@@ -1439,6 +1463,7 @@ export function PatientAIAssistantPage() {
     setSimpleSymptomType('');
     setSimpleSymptomManual('');
     setSimpleSelectedDoctorId('');
+    setSimpleSelectedDoctor(null);
     setSimpleBookingDate('');
     setSimpleSelectedSlot('');
     setSimpleRelatedDoctors([]);
@@ -1454,6 +1479,7 @@ export function PatientAIAssistantPage() {
     setSimpleSymptomType('');
     setSimpleSymptomManual('');
     setSimpleSelectedDoctorId('');
+    setSimpleSelectedDoctor(null);
     setSimpleBookingDate('');
     setSimpleSelectedSlot('');
     setSimpleRelatedDoctors([]);
@@ -1632,6 +1658,12 @@ export function PatientAIAssistantPage() {
 
   const handleSaveReschedule = () => {
     if (!reschedulingAppointment) return;
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (newRescheduleDate < todayStr) {
+      triggerToast('Appointments can only be rescheduled to today or a future date.');
+      return;
+    }
 
     setAppointments(prev =>
       prev.map(app =>
@@ -2267,7 +2299,9 @@ export function PatientAIAssistantPage() {
                               </div>
                             ) : (
                               <p className="text-sm text-amber-800 font-semibold leading-relaxed">
-                                No doctors available in this department for the selected date. Please try again later or contact the hospital for assistance.
+                                {simpleBookingDate
+                                  ? "No doctors available in this department for the selected date. Please try again later or contact the hospital for assistance."
+                                  : "No doctors available in this department. Please try again later or contact the hospital for assistance."}
                               </p>
                             )}
                             <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
@@ -2346,9 +2380,9 @@ export function PatientAIAssistantPage() {
                                 type="button"
                                 onClick={() => {
                                   setSimpleSelectedDoctorId(doc.id);
-                                  const dates = getAvailableDatesForDoctor(doc.availableDays);
-                                  setSimpleBookingDate(dates[0] ?? '');
-                                  setSimpleSelectedSlot(doc.availability[0] ?? '');
+                                  setSimpleSelectedDoctor(doc);
+                                  setSimpleBookingDate('');
+                                  setSimpleSelectedSlot('');
                                 }}
                                 className={`p-3 rounded-xl border text-left flex items-center gap-3 transition-all ${simpleSelectedDoctorId === doc.id
                                   ? 'border-emerald-500 bg-emerald-50 shadow-sm'
@@ -2386,9 +2420,9 @@ export function PatientAIAssistantPage() {
                       );
                     })()}
 
-                    {/* Day & Time — shown only after doctor selected */}
+                    {/* Day — shown only after doctor selected */}
                     {simpleSelectedDoctor && (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-slate-100">
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
                         {/* Available Days (Interactive Calendar) */}
                         <div className="space-y-2">
                           <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
@@ -2397,7 +2431,10 @@ export function PatientAIAssistantPage() {
                           <input
                             type="date"
                             value={simpleBookingDate}
-                            onChange={(e) => setSimpleBookingDate(e.target.value)}
+                            onChange={(e) => {
+                              setSimpleBookingDate(e.target.value);
+                              setSimpleSelectedSlot('');
+                            }}
                             min={new Date().toISOString().split('T')[0]}
                             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-extrabold text-slate-800 focus:outline-none focus:bg-white focus:border-emerald-500 font-mono shadow-sm transition-all"
                           />
@@ -2417,8 +2454,12 @@ export function PatientAIAssistantPage() {
                             return null;
                           })()}
                         </div>
+                      </div>
+                    )}
 
-                        {/* Time Slots */}
+                    {/* Time Slots — shown only after date is selected */}
+                    {simpleSelectedDoctor && simpleBookingDate && (
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
                         <div className="space-y-2">
                           <label className="text-xs uppercase font-bold text-slate-500 tracking-wider block">
                             {copy.simpleBooking.selectTime}
@@ -2471,7 +2512,7 @@ export function PatientAIAssistantPage() {
                           !simpleSelectedDoctorId ||
                           !simpleBookingDate ||
                           !simpleSelectedSlot ||
-                          (simpleSelectedDoctor &&
+                          !!(simpleSelectedDoctor &&
                             simpleSelectedDoctor.availableDays &&
                             simpleSelectedDoctor.availableDays.length > 0 &&
                             !simpleSelectedDoctor.availableDays.includes(getDayName(simpleBookingDate)))
@@ -2780,128 +2821,128 @@ export function PatientAIAssistantPage() {
                               }
 
                               if (!localMapping && !hasDepartmentContext) {
-                                 return (
-                                   <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3 text-rose-900">
-                                     <p className="text-sm font-semibold leading-relaxed">
-                                       We couldn't identify the appropriate medical specialization for the entered symptoms. Please enter more specific symptoms or select a specialist manually.
-                                     </p>
-                                     <div className="flex flex-col sm:flex-row gap-2.5">
-                                       <button
-                                         type="button"
-                                         onClick={() => {
-                                           setSymptomsInput('');
-                                           setAnalysisResult(null);
-                                           setSelectedDepartmentId(null);
-                                           setSelectedDepartmentLabel('');
-                                         }}
-                                         className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-bold text-rose-700 hover:bg-rose-100/50 transition-all shadow-sm"
-                                       >
-                                         Clear Symptoms
-                                       </button>
-                                       <select
-                                         onChange={(e) => {
-                                           const deptId = Number(e.target.value);
-                                           if (!deptId) return;
-                                           const dept = apiDepartments.find((d) => d.department_id === deptId);
-                                           if (!dept) return;
-                                           selectDepartmentById(deptId, 'manual');
-                                           setAnalysisResult({
-                                             urgency: 'Medium',
-                                             confidenceScore: 100,
-                                             specialty: dept.department_name,
-                                             department: dept.department_name,
-                                             department_id: dept.department_id,
-                                             suggestedDoctorId: '',
-                                             suggestedDoctorName: '',
-                                             explanation: `Manually selected ${dept.department_name} department.`,
-                                             insights: [`User manually selected ${dept.department_name} specialty.`],
-                                             available_slots: []
-                                           });
-                                         }}
-                                         className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-extrabold text-rose-800 focus:outline-none focus:ring-1 focus:ring-rose-500 shadow-sm"
-                                         value=""
-                                       >
-                                         <option value="" disabled>Select Specialization Manually</option>
-                                         {apiDepartments.map((dept) => (
-                                           <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
-                                         ))}
-                                       </select>
-                                     </div>
-                                   </div>
-                                 );
-                               }
+                                return (
+                                  <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 space-y-3 text-rose-900">
+                                    <p className="text-sm font-semibold leading-relaxed">
+                                      We couldn't identify the appropriate medical specialization for the entered symptoms. Please enter more specific symptoms or select a specialist manually.
+                                    </p>
+                                    <div className="flex flex-col sm:flex-row gap-2.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSymptomsInput('');
+                                          setAnalysisResult(null);
+                                          setSelectedDepartmentId(null);
+                                          setSelectedDepartmentLabel('');
+                                        }}
+                                        className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-bold text-rose-700 hover:bg-rose-100/50 transition-all shadow-sm"
+                                      >
+                                        Clear Symptoms
+                                      </button>
+                                      <select
+                                        onChange={(e) => {
+                                          const deptId = Number(e.target.value);
+                                          if (!deptId) return;
+                                          const dept = apiDepartments.find((d) => d.department_id === deptId);
+                                          if (!dept) return;
+                                          selectDepartmentById(deptId, 'manual');
+                                          setAnalysisResult({
+                                            urgency: 'Medium',
+                                            confidenceScore: 100,
+                                            specialty: dept.department_name,
+                                            department: dept.department_name,
+                                            department_id: dept.department_id,
+                                            suggestedDoctorId: '',
+                                            suggestedDoctorName: '',
+                                            explanation: `Manually selected ${dept.department_name} department.`,
+                                            insights: [`User manually selected ${dept.department_name} specialty.`],
+                                            available_slots: []
+                                          });
+                                        }}
+                                        className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 text-sm font-extrabold text-rose-800 focus:outline-none focus:ring-1 focus:ring-rose-500 shadow-sm"
+                                        value=""
+                                      >
+                                        <option value="" disabled>Select Specialization Manually</option>
+                                        {apiDepartments.map((dept) => (
+                                          <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
+                                        ))}
+                                      </select>
+                                    </div>
+                                  </div>
+                                );
+                              }
 
-                               if (doctorsLoading) {
-                                 return (
-                                   <div className="flex items-center gap-2 text-sm text-slate-600 py-2">
-                                     <RefreshCw className="h-4 w-4 animate-spin" />
-                                     Loading doctors...
-                                   </div>
-                                 );
-                               }
+                              if (doctorsLoading) {
+                                return (
+                                  <div className="flex items-center gap-2 text-sm text-slate-600 py-2">
+                                    <RefreshCw className="h-4 w-4 animate-spin" />
+                                    Loading doctors...
+                                  </div>
+                                );
+                              }
 
-                               if (!matchedDoc || relatedDoctorsList.length === 0) {
-                                 return (
-                                   <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-900">
-                                     {selectedDepartmentLabel && (
-                                       <p className="text-sm font-semibold text-indigo-800">
-                                         Showing Doctors for: {selectedDepartmentLabel}
-                                       </p>
-                                     )}
-                                     <p className="text-sm font-semibold leading-relaxed">
-                                       No doctors available in this department for the selected date. Please try again later or contact the hospital for assistance.
-                                     </p>
-                                     <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
-                                       <button
-                                         type="button"
-                                         onClick={() => {
-                                           setSymptomsInput('');
-                                           setAnalysisResult(null);
-                                           setSelectedDepartmentId(null);
-                                           setSelectedDepartmentLabel('');
-                                         }}
-                                         className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-bold text-amber-700 hover:bg-amber-100/50 transition-all shadow-sm"
-                                       >
-                                         Change Symptoms
-                                       </button>
-                                       <select
-                                         onChange={(e) => {
-                                           const deptId = Number(e.target.value);
-                                           if (!deptId) return;
-                                           const dept = apiDepartments.find((d) => d.department_id === deptId);
-                                           if (!dept) return;
-                                           selectDepartmentById(deptId, 'manual');
-                                           setAnalysisResult({
-                                             urgency: 'Medium',
-                                             confidenceScore: 100,
-                                             specialty: dept.department_name,
-                                             department: dept.department_name,
-                                             department_id: dept.department_id,
-                                             suggestedDoctorId: '',
-                                             suggestedDoctorName: '',
-                                             explanation: `Manually selected ${dept.department_name} department.`,
-                                             insights: [`User manually selected ${dept.department_name} specialty.`],
-                                             available_slots: []
-                                           });
-                                         }}
-                                         className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-extrabold text-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-sm"
-                                         value=""
-                                       >
-                                         <option value="" disabled>Select Specialization Manually</option>
-                                         {apiDepartments.map((dept) => (
-                                           <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
-                                         ))}
-                                       </select>
-                                       <a
-                                         href="tel:+911145678900"
-                                         className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-all shadow-sm text-center flex items-center justify-center gap-1.5"
-                                       >
-                                         Contact Hospital Support
-                                       </a>
-                                     </div>
-                                   </div>
-                                 );
-                               }
+                              if (!matchedDoc || relatedDoctorsList.length === 0) {
+                                return (
+                                  <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-900">
+                                    {selectedDepartmentLabel && (
+                                      <p className="text-sm font-semibold text-indigo-800">
+                                        Showing Doctors for: {selectedDepartmentLabel}
+                                      </p>
+                                    )}
+                                    <p className="text-sm font-semibold leading-relaxed">
+                                      No doctors available in this department for the selected date. Please try again later or contact the hospital for assistance.
+                                    </p>
+                                    <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSymptomsInput('');
+                                          setAnalysisResult(null);
+                                          setSelectedDepartmentId(null);
+                                          setSelectedDepartmentLabel('');
+                                        }}
+                                        className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-bold text-amber-700 hover:bg-amber-100/50 transition-all shadow-sm"
+                                      >
+                                        Change Symptoms
+                                      </button>
+                                      <select
+                                        onChange={(e) => {
+                                          const deptId = Number(e.target.value);
+                                          if (!deptId) return;
+                                          const dept = apiDepartments.find((d) => d.department_id === deptId);
+                                          if (!dept) return;
+                                          selectDepartmentById(deptId, 'manual');
+                                          setAnalysisResult({
+                                            urgency: 'Medium',
+                                            confidenceScore: 100,
+                                            specialty: dept.department_name,
+                                            department: dept.department_name,
+                                            department_id: dept.department_id,
+                                            suggestedDoctorId: '',
+                                            suggestedDoctorName: '',
+                                            explanation: `Manually selected ${dept.department_name} department.`,
+                                            insights: [`User manually selected ${dept.department_name} specialty.`],
+                                            available_slots: []
+                                          });
+                                        }}
+                                        className="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-sm font-extrabold text-amber-800 focus:outline-none focus:ring-1 focus:ring-amber-500 shadow-sm"
+                                        value=""
+                                      >
+                                        <option value="" disabled>Select Specialization Manually</option>
+                                        {apiDepartments.map((dept) => (
+                                          <option key={dept.department_id} value={dept.department_id}>{dept.department_name}</option>
+                                        ))}
+                                      </select>
+                                      <a
+                                        href="tel:+911145678900"
+                                        className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold transition-all shadow-sm text-center flex items-center justify-center gap-1.5"
+                                      >
+                                        Contact Hospital Support
+                                      </a>
+                                    </div>
+                                  </div>
+                                );
+                              }
 
                               return (
                                 <div className="space-y-4">
@@ -2943,14 +2984,14 @@ export function PatientAIAssistantPage() {
                                           className="h-10 w-10 rounded-xl object-cover border border-indigo-200 shrink-0"
                                         />
                                       )}
-                                       <div className="min-w-0 flex-1">
-                                         <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
-                                         <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
-                                         <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
-                                           <Smile className="h-3 w-3 text-emerald-500" />
-                                           {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
-                                         </span>
-                                       </div>
+                                      <div className="min-w-0 flex-1">
+                                        <span className="text-base font-bold text-slate-900 block truncate">{matchedDoc.name}</span>
+                                        <span className="text-base text-indigo-600 block font-semibold truncate">{matchedDoc.specialty}</span>
+                                        <span className="inline-flex items-center gap-1 text-sm text-slate-500 font-mono mt-0.5">
+                                          <Smile className="h-3 w-3 text-emerald-500" />
+                                          {matchedDoc.rating} Rating ({matchedDoc.experience} exp)
+                                        </span>
+                                      </div>
                                     </div>
                                   </div>
 
@@ -2996,8 +3037,8 @@ export function PatientAIAssistantPage() {
                                                       }
                                                     }}
                                                     className={`flex flex-col items-center justify-center p-3 rounded-xl border min-w-[5rem] transition-all cursor-pointer ${isSelected
-                                                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                                                        : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/20'
+                                                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                                                      : 'bg-white border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50/20'
                                                       }`}
                                                   >
                                                     <span className={`text-[10px] font-bold uppercase tracking-wider ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
@@ -3513,6 +3554,7 @@ export function PatientAIAssistantPage() {
                       type="date"
                       value={newRescheduleDate}
                       onChange={(e) => setNewRescheduleDate(e.target.value)}
+                      min={new Date().toISOString().split('T')[0]}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-base text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500 font-mono"
                     />
                   </div>

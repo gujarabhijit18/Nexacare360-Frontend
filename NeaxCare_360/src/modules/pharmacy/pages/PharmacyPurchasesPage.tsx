@@ -1,22 +1,38 @@
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List } from 'lucide-react';
+import { Plus, LayoutGrid, List, Eye, Edit2, Trash2, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 
-export function PharmacyPurchasesPage() {
-  const { medicines, purchases, suppliers, createPurchaseOrder, receivePurchaseOrder, error } = usePharmacy();
+interface PharmacyPurchasesPageProps {
+  hideHeader?: boolean;
+}
+
+export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps = {}) {
+  const { 
+    medicines, 
+    purchases, 
+    suppliers, 
+    createPurchaseOrder, 
+    receivePurchaseOrder, 
+    getPurchaseOrder, 
+    updatePurchaseOrder, 
+    deletePurchaseOrder, 
+    error 
+  } = usePharmacy();
+  
   const [supplierIndex, setSupplierIndex] = useState(0);
   const [selectedMedicineId, setSelectedMedicineId] = useState<string>('');
   const [quantity, setQuantity] = useState<number | ''>(50);
   const [customPrice, setCustomPrice] = useState<number | ''>('');
-  const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number }[]>([]);
+  const [expiryDate, setExpiryDate] = useState<string>('');
+  const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
   const selectedSupplier = suppliers[supplierIndex];
   const supplierMeds = selectedSupplier
-    ? medicines.filter((m) => m.supplier.toLowerCase() === selectedSupplier.name.toLowerCase())
+    ? medicines.filter((m) => (m.supplier || '').toLowerCase() === (selectedSupplier.name || '').toLowerCase())
     : [];
   
   const medicinesToOrder = supplierMeds.length > 0 ? supplierMeds : medicines;
@@ -28,10 +44,14 @@ export function PharmacyPurchasesPage() {
     setOrderItems([]);
   }, [supplierIndex]);
 
-  // Keep custom price blank by default before adding medicine
+  // Default custom price to medicine's standard price
   useEffect(() => {
-    setCustomPrice('');
-  }, [selectedMedicineId, supplierIndex]);
+    if (selectedMed) {
+      setCustomPrice(selectedMed.price);
+    } else {
+      setCustomPrice('');
+    }
+  }, [selectedMedicineId, supplierIndex, selectedMed]);
 
   const pending = purchases.filter((order) => order.deliveryStatus === 'Pending').length;
   const completed = purchases.filter((order) => order.deliveryStatus === 'Delivered').length;
@@ -39,6 +59,36 @@ export function PharmacyPurchasesPage() {
 
   const [pageError, setPageError] = useState<string | null>(null);
   const [viewType, setViewType] = useState<'list' | 'grid'>('list');
+
+  useEffect(() => {
+    const handleError = (event: ErrorEvent) => {
+      setPageError(`Runtime Error: ${event.message} at ${event.filename}:${event.lineno}`);
+    };
+    const handleRejection = (event: PromiseRejectionEvent) => {
+      setPageError(`Promise Rejected: ${event.reason?.message || String(event.reason)}`);
+    };
+    window.addEventListener('error', handleError);
+    window.addEventListener('unhandledrejection', handleRejection);
+    return () => {
+      window.removeEventListener('error', handleError);
+      window.removeEventListener('unhandledrejection', handleRejection);
+    };
+  }, []);
+
+  // View Purchase State
+  const [viewingPurchase, setViewingPurchase] = useState<any | null>(null);
+  const [fetchingPurchaseId, setFetchingPurchaseId] = useState<string | null>(null);
+
+  // Edit Purchase State
+  const [editingPurchase, setEditingPurchase] = useState<any | null>(null);
+  const [editSupplierIndex, setEditSupplierIndex] = useState<number>(0);
+  const [editNotes, setEditNotes] = useState<string>('');
+  const [editMedicineId, setEditMedicineId] = useState<string>('');
+  const [editQuantity, setEditQuantity] = useState<number | ''>(50);
+  const [editPrice, setEditPrice] = useState<number | ''>('');
+  const [editExpiryDate, setEditExpiryDate] = useState<string>('');
+  const [editOrderItems, setEditOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const handleAddItem = () => {
     if (!selectedMed) {
@@ -60,18 +110,21 @@ export function PharmacyPurchasesPage() {
       setOrderItems(prev => prev.map((item, idx) => idx === existingIndex ? {
         ...item,
         quantity: item.quantity + Number(quantity),
-        price: Number(customPrice)
+        price: Number(customPrice),
+        expiryDate: expiryDate || item.expiryDate
       } : item));
     } else {
       setOrderItems(prev => [...prev, {
         medicineId: selectedMed.id,
         medicineName: selectedMed.name,
         quantity: Number(quantity),
-        price: Number(customPrice)
+        price: Number(customPrice),
+        expiryDate: expiryDate || undefined
       }]);
     }
     setCustomPrice('');
     setSelectedMedicineId('');
+    setExpiryDate('');
   };
 
   const handleRemoveItem = (medicineId: string) => {
@@ -80,18 +133,169 @@ export function PharmacyPurchasesPage() {
 
   const handleCreateOrder = async () => {
     if (!selectedSupplier) return;
-    if (orderItems.length === 0) {
-      setPageError('Please add at least one medicine to the order.');
+    
+    let currentItems = [...orderItems];
+    
+    if (currentItems.length === 0 && selectedMed) {
+      if (Number(quantity) <= 0 || !Number.isInteger(Number(quantity))) {
+        setPageError('Please add only positive values for Quantity.');
+        return;
+      }
+      if (customPrice === '' || Number(customPrice) <= 0) {
+        setPageError('Please enter a valid positive price.');
+        return;
+      }
+      currentItems.push({
+        medicineId: selectedMed.id,
+        medicineName: selectedMed.name,
+        quantity: Number(quantity),
+        price: Number(customPrice),
+        expiryDate: expiryDate || undefined
+      });
+    }
+
+    if (currentItems.length === 0) {
+      setPageError('Please select a medicine and enter a valid quantity and price first.');
+      return;
+    }
+
+    setPageError(null);
+    try {
+      await createPurchaseOrder(selectedSupplier.name, currentItems.map(item => ({
+        medicineId: item.medicineId,
+        quantity: item.quantity,
+        price: item.price,
+        expiryDate: item.expiryDate
+      })));
+      setOrderItems([]);
+      setCustomPrice('');
+      setSelectedMedicineId('');
+      setExpiryDate('');
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    }
+  };
+
+  const handleViewPurchase = async (id: string) => {
+    setFetchingPurchaseId(id);
+    setPageError(null);
+    try {
+      const detail = await getPurchaseOrder(id);
+      if (detail) {
+        setViewingPurchase(detail);
+      } else {
+        setPageError('Purchase order not found.');
+      }
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    } finally {
+      setFetchingPurchaseId(null);
+    }
+  };
+
+  const handleStartEdit = async (id: string) => {
+    setFetchingPurchaseId(id);
+    setPageError(null);
+    try {
+      const detail = await getPurchaseOrder(id);
+      if (detail) {
+        setEditingPurchase(detail);
+        setEditNotes(detail.notes || '');
+        const supplierIdx = suppliers.findIndex(s => s.name === detail.supplier);
+        setEditSupplierIndex(supplierIdx >= 0 ? supplierIdx : 0);
+        setEditOrderItems(detail.items || []);
+        setEditMedicineId('');
+        setEditQuantity(50);
+        setEditPrice('');
+        setEditExpiryDate('');
+        setEditError(null);
+      } else {
+        setPageError('Purchase order not found.');
+      }
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    } finally {
+      setFetchingPurchaseId(null);
+    }
+  };
+
+  const handleEditAddItem = () => {
+    const med = medicines.find(m => m.id === editMedicineId);
+    if (!med) {
+      setEditError('Please select a medicine.');
+      return;
+    }
+    if (Number(editQuantity) <= 0) {
+      setEditError('Please enter a positive quantity.');
+      return;
+    }
+    if (editPrice === '' || Number(editPrice) <= 0) {
+      setEditError('Please enter a valid positive price.');
+      return;
+    }
+    setEditError(null);
+
+    const existingIdx = editOrderItems.findIndex(item => item.medicineId === med.id);
+    if (existingIdx > -1) {
+      setEditOrderItems(prev => prev.map((item, idx) => idx === existingIdx ? {
+        ...item,
+        quantity: item.quantity + Number(editQuantity),
+        price: Number(editPrice),
+        expiryDate: editExpiryDate || item.expiryDate
+      } : item));
+    } else {
+      setEditOrderItems(prev => [...prev, {
+        medicineId: med.id,
+        medicineName: med.name,
+        quantity: Number(editQuantity),
+        price: Number(editPrice),
+        expiryDate: editExpiryDate
+      }]);
+    }
+    setEditPrice('');
+    setEditMedicineId('');
+    setEditExpiryDate('');
+  };
+
+  const handleEditRemoveItem = (medId: string) => {
+    setEditOrderItems(prev => prev.filter(item => item.medicineId !== medId));
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingPurchase) return;
+    const targetSupplier = suppliers[editSupplierIndex];
+    if (!targetSupplier) return;
+    if (editOrderItems.length === 0) {
+      setEditError('Please add at least one item to the order.');
+      return;
+    }
+
+    setPageError(null);
+    try {
+      await updatePurchaseOrder(
+        editingPurchase.id,
+        targetSupplier.name,
+        editOrderItems.map(it => ({
+          medicineId: it.medicineId,
+          quantity: it.quantity,
+          price: it.price,
+          expiryDate: it.expiryDate
+        })),
+        editNotes
+      );
+      setEditingPurchase(null);
+    } catch (err) {
+      setEditError(getApiErrorMessage(err));
+    }
+  };
+
+  const handleDeletePurchase = async (id: string) => {
+    if (!window.confirm(`Are you sure you want to delete purchase order ${id}?`)) {
       return;
     }
     setPageError(null);
     try {
-      await createPurchaseOrder(selectedSupplier.name, orderItems.map(item => ({
-        medicineId: item.medicineId,
-        quantity: item.quantity,
-        price: item.price
-      })));
-      setOrderItems([]);
+      await deletePurchaseOrder(id);
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -100,8 +304,12 @@ export function PharmacyPurchasesPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Purchase Management" subtitle="Create and monitor medicine purchase orders" />
-        <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 self-start md:self-auto">
+        {!hideHeader ? (
+          <PageHeader title="Purchase Management" subtitle="Create and monitor medicine purchase orders" />
+        ) : (
+          <div className="w-1" />
+        )}
+        <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 self-start md:self-auto ml-auto">
           {[
             { id: 'list', label: 'List View', icon: List },
             { id: 'grid', label: 'Grid View', icon: LayoutGrid },
@@ -128,8 +336,11 @@ export function PharmacyPurchasesPage() {
       </div>
 
       {(error || pageError) && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
-          <span>Failed to create/sync purchase orders: {error || pageError}.</span>
+        <div className="rounded-xl border border-rose-500/40 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2.5 shadow-lg animate-in fade-in duration-200">
+          <AlertCircle size={15} className="shrink-0 text-rose-400" />
+          <span className="font-bold text-rose-100">
+            Failed to create/sync/update purchase orders: {error || pageError}
+          </span>
         </div>
       )}
 
@@ -141,7 +352,7 @@ export function PharmacyPurchasesPage() {
             <p className="text-xs text-slate-400">Please configure medicines and suppliers first.</p>
           ) : (
             <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
                 <label className="text-[10px] text-slate-400 uppercase font-bold block">
                   Supplier
                   <select
@@ -210,6 +421,16 @@ export function PharmacyPurchasesPage() {
                     </span>
                   )}
                 </div>
+
+                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                  Expiry Date
+                  <input
+                    type="date"
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  />
+                </label>
               </div>
 
               <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-slate-350">
@@ -230,10 +451,10 @@ export function PharmacyPurchasesPage() {
                 <button
                   type="button"
                   onClick={handleCreateOrder}
-                  disabled={orderItems.length === 0}
+                  disabled={!selectedSupplier || (orderItems.length === 0 && !selectedMedicineId)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Create Purchase Order ({orderItems.length} items)
+                  Create Purchase Order {orderItems.length > 0 ? `(${orderItems.length} items)` : ''}
                 </button>
               </div>
 
@@ -256,6 +477,7 @@ export function PharmacyPurchasesPage() {
                         <th className="p-2.5 text-right">Price</th>
                         <th className="p-2.5 text-right">Qty</th>
                         <th className="p-2.5 text-right">Total</th>
+                        <th className="p-2.5 text-center">Expiry Date</th>
                         <th className="p-2.5 text-center">Action</th>
                       </tr>
                     </thead>
@@ -266,6 +488,7 @@ export function PharmacyPurchasesPage() {
                           <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                           <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                           <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
+                          <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
                           <td className="p-2.5 text-center">
                             <button
                               type="button"
@@ -282,7 +505,7 @@ export function PharmacyPurchasesPage() {
                         <td className="p-2.5 text-right text-emerald-400 font-mono">
                           Rs. {orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}
                         </td>
-                        <td></td>
+                        <td colSpan={2}></td>
                       </tr>
                     </tbody>
                   </table>
@@ -308,38 +531,345 @@ export function PharmacyPurchasesPage() {
         <DataTable
           rows={purchases}
           columns={[
-            { key: 'id', header: 'Purchase ID', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
+            { key: 'id', header: 'Purchase ID', render: (row) => <span className="font-semibold text-indigo-300">{row.purchaseNumber || row.id}</span> },
             { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-white">{row.supplier}</span> },
             { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
-            { key: 'amount', header: 'Total Amount', render: (row) => `Rs. ${row.totalAmount}` },
+            { key: 'amount', header: 'Total Amount', render: (row) => `Rs. ${row.totalAmount.toLocaleString()}` },
             { key: 'date', header: 'Order Date', render: (row) => row.orderDate },
+            { key: 'expiry', header: 'Expiry Date', render: (row) => row.expiryDate || '—' },
             { key: 'status', header: 'Delivery Status', render: (row) => <StatusBadge status={row.deliveryStatus} /> },
             {
               key: 'actions',
               header: 'Actions',
-              render: (row) => (
-                <div className="flex items-center gap-2">
-                  {row.deliveryStatus !== 'Delivered' ? (
+              render: (row) => {
+                const isToggling = fetchingPurchaseId === row.id;
+                return (
+                  <div className="flex items-center gap-1.5">
+                    {row.deliveryStatus !== 'Delivered' ? (
+                      <button
+                        type="button"
+                        onClick={() => receivePurchaseOrder(row.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500/20"
+                      >
+                        Receive Stock
+                      </button>
+                    ) : (
+                      <span className="text-[10px] text-slate-500 font-semibold italic px-2">Stock Received</span>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => receivePurchaseOrder(row.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[10px] font-bold"
+                      disabled={isToggling}
+                      onClick={() => handleViewPurchase(row.id)}
+                      className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20 disabled:opacity-50"
+                      title="View Details"
                     >
-                      Receive Stock
+                      <Eye size={12} />
                     </button>
-                  ) : (
-                    <span className="text-[10px] text-slate-500 font-semibold italic">Stock Received</span>
-                  )}
-                </div>
-              ),
+
+                    <button
+                      type="button"
+                      disabled={isToggling}
+                      onClick={() => handleStartEdit(row.id)}
+                      className="p-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 hover:bg-amber-500/20 disabled:opacity-50"
+                      title="Edit Purchase"
+                    >
+                      <Edit2 size={12} />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isToggling}
+                      onClick={() => handleDeletePurchase(row.id)}
+                      className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 hover:bg-rose-500/20 disabled:opacity-50"
+                      title="Delete Purchase"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                );
+              },
             },
           ]}
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {purchases.map((order) => (
-            <PurchaseCard key={order.id} purchase={order} />
+            <PurchaseCard 
+              key={order.id} 
+              purchase={order} 
+              onView={() => handleViewPurchase(order.id)}
+              onEdit={() => handleStartEdit(order.id)}
+              onDelete={() => handleDeletePurchase(order.id)}
+            />
           ))}
+        </div>
+      )}
+
+      {/* View Details Modal */}
+      {viewingPurchase && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d111d] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white">Purchase Order Details</h3>
+                <p className="text-xs text-slate-400">ID: <span className="text-indigo-400 font-mono font-bold">{viewingPurchase.purchaseNumber || viewingPurchase.id}</span></p>
+              </div>
+              <StatusBadge status={viewingPurchase.deliveryStatus} />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white/5 p-4 rounded-xl border border-white/5 text-xs text-slate-350">
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-bold">Supplier</p>
+                <p className="mt-1 font-semibold text-white">{viewingPurchase.supplier}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-bold">Order Date</p>
+                <p className="mt-1 font-semibold text-white">{viewingPurchase.orderDate}</p>
+              </div>
+              <div>
+                <p className="text-[10px] text-slate-400 uppercase font-bold">Total Amount</p>
+                <p className="mt-1 font-semibold text-emerald-400 font-mono">Rs. {viewingPurchase.totalAmount.toLocaleString()}</p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <p className="text-[10px] text-slate-400 uppercase font-bold">Order Notes</p>
+              <p className="p-3 bg-black/20 border border-white/5 rounded-xl text-slate-350 min-h-[50px] leading-relaxed">
+                {viewingPurchase.notes || 'No notes provided for this order.'}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[10px] text-slate-400 uppercase font-bold">Ordered Items ({viewingPurchase.items?.length || 0})</p>
+              <div className="border border-white/5 rounded-xl bg-black/20 overflow-hidden">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/5 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
+                      <th className="p-2.5">Medicine Name</th>
+                      <th className="p-2.5 text-right">Unit Price</th>
+                      <th className="p-2.5 text-right">Quantity</th>
+                      <th className="p-2.5 text-right">Line Total</th>
+                      <th className="p-2.5 text-center">Expiry Date</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {viewingPurchase.items?.map((item: any, idx: number) => (
+                      <tr key={idx} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
+                        <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
+                        <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
+                        <td className="p-2.5 text-right font-mono">{item.quantity}</td>
+                        <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
+                        <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
+                      </tr>
+                    ))}
+                    {viewingPurchase.items?.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="p-4 text-center text-xs text-slate-500">No items found in this order.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-white/5">
+              <button
+                type="button"
+                onClick={() => setViewingPurchase(null)}
+                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Purchase Modal */}
+      {editingPurchase && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="w-full max-w-3xl rounded-2xl border border-white/10 bg-[#0d111d] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-white">Edit Purchase Order</h3>
+                <p className="text-xs text-slate-400">Modifying: <span className="text-indigo-400 font-mono font-bold">{editingPurchase.purchaseNumber || editingPurchase.id}</span></p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingPurchase(null)}
+                className="text-slate-400 hover:text-white text-xs font-bold"
+              >
+                Cancel
+              </button>
+            </div>
+
+            {editError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2 shadow-md">
+                <AlertCircle size={14} className="shrink-0 text-rose-450" />
+                <span className="font-bold text-rose-100">{editError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Supplier
+                <select
+                  value={editSupplierIndex}
+                  onChange={(e) => setEditSupplierIndex(Number(e.target.value))}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                >
+                  {suppliers.map((item, idx) => (
+                    <option key={item.id} value={idx}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Order Notes
+                <input
+                  type="text"
+                  value={editNotes}
+                  onChange={(e) => setEditNotes(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  placeholder="E.g., Monthly refill notes..."
+                />
+              </label>
+            </div>
+
+            {/* Add Item Panel within edit */}
+            <div className="border border-white/5 bg-black/20 p-4 rounded-xl space-y-3">
+              <h4 className="text-xs font-bold text-white">Add Medicine Item</h4>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
+                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                  Medicine
+                  <select
+                    value={editMedicineId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setEditMedicineId(id);
+                      const m = medicines.find(item => item.id === id);
+                      setEditPrice(m ? m.price : '');
+                    }}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  >
+                    <option value="">Select medicine...</option>
+                    {medicines.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                  Unit Price (Rs.)
+                  <input
+                    type="number"
+                    min={0}
+                    value={editPrice}
+                    onChange={(e) => setEditPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  />
+                </label>
+
+                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                  Quantity
+                  <input
+                    type="number"
+                    min={1}
+                    value={editQuantity}
+                    onChange={(e) => setEditQuantity(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  />
+                </label>
+
+                <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                  Expiry Date
+                  <input
+                    type="date"
+                    value={editExpiryDate}
+                    onChange={(e) => setEditExpiryDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleEditAddItem}
+                className="px-3 py-1.5 rounded bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
+              >
+                Add to List
+              </button>
+            </div>
+
+            {/* Table of items in Edit */}
+            <div className="space-y-1.5">
+              <span className="text-[10px] text-slate-400 uppercase font-bold">Items in this Order ({editOrderItems.length})</span>
+              <div className="border border-white/5 rounded-xl bg-black/20 overflow-hidden">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/5 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
+                      <th className="p-2.5">Medicine</th>
+                      <th className="p-2.5 text-right">Price</th>
+                      <th className="p-2.5 text-right">Qty</th>
+                      <th className="p-2.5 text-right">Total</th>
+                      <th className="p-2.5 text-center">Expiry</th>
+                      <th className="p-2.5 text-center">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {editOrderItems.map((item, idx) => (
+                      <tr key={idx} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
+                        <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
+                        <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
+                        <td className="p-2.5 text-right font-mono">{item.quantity}</td>
+                        <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
+                        <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
+                        <td className="p-2.5 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleEditRemoveItem(item.medicineId)}
+                            className="text-rose-400 hover:text-rose-300 px-2 py-0.5 rounded text-[10px] font-bold border border-rose-500/20 bg-rose-500/10"
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-white/5 text-xs font-bold text-white border-t border-white/10">
+                      <td colSpan={3} className="p-2.5 text-right">Grand Total:</td>
+                      <td className="p-2.5 text-right text-emerald-400 font-mono">
+                        Rs. {editOrderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toLocaleString()}
+                      </td>
+                      <td colSpan={2}></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-white/5">
+              <button
+                type="button"
+                onClick={() => setEditingPurchase(null)}
+                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdit}
+                disabled={editOrderItems.length === 0}
+                className="px-4 py-2 rounded-lg bg-indigo-600 text-xs font-bold text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

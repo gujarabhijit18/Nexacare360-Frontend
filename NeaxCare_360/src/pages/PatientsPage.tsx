@@ -213,6 +213,8 @@ export function PatientsPage() {
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [documentUploading, setDocumentUploading] = useState(false);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | number | null>(null);
+  const [viewingDocId, setViewingDocId] = useState<string | number | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
@@ -264,6 +266,66 @@ export function PatientsPage() {
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
     setToast({ message, type });
   }, []);
+
+  const handleDownloadDocument = async (docId: string | number, fileUrl: string, fileName: string) => {
+    setDownloadingDocId(docId);
+    try {
+      const token = localStorage.getItem("access_token");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const response = await fetch(fileUrl, { headers });
+      if (!response.ok) throw new Error('Network response was not ok');
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const element = document.createElement("a");
+      element.href = downloadUrl;
+      element.download = fileName;
+      document.body.appendChild(element);
+      element.click();
+      document.body.removeChild(element);
+      URL.revokeObjectURL(downloadUrl);
+      showToast('Document downloaded successfully', 'success');
+    } catch (err) {
+      console.error('Failed to download document:', err);
+      // Fallback
+      const element = document.createElement("a");
+      element.href = fileUrl;
+      element.target = "_blank";
+      element.download = fileName;
+      element.click();
+      showToast('Opened document in new tab', 'success');
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
+
+  const handleViewDocument = async (docId: string | number, fileUrl: string) => {
+    const newTab = window.open('about:blank', '_blank');
+    if (!newTab) {
+      showToast('Popup blocker blocked viewing. Please allow popups.', 'error');
+      return;
+    }
+    setViewingDocId(docId);
+    try {
+      const token = localStorage.getItem("access_token");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const response = await fetch(fileUrl, { headers });
+      if (!response.ok) throw new Error('Network response was not ok');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      newTab.location.href = blobUrl;
+    } catch (err) {
+      console.error('Failed to view document:', err);
+      newTab.location.href = fileUrl;
+    } finally {
+      setViewingDocId(null);
+    }
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -633,7 +695,7 @@ export function PatientsPage() {
       const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
         getPatientByIdApi(id),
         getPatientHistoryApi(id),
-        listPatientDocumentsApi(id),
+        listPatientDocumentsApi(id, { document_type: undefined }),
         listFamilyMembersApi(id),
       ]);
       if (detailRes?.data) setPatientDetail(detailRes.data);
@@ -653,7 +715,7 @@ export function PatientsPage() {
 
   const refreshDrawerData = async (id: number) => {
     const [docsRes, familyRes, historyRes] = await Promise.all([
-      listPatientDocumentsApi(id),
+      listPatientDocumentsApi(id, { document_type: undefined }),
       listFamilyMembersApi(id),
       getPatientHistoryApi(id),
     ]);
@@ -1380,36 +1442,71 @@ export function PatientsPage() {
                     ) : (
                       <div className="space-y-1">
                         {documents.map((doc, i) => {
-                          const url = doc.url ?? doc.file_url;
-                          const name = doc.file_name ?? doc.name ?? 'Document';
+                          const anyDoc = doc as any;
+                          const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Document';
+                          const filePath = anyDoc.file_path ?? anyDoc.filePath ?? doc.url ?? doc.file_url;
+                          
+                          let url = '';
+                          if (filePath) {
+                            if (filePath.startsWith('http://') || filePath.startsWith('https://') || filePath.startsWith('blob:') || filePath.startsWith('data:')) {
+                              url = filePath;
+                            } else {
+                              const envBase = import.meta.env.VITE_API_BASE_URL;
+                              const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
+                              let backendRoot = 'https://api-testing.nexacare360.com';
+                              if (import.meta.env.DEV) {
+                                backendRoot = envProxy ?? 'https://api-testing.nexacare360.com';
+                              } else if (envBase && envBase.startsWith('http')) {
+                                backendRoot = envBase.replace(/\/v1\/?$/, '');
+                              }
+                              backendRoot = backendRoot.replace(/\/+$/, '');
+                              const normalizedPath = filePath.replace(/^app\//, '');
+                              const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+                              url = `${backendRoot}${cleanPath}`;
+                            }
+                          }
+                          
+                          const docId = doc.id ?? i;
+                          const isDownloading = downloadingDocId === docId;
+                          const isViewing = viewingDocId === docId;
+
                           return (
                             <div
-                              key={doc.id ?? i}
+                              key={docId}
                               className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
                             >
-                              <div>
-                                <p className="font-semibold text-slate-800">{name}</p>
+                              <div className="min-w-0 flex-1 pr-2">
+                                <p className="font-semibold text-slate-800 truncate" title={name}>{name}</p>
                                 <p className="text-slate-400">
                                   {formatDate(doc.created_at ?? doc.uploaded_at)}
                                 </p>
                               </div>
                               {url && (
-                                <div className="flex gap-1">
-                                  <a
-                                    href={url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="p-1 text-cyan-600 hover:bg-cyan-50 rounded"
+                                <div className="flex gap-1 shrink-0">
+                                  <button
+                                    onClick={() => handleViewDocument(docId, url)}
+                                    disabled={isViewing || isDownloading}
+                                    className="p-1 text-cyan-600 hover:bg-cyan-50 rounded disabled:opacity-50"
+                                    title="View Document"
                                   >
-                                    <Eye size={12} />
-                                  </a>
-                                  <a
-                                    href={url}
-                                    download
-                                    className="p-1 text-slate-600 hover:bg-slate-100 rounded"
+                                    {isViewing ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                      <Eye size={12} />
+                                    )}
+                                  </button>
+                                  <button
+                                    onClick={() => handleDownloadDocument(docId, url, name)}
+                                    disabled={isViewing || isDownloading}
+                                    className="p-1 text-slate-600 hover:bg-slate-100 rounded disabled:opacity-50"
+                                    title="Download Document"
                                   >
-                                    <Download size={12} />
-                                  </a>
+                                    {isDownloading ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                      <Download size={12} />
+                                    )}
+                                  </button>
                                 </div>
                               )}
                             </div>
