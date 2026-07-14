@@ -81,6 +81,7 @@ export interface PurchaseOrder {
   orderDate: string;
   deliveryStatus: PurchaseStatus;
   medicines?: string;
+  purchaseNumber?: string;
 }
 
 export interface DailySalesPoint {

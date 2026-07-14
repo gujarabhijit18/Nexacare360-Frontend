@@ -55,7 +55,11 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
   };
 }
 
-export function PharmacyMedicinesPage() {
+interface PharmacyMedicinesPageProps {
+  hideHeader?: boolean;
+}
+
+export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
 
@@ -125,20 +129,36 @@ export function PharmacyMedicinesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Medicine Management" subtitle="Manage medicine catalog, stock and expiry status" />
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white"
-        >
-          <Plus size={14} />
-          Add Medicine
-        </button>
-      </div>
+      {!hideHeader ? (
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <PageHeader title="Medicine Management" subtitle="Manage medicine catalog, stock and expiry status" />
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white"
+          >
+            <Plus size={14} />
+            Add Medicine
+          </button>
+        </div>
+      ) : (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650"
+          >
+            <Plus size={14} />
+            Add Medicine
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
