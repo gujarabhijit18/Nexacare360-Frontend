@@ -565,6 +565,11 @@ export const AppointmentsPage: React.FC = () => {
       showStatus('Date and time are required.', 'error');
       return;
     }
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (rescheduleDate < todayStr) {
+      showStatus('Appointments can only be rescheduled to today or a future date.', 'error');
+      return;
+    }
     const apptId = selectedApptDetails.id;
     try {
       setLoading(true);
@@ -1928,6 +1933,7 @@ export const AppointmentsPage: React.FC = () => {
                     required
                     value={rescheduleDate}
                     onChange={(e) => setRescheduleDate(e.target.value)}
+                    min={new Date().toISOString().split('T')[0]}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
                   />
                 </div>
