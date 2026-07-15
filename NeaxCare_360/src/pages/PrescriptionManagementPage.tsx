@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw, Eye } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -24,7 +24,10 @@ import {
   listDoctorsApi,
   listAppointmentsApi,
   listMedicinesApi,
-  getApiErrorMessage
+  getApiErrorMessage,
+  getPrescriptionByIdApi,
+  deletePrescriptionApi,
+  updatePrescriptionApi
 } from '../api/api';
 
 interface Prescription {
@@ -85,6 +88,9 @@ export function PrescriptionManagementPage() {
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showViewModal, setShowViewModal] = useState(false);
+  const [selectedPrescription, setSelectedPrescription] = useState<any | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
 
   // Form states (Legacy fallbacks for edit mode)
   const [patientName, setPatientName] = useState('');
@@ -342,6 +348,28 @@ export function PrescriptionManagementPage() {
     setShowModal(true);
   };
 
+  const openViewModal = async (row: Prescription) => {
+    setSelectedPrescription(row);
+    setShowViewModal(true);
+    setLoadingDetail(true);
+    try {
+      const rawItem = rawPrescriptions.find(p => p.prescription_number === row.id || `PRSC-${p.id}` === row.id);
+      if (rawItem) {
+        const res = await getPrescriptionByIdApi(rawItem.id);
+        if (res?.success && res?.data) {
+          setSelectedPrescription({
+            ...row,
+            ...res.data,
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to load prescription details:', err);
+    } finally {
+      setLoadingDetail(false);
+    }
+  };
+
   const validateForm = () => {
     const errors: Record<string, string | undefined> = {};
 
@@ -485,29 +513,58 @@ export function PrescriptionManagementPage() {
         setSubmitting(false);
       }
     } else if (editingId) {
-      setRawPrescriptions(prev =>
-        prev.map(p => {
-          const matchedId = p.prescription_number || `PRSC-${p.id}`;
-          if (matchedId === editingId) {
-            return {
-              ...p,
-              instructions: notes.trim(),
-              items: [
-                {
-                  ...p.items?.[0],
-                  medicine_name: medicine.trim(),
-                  dosage: dosage.trim(),
-                  duration_days: parseInt(duration, 10) || 0
-                }
-              ]
-            };
+      setSubmitting(true);
+      try {
+        const rawItem = rawPrescriptions.find(p => p.prescription_number === editingId || `PRSC-${p.id}` === editingId);
+        if (rawItem) {
+          const dbId = rawItem.id;
+          const item0 = rawItem.items?.[0] || {};
+          let medicineId = item0.medicine_id;
+          
+          const matchedMed = medicinesList.find(m => 
+            (m.name || '').toLowerCase() === medicine.trim().toLowerCase() ||
+            (m.medicine_name || '').toLowerCase() === medicine.trim().toLowerCase()
+          );
+          if (matchedMed) {
+            medicineId = matchedMed.id;
           }
-          return p;
-        })
-      );
-      showToast('Prescription updated successfully', 'success');
-      setShowModal(false);
-      resetForm();
+
+          const payload = {
+            patient_id: rawItem.patient_id,
+            doctor_id: rawItem.doctor_id,
+            appointment_id: rawItem.appointment_id,
+            instructions: notes.trim(),
+            items: [
+              {
+                medicine_id: Number(medicineId) || Number(selectedMedicineId) || 0,
+                dosage: dosage.trim(),
+                frequency: item0.frequency || 'Twice a day',
+                duration_days: parseInt(duration, 10) || Number(durationDays) || 0,
+                quantity: item0.quantity || 10,
+                instructions: item0.instructions || ''
+              }
+            ]
+          };
+
+          const res = await updatePrescriptionApi(dbId, payload);
+          if (res?.success && res?.data) {
+            setRawPrescriptions(prev =>
+              prev.map(p => p.id === dbId ? res.data : p)
+            );
+            showToast(res.message || 'Prescription updated successfully', 'success');
+            setShowModal(false);
+            resetForm();
+          } else {
+            showToast(res?.message || 'Failed to update prescription', 'error');
+          }
+        } else {
+          showToast('Original prescription record not found', 'error');
+        }
+      } catch (err: any) {
+        showToast(getApiErrorMessage(err), 'error');
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -521,16 +578,35 @@ export function PrescriptionManagementPage() {
     showToast('Prescription sent to pharmacy successfully', 'success');
   };
 
-  const executeConfirmedDelete = () => {
+  const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
-    setRawPrescriptions(prev =>
-      prev.filter(p => {
-        const matchedId = p.prescription_number || `PRSC-${p.id}`;
-        return matchedId !== deleteConfirm.id;
-      })
-    );
-    showToast('Prescription deleted successfully', 'success');
-    setDeleteConfirm(null);
+    try {
+      const rawItem = rawPrescriptions.find(p => p.prescription_number === deleteConfirm.id || `PRSC-${p.id}` === deleteConfirm.id);
+      if (rawItem) {
+        const res = await deletePrescriptionApi(rawItem.id);
+        if (res?.success) {
+          setRawPrescriptions(prev =>
+            prev.filter(p => p.id !== rawItem.id)
+          );
+          showToast(res.message || 'Prescription deleted successfully', 'success');
+        } else {
+          showToast(res?.message || 'Failed to delete prescription', 'error');
+        }
+      } else {
+        // Fallback for mock/local data
+        setRawPrescriptions(prev =>
+          prev.filter(p => {
+            const matchedId = p.prescription_number || `PRSC-${p.id}`;
+            return matchedId !== deleteConfirm.id;
+          })
+        );
+        showToast('Prescription deleted successfully', 'success');
+      }
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setDeleteConfirm(null);
+    }
   };
 
   return (
@@ -628,6 +704,13 @@ export function PrescriptionManagementPage() {
                         Send
                       </button>
                     )}
+                    <button
+                      onClick={() => openViewModal(row)}
+                      className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                      title="View Details"
+                    >
+                      <Eye size={14} />
+                    </button>
                     <button
                       onClick={() => openEditModal(row)}
                       className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
@@ -910,9 +993,10 @@ export function PrescriptionManagementPage() {
                     <Input
                       value={patientName}
                       onChange={(e) => setPatientName(e.target.value)}
-                      className={`bg-slate-50 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'}`}
+                      className={`bg-slate-50 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'} disabled:opacity-75 disabled:cursor-not-allowed`}
                       placeholder="e.g. John Doe"
                       required
+                      disabled
                     />
                     {formErrors.patientName && (
                       <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
@@ -1005,6 +1089,116 @@ export function PrescriptionManagementPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
+
+      {/* View Details Modal */}
+      <AnimatePresence>
+        {showViewModal && selectedPrescription && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+          >
+            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
+              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
+                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
+                  <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
+                  Prescription Details
+                  {loadingDetail && <Loader2 size={14} className="animate-spin text-cyan-600 ml-2" />}
+                </h3>
+                <button onClick={() => setShowViewModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5 cursor-pointer">
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
+                <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient Name</span>
+                    <span className="text-sm font-semibold text-slate-900 dark:text-white">{selectedPrescription.patientName}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Prescription Number</span>
+                    <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedPrescription.prescription_number || selectedPrescription.id}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
+                    <Badge variant={selectedPrescription.status === 'Sent to Pharmacy' || selectedPrescription.status === 'dispensed' || selectedPrescription.status === 'sent' ? 'success' : 'warning'}>
+                      {selectedPrescription.status === 'dispensed' ? 'Dispensed' : selectedPrescription.status === 'sent' || selectedPrescription.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending'}
+                    </Badge>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</span>
+                    <span className="text-slate-800 dark:text-slate-200">{selectedPrescription.date || (selectedPrescription.created_at ? selectedPrescription.created_at.split('T')[0] : '')}</span>
+                  </div>
+                  {selectedPrescription.doctor_id && (
+                    <div className="col-span-2">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
+                      <span className="text-slate-850 dark:text-slate-200 font-semibold">
+                        {doctorsMap[String(selectedPrescription.doctor_id)] || `Doctor #${selectedPrescription.doctor_id}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {selectedPrescription.instructions && (
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Instructions / Notes</span>
+                    <p className="text-xs text-slate-800 dark:text-white bg-slate-50 dark:bg-black/20 p-2.5 rounded-lg border border-slate-100 dark:border-white/5 leading-relaxed whitespace-pre-line">
+                      {selectedPrescription.instructions}
+                    </p>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Medicines / Items</span>
+                  <div className="border border-slate-150 dark:border-white/5 rounded-xl overflow-hidden">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead>
+                        <tr className="bg-slate-50 dark:bg-white/5 border-b border-slate-150 dark:border-white/5 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
+                          <th className="p-3">Medicine Name</th>
+                          <th className="p-3">Dosage</th>
+                          <th className="p-3">Frequency</th>
+                          <th className="p-3">Duration</th>
+                          <th className="p-3 text-right">Qty</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-150 dark:divide-white/5">
+                        {selectedPrescription.items && selectedPrescription.items.length > 0 ? (
+                          selectedPrescription.items.map((item: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.01]">
+                              <td className="p-3 font-semibold text-slate-900 dark:text-white">
+                                {medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`}
+                              </td>
+                              <td className="p-3">{item.dosage}</td>
+                              <td className="p-3">{item.frequency}</td>
+                              <td className="p-3">{item.duration_days} Days</td>
+                              <td className="p-3 text-right font-semibold">{item.quantity}</td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={5} className="p-3 text-center text-slate-400">No prescription items found.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-white/5">
+                  <Button
+                    onClick={() => setShowViewModal(false)}
+                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs"
+                  >
+                    Close
+                  </Button>
+                </div>
+              </div>
+            </GlassCard>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDeleteDialog

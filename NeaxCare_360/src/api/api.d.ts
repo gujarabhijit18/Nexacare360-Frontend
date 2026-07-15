@@ -344,10 +344,12 @@ export interface MedicalRecordData {
   id: number;
   patient_id: number;
   doctor_id?: number | null;
+  appointment_id?: number | null;
   patient_name: string;
   report_title: string;
   report_type: string;
   diagnosis: string;
+  symptoms?: string | null;
   notes: string;
   file_name: string;
   file_type: string;
@@ -371,6 +373,19 @@ export declare const listMedicalRecordsApi: (params?: {
   size: number;
   pages: number;
 }>>;
+
+export declare const getMedicalRecordByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<MedicalRecordData>>;
+
+export declare const updateMedicalRecordApi: (
+  id: number | string,
+  formData: FormData
+) => Promise<ApiResponse<MedicalRecordData>>;
+
+export declare const deleteMedicalRecordApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
 export declare const listFamilyMembersApi: (
   id: number | string
@@ -883,6 +898,19 @@ export declare const listPrescriptionsApi: (params?: {
 export declare const getPrescriptionApi: (
   id: number | string
 ) => Promise<ApiResponse<any>>;
+
+export declare const getPrescriptionByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
+
+export declare const deletePrescriptionApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export declare const updatePrescriptionApi: (
+  id: number | string,
+  payload: Partial<CreatePharmacyPrescriptionPayload>
+) => Promise<ApiResponse<PharmacyPrescription>>;
 
 export declare const createInvoiceApi: (
   payload: CreatePharmacyInvoicePayload
@@ -1672,10 +1700,29 @@ export interface DoctorDashboardAppointment {
   updated_at: string;
 }
 
+export interface PrescriptionSummaryItem {
+  id: number;
+  patient_id: number;
+  doctor_id: number;
+  appointment_id: number;
+  prescription_number: string;
+  status: string;
+  instructions: string;
+  created_at: string;
+}
+
+export interface PrescriptionSummary {
+  total_prescriptions: number;
+  pending_prescriptions: number;
+  dispensed_prescriptions: number;
+  recent_prescriptions: PrescriptionSummaryItem[];
+}
+
 export interface DoctorDashboardData {
   today_patients: number;
   upcoming_appointments: DoctorDashboardAppointment[];
   completed_consultations: number;
+  prescription_summary?: PrescriptionSummary;
 }
 
 export declare const getDoctorDashboardApi: () => Promise<ApiResponse<DoctorDashboardData>>;
