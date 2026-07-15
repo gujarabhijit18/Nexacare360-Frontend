@@ -901,15 +901,15 @@ export declare const getPrescriptionApi: (
 
 export declare const getPrescriptionByIdApi: (
   id: number | string
-) => Promise<ApiResponse<PharmacyPrescription>>;
+) => Promise<ApiResponse<any>>;
 
 export declare const deletePrescriptionApi: (
   id: number | string
-) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+) => Promise<ApiResponse<unknown>>;
 
 export declare const updatePrescriptionApi: (
   id: number | string,
-  payload: CreatePharmacyPrescriptionPayload
+  payload: Partial<CreatePharmacyPrescriptionPayload>
 ) => Promise<ApiResponse<PharmacyPrescription>>;
 
 export declare const createInvoiceApi: (
