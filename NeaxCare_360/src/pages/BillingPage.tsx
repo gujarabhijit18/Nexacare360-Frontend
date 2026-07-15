@@ -1363,6 +1363,12 @@ export const BillingPage: React.FC = () => {
                               {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
                             </h3>
                           </div>
+                          <div className="p-5 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1 col-span-2">
+                            <span className="text-[9px] font-bold text-slate-500 uppercase">Refunds Issued</span>
+                            <h3 className="text-xl font-bold text-rose-600">
+                              {formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? dailyReport?.refund ?? 0))}
+                            </h3>
+                          </div>
                         </div>
 
                         {/* Breakdown */}
@@ -1375,23 +1381,28 @@ export const BillingPage: React.FC = () => {
                                 Cash: methods.Cash ?? methods.cash ?? 0,
                                 Card: methods.Card ?? methods.card ?? 0,
                                 UPI: methods.UPI ?? methods.upi ?? 0,
-                                'Bank Transfer': methods['Bank Transfer'] ?? methods.bankTransfer ?? methods.bank_transfer ?? 0
+                                'Bank Transfer': methods['Bank Transfer'] ?? methods.bankTransfer ?? methods.bank_transfer ?? 0,
+                                Refund: methods.refund ?? methods.Refund ?? 0
                               };
                               return Object.entries(merged);
                             })().map(([method, val]: [string, any]) => {
                               const amt = Number(val || 0);
+                              const isRefund = method === 'Refund';
+                              const displayAmt = isRefund ? Math.abs(amt) : amt;
                               const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
-                              const pct = total > 0 ? Math.min(100, Math.round((amt / total) * 100)) : 0;
+                              const pct = total > 0 ? Math.min(100, Math.round((displayAmt / total) * 100)) : 0;
                               return (
                                 <div key={method} className="space-y-1">
                                   <div className="flex justify-between text-[11px] font-medium">
                                     <span className="text-slate-600 font-bold">{method}</span>
-                                    <span className="text-slate-900 font-mono">{formatCurrency(amt)} ({pct}%)</span>
+                                    <span className="text-slate-900 font-mono">
+                                      {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
+                                    </span>
                                   </div>
                                   <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
                                     <div
                                       style={{ width: `${pct}%` }}
-                                      className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-500"
+                                      className={`h-full bg-gradient-to-r ${isRefund ? 'from-rose-500 to-rose-400' : 'from-indigo-500 to-purple-500'} transition-all duration-500`}
                                     />
                                   </div>
                                 </div>
@@ -1411,7 +1422,7 @@ export const BillingPage: React.FC = () => {
                         <p className="text-[10px] text-slate-500 mt-0.5">Performance tracking for current month.</p>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Total Billed</span>
                           <p className="text-lg font-bold text-slate-900">
@@ -1440,6 +1451,12 @@ export const BillingPage: React.FC = () => {
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Invoices Created</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {monthlyReport?.bill_count ?? monthlyReport?.billCount ?? 0}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-slate-500 uppercase">Payment Count</span>
+                          <p className="text-lg font-bold text-indigo-600">
+                            {monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0}
                           </p>
                         </div>
                       </div>
@@ -1477,7 +1494,7 @@ export const BillingPage: React.FC = () => {
                         <p className="text-[10px] text-slate-500 mt-0.5">Annual corporate revenue aggregates.</p>
                       </div>
 
-                      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
                         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Total Billed</span>
                           <p className="text-lg font-bold text-slate-900">
@@ -1506,6 +1523,12 @@ export const BillingPage: React.FC = () => {
                           <span className="text-[9px] font-bold text-slate-500 uppercase">Invoices Created</span>
                           <p className="text-lg font-bold text-indigo-600">
                             {yearlyReport?.bill_count ?? yearlyReport?.billCount ?? 0}
+                          </p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 space-y-1">
+                          <span className="text-[9px] font-bold text-slate-500 uppercase">Payment Count</span>
+                          <p className="text-lg font-bold text-indigo-600">
+                            {yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0}
                           </p>
                         </div>
                       </div>

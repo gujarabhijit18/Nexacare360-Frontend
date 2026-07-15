@@ -1682,10 +1682,29 @@ export interface DoctorDashboardAppointment {
   updated_at: string;
 }
 
+export interface PrescriptionSummaryItem {
+  id: number;
+  patient_id: number;
+  doctor_id: number;
+  appointment_id: number;
+  prescription_number: string;
+  status: string;
+  instructions: string;
+  created_at: string;
+}
+
+export interface PrescriptionSummary {
+  total_prescriptions: number;
+  pending_prescriptions: number;
+  dispensed_prescriptions: number;
+  recent_prescriptions: PrescriptionSummaryItem[];
+}
+
 export interface DoctorDashboardData {
   today_patients: number;
   upcoming_appointments: DoctorDashboardAppointment[];
   completed_consultations: number;
+  prescription_summary?: PrescriptionSummary;
 }
 
 export declare const getDoctorDashboardApi: () => Promise<ApiResponse<DoctorDashboardData>>;

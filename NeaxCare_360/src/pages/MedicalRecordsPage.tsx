@@ -36,6 +36,16 @@ interface MedicalRecord {
   appointmentId?: number | null;
 }
 
+const parseListItems = (data: any): any[] => {
+  if (!data) return [];
+  if (Array.isArray(data)) return data;
+  if (typeof data === 'object') {
+    if (Array.isArray(data.items)) return data.items;
+    if (Array.isArray(data.data)) return data.data;
+  }
+  return [];
+};
+
 export function MedicalRecordsPage() {
   const { theme, currentUser } = useApp();
   const [records, setRecords] = useState<MedicalRecord[]>([]);
@@ -172,16 +182,15 @@ export function MedicalRecordsPage() {
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        setPatientsList(patientsRes.value.data?.items || []);
+        setPatientsList(parseListItems(patientsRes.value.data));
       }
 
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        const data = doctorsRes.value.data as any;
-        setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
+        setDoctorsList(parseListItems(doctorsRes.value.data));
       }
 
       if (recordsRes.status === 'fulfilled' && recordsRes.value?.success) {
-        const backendItems = recordsRes.value.data?.items || [];
+        const backendItems = parseListItems(recordsRes.value.data);
         const mappedBackend: MedicalRecord[] = backendItems.map((r: any) => ({
           id: `REC-${r.id}`,
           patientName: r.patient_name || `Patient #${r.patient_id}`,
