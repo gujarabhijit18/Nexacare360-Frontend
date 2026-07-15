@@ -1,6 +1,14 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -588,26 +596,19 @@ export function MedicalRecordsPage() {
         )}
       </div>
 
-      {/* Add/Edit Modal */}
-      <AnimatePresence>
-        {showFormModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <FileText className="text-cyan-600 dark:text-cyan-400" />
-                  {modalMode === 'add' ? 'Add Medical Record' : 'Edit Medical Record'}
-                </h3>
-                <button onClick={() => setShowFormModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
+      {/* Add/Edit Sheet */}
+      <Sheet open={showFormModal} onOpenChange={(open) => { if (!open) setShowFormModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <span className="flex items-center gap-2">
+                <FileText className="text-cyan-600 dark:text-cyan-400" />
+                {modalMode === 'add' ? 'Add Medical Record' : 'Edit Medical Record'}
+              </span>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <form onSubmit={handleSubmit} className="space-y-4 text-xs">
                 {modalMode === 'add' ? (
                   <>
@@ -844,7 +845,7 @@ export function MedicalRecordsPage() {
                   )}
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/5">
+                <div className="flex justify-end gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -870,32 +871,24 @@ export function MedicalRecordsPage() {
                   </Button>
                 </div>
               </form>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* View Details Modal */}
-      <AnimatePresence>
-        {showViewModal && selectedRecord && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <FileText className="text-cyan-600 dark:text-cyan-400" />
-                  Medical Record Detail
-                  {loadingRecordDetail && <Loader2 size={14} className="animate-spin text-cyan-600 ml-2" />}
-                </h3>
-                <button onClick={() => setShowViewModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
+      {/* View Details Sheet */}
+      <Sheet open={showViewModal && !!selectedRecord} onOpenChange={(open) => { if (!open) setShowViewModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <span className="flex items-center gap-2">
+                <FileText className="text-cyan-600 dark:text-cyan-400" />
+                Medical Record Detail
+              </span>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedRecord && (
               <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
                 <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
                   <div>
@@ -942,7 +935,7 @@ export function MedicalRecordsPage() {
                   </p>
                 </div>
 
-                <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-white/5">
+                <div className="flex justify-end">
                   <Button
                     onClick={() => setShowViewModal(false)}
                     className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
@@ -951,10 +944,10 @@ export function MedicalRecordsPage() {
                   </Button>
                 </div>
               </div>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDeleteDialog

@@ -1,6 +1,14 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw, Eye } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -138,7 +146,7 @@ export function PrescriptionManagementPage() {
   const filteredAppointments = useMemo(() => {
     if (!selectedPatientId) return [];
     const listToFilter = appointmentsListForPatient.length > 0 ? appointmentsListForPatient : appointmentsList;
-    
+
     // Get today's date formatted as YYYY-MM-DD in local time
     const today = new Date();
     const yyyy = today.getFullYear();
@@ -745,363 +753,342 @@ export function PrescriptionManagementPage() {
         />
       )}
 
-      {/* Add/Edit Modal */}
-      <AnimatePresence>
-        {showModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <Pill className="text-cyan-600 dark:text-cyan-400" />
-                  {modalMode === 'add' ? 'Create Prescription' : 'Edit Prescription'}
-                </h3>
-                <button onClick={() => setShowModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-                {modalMode === 'add' ? (
-                  <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Patient <span className="text-rose-600">*</span>
-                        </label>
-                        <select
-                          value={selectedPatientId}
-                          onChange={(e) => setSelectedPatientId(e.target.value)}
-                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                          required
-                        >
-                          <option value="">Select Patient</option>
-                          {patientsList.map((p: any) => (
-                            <option key={p.id} value={p.id}>
-                              {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`}
-                            </option>
-                          ))}
-                        </select>
-                        {formErrors.selectedPatientId && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedPatientId}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Doctor <span className="text-rose-600">*</span>
-                        </label>
-                        <select
-                          value={selectedDoctorId}
-                          onChange={(e) => setSelectedDoctorId(e.target.value)}
-                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed"
-                          required
-                          disabled={currentUser?.role === 'doctor'}
-                        >
-                          <option value="">Select Doctor</option>
-                          {currentUser?.role === 'doctor' ? (
-                            doctorsList
-                              .filter((d: any) => String(d.id) === loggedInDoctorId)
-                              .map((d: any) => (
-                                <option key={d.id} value={d.id}>
-                                  {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
-                                </option>
-                              ))
-                          ) : (
-                            doctorsList.map((d: any) => (
-                              <option key={d.id} value={d.id}>
-                                {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
-                              </option>
-                            ))
-                          )}
-                        </select>
-                        {formErrors.selectedDoctorId && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedDoctorId}</p>
-                        )}
-                      </div>
-                    </div>
-
+      {/* Sheet: Add/Edit Prescription */}
+      <Sheet open={showModal} onOpenChange={(open) => { if (!open) setShowModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Pill className="text-cyan-600 inline mr-2" size={18} />
+              {modalMode === 'add' ? 'Create Prescription' : 'Edit Prescription'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              {modalMode === 'add' ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="font-semibold text-slate-500 block mb-1">
-                        Appointment <span className="text-rose-600">*</span>
+                        Patient <span className="text-rose-600">*</span>
                       </label>
                       <select
-                        value={selectedAppointmentId}
-                        onChange={(e) => setSelectedAppointmentId(e.target.value)}
+                        value={selectedPatientId}
+                        onChange={(e) => setSelectedPatientId(e.target.value)}
                         className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
                         required
                       >
-                        <option value="">Select Appointment</option>
-                        {filteredAppointments.map((a: any) => (
-                          <option key={a.id} value={a.id}>
-                            Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
+                        <option value="">Select Patient</option>
+                        {patientsList.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`}
                           </option>
                         ))}
                       </select>
-                      {formErrors.selectedAppointmentId && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedAppointmentId}</p>
+                      {formErrors.selectedPatientId && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedPatientId}</p>
                       )}
-                    </div>
-
-                    <div className="border-t border-slate-100 pt-3 mt-3">
-                      <h4 className="font-bold text-slate-700 mb-2 flex items-center gap-1">
-                        <Pill size={12} className="text-cyan-600" /> Medicine Details
-                      </h4>
-                    </div>
-
-                    {addedMedicines.length > 0 && (
-                      <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl mb-3 space-y-2">
-                        <span className="font-semibold text-slate-700 block">Added Medicines ({addedMedicines.length})</span>
-                        <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
-                          {addedMedicines.map((med, index) => (
-                            <div key={index} className="flex justify-between items-center bg-white p-2.5 rounded-lg border border-slate-150 shadow-2xs">
-                              <div>
-                                <p className="font-bold text-slate-800">{med.medicine_name}</p>
-                                <p className="text-[10px] text-slate-500">
-                                  Dosage: <span className="font-medium text-slate-700">{med.dosage}</span> |
-                                  Freq: <span className="font-medium text-slate-700">{med.frequency}</span> |
-                                  Qty: <span className="font-medium text-slate-700">{med.quantity}</span> |
-                                  Days: <span className="font-medium text-slate-700">{med.duration_days}</span>
-                                </p>
-                                {med.instructions && (
-                                  <p className="text-[10px] text-slate-400 italic mt-0.5">
-                                    Inst: {med.instructions}
-                                  </p>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => setAddedMedicines(prev => prev.filter((_, i) => i !== index))}
-                                className="p-1 hover:bg-rose-50 text-rose-500 rounded-md transition-colors"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                        </label>
-                        <select
-                          value={selectedMedicineId}
-                          onChange={(e) => setSelectedMedicineId(e.target.value)}
-                          className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                        >
-                          <option value="">Select Medicine</option>
-                          {medicinesList.map((m: any) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name || m.medicine_name || `Medicine #${m.id}`}
-                            </option>
-                          ))}
-                        </select>
-                        {formErrors.selectedMedicineId && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                        </label>
-                        <Input
-                          value={dosage}
-                          onChange={(e) => setDosage(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. 500 mg"
-                        />
-                        {formErrors.dosage && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                        </label>
-                        <Input
-                          value={frequency}
-                          onChange={(e) => setFrequency(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.frequency ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. Twice a day"
-                        />
-                        {formErrors.frequency && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                        </label>
-                        <Input
-                          type="number"
-                          value={durationDays}
-                          onChange={(e) => setDurationDays(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. 5"
-                        />
-                        {formErrors.durationDays && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.durationDays}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
-                        </label>
-                        <Input
-                          type="number"
-                          value={quantity}
-                          onChange={(e) => setQuantity(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.quantity ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. 10"
-                        />
-                        {formErrors.quantity && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
-                        )}
-                      </div>
                     </div>
 
                     <div>
                       <label className="font-semibold text-slate-500 block mb-1">
-                        Medicine Instructions
+                        Doctor <span className="text-rose-600">*</span>
                       </label>
-                      <Input
-                        value={itemInstructions}
-                        onChange={(e) => setItemInstructions(e.target.value)}
-                        className="bg-slate-50 border-slate-200"
-                        placeholder="e.g. Take after breakfast and dinner"
-                      />
-                    </div>
-
-                    <div className="flex justify-end pt-1">
-                      <Button
-                        type="button"
-                        onClick={handleAddMedicine}
-                        variant="outline"
-                        className="border-cyan-600 text-cyan-600 hover:bg-cyan-50 text-xs py-1.5 px-3 h-8 flex items-center gap-1 font-semibold"
+                      <select
+                        value={selectedDoctorId}
+                        onChange={(e) => setSelectedDoctorId(e.target.value)}
+                        className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                        required
                       >
-                        <Plus size={14} className="mr-1" /> Add Medicine
-                      </Button>
+                        <option value="">Select Doctor</option>
+                        {doctorsList.map((d: any) => (
+                          <option key={d.id} value={d.id}>
+                            {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
+                          </option>
+                        ))}
+                      </select>
+                      {formErrors.selectedDoctorId && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedDoctorId}</p>
+                      )}
                     </div>
-                  </>
-                ) : (
-                  <>
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Appointment <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      value={selectedAppointmentId}
+                      onChange={(e) => setSelectedAppointmentId(e.target.value)}
+                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                      required
+                    >
+                      <option value="">Select Appointment</option>
+                      {appointmentsList.map((a: any) => (
+                        <option key={a.id} value={a.id}>
+                          Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {formErrors.selectedAppointmentId && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedAppointmentId}</p>
+                    )}
+                  </div>
+
+                  <div className="border-t border-slate-100 pt-3 mt-3">
+                    <h4 className="font-bold text-slate-700 mb-2 flex items-center gap-1">
+                      <Pill size={12} className="text-cyan-600" /> Medicine Details
+                    </h4>
+                  </div>
+
+                  {addedMedicines.length > 0 && (
+                    <div className="bg-slate-50 border border-slate-200 p-3 rounded-xl mb-3 space-y-2">
+                      <span className="font-semibold text-slate-700 block">Added Medicines ({addedMedicines.length})</span>
+                      <div className="space-y-1.5 max-h-[150px] overflow-y-auto pr-1">
+                        {addedMedicines.map((med, index) => (
+                          <div key={index} className="flex justify-between items-center bg-white p-2.5 rounded-lg border border-slate-150 shadow-2xs">
+                            <div>
+                              <p className="font-bold text-slate-800">{med.medicine_name}</p>
+                              <p className="text-[10px] text-slate-500">
+                                Dosage: <span className="font-medium text-slate-700">{med.dosage}</span> |
+                                Freq: <span className="font-medium text-slate-700">{med.frequency}</span> |
+                                Qty: <span className="font-medium text-slate-700">{med.quantity}</span> |
+                                Days: <span className="font-medium text-slate-700">{med.duration_days}</span>
+                              </p>
+                              {med.instructions && (
+                                <p className="text-[10px] text-slate-400 italic mt-0.5">
+                                  Inst: {med.instructions}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setAddedMedicines(prev => prev.filter((_, i) => i !== index))}
+                              className="p-1 hover:bg-rose-50 text-rose-500 rounded-md transition-colors"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="font-semibold text-slate-500 block mb-1">
-                        Patient Name <span className="text-rose-600">*</span>
+                        Medicine {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
-                      <Input
-                        value={patientName}
-                        onChange={(e) => setPatientName(e.target.value)}
-                        className={`bg-slate-50 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'} disabled:opacity-75 disabled:cursor-not-allowed`}
-                        placeholder="e.g. John Doe"
-                        required
-                        disabled
-                      />
-                      {formErrors.patientName && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
+                      <select
+                        value={selectedMedicineId}
+                        onChange={(e) => setSelectedMedicineId(e.target.value)}
+                        className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                      >
+                        <option value="">Select Medicine</option>
+                        {medicinesList.map((m: any) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name || m.medicine_name || `Medicine #${m.id}`}
+                          </option>
+                        ))}
+                      </select>
+                      {formErrors.selectedMedicineId && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedMedicineId}</p>
                       )}
                     </div>
 
                     <div>
                       <label className="font-semibold text-slate-500 block mb-1">
-                        Medicine <span className="text-rose-600">*</span>
+                        Dosage {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
                       </label>
                       <Input
-                        value={medicine}
-                        onChange={(e) => setMedicine(e.target.value)}
-                        className={`bg-slate-50 ${formErrors.medicine ? 'border-rose-400' : 'border-slate-200'}`}
-                        placeholder="e.g. Amoxicillin 500mg"
-                        required
+                        value={dosage}
+                        onChange={(e) => setDosage(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. 500 mg"
                       />
-                      {formErrors.medicine && (
-                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.medicine}</p>
+                      {formErrors.dosage && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Frequency {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                      </label>
+                      <Input
+                        value={frequency}
+                        onChange={(e) => setFrequency(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.frequency ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. Twice a day"
+                      />
+                      {formErrors.frequency && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.frequency}</p>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Dosage <span className="text-rose-600">*</span>
-                        </label>
-                        <Input
-                          value={dosage}
-                          onChange={(e) => setDosage(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. 1 tablet three times a day"
-                          required
-                        />
-                        {formErrors.dosage && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label className="font-semibold text-slate-500 block mb-1">
-                          Duration <span className="text-rose-600">*</span>
-                        </label>
-                        <Input
-                          value={duration}
-                          onChange={(e) => setDuration(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.duration ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="e.g. 7 Days"
-                          required
-                        />
-                        {formErrors.duration && (
-                          <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.duration}</p>
-                        )}
-                      </div>
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Duration (Days) {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                      </label>
+                      <Input
+                        type="number"
+                        value={durationDays}
+                        onChange={(e) => setDurationDays(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. 5"
+                      />
+                      {formErrors.durationDays && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.durationDays}</p>
+                      )}
                     </div>
-                  </>
-                )}
 
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    General Instructions / Notes
-                  </label>
-                  <textarea
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                    placeholder="e.g. Take medicines after food and drink plenty of water"
-                  />
-                </div>
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Quantity {addedMedicines.length === 0 && <span className="text-rose-600">*</span>}
+                      </label>
+                      <Input
+                        type="number"
+                        value={quantity}
+                        onChange={(e) => setQuantity(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.quantity ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. 10"
+                      />
+                      {formErrors.quantity && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.quantity}</p>
+                      )}
+                    </div>
+                  </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/5">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowModal(false)}
-                    className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
-                    disabled={submitting}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                    disabled={submitting}
-                  >
-                    {submitting ? 'Creating...' : modalMode === 'add' ? 'Create' : 'Save Changes'}
-                  </Button>
-                </div>
-              </form>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Medicine Instructions
+                    </label>
+                    <Input
+                      value={itemInstructions}
+                      onChange={(e) => setItemInstructions(e.target.value)}
+                      className="bg-slate-50 border-slate-200"
+                      placeholder="e.g. Take after breakfast and dinner"
+                    />
+                  </div>
+
+                  <div className="flex justify-end pt-1">
+                    <Button
+                      type="button"
+                      onClick={handleAddMedicine}
+                      variant="outline"
+                      className="border-cyan-600 text-cyan-600 hover:bg-cyan-50 text-xs py-1.5 px-3 h-8 flex items-center gap-1 font-semibold"
+                    >
+                      <Plus size={14} className="mr-1" /> Add Medicine
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Patient Name <span className="text-rose-600">*</span>
+                    </label>
+                    <Input
+                      value={patientName}
+                      onChange={(e) => setPatientName(e.target.value)}
+                      className={`bg-slate-50 ${formErrors.patientName ? 'border-rose-400' : 'border-slate-200'} disabled:opacity-75 disabled:cursor-not-allowed`}
+                      placeholder="e.g. John Doe"
+                      required
+                      disabled
+                    />
+                    {formErrors.patientName && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.patientName}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-500 block mb-1">
+                      Medicine <span className="text-rose-600">*</span>
+                    </label>
+                    <Input
+                      value={medicine}
+                      onChange={(e) => setMedicine(e.target.value)}
+                      className={`bg-slate-50 ${formErrors.medicine ? 'border-rose-400' : 'border-slate-200'}`}
+                      placeholder="e.g. Amoxicillin 500mg"
+                      required
+                    />
+                    {formErrors.medicine && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.medicine}</p>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Dosage <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        value={dosage}
+                        onChange={(e) => setDosage(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.dosage ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. 1 tablet three times a day"
+                        required
+                      />
+                      {formErrors.dosage && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dosage}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="font-semibold text-slate-500 block mb-1">
+                        Duration <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        value={duration}
+                        onChange={(e) => setDuration(e.target.value)}
+                        className={`bg-slate-50 ${formErrors.duration ? 'border-rose-400' : 'border-slate-200'}`}
+                        placeholder="e.g. 7 Days"
+                        required
+                      />
+                      {formErrors.duration && (
+                        <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.duration}</p>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">
+                  General Instructions / Notes
+                </label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  placeholder="e.g. Take medicines after food and drink plenty of water"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowModal(false)}
+                  className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                  disabled={submitting}
+                >
+                  {submitting ? 'Creating...' : modalMode === 'add' ? 'Create' : 'Save Changes'}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* View Details Modal */}
       <AnimatePresence>
@@ -1228,8 +1215,8 @@ export function PrescriptionManagementPage() {
       {/* Toast Notification */}
       {toast && (
         <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
+          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
+          : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
           }`}>
           {toast.type === 'error' && <AlertCircle size={14} />}
           <span>{toast.message}</span>

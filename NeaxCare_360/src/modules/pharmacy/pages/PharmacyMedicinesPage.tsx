@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X, Power } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
@@ -7,7 +7,6 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
 
-const PAGE_SIZE = 6;
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
 function normalizeStatus(value?: string): MedicineStatus {
@@ -56,11 +55,14 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
   };
 }
 
-export function PharmacyMedicinesPage() {
+interface PharmacyMedicinesPageProps {
+  hideHeader?: boolean;
+}
+
+export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
 
-  const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Medicine | null>(null);
@@ -68,6 +70,7 @@ export function PharmacyMedicinesPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (pageError) {
@@ -113,6 +116,22 @@ export function PharmacyMedicinesPage() {
     }
   };
 
+  const handleToggleMedicineActive = async (medicine: Medicine) => {
+    const nextActive = medicine.isActive === false ? true : false;
+    setTogglingId(medicine.id);
+    setPageError(null);
+    try {
+      await updateMedicine({
+        ...medicine,
+        isActive: nextActive,
+      });
+    } catch (err) {
+      setPageError(getApiErrorMessage(err));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const filtered = useMemo(
     () =>
       medicines.filter((m) => {
@@ -125,25 +144,38 @@ export function PharmacyMedicinesPage() {
     [medicines, search]
   );
 
-  const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Medicine Management" subtitle="Manage medicine catalog, stock and expiry status" />
-        <button
-          type="button"
-          onClick={() => {
-            setEditing(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white"
-        >
-          <Plus size={14} />
-          Add Medicine
-        </button>
-      </div>
+      {!hideHeader ? (
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <PageHeader title="Medicine Management" subtitle="Manage medicine catalog, stock and expiry status" />
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white"
+          >
+            <Plus size={14} />
+            Add Medicine
+          </button>
+        </div>
+      ) : (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650"
+          >
+            <Plus size={14} />
+            Add Medicine
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
@@ -179,21 +211,17 @@ export function PharmacyMedicinesPage() {
       />
 
       <DataTable
-        rows={paginated}
+        rows={filtered}
+        pageSize={20}
         emptyText={loading ? 'Loading medicines...' : 'No medicines found.'}
         columns={[
           {
             key: 'medicine',
             header: 'Medicine',
             render: (row) => (
-              <div className="flex items-center gap-2">
-                <div className="h-9 w-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-slate-400">
-                  IMG
-                </div>
-                <div>
-                  <p className="font-semibold text-white">{row.name}</p>
-                  <p className="text-[10px] text-slate-500">{row.category}</p>
-                </div>
+              <div>
+                <p className="font-semibold text-white">{row.name}</p>
+                <p className="text-[10px] text-slate-500">{row.category}</p>
               </div>
             ),
           },
@@ -212,8 +240,26 @@ export function PharmacyMedicinesPage() {
                   type="button"
                   onClick={() => setViewing(row)}
                   className="p-1 rounded bg-teal-500/10 text-teal-300 border border-teal-500/20"
+                  title="View Details"
                 >
                   <Eye size={12} />
+                </button>
+                <button
+                  type="button"
+                  disabled={togglingId === row.id}
+                  onClick={() => handleToggleMedicineActive(row)}
+                  className={`p-1 rounded border disabled:cursor-not-allowed disabled:opacity-60 transition-colors ${
+                    row.isActive !== false
+                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20'
+                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20 hover:bg-rose-500/20'
+                  }`}
+                  title={row.isActive !== false ? 'Deactivate Medicine' : 'Activate Medicine'}
+                >
+                  {togglingId === row.id ? (
+                    <Loader2 size={12} className="animate-spin" />
+                  ) : (
+                    <Power size={12} />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -222,6 +268,7 @@ export function PharmacyMedicinesPage() {
                     setModalOpen(true);
                   }}
                   className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
+                  title="Edit Medicine"
                 >
                   <Pencil size={12} />
                 </button>
@@ -229,6 +276,7 @@ export function PharmacyMedicinesPage() {
                   type="button"
                   onClick={() => setDeleteTarget(row)}
                   className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
+                  title="Delete Medicine"
                 >
                   <Trash2 size={12} />
                 </button>
@@ -237,34 +285,6 @@ export function PharmacyMedicinesPage() {
           },
         ]}
       />
-
-      <div className="flex justify-end items-center gap-2 text-xs">
-        {loading && (
-          <span className="mr-auto inline-flex items-center gap-2 text-slate-400">
-            <Loader2 size={13} className="animate-spin" />
-            Fetching medicines
-          </span>
-        )}
-        <button
-          type="button"
-          disabled={page === 1}
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-          className="px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 disabled:opacity-40"
-        >
-          Prev
-        </button>
-        <span className="text-slate-400">
-          Page {page} / {totalPages}
-        </span>
-        <button
-          type="button"
-          disabled={page === totalPages}
-          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          className="px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 disabled:opacity-40"
-        >
-          Next
-        </button>
-      </div>
 
       <MedicineFormModal
         open={modalOpen}
@@ -320,13 +340,6 @@ export function PharmacyMedicinesPage() {
             <div className="space-y-4 text-xs">
               {/* Medicine Basic Info Card */}
               <div className="flex gap-4 items-start bg-white/5 p-3 rounded-xl border border-white/5">
-                <div className="h-16 w-16 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-slate-400 overflow-hidden shrink-0">
-                  {viewing.imageUrl ? (
-                    <img src={viewing.imageUrl} alt={viewing.name} className="h-full w-full object-cover" />
-                  ) : (
-                    'NO IMAGE'
-                  )}
-                </div>
                 <div className="space-y-1 min-w-0">
                   <h4 className="font-bold text-sm text-white truncate">{viewing.name}</h4>
                   <p className="text-slate-400 truncate">Generic: <span className="text-slate-200">{viewing.genericName || '—'}</span></p>

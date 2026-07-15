@@ -1,6 +1,14 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +18,7 @@ import { useApp } from '@/context/AppContext';
 import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { Pagination } from '@/components/ui/Pagination';
 
 interface TestOrder {
   id: number;
@@ -1096,31 +1105,16 @@ export function LabReportsPage() {
           </div>
 
           {/* Pagination */}
-          {!loading && pagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page <= 1}
-                onClick={() => setPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {pagination.page} of {pagination.pages} ({pagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pagination.page >= pagination.pages}
-                onClick={() =>
-                  setPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-                }
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={pagination.page}
+            totalPages={pagination.pages}
+            totalItems={pagination.total}
+            pageSize={pagination.size}
+            onPageChange={(nextPage) =>
+              setPagination((p) => ({ ...p, page: nextPage }))
+            }
+            className="border-slate-200"
+          />
         </>
       ) : (
         <>
@@ -1280,55 +1274,34 @@ export function LabReportsPage() {
             )}
           </div>
           {/* Pagination for Orders */}
-          {!loadingLists && ordersPagination.pages > 1 && (
-            <div className="flex items-center justify-center gap-3 mt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ordersPagination.page <= 1}
-                onClick={() => setOrdersPagination((p) => ({ ...p, page: Math.max(1, p.page - 1) }))}
-              >
-                Previous
-              </Button>
-              <span className="text-xs text-slate-500 font-medium">
-                Page {ordersPagination.page} of {ordersPagination.pages} ({ordersPagination.total} total)
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ordersPagination.page >= ordersPagination.pages}
-                onClick={() =>
-                  setOrdersPagination((p) => ({ ...p, page: Math.min(p.pages, p.page + 1) }))
-                }
-              >
-                Next
-              </Button>
-            </div>
-          )}
+          <Pagination
+            page={ordersPagination.page}
+            totalPages={ordersPagination.pages}
+            totalItems={ordersPagination.total}
+            pageSize={ordersPagination.size}
+            onPageChange={(nextPage) =>
+              setOrdersPagination((p) => ({ ...p, page: nextPage }))
+            }
+            className="mt-4 border-slate-200"
+          />
         </>
       )}
 
-      {/* View Order Details Modal */}
-      <AnimatePresence>
-        {showViewOrderModal && selectedOrder && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
-                  Lab Order Details
-                  {loadingOrder && <Loader2 className="animate-spin text-cyan-600 h-4 w-4" />}
-                </h3>
-                <button onClick={() => setShowViewOrderModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
+      {/* View Order Details Sheet */}
+      <Sheet open={showViewOrderModal && !!selectedOrder} onOpenChange={(open) => { if (!open) setShowViewOrderModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <span className="flex items-center gap-2">
+                <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
+                Lab Order Details
+                {loadingOrder && <Loader2 className="animate-spin text-cyan-600 h-4 w-4" />}
+              </span>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedOrder && (
               <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
                 <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
                   <div>
@@ -1405,7 +1378,7 @@ export function LabReportsPage() {
                   </p>
                 </div>
 
-                <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-white/5">
+                <div className="flex justify-end">
                   <Button
                     onClick={() => setShowViewOrderModal(false)}
                     className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
@@ -1414,10 +1387,10 @@ export function LabReportsPage() {
                   </Button>
                 </div>
               </div>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Order Confirmation Dialog */}
       <ConfirmDeleteDialog
@@ -1431,27 +1404,21 @@ export function LabReportsPage() {
         onCancel={() => setDeleteOrderConfirm(null)}
       />
 
-      {/* View Details Modal */}
-      <AnimatePresence>
-        {showViewModal && selectedTest && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <FlaskConical className="text-cyan-600 dark:text-cyan-400" />
-                  Lab Test Details
-                  {loadingDetail && <Loader2 className="animate-spin text-cyan-600 h-4 w-4" />}
-                </h3>
-                <button onClick={() => setShowViewModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
+      {/* View Test Details Sheet */}
+      <Sheet open={showViewModal && !!selectedTest} onOpenChange={(open) => { if (!open) setShowViewModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <span className="flex items-center gap-2">
+                <FlaskConical className="text-cyan-600 dark:text-cyan-400" />
+                Lab Test Details
+                {loadingDetail && <Loader2 className="animate-spin text-cyan-600 h-4 w-4" />}
+              </span>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedTest && (
               <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
                 <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
                   <div>
@@ -1502,7 +1469,7 @@ export function LabReportsPage() {
                   </p>
                 </div>
 
-                <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-white/5">
+                <div className="flex justify-end">
                   <Button
                     onClick={() => setShowViewModal(false)}
                     className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
@@ -1511,35 +1478,28 @@ export function LabReportsPage() {
                   </Button>
                 </div>
               </div>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* Edit Details Modal */}
-      <AnimatePresence>
-        {showEditModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  {editTest ? (
-                    <Edit2 className="text-cyan-600 dark:text-cyan-400" size={20} />
-                  ) : (
-                    <Plus className="text-cyan-600 dark:text-cyan-400" size={20} />
-                  )}
-                  {editTest ? 'Edit Lab Test' : 'Create Lab Test'}
-                </h3>
-                <button onClick={() => setShowEditModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
+      {/* Edit/Create Test Sheet */}
+      <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <span className="flex items-center gap-2">
+                {editTest ? (
+                  <Edit2 className="text-cyan-600 dark:text-cyan-400" size={20} />
+                ) : (
+                  <Plus className="text-cyan-600 dark:text-cyan-400" size={20} />
+                )}
+                {editTest ? 'Edit Lab Test' : 'Create Lab Test'}
+              </span>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
@@ -1717,7 +1677,7 @@ export function LabReportsPage() {
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/5">
+                <div className="flex justify-end gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -1743,10 +1703,9 @@ export function LabReportsPage() {
                   </Button>
                 </div>
               </form>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Delete Confirmation Dialog */}
       <ConfirmDeleteDialog
@@ -1760,26 +1719,19 @@ export function LabReportsPage() {
         onCancel={() => setDeleteConfirm(null)}
       />
 
-      {/* Order Test Form Modal */}
-      <AnimatePresence>
-        {showOrderModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2 dark:text-white">
-                  <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
-                  {orderModalMode === 'edit' ? 'Edit Lab Test Order' : 'Order Lab Test'}
-                </h3>
-                <button onClick={() => setShowOrderModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg dark:hover:bg-white/5">
-                  <X size={18} />
-                </button>
-              </div>
-
+      {/* Order Test Form Sheet */}
+      <Sheet open={showOrderModal} onOpenChange={(open) => { if (!open) setShowOrderModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <span className="flex items-center gap-2">
+                <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
+                {orderModalMode === 'edit' ? 'Edit Lab Test Order' : 'Order Lab Test'}
+              </span>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
               <form onSubmit={handleOrderSubmit} className="space-y-4 text-xs">
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
@@ -1903,7 +1855,7 @@ export function LabReportsPage() {
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 border-t border-slate-100 dark:border-white/5">
+                <div className="flex justify-end gap-2">
                   <Button
                     type="button"
                     variant="outline"
@@ -1929,10 +1881,9 @@ export function LabReportsPage() {
                   </Button>
                 </div>
               </form>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Toast Notification */}
       {toast && (

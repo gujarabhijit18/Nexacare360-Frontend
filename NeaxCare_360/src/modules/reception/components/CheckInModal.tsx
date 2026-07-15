@@ -1,4 +1,5 @@
 import type { VisitAppointment } from '../types';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 interface CheckInModalProps {
   open: boolean;
@@ -19,22 +20,23 @@ export function CheckInModal({
   onClose,
   submitting,
 }: CheckInModalProps) {
-  if (!open || !visit) return null;
-
   return (
-    <>
-      <div className="fixed inset-0 bg-black/60 z-40" onClick={onClose} />
-      <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-        <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">Check-In Patient</h3>
-        <div className="space-y-3 text-xs text-slate-300">
+    <Sheet open={open && !!visit} onOpenChange={(val) => { if (!val) onClose(); }}>
+      <SheetContent className="bg-[#0b0f19] border-white/10">
+        <SheetHeader className="border-white/10">
+          <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">Check-In Patient</SheetTitle>
+          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+        </SheetHeader>
+        <SheetBody>
+          <div className="space-y-3 text-xs text-slate-300">
           <p>
-            Patient: <span className="font-bold text-white">{visit.patientName}</span>
+            Patient: <span className="font-bold text-white">{visit?.patientName}</span>
           </p>
           <p>
-            Appointment Time: <span className="text-white">{visit.appointmentTime}</span>
+            Appointment Time: <span className="text-white">{visit?.appointmentTime}</span>
           </p>
           <p>
-            Doctor: <span className="text-white">{visit.doctorName}</span>
+            Doctor: <span className="text-white">{visit?.doctorName}</span>
           </p>
           <div>
             <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Check-In Notes (optional)</label>
@@ -64,7 +66,8 @@ export function CheckInModal({
             </button>
           </div>
         </div>
-      </div>
-    </>
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 }

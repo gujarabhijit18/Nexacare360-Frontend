@@ -14,6 +14,14 @@ import {
   Printer,
   X
 } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -780,147 +788,142 @@ export const ConfirmVisitListPage: React.FC = () => {
         )}
       </div>
 
-      {/* Report Modal */}
-      {selectedReportAppointment && (() => {
-        const appt = selectedReportAppointment;
-        const pat = dbPatients.find(p => String(p.id) === String(appt.patientId));
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn">
-            <div className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-              {/* Modal Header */}
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <h3 className="font-extrabold text-xs text-slate-800 tracking-tight uppercase">Clinical Visit Report</h3>
-                </div>
-                <button
-                  onClick={() => setSelectedReportAppointment(null)}
-                  className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-                >
-                  <X size={16} />
-                </button>
+      {/* Report Sheet */}
+      <Sheet open={!!selectedReportAppointment} onOpenChange={(open) => { if (!open) setSelectedReportAppointment(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span className="font-extrabold text-xs text-slate-800 tracking-tight uppercase">Clinical Visit Report</span>
               </div>
-
-              {/* Report Body */}
-              <div className="p-6 overflow-y-auto space-y-6 text-slate-700 text-xs">
-                {/* Hospital Branding */}
-                <div className="text-center pb-4 border-b border-slate-100 space-y-1">
-                  <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">NEXACARE 360 AI HEALTHCARE</h2>
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest">Medical Records & Patient Portal</p>
-                  <p className="text-[10px] text-slate-400">Report Reference ID: #NCR-${appt.id}</p>
-                </div>
-
-                {/* Patient Info Grid */}
-                <div>
-                  <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-3 border-b border-slate-100 pb-1">Patient Profile</h4>
-                  <div className="grid grid-cols-2 gap-y-3 gap-x-6">
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Patient Name</span>
-                      <span className="font-bold text-slate-800 text-xs">{appt.patientName}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Patient Code</span>
-                      <span className="font-bold text-slate-800 text-xs">{pat?.patient_code || `PT-${appt.patientId}`}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Age / Gender</span>
-                      <span className="font-semibold text-slate-700 text-xs">
-                        {ageFromDob(pat?.dob)} / {pat?.gender || 'N/A'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Contact Info</span>
-                      <span className="font-semibold text-slate-700 text-xs">
-                        {pat?.phone || 'N/A'}
-                      </span>
-                    </div>
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {selectedReportAppointment && (() => {
+              const appt = selectedReportAppointment;
+              const pat = dbPatients.find(p => String(p.id) === String(appt.patientId));
+              return (
+                <div className="space-y-6 text-slate-700 text-xs">
+                  {/* Hospital Branding */}
+                  <div className="text-center pb-4 border-b border-slate-100 space-y-1">
+                    <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">NEXACARE 360 AI HEALTHCARE</h2>
+                    <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest">Medical Records & Patient Portal</p>
+                    <p className="text-[10px] text-slate-400">Report Reference ID: #NCR-${appt.id}</p>
                   </div>
-                </div>
 
-                {/* Appointment & Visit Details */}
-                <div>
-                  <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-3 border-b border-slate-100 pb-1">Clinical Visit Details</h4>
-                  <div className="grid grid-cols-2 gap-y-3 gap-x-6">
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Consulting Doctor</span>
-                      <span className="font-bold text-slate-800 text-xs">{appt.doctorName}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Specialization</span>
-                      <span className="font-bold text-indigo-600 text-xs">{appt.specialty}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Scheduled Date & Time</span>
-                      <span className="font-semibold text-slate-700 text-xs">{appt.date} · {appt.time}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] text-slate-400 uppercase font-semibold">Visit Status</span>
-                      <span className={`inline-block px-2 py-0.5 rounded-full border text-[9px] uppercase tracking-wider font-bold mt-0.5 ${
-                        appt.status === 'Completed'
-                          ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
-                          : 'bg-indigo-50 border-indigo-100 text-indigo-600'
-                      }`}>
-                        {appt.status}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Symptoms & Notes */}
-                <div className="space-y-4">
+                  {/* Patient Info Grid */}
                   <div>
-                    <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Symptoms Presentation</h4>
-                    <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed">
-                      {appt.symptoms || 'No symptoms specified.'}
-                    </p>
+                    <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-3 border-b border-slate-100 pb-1">Patient Profile</h4>
+                    <div className="grid grid-cols-2 gap-y-3 gap-x-6">
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Patient Name</span>
+                        <span className="font-bold text-slate-800 text-xs">{appt.patientName}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Patient Code</span>
+                        <span className="font-bold text-slate-800 text-xs">{pat?.patient_code || `PT-${appt.patientId}`}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Age / Gender</span>
+                        <span className="font-semibold text-slate-700 text-xs">
+                          {ageFromDob(pat?.dob)} / {pat?.gender || 'N/A'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Contact Info</span>
+                        <span className="font-semibold text-slate-700 text-xs">
+                          {pat?.phone || 'N/A'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
+                  {/* Appointment & Visit Details */}
                   <div>
-                    <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Clinical Notes & Prescriptions</h4>
-                    <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-wrap">
-                      {appt.notes || 'No notes available.'}
+                    <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-3 border-b border-slate-100 pb-1">Clinical Visit Details</h4>
+                    <div className="grid grid-cols-2 gap-y-3 gap-x-6">
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Consulting Doctor</span>
+                        <span className="font-bold text-slate-800 text-xs">{appt.doctorName}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Specialization</span>
+                        <span className="font-bold text-indigo-600 text-xs">{appt.specialty}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Scheduled Date & Time</span>
+                        <span className="font-semibold text-slate-700 text-xs">{appt.date} · {appt.time}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Visit Status</span>
+                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[9px] uppercase tracking-wider font-bold mt-0.5 ${
+                          appt.status === 'Completed'
+                            ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
+                            : 'bg-indigo-50 border-indigo-100 text-indigo-600'
+                        }`}>
+                          {appt.status}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Symptoms & Notes */}
+                  <div className="space-y-4">
+                    <div>
+                      <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Symptoms Presentation</h4>
+                      <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed">
+                        {appt.symptoms || 'No symptoms specified.'}
+                      </p>
+                    </div>
+
+                    <div>
+                      <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Clinical Notes & Prescriptions</h4>
+                      <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-wrap">
+                        {appt.notes || 'No notes available.'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Signature & Seal */}
+                  <div className="pt-6 flex justify-between items-end border-t border-slate-100">
+                    <div className="space-y-1">
+                      <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
+                        <CheckCircle2 size={12} />
+                        Verified Visit
+                      </span>
+                      <p className="text-[9px] text-slate-400">Generated on {new Date().toLocaleString()}</p>
+                    </div>
+                    <div className="text-center space-y-1">
+                      <div className="w-32 border-b border-slate-300 mx-auto h-8 flex items-center justify-center text-[10px] text-slate-400 italic">
+                        NexaCare 360 AI
+                      </div>
+                      <span className="block text-[9px] text-slate-400 font-bold uppercase tracking-wider">Authorized Signature</span>
                     </div>
                   </div>
                 </div>
+              );
+            })()}
+          </SheetBody>
 
-                {/* Signature & Seal */}
-                <div className="pt-6 flex justify-between items-end border-t border-slate-100">
-                  <div className="space-y-1">
-                    <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
-                      <CheckCircle2 size={12} />
-                      Verified Visit
-                    </span>
-                    <p className="text-[9px] text-slate-400">Generated on {new Date().toLocaleString()}</p>
-                  </div>
-                  <div className="text-center space-y-1">
-                    <div className="w-32 border-b border-slate-300 mx-auto h-8 flex items-center justify-center text-[10px] text-slate-400 italic">
-                      NexaCare 360 AI
-                    </div>
-                    <span className="block text-[9px] text-slate-400 font-bold uppercase tracking-wider">Authorized Signature</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Footer Actions */}
-              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-                <button
-                  onClick={() => handlePrintReport(appt)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer flex items-center gap-1.5"
-                >
-                  <Printer size={12} />
-                  Print / Save PDF
-                </button>
-                <button
-                  onClick={() => setSelectedReportAppointment(null)}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-600/10 cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
+            <div className="flex justify-end gap-3 pt-4">
+              <button
+                onClick={() => selectedReportAppointment && handlePrintReport(selectedReportAppointment)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer flex items-center gap-1.5"
+              >
+                <Printer size={12} />
+                Print / Save PDF
+              </button>
+              <button
+                onClick={() => setSelectedReportAppointment(null)}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-600/10 cursor-pointer"
+              >
+                Close
+              </button>
             </div>
-          </div>
-        );
-      })()}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

@@ -386,7 +386,31 @@ export const createDoctorApi = async (payload) => {
 
 export const updateDoctorApi = async (id, payload) => {
   clearApiCache("/doctors");
-  return handleDoctorRequest(() => api.put(`/doctors/${id}`, payload));
+  let department_id = payload.department_id;
+  if (!department_id && payload.department) {
+    try {
+      const res = await listDepartmentsApi({ page: 1, size: 100 });
+      const items = res?.data?.items || res?.items || [];
+      const dept = items.find(
+        (d) =>
+          String(d.department_name).trim().toLowerCase() ===
+          String(payload.department).trim().toLowerCase()
+      );
+      if (dept) {
+        department_id = dept.department_id;
+      }
+    } catch (err) {
+      console.error("Failed to resolve department_id in updateDoctorApi", err);
+    }
+  }
+
+  const updatePayload = { ...payload };
+  delete updatePayload.department;
+  if (department_id) {
+    updatePayload.department_id = department_id;
+  }
+
+  return handleDoctorRequest(() => api.put(`/doctors/${id}`, updatePayload));
 };
 
 export const deleteDoctorApi = async (id) => {
@@ -581,45 +605,17 @@ export const deletePharmacyMedicineApi = async (id) => {
 export const listPharmacySuppliersApi = async (params = {}) =>
   handlePharmacyRequest(() => api.get("/pharmacy/suppliers", { params }));
 
-export const getPharmacySupplierByIdApi = async (id) => {
-  console.log("Mocked getPharmacySupplierByIdApi", id);
-  return {
-    success: true,
-    data: {
-      id,
-      name: "Supplier " + id,
-      supplier_name: "Supplier " + id,
-      contact: "Contact Person",
-      phone: "9876543210",
-      email: "supplier@example.com",
-      address: "123 Street",
-      status: "Active"
-    }
-  };
-};
+export const getPharmacySupplierByIdApi = async (id) =>
+  handlePharmacyRequest(() => api.get(`/pharmacy/suppliers/${id}`));
 
 export const createPharmacySupplierApi = async (payload) =>
   handlePharmacyRequest(() => api.post("/pharmacy/suppliers", payload));
 
-export const updatePharmacySupplierApi = async (id, payload) => {
-  console.log("Mocked updatePharmacySupplierApi", id, payload);
-  return {
-    success: true,
-    message: "Supplier updated successfully",
-    data: {
-      id,
-      ...payload
-    }
-  };
-};
+export const updatePharmacySupplierApi = async (id, payload) =>
+  handlePharmacyRequest(() => api.put(`/pharmacy/suppliers/${id}`, payload));
 
-export const deletePharmacySupplierApi = async (id) => {
-  console.log("Mocked deletePharmacySupplierApi", id);
-  return {
-    success: true,
-    message: "Supplier deleted successfully"
-  };
-};
+export const deletePharmacySupplierApi = async (id) =>
+  handlePharmacyRequest(() => api.delete(`/pharmacy/suppliers/${id}`));
 
 // APPOINTMENTS
 export const createAppointmentApi = async (payload) => {
@@ -840,6 +836,15 @@ export const createPurchaseApi = async (payload) =>
 export const listPurchasesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/purchases", { params }));
 
+export const getPurchaseByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/pharmacy/purchases/${id}`));
+
+export const updatePurchaseApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/pharmacy/purchases/${id}`, payload));
+
+export const deletePurchaseApi = async (id) =>
+  handleApiRequest(() => api.delete(`/pharmacy/purchases/${id}`));
+
 // PHARMACY - PRESCRIPTIONS
 export const createPrescriptionApi = async (payload) =>
   handleApiRequest(() => api.post("/pharmacy/prescriptions", payload));
@@ -847,8 +852,10 @@ export const createPrescriptionApi = async (payload) =>
 export const listPrescriptionsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/prescriptions", { params }));
 
-export const getPrescriptionByIdApi = async (id) =>
+export const getPrescriptionApi = async (id) =>
   handleApiRequest(() => api.get(`/pharmacy/prescriptions/${id}`));
+
+export const getPrescriptionByIdApi = getPrescriptionApi;
 
 export const deletePrescriptionApi = async (id) =>
   handleApiRequest(() => api.delete(`/pharmacy/prescriptions/${id}`));

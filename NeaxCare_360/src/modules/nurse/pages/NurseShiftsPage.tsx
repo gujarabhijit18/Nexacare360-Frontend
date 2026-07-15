@@ -55,6 +55,7 @@ export function NurseShiftsPage() {
             </h4>
             <DataTable
               rows={nurseShiftSchedule}
+              pageSize={20}
               columns={[
                 { key: 'date', header: 'Date', render: (r: ShiftEntry) => r.date },
                 { key: 'shift', header: 'Shift', render: (r: ShiftEntry) => r.shift },

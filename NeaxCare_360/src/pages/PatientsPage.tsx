@@ -1,11 +1,19 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Activity, Phone, Mail, Clock,
+  Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound,
 } from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -205,6 +213,8 @@ export function PatientsPage() {
   const [familyMembers, setFamilyMembers] = useState<FamilyMember[]>([]);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [documentUploading, setDocumentUploading] = useState(false);
+  const [downloadingDocId, setDownloadingDocId] = useState<string | number | null>(null);
+  const [viewingDocId, setViewingDocId] = useState<string | number | null>(null);
 
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
@@ -256,6 +266,66 @@ export function PatientsPage() {
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
     setToast({ message, type });
   }, []);
+
+  const handleDownloadDocument = async (docId: string | number, fileUrl: string, fileName: string) => {
+    setDownloadingDocId(docId);
+    try {
+      const token = localStorage.getItem("access_token");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const response = await fetch(fileUrl, { headers });
+      if (!response.ok) throw new Error('Network response was not ok');
+      const blob = await response.blob();
+      const downloadUrl = URL.createObjectURL(blob);
+      const element = document.createElement("a");
+      element.href = downloadUrl;
+      element.download = fileName;
+      document.body.appendChild(element);
+      element.click();
+      document.body.removeChild(element);
+      URL.revokeObjectURL(downloadUrl);
+      showToast('Document downloaded successfully', 'success');
+    } catch (err) {
+      console.error('Failed to download document:', err);
+      // Fallback
+      const element = document.createElement("a");
+      element.href = fileUrl;
+      element.target = "_blank";
+      element.download = fileName;
+      element.click();
+      showToast('Opened document in new tab', 'success');
+    } finally {
+      setDownloadingDocId(null);
+    }
+  };
+
+  const handleViewDocument = async (docId: string | number, fileUrl: string) => {
+    const newTab = window.open('about:blank', '_blank');
+    if (!newTab) {
+      showToast('Popup blocker blocked viewing. Please allow popups.', 'error');
+      return;
+    }
+    setViewingDocId(docId);
+    try {
+      const token = localStorage.getItem("access_token");
+      const headers: Record<string, string> = {};
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      const response = await fetch(fileUrl, { headers });
+      if (!response.ok) throw new Error('Network response was not ok');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      newTab.location.href = blobUrl;
+    } catch (err) {
+      console.error('Failed to view document:', err);
+      newTab.location.href = fileUrl;
+    } finally {
+      setViewingDocId(null);
+    }
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -625,7 +695,7 @@ export function PatientsPage() {
       const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
         getPatientByIdApi(id),
         getPatientHistoryApi(id),
-        listPatientDocumentsApi(id),
+        listPatientDocumentsApi(id, { document_type: undefined }),
         listFamilyMembersApi(id),
       ]);
       if (detailRes?.data) setPatientDetail(detailRes.data);
@@ -645,7 +715,7 @@ export function PatientsPage() {
 
   const refreshDrawerData = async (id: number) => {
     const [docsRes, familyRes, historyRes] = await Promise.all([
-      listPatientDocumentsApi(id),
+      listPatientDocumentsApi(id, { document_type: undefined }),
       listFamilyMembersApi(id),
       getPatientHistoryApi(id),
     ]);
@@ -1211,50 +1281,34 @@ export function PatientsPage() {
         />
       )}
 
-      <AnimatePresence>
-        {selectedPatientId != null && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex justify-end"
-          >
-            <div
-              className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs"
-              onClick={() => setSelectedPatientId(null)}
-            />
-            <motion.div
-              initial={{ x: 450 }}
-              animate={{ x: 0 }}
-              exit={{ x: 450 }}
-              className="relative w-full max-w-lg h-full bg-white border-l border-slate-200 p-6 overflow-y-auto shadow-2xl flex flex-col gap-5"
-            >
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div className="flex gap-2">
-                  {selectedPatient && activeRole !== 'nurse' && (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openEditModal(selectedPatient)}
-                      >
-                        <Edit2 size={12} className="mr-1" /> Edit
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => requestDelete(selectedPatient.id)}
-                        className="bg-rose-50 text-rose-600 border border-rose-200"
-                      >
-                        <Trash2 size={12} className="mr-1" /> Delete
-                      </Button>
-                    </>
-                  )}
-                </div>
-                <button onClick={() => setSelectedPatientId(null)} className="p-1.5 hover:bg-slate-100 rounded-lg">
-                  <X size={18} />
-                </button>
-              </div>
+      <Sheet open={selectedPatientId != null} onOpenChange={(open) => { if (!open) setSelectedPatientId(null); }}>
+        <SheetContent side="right" className="w-full max-w-lg p-0 flex flex-col gap-0">
+          <SheetHeader>
+            <SheetTitle>Patient Details</SheetTitle>
+            <div className="flex gap-2 items-center">
+              {selectedPatient && activeRole !== 'nurse' && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openEditModal(selectedPatient)}
+                  >
+                    <Edit2 size={12} className="mr-1" /> Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => requestDelete(selectedPatient.id)}
+                    className="bg-rose-50 text-rose-600 border border-rose-200"
+                  >
+                    <Trash2 size={12} className="mr-1" /> Delete
+                  </Button>
+                </>
+              )}
+              <SheetCloseButton />
+            </div>
+          </SheetHeader>
+          <SheetBody className="flex flex-col gap-5">
 
               {drawerLoading && (
                 <div className="flex justify-center py-12 gap-2 text-slate-400">
@@ -1388,36 +1442,71 @@ export function PatientsPage() {
                     ) : (
                       <div className="space-y-1">
                         {documents.map((doc, i) => {
-                          const url = doc.url ?? doc.file_url;
-                          const name = doc.file_name ?? doc.name ?? 'Document';
+                          const anyDoc = doc as any;
+                          const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Document';
+                          const filePath = anyDoc.file_path ?? anyDoc.filePath ?? doc.url ?? doc.file_url;
+                          
+                          let url = '';
+                          if (filePath) {
+                            if (filePath.startsWith('http://') || filePath.startsWith('https://') || filePath.startsWith('blob:') || filePath.startsWith('data:')) {
+                              url = filePath;
+                            } else {
+                              const envBase = import.meta.env.VITE_API_BASE_URL;
+                              const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
+                              let backendRoot = 'https://api-testing.nexacare360.com';
+                              if (import.meta.env.DEV) {
+                                backendRoot = envProxy ?? 'https://api-testing.nexacare360.com';
+                              } else if (envBase && envBase.startsWith('http')) {
+                                backendRoot = envBase.replace(/\/v1\/?$/, '');
+                              }
+                              backendRoot = backendRoot.replace(/\/+$/, '');
+                              const normalizedPath = filePath.replace(/^app\//, '');
+                              const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+                              url = `${backendRoot}${cleanPath}`;
+                            }
+                          }
+                          
+                          const docId = doc.id ?? i;
+                          const isDownloading = downloadingDocId === docId;
+                          const isViewing = viewingDocId === docId;
+
                           return (
                             <div
-                              key={doc.id ?? i}
+                              key={docId}
                               className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
                             >
-                              <div>
-                                <p className="font-semibold text-slate-800">{name}</p>
+                              <div className="min-w-0 flex-1 pr-2">
+                                <p className="font-semibold text-slate-800 truncate" title={name}>{name}</p>
                                 <p className="text-slate-400">
                                   {formatDate(doc.created_at ?? doc.uploaded_at)}
                                 </p>
                               </div>
                               {url && (
-                                <div className="flex gap-1">
-                                  <a
-                                    href={url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="p-1 text-cyan-600 hover:bg-cyan-50 rounded"
+                                <div className="flex gap-1 shrink-0">
+                                  <button
+                                    onClick={() => handleViewDocument(docId, url)}
+                                    disabled={isViewing || isDownloading}
+                                    className="p-1 text-cyan-600 hover:bg-cyan-50 rounded disabled:opacity-50"
+                                    title="View Document"
                                   >
-                                    <Eye size={12} />
-                                  </a>
-                                  <a
-                                    href={url}
-                                    download
-                                    className="p-1 text-slate-600 hover:bg-slate-100 rounded"
+                                    {isViewing ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                      <Eye size={12} />
+                                    )}
+                                  </button>
+                                  <button
+                                    onClick={() => handleDownloadDocument(docId, url, name)}
+                                    disabled={isViewing || isDownloading}
+                                    className="p-1 text-slate-600 hover:bg-slate-100 rounded disabled:opacity-50"
+                                    title="Download Document"
                                   >
-                                    <Download size={12} />
-                                  </a>
+                                    {isDownloading ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                      <Download size={12} />
+                                    )}
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -1596,296 +1685,286 @@ export function PatientsPage() {
                   </div>
                 </>
               )}
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
 
-      <AnimatePresence>
-        {showModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          >
-            <GlassCard className="w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 bg-white border border-slate-200 shadow-2xl">
-              <div className="flex justify-between items-center mb-6 border-b border-slate-100 pb-3">
-                <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2">
-                  <User className="text-cyan-600" />
-                  {modalMode === 'add' ? 'Register New Patient' : 'Update Patient Record'}
-                </h3>
-                <button onClick={() => setShowModal(false)} className="p-1.5 hover:bg-slate-100 rounded-lg">
-                  <X size={18} />
-                </button>
+      <Sheet open={showModal} onOpenChange={(open) => { if (!open) setShowModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <User className="text-cyan-600 inline mr-2" size={20} />
+              {modalMode === 'add' ? 'Register New Patient' : 'Update Patient Record'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            <form noValidate onSubmit={handleSubmit} className="space-y-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    First Name <span className="text-rose-600">*</span>
+                  </label>
+                  <Input
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
+                    className={`bg-slate-50 ${formErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {formErrors.firstName && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.firstName}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Last Name <span className="text-rose-600">*</span>
+                  </label>
+                  <Input
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
+                    className={`bg-slate-50 ${formErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {formErrors.lastName && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.lastName}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Phone <span className="text-rose-600">*</span>
+                  </label>
+                  <Input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => {
+                      const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setPhone(d);
+                    }}
+                    className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {formErrors.phone && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.phone}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Email</label>
+                  <Input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className={`bg-slate-50 ${formErrors.email ? 'border-rose-400' : 'border-slate-200'}`}
+                  />
+                  {formErrors.email && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.email}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Date of Birth <span className="text-rose-600">*</span>
+                  </label>
+                  <Input
+                    type="date"
+                    max={todayStr}
+                    value={dob}
+                    onChange={(e) => setDob(e.target.value)}
+                    className={`bg-slate-50 ${formErrors.dob ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {formErrors.dob && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dob}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Gender</label>
+                  <select
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                    value={gender}
+                    onChange={(e) => setGender(e.target.value)}
+                  >
+                    {GENDERS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
+                  <select
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                    value={bloodGroup}
+                    onChange={(e) => setBloodGroup(e.target.value)}
+                  >
+                    {BLOOD_GROUPS.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
+                  <select
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                    value={maritalStatus}
+                    onChange={(e) => setMaritalStatus(e.target.value)}
+                  >
+                    <option value="">Select Marital Status</option>
+                    <option value="Single">Single</option>
+                    <option value="Married">Married</option>
+                    <option value="Divorced">Divorced</option>
+                    <option value="Widowed">Widowed</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Status</label>
+                  <select
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                    value={patientStatus}
+                    onChange={(e) => setPatientStatus(e.target.value as PatientStatus)}
+                  >
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+                <div className="md:col-span-2">
+                  <label className="font-semibold text-slate-500 block mb-1">Address</label>
+                  <Input
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">City</label>
+                  <Input
+                    list="city-suggestions"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                  <datalist id="city-suggestions">
+                    {uniqueCities.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">State</label>
+                  <Input
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Pincode</label>
+                  <Input
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    className={`bg-slate-50 ${formErrors.pincode ? 'border-rose-400' : 'border-slate-200'}`}
+                  />
+                  {formErrors.pincode && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.pincode}</p>
+                  )}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Name</label>
+                  <Input
+                    value={emergencyName}
+                    onChange={(e) => setEmergencyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Phone</label>
+                  <Input
+                    type="tel"
+                    value={emergencyPhone}
+                    onChange={(e) => {
+                      const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setEmergencyPhone(d);
+                    }}
+                    className={`bg-slate-50 ${formErrors.emergencyPhone ? 'border-rose-400' : 'border-slate-200'}`}
+                  />
+                  {formErrors.emergencyPhone && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.emergencyPhone}</p>
+                  )}
+                </div>
+                <div className="md:col-span-2">
+                  <label className="font-semibold text-slate-500 block mb-1">Allergies</label>
+                  <Input
+                    value={allergies}
+                    onChange={(e) => setAllergies(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="font-semibold text-slate-500 block mb-1">Medical History</label>
+                  <textarea
+                    rows={2}
+                    value={medicalHistory}
+                    onChange={(e) => setMedicalHistory(e.target.value)}
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 p-2 text-sm"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="font-semibold text-slate-500 block mb-1">Chronic Disease</label>
+                  <Input
+                    value={chronicDisease}
+                    onChange={(e) => setChronicDisease(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Insurance Provider</label>
+                  <Input
+                    value={insuranceProvider}
+                    onChange={(e) => setInsuranceProvider(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Insurance Number</label>
+                  <Input
+                    value={insuranceNumber}
+                    onChange={(e) => setInsuranceNumber(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
               </div>
 
-              <form noValidate onSubmit={handleSubmit} className="space-y-4 text-xs">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      First Name <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
-                      className={`bg-slate-50 ${formErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {formErrors.firstName && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.firstName}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Last Name <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value.replace(/[^a-zA-Z]/g, ''))}
-                      className={`bg-slate-50 ${formErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {formErrors.lastName && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.lastName}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Phone <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => {
-                        const d = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setPhone(d);
-                      }}
-                      className={`bg-slate-50 ${formErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {formErrors.phone && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.phone}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Email</label>
-                    <Input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className={`bg-slate-50 ${formErrors.email ? 'border-rose-400' : 'border-slate-200'}`}
-                    />
-                    {formErrors.email && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.email}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Date of Birth <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      type="date"
-                      max={todayStr}
-                      value={dob}
-                      onChange={(e) => setDob(e.target.value)}
-                      className={`bg-slate-50 ${formErrors.dob ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {formErrors.dob && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.dob}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Gender</label>
-                    <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                    >
-                      {GENDERS.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
-                    <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
-                      value={bloodGroup}
-                      onChange={(e) => setBloodGroup(e.target.value)}
-                    >
-                      {BLOOD_GROUPS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
-                    <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
-                      value={maritalStatus}
-                      onChange={(e) => setMaritalStatus(e.target.value)}
-                    >
-                      <option value="">Select Marital Status</option>
-                      <option value="Single">Single</option>
-                      <option value="Married">Married</option>
-                      <option value="Divorced">Divorced</option>
-                      <option value="Widowed">Widowed</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Status</label>
-                    <select
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
-                      value={patientStatus}
-                      onChange={(e) => setPatientStatus(e.target.value as PatientStatus)}
-                    >
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                    </select>
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="font-semibold text-slate-500 block mb-1">Address</label>
-                    <Input
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">City</label>
-                    <Input
-                      list="city-suggestions"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                    <datalist id="city-suggestions">
-                      {uniqueCities.map((c) => (
-                        <option key={c} value={c} />
-                      ))}
-                    </datalist>
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">State</label>
-                    <Input
-                      value={state}
-                      onChange={(e) => setState(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Pincode</label>
-                    <Input
-                      value={pincode}
-                      onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className={`bg-slate-50 ${formErrors.pincode ? 'border-rose-400' : 'border-slate-200'}`}
-                    />
-                    {formErrors.pincode && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.pincode}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Name</label>
-                    <Input
-                      value={emergencyName}
-                      onChange={(e) => setEmergencyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''))}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Emergency Contact Phone</label>
-                    <Input
-                      type="tel"
-                      value={emergencyPhone}
-                      onChange={(e) => {
-                        const d = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        if (!d.length || ['6', '7', '8', '9'].includes(d[0])) setEmergencyPhone(d);
-                      }}
-                      className={`bg-slate-50 ${formErrors.emergencyPhone ? 'border-rose-400' : 'border-slate-200'}`}
-                    />
-                    {formErrors.emergencyPhone && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.emergencyPhone}</p>
-                    )}
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="font-semibold text-slate-500 block mb-1">Allergies</label>
-                    <Input
-                      value={allergies}
-                      onChange={(e) => setAllergies(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="font-semibold text-slate-500 block mb-1">Medical History</label>
-                    <textarea
-                      rows={2}
-                      value={medicalHistory}
-                      onChange={(e) => setMedicalHistory(e.target.value)}
-                      className="w-full rounded-xl bg-slate-50 border border-slate-200 p-2 text-sm"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <label className="font-semibold text-slate-500 block mb-1">Chronic Disease</label>
-                    <Input
-                      value={chronicDisease}
-                      onChange={(e) => setChronicDisease(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Insurance Provider</label>
-                    <Input
-                      value={insuranceProvider}
-                      onChange={(e) => setInsuranceProvider(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">Insurance Number</label>
-                    <Input
-                      value={insuranceNumber}
-                      onChange={(e) => setInsuranceNumber(e.target.value)}
-                      className="bg-slate-50 border-slate-200"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setShowModal(false)}
-                    disabled={submitting}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={submitting}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 size={14} className="mr-1 animate-spin" /> Saving...
-                      </>
-                    ) : modalMode === 'add' ? (
-                      'Register Patient'
-                    ) : (
-                      'Save Changes'
-                    )}
-                  </Button>
-                </div>
-              </form>
-            </GlassCard>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowModal(false)}
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 size={14} className="mr-1 animate-spin" /> Saving...
+                    </>
+                  ) : modalMode === 'add' ? (
+                    'Register Patient'
+                  ) : (
+                    'Save Changes'
+                  )}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}

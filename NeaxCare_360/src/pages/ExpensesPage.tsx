@@ -21,6 +21,14 @@ import {
     ChevronRight,
     RefreshCw
 } from 'lucide-react';
+import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetBody,
+    SheetCloseButton,
+} from '@/components/ui/sheet';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi } from '@/api/api';
@@ -144,7 +152,7 @@ export const ExpensesPage: React.FC = () => {
                     status: c.is_active === false ? 'Inactive' as const : 'Active' as const
                 }));
                 setCategories(mapped);
-                
+
                 if (catRes.data && !Array.isArray(catRes.data)) {
                     setCategoriesPage(catRes.data.page || page);
                     setTotalCategoriesPages(catRes.data.pages || 1);
@@ -172,7 +180,7 @@ export const ExpensesPage: React.FC = () => {
             if (res?.success && res?.data) {
                 const items = Array.isArray(res.data) ? res.data : (res.data?.items || []);
                 setDropdownCategories(items);
-                
+
                 // Keep allCategories in sync
                 const mapped = items.map((c: any) => ({
                     id: `CAT-${c.id}`,
@@ -301,7 +309,7 @@ export const ExpensesPage: React.FC = () => {
                     listVendorPaymentsApi({ page: 1, size: 20 }),
                     fetchExpenses()
                 ]);
-                
+
                 if (allCatRes?.success && allCatRes?.data) {
                     const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
                     console.log("Categories response:", allCatRes);
@@ -384,7 +392,7 @@ export const ExpensesPage: React.FC = () => {
                 listVendorPaymentsApi({ page: 1, size: 20 }),
                 fetchExpenses()
             ]);
-            
+
             if (allCatRes?.success && allCatRes?.data) {
                 const items = Array.isArray(allCatRes.data) ? allCatRes.data : (allCatRes.data?.items || []);
                 setDropdownCategories(items);
@@ -562,7 +570,7 @@ export const ExpensesPage: React.FC = () => {
 
                 if (res?.success && res?.data) {
                     console.log("POST /api/v1/expenses response:", res);
-                    
+
                     // Refresh the expense history from the server immediately
                     await fetchExpenses();
 
@@ -725,7 +733,7 @@ export const ExpensesPage: React.FC = () => {
                         description: createdItem.description || '—',
                         status: 'Active'
                     };
-                    
+
                     setAllCategories(prev => [catObj, ...prev]);
                     if (allCategories.length === 0) {
                         setNewExpCategory(createdItem.name);
@@ -1161,65 +1169,65 @@ export const ExpensesPage: React.FC = () => {
                                 <p className="text-xs text-slate-500 font-medium">Loading categories...</p>
                             </div>
                         ) : (
-            <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                    {categories.map(cat => (
-                        <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
-                            <div>
-                                <div className="flex justify-between items-start mb-3">
-                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                                        <List size={16} />
-                                    </div>
-                                    {cat.status === 'Inactive' && (
-                                        <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
-                                            Inactive
-                                        </span>
+                            <>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                                    {categories.map(cat => (
+                                        <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
+                                            <div>
+                                                <div className="flex justify-between items-start mb-3">
+                                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                                        <List size={16} />
+                                                    </div>
+                                                    {cat.status === 'Inactive' && (
+                                                        <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
+                                                            Inactive
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <h4 className="font-bold text-slate-900">{cat.name}</h4>
+                                                <p className="text-xs text-slate-500">{cat.description}</p>
+                                            </div>
+                                            <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
+                                                <button
+                                                    onClick={() => handleStartEditCategory(cat)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    onClick={() => handleToggleCategoryStatus(cat.id)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
+                                                >
+                                                    {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDeleteCategory(cat.id)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {categories.length === 0 && (
+                                        <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
+                                            No expense categories found.
+                                        </div>
                                     )}
                                 </div>
-                                <h4 className="font-bold text-slate-900">{cat.name}</h4>
-                                <p className="text-xs text-slate-500">{cat.description}</p>
-                            </div>
-                            <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
-                                <button
-                                    onClick={() => handleStartEditCategory(cat)}
-                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
-                                >
-                                    Edit
-                                </button>
-                                <button
-                                    onClick={() => handleToggleCategoryStatus(cat.id)}
-                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
-                                >
-                                    {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
-                                </button>
-                                <button
-                                    onClick={() => handleDeleteCategory(cat.id)}
-                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
-                                >
-                                    Delete
-                                </button>
-                            </div>
-                        </div>
-                    ))}
-                    {categories.length === 0 && (
-                        <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
-                            No expense categories found.
-                        </div>
-                    )}
-                </div>
 
-                {totalCategoriesCount > 0 && (
-                    <Pagination
-                        page={categoriesPage}
-                        totalPages={totalCategoriesPages}
-                        totalItems={totalCategoriesCount}
-                        pageSize={20}
-                        onPageChange={setCategoriesPage}
-                        className="mt-5 rounded-2xl border border-slate-200"
-                    />
-                )}
-            </>
-        )}
+                                {totalCategoriesCount > 0 && (
+                                    <Pagination
+                                        page={categoriesPage}
+                                        totalPages={totalCategoriesPages}
+                                        totalItems={totalCategoriesCount}
+                                        pageSize={20}
+                                        onPageChange={setCategoriesPage}
+                                        className="mt-5 rounded-2xl border border-slate-200"
+                                    />
+                                )}
+                            </>
+                        )}
                     </motion.div>
                 )}
 
@@ -1388,316 +1396,290 @@ export const ExpensesPage: React.FC = () => {
                 )}
             </AnimatePresence>
 
-            <AnimatePresence>
-                {showExpenseModal && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={handleCloseExpenseModal} />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                            className="fixed inset-0 m-auto w-[90%] md:w-[500px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 shadow-2xl"
-                        >
-                            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                                    {editingExpense ? 'Edit Expense' : 'Record Expense'}
-                                </h3>
-                                <button onClick={handleCloseExpenseModal} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
-                            </div>
-                            <form onSubmit={handleRecordExpense} className="space-y-4">
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Amount ($)</label>
-                                        <input type="number" required min="0.01" step="0.01" value={newExpAmount} onChange={e => setNewExpAmount(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
-                                        <input type="date" required value={newExpDate} onChange={e => setNewExpDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Category</label>
-                                        {dropdownCategories.length === 0 ? (
-                                            <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight flex items-start gap-1">
-                                                <AlertCircle size={12} className="shrink-0 mt-0.5" />
-                                                <span>No categories found. Please create expense category first.</span>
-                                            </div>
-                                        ) : (
-                                            <select
-                                                value={selectedCategoryId}
-                                                onChange={e => setSelectedCategoryId(Number(e.target.value))}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
-                                            >
-                                                {dropdownCategories.map(c => (
-                                                    <option key={c.id} value={c.id}>
-                                                        {c.name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                        )}
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
-                                        <select value={newExpStatus} onChange={e => setNewExpStatus(e.target.value as 'Paid' | 'Pending')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                            <option value="Paid">Paid</option>
-                                            <option value="Pending">Pending</option>
-                                        </select>
-                                    </div>
+            <Sheet open={showExpenseModal} onOpenChange={(open) => { if (!open) handleCloseExpenseModal(); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            {editingExpense ? 'Edit Expense' : 'Record Expense'}
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        <form onSubmit={handleRecordExpense} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Amount ($)</label>
+                                    <input type="number" required min="0.01" step="0.01" value={newExpAmount} onChange={e => setNewExpAmount(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono" />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Vendor (Optional)</label>
-                                    <select value={newExpVendor} onChange={e => setNewExpVendor(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                        <option value="">No vendor / Direct</option>
-                                        {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
+                                    <input type="date" required value={newExpDate} onChange={e => setNewExpDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Category</label>
+                                    {dropdownCategories.length === 0 ? (
+                                        <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight flex items-start gap-1">
+                                            <AlertCircle size={12} className="shrink-0 mt-0.5" />
+                                            <span>No categories found. Please create expense category first.</span>
+                                        </div>
+                                    ) : (
+                                        <select
+                                            value={selectedCategoryId}
+                                            onChange={e => setSelectedCategoryId(Number(e.target.value))}
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+                                        >
+                                            {dropdownCategories.map(c => (
+                                                <option key={c.id} value={c.id}>
+                                                    {c.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
+                                    <select value={newExpStatus} onChange={e => setNewExpStatus(e.target.value as 'Paid' | 'Pending')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                        <option value="Paid">Paid</option>
+                                        <option value="Pending">Pending</option>
                                     </select>
                                 </div>
-                                <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Description</label>
-                                    <textarea required rows={2} value={newExpDesc} onChange={e => setNewExpDesc(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                </div>
-                                <div className="pt-2 flex gap-3">
-                                    <button
-                                        type="button"
-                                        disabled={submittingExpense}
-                                        onClick={handleCloseExpenseModal}
-                                        className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={submittingExpense}
-                                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-                                    >
-                                        {submittingExpense ? (
-                                            <>
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                Saving...
-                                            </>
-                                        ) : (
-                                            'Save Expense'
-                                        )}
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-                {selectedExpense && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={() => setSelectedExpense(null)} />
-                        <motion.div
-                            initial={{ opacity: 0, x: 100 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 100 }}
-                            className="fixed right-0 top-0 bottom-0 w-full sm:w-[400px] bg-white border-l border-slate-200 p-6 z-50 shadow-2xl flex flex-col"
-                        >
-                            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-                                <div>
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Expense Details</span>
-                                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1 flex items-center gap-2">
-                                        {selectedExpense.id}
-                                        {loadingDetail && <Loader2 className="animate-spin text-indigo-600 h-4.5 w-4.5" />}
-                                    </h3>
-                                </div>
-                                <button onClick={() => setSelectedExpense(null)} className="p-1.5 rounded hover:bg-slate-100 text-slate-500"><X size={18} /></button>
                             </div>
-                            {loadingDetail ? (
-                                <div className="flex flex-col items-center justify-center flex-1 py-12 space-y-3">
-                                    <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
-                                    <p className="text-xs text-slate-500 font-medium">Loading details...</p>
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Vendor (Optional)</label>
+                                <select value={newExpVendor} onChange={e => setNewExpVendor(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                    <option value="">No vendor / Direct</option>
+                                    {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
+                                </select>
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Description</label>
+                                <textarea required rows={2} value={newExpDesc} onChange={e => setNewExpDesc(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                            </div>
+                            <div className="pt-2 flex gap-3">
+                                <button
+                                    type="button"
+                                    disabled={submittingExpense}
+                                    onClick={handleCloseExpenseModal}
+                                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={submittingExpense}
+                                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                                >
+                                    {submittingExpense ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            Saving...
+                                        </>
+                                    ) : (
+                                        'Save Expense'
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            <Sheet open={!!selectedExpense} onOpenChange={(open) => { if (!open) setSelectedExpense(null); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono block">Expense Details</span>
+                            <span className="flex items-center gap-2">
+                                {selectedExpense?.id}
+                                {loadingDetail && <Loader2 className="animate-spin text-indigo-600 h-4.5 w-4.5" />}
+                            </span>
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        {loadingDetail ? (
+                            <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+                                <p className="text-xs text-slate-500 font-medium">Loading details...</p>
+                            </div>
+                        ) : selectedExpense ? (
+                            <div className="space-y-5">
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
+                                    <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
+                                    <p className="text-2xl font-bold font-mono text-slate-900">{formatCurrency(selectedExpense.amount)}</p>
+                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedExpense.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                        selectedExpense.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                            'bg-rose-50 text-rose-600 border-rose-200'
+                                        }`}>
+                                        {selectedExpense.status}
+                                    </span>
+                                </div>
+                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
+                                    <div className="flex justify-between">
+                                        <span className="text-xs font-bold text-slate-400">Date</span>
+                                        <span className="text-xs font-mono font-medium text-slate-900">{selectedExpense.date}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-xs font-bold text-slate-400">Category</span>
+                                        <span className="text-xs font-medium text-slate-900">{selectedExpense.category}</span>
+                                    </div>
+                                    <div className="flex justify-between">
+                                        <span className="text-xs font-bold text-slate-400">Vendor</span>
+                                        <span className="text-xs font-medium text-slate-900">{selectedExpense.vendor || 'N/A'}</span>
+                                    </div>
+                                </div>
+                                <div className="space-y-1">
+                                    <span className="text-xs font-bold text-slate-400">Description</span>
+                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">{selectedExpense.description}</p>
+                                </div>
+                            </div>
+                        ) : null}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            <Sheet open={showCategoryModal} onOpenChange={(open) => { if (!open) handleCloseCategoryModal(); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            {editingCategory ? 'Edit Category' : 'Add Category'}
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        <form onSubmit={handleAddCategory} className="space-y-4">
+                            {loadingCatDetail ? (
+                                <div className="flex flex-col items-center justify-center py-10 space-y-2">
+                                    <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                                    <span className="text-xs text-slate-500 font-semibold">Loading category details...</span>
                                 </div>
                             ) : (
-                                <div className="space-y-5">
-                                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                                        <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
-                                        <p className="text-2xl font-bold font-mono text-slate-900">{formatCurrency(selectedExpense.amount)}</p>
-                                        <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedExpense.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                            selectedExpense.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                'bg-rose-50 text-rose-600 border-rose-200'
-                                            }`}>
-                                            {selectedExpense.status}
-                                        </span>
-                                    </div>
-                                    <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
-                                        <div className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">Date</span>
-                                            <span className="text-xs font-mono font-medium text-slate-900">{selectedExpense.date}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">Category</span>
-                                            <span className="text-xs font-medium text-slate-900">{selectedExpense.category}</span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">Vendor</span>
-                                            <span className="text-xs font-medium text-slate-900">{selectedExpense.vendor || 'N/A'}</span>
-                                        </div>
+                                <>
+                                    <div className="space-y-1">
+                                        <label className="text-[9px] uppercase font-bold text-slate-400">Category Name</label>
+                                        <input type="text" required value={newCatName} onChange={e => setNewCatName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                     </div>
                                     <div className="space-y-1">
-                                        <span className="text-xs font-bold text-slate-400">Description</span>
-                                        <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">{selectedExpense.description}</p>
+                                        <label className="text-[9px] uppercase font-bold text-slate-400">Description</label>
+                                        <textarea rows={2} required value={newCatDesc} onChange={e => setNewCatDesc(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                     </div>
-                                </div>
+                                </>
                             )}
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-                {showCategoryModal && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={handleCloseCategoryModal} />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                            className="fixed inset-0 m-auto w-[90%] md:w-[400px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 shadow-2xl"
-                        >
-                            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                                    {editingCategory ? 'Edit Category' : 'Add Category'}
-                                </h3>
-                                <button onClick={handleCloseCategoryModal} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
+                            <div className="pt-2 flex gap-3">
+                                <button
+                                    type="button"
+                                    disabled={submittingCategory || loadingCatDetail}
+                                    onClick={handleCloseCategoryModal}
+                                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={submittingCategory || loadingCatDetail}
+                                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    {submittingCategory ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            Saving...
+                                        </>
+                                    ) : (
+                                        editingCategory ? 'Save Changes' : 'Add Category'
+                                    )}
+                                </button>
                             </div>
-                            <form onSubmit={handleAddCategory} className="space-y-4">
-                                {loadingCatDetail ? (
-                                    <div className="flex flex-col items-center justify-center py-10 space-y-2">
-                                        <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
-                                        <span className="text-xs text-slate-500 font-semibold">Loading category details...</span>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] uppercase font-bold text-slate-400">Category Name</label>
-                                            <input type="text" required value={newCatName} onChange={e => setNewCatName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <label className="text-[9px] uppercase font-bold text-slate-400">Description</label>
-                                            <textarea rows={2} required value={newCatDesc} onChange={e => setNewCatDesc(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                        </div>
-                                    </>
-                                )}
-                                <div className="pt-2 flex gap-3">
-                                    <button
-                                        type="button"
-                                        disabled={submittingCategory || loadingCatDetail}
-                                        onClick={handleCloseCategoryModal}
-                                        className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={submittingCategory || loadingCatDetail}
-                                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        {submittingCategory ? (
-                                            <>
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                Saving...
-                                            </>
-                                        ) : (
-                                            editingCategory ? 'Save Changes' : 'Add Category'
-                                        )}
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                        </form>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
 
-            <AnimatePresence>
-                {showVendorModal && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={handleCloseVendorModal} />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                            className="fixed inset-0 m-auto w-[90%] md:w-[500px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 shadow-2xl"
-                        >
-                            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">Add Vendor</h3>
-                                <button onClick={handleCloseVendorModal} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
+            <Sheet open={showVendorModal} onOpenChange={(open) => { if (!open) handleCloseVendorModal(); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            Add Vendor
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        <form onSubmit={handleAddVendor} className="space-y-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Vendor Name</label>
+                                <input type="text" required value={newVenName} onChange={e => setNewVenName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                             </div>
-                            <form onSubmit={handleAddVendor} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Vendor Name</label>
-                                    <input type="text" required value={newVenName} onChange={e => setNewVenName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Contact Person</label>
+                                    <input type="text" required value={newVenContactPerson} onChange={e => setNewVenContactPerson(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Contact Person</label>
-                                        <input type="text" required value={newVenContactPerson} onChange={e => setNewVenContactPerson(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Service Type</label>
-                                        <input type="text" required placeholder="e.g. Utilities, Maintenance" value={newVenServiceType} onChange={e => setNewVenServiceType(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Service Type</label>
+                                    <input type="text" required placeholder="e.g. Utilities, Maintenance" value={newVenServiceType} onChange={e => setNewVenServiceType(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Phone</label>
-                                        <input type="text" required value={newVenPhone} onChange={e => setNewVenPhone(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Email</label>
-                                        <input type="email" required value={newVenEmail} onChange={e => setNewVenEmail(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">GST Number</label>
-                                        <input type="text" required value={newVenGst} onChange={e => setNewVenGst(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Address</label>
-                                        <input type="text" required value={newVenAddress} onChange={e => setNewVenAddress(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
-                                </div>
-                                <div className="pt-2 flex gap-3">
-                                    <button
-                                        type="button"
-                                        disabled={submittingVendor}
-                                        onClick={handleCloseVendorModal}
-                                        className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="submit"
-                                        disabled={submittingVendor}
-                                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                                    >
-                                        {submittingVendor ? (
-                                            <>
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                Saving...
-                                            </>
-                                        ) : (
-                                            'Add Vendor'
-                                        )}
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-                {selectedPayment && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={() => setSelectedPayment(null)} />
-                        <motion.div
-                            initial={{ opacity: 0, x: 100 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 100 }}
-                            className="fixed right-0 top-0 bottom-0 w-full sm:w-[400px] bg-white border-l border-slate-200 p-6 z-50 shadow-2xl flex flex-col"
-                        >
-                            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-                                <div>
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Payment Details</span>
-                                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">{selectedPayment.id}</h3>
-                                </div>
-                                <button onClick={() => setSelectedPayment(null)} className="p-1.5 rounded hover:bg-slate-100 text-slate-500"><X size={18} /></button>
                             </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Phone</label>
+                                    <input type="text" required value={newVenPhone} onChange={e => setNewVenPhone(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Email</label>
+                                    <input type="email" required value={newVenEmail} onChange={e => setNewVenEmail(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">GST Number</label>
+                                    <input type="text" required value={newVenGst} onChange={e => setNewVenGst(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Address</label>
+                                    <input type="text" required value={newVenAddress} onChange={e => setNewVenAddress(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                            </div>
+                            <div className="pt-2 flex gap-3">
+                                <button
+                                    type="button"
+                                    disabled={submittingVendor}
+                                    onClick={handleCloseVendorModal}
+                                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={submittingVendor}
+                                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                                >
+                                    {submittingVendor ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            Saving...
+                                        </>
+                                    ) : (
+                                        'Add Vendor'
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            <Sheet open={!!selectedPayment} onOpenChange={(open) => { if (!open) setSelectedPayment(null); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono block">Payment Details</span>
+                            <span>{selectedPayment?.id}</span>
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        {selectedPayment ? (
                             <div className="space-y-5">
                                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
                                     <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
@@ -1720,120 +1702,103 @@ export const ExpensesPage: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                        ) : null}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
 
-            <AnimatePresence>
-                {showPaymentModal && (
-                    <>
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-slate-900/40 z-40" onClick={() => setShowPaymentModal(false)} />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }}
-                            className="fixed inset-0 m-auto w-[90%] md:w-[450px] h-fit bg-white border border-slate-200 rounded-2xl p-6 z-50 shadow-2xl"
-                        >
-                            <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-4">
-                                <h3 className="font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                                    {editingPayment ? 'Edit Vendor Payment' : 'Record Vendor Payment'}
-                                </h3>
-                                <button onClick={() => setShowPaymentModal(false)} className="text-slate-500 hover:text-slate-900"><X size={16} /></button>
+            <Sheet open={showPaymentModal} onOpenChange={(open) => { if (!open) setShowPaymentModal(false); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            {editingPayment ? 'Edit Vendor Payment' : 'Record Vendor Payment'}
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        <form onSubmit={handleSavePayment} className="space-y-4">
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Vendor</label>
+                                <select value={paymentVendor} onChange={e => setPaymentVendor(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                    <option value="">Select Vendor</option>
+                                    {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
+                                </select>
                             </div>
-                            <form onSubmit={handleSavePayment} className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Vendor</label>
-                                    <select value={paymentVendor} onChange={e => setPaymentVendor(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                        <option value="">Select Vendor</option>
-                                        {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
-                                    </select>
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Amount ($)</label>
+                                    <input type="number" required min="0.01" step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Amount ($)</label>
-                                        <input type="number" required min="0.01" step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono" />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
-                                        <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                    </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
+                                    <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Related Expense</label>
-                                        {expenses.length === 0 ? (
-                                            <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight">
-                                                No expenses found.
-                                            </div>
-                                        ) : (
-                                            <select
-                                                value={paymentExpenseId}
-                                                onChange={e => {
-                                                    const selectedId = e.target.value;
-                                                    setPaymentExpenseId(selectedId);
-                                                    const relatedExp = expenses.find(exp => exp.id === selectedId);
-                                                    if (relatedExp) {
-                                                        setPaymentAmount(String(relatedExp.amount));
-                                                    } else {
-                                                        setPaymentAmount('');
-                                                    }
-                                                }}
-                                                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
-                                                required
-                                            >
-                                                <option value="">Select Expense</option>
-                                                {expenses
-                                                    .filter(exp => exp.status === 'Pending' || exp.id === paymentExpenseId)
-                                                    .map(exp => (
-                                                        <option key={exp.id} value={exp.id}>
-                                                            {exp.description}
-                                                        </option>
-                                                    ))}
-                                            </select>
-                                        )}
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="text-[9px] uppercase font-bold text-slate-400">Payment Method</label>
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Related Expense</label>
+                                    {expenses.length === 0 ? (
+                                        <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight">
+                                            No expenses found.
+                                        </div>
+                                    ) : (
                                         <select
-                                            value={paymentMethod}
-                                            onChange={e => setPaymentMethod(e.target.value)}
+                                            value={paymentExpenseId}
+                                            onChange={e => setPaymentExpenseId(e.target.value)}
                                             className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+                                            required
                                         >
-                                            <option value="Cash">Cash</option>
-                                            <option value="Card">Credit/Debit Card</option>
-                                            <option value="Bank Transfer">Bank Transfer</option>
-                                            <option value="UPI">UPI</option>
+                                            <option value="">Select Expense</option>
+                                            {expenses.map(exp => (
+                                                <option key={exp.id} value={exp.id}>
+                                                    {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
+                                                </option>
+                                            ))}
                                         </select>
-                                    </div>
+                                    )}
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
-                                    <select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value as 'Pending' | 'Paid')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                        <option value="Pending">Pending</option>
-                                        <option value="Paid">Paid</option>
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Payment Method</label>
+                                    <select
+                                        value={paymentMethod}
+                                        onChange={e => setPaymentMethod(e.target.value)}
+                                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+                                    >
+                                        <option value="Cash">Cash</option>
+                                        <option value="Card">Credit/Debit Card</option>
+                                        <option value="Bank Transfer">Bank Transfer</option>
+                                        <option value="UPI">UPI</option>
                                     </select>
                                 </div>
-                                <div className="pt-2 flex gap-3">
-                                    <button type="button" onClick={() => setShowPaymentModal(false)} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
-                                    <button
-                                        type="submit"
-                                        disabled={submittingPayment}
-                                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50"
-                                    >
-                                        {submittingPayment ? (
-                                            <>
-                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                Saving...
-                                            </>
-                                        ) : (
-                                            'Save Payment'
-                                        )}
-                                    </button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
+                                <select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value as 'Pending' | 'Paid')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                    <option value="Pending">Pending</option>
+                                    <option value="Paid">Paid</option>
+                                </select>
+                            </div>
+                            <div className="pt-2 flex gap-3">
+                                <button type="button" onClick={() => setShowPaymentModal(false)} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
+                                <button
+                                    type="submit"
+                                    disabled={submittingPayment}
+                                    className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50"
+                                >
+                                    {submittingPayment ? (
+                                        <>
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            Saving...
+                                        </>
+                                    ) : (
+                                        'Save Payment'
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
 
             <AnimatePresence>
                 {toast && (

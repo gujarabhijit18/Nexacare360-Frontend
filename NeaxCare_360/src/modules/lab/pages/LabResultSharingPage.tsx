@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 export function LabResultSharingPage() {
   const { reports, resultShares, shareReport } = useLab();
@@ -208,26 +208,17 @@ export function LabResultSharingPage() {
       </GlassCard>
 
       {/* Share Modals Dialog */}
-      <AnimatePresence>
-        {showShareModal && selectedReport && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-sm bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <Share2 className="text-cyan-400" size={16} />
-                  Transmit Diagnostic Results
-                </span>
-                <button onClick={() => setShowShareModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
-              </div>
-
-              <form onSubmit={handleShareSubmit} className="p-5 space-y-4 text-xs">
+      <Sheet open={showShareModal && !!selectedReport} onOpenChange={(val) => { if (!val) setShowShareModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <Share2 className="text-cyan-400" size={16} />
+              Transmit Diagnostic Results
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleShareSubmit} className="space-y-4 text-xs">
                 {/* Method selector tabs */}
                 <div className="grid grid-cols-3 gap-2">
                   {[
@@ -299,8 +290,8 @@ export function LabResultSharingPage() {
                   </div>
                 )}
 
-                <div className="pt-2 flex justify-end gap-2 text-xs">
-                  <Button variant="outline" size="sm" type="button" onClick={() => setShowShareModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                <div className="flex justify-end gap-2 pt-4 text-xs">
+                  <Button variant="outline" size="sm" type="button" onClick={() => setShowShareModal(false)} className="text-slate-700 border-slate-200 hover:bg-white">
                     Cancel
                   </Button>
                   <Button size="sm" type="submit" className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
@@ -309,10 +300,9 @@ export function LabResultSharingPage() {
                   </Button>
                 </div>
               </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
 
       {/* Toast Notification */}
       {toast && (

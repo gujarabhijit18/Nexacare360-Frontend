@@ -1,10 +1,17 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+    Sheet,
+    SheetContent,
+    SheetHeader,
+    SheetTitle,
+    SheetBody,
+    SheetCloseButton,
+} from '@/components/ui/sheet';
+import {
     ClipboardList,
     Search,
     Eye,
-    X,
     Check,
     AlertCircle,
     TrendingUp,
@@ -593,139 +600,113 @@ export const TransactionHistoryPage: React.FC = () => {
             </motion.div>
 
             {/* ── Detail Drawer ─────────────────────────────────────────────────── */}
-            <AnimatePresence>
-                {selectedEntry && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 0.4 }}
-                            exit={{ opacity: 0 }}
-                            className="fixed inset-0 bg-slate-900/40 z-40"
-                            onClick={() => setSelectedEntry(null)}
-                        />
-                        <motion.div
-                            initial={{ opacity: 0, x: 100 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            exit={{ opacity: 0, x: 100 }}
-                            className="fixed right-0 top-0 bottom-0 w-full sm:w-[420px] bg-white border-l border-slate-200 p-6 z-50 shadow-2xl flex flex-col"
-                        >
-                            {/* Drawer header */}
-                            <div className="flex items-center justify-between pb-4 border-b border-slate-200 mb-5">
-                                <div>
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
-                                        Audit Event Detail
-                                    </span>
-                                    <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1 flex items-center gap-2">
-                                        {selectedEntry.reference}
-                                        {loadingDetail && <Loader2 className="animate-spin text-indigo-600 h-4 w-4" />}
-                                    </h3>
-                                </div>
-                                <button
-                                    id="txn-detail-close"
-                                    onClick={() => setSelectedEntry(null)}
-                                    className="p-1.5 rounded hover:bg-slate-100 text-slate-500"
-                                >
-                                    <X size={18} />
-                                </button>
-                            </div>
-
-                            {/* Amount block */}
-                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2 mb-5">
-                                <span className="text-[10px] uppercase font-bold text-slate-400">Amount</span>
-                                <p className="text-2xl font-bold font-mono text-slate-900">
-                                    {formatCurrency(selectedEntry.amount)}
-                                </p>
-                                <div className="flex items-center justify-center gap-2">
-                                    <span
-                                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[9px] font-bold border uppercase tracking-wider ${EVENT_COLORS[selectedEntry.eventType]}`}
-                                    >
-                                        {EVENT_ICONS[selectedEntry.eventType]}
-                                        {selectedEntry.eventType}
-                                    </span>
-                                    <span
-                                        className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${STATUS_COLORS[selectedEntry.status]}`}
-                                    >
-                                        {selectedEntry.status}
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Detail rows */}
-                            <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white mb-5">
-                                {[
-                                    { label: 'Audit ID', value: selectedEntry.id },
-                                    { label: 'Reference', value: selectedEntry.reference },
-                                    { label: 'Related To', value: selectedEntry.relatedTo || '—' },
-                                    { label: 'Date', value: formatDate(selectedEntry.date) },
-                                    { label: 'Actor', value: selectedEntry.actor },
-                                ].map((row) => (
-                                    <div key={row.label} className="flex justify-between">
-                                        <span className="text-xs font-bold text-slate-400">{row.label}</span>
-                                        <span className="text-xs font-mono font-medium text-slate-900">{row.value}</span>
+            <Sheet open={selectedEntry != null} onOpenChange={(open) => { if (!open) setSelectedEntry(null); }}>
+                <SheetContent side="right" className="w-full sm:w-[420px] p-0 flex flex-col">
+                    <SheetHeader>
+                        <SheetTitle>Audit Event Detail</SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody className="flex flex-col gap-5">
+                        {selectedEntry && (
+                            <>
+                                {/* Amount block */}
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2 mb-5">
+                                    <span className="text-[10px] uppercase font-bold text-slate-400">Amount</span>
+                                    <p className="text-2xl font-bold font-mono text-slate-900">
+                                        {formatCurrency(selectedEntry.amount)}
+                                    </p>
+                                    <div className="flex items-center justify-center gap-2">
+                                        <span
+                                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[9px] font-bold border uppercase tracking-wider ${EVENT_COLORS[selectedEntry.eventType]}`}
+                                        >
+                                            {EVENT_ICONS[selectedEntry.eventType]}
+                                            {selectedEntry.eventType}
+                                        </span>
+                                        <span
+                                            className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${STATUS_COLORS[selectedEntry.status]}`}
+                                        >
+                                            {selectedEntry.status}
+                                        </span>
                                     </div>
-                                ))}
-                            </div>
+                                </div>
 
-                            {/* Description */}
-                            <div className="space-y-1 mb-5">
-                                <span className="text-xs font-bold text-slate-400">Description</span>
-                                <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                    {selectedEntry.description}
-                                </p>
-                            </div>
+                                {/* Detail rows */}
+                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white mb-5">
+                                    {[
+                                        { label: 'Audit ID', value: selectedEntry.id },
+                                        { label: 'Reference', value: selectedEntry.reference },
+                                        { label: 'Related To', value: selectedEntry.relatedTo || '—' },
+                                        { label: 'Date', value: formatDate(selectedEntry.date) },
+                                        { label: 'Actor', value: selectedEntry.actor },
+                                    ].map((row) => (
+                                        <div key={row.label} className="flex justify-between">
+                                            <span className="text-xs font-bold text-slate-400">{row.label}</span>
+                                            <span className="text-xs font-mono font-medium text-slate-900">{row.value}</span>
+                                        </div>
+                                    ))}
+                                </div>
 
-                            {/* Meta */}
-                            {selectedEntry.meta && (
-                                <div className="space-y-1">
-                                    <span className="text-xs font-bold text-slate-400">Additional Info</span>
-                                    <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
-                                        {selectedEntry.meta}
+                                {/* Description */}
+                                <div className="space-y-1 mb-5">
+                                    <span className="text-xs font-bold text-slate-400">Description</span>
+                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                        {selectedEntry.description}
                                     </p>
                                 </div>
-                            )}
 
-                            {/* Delete button */}
-                            {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
-                                <div className="mt-auto pt-6 border-t border-slate-100">
-                                    <button
-                                        id="txn-drawer-delete-btn"
-                                        onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}
-                                        disabled={deletingTxnId === selectedEntry.id}
-                                        className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
-                                    >
-                                        {deletingTxnId === selectedEntry.id ? (
-                                            <Loader2 size={14} className="animate-spin" />
-                                        ) : (
-                                            <Trash2 size={14} />
-                                        )}
-                                        Delete Transaction
-                                    </button>
-                                </div>
-                            )}
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
+                                {/* Meta */}
+                                {selectedEntry.meta && (
+                                    <div className="space-y-1">
+                                        <span className="text-xs font-bold text-slate-400">Additional Info</span>
+                                        <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
+                                            {selectedEntry.meta}
+                                        </p>
+                                    </div>
+                                )}
 
-            {/* ── Toast ─────────────────────────────────────────────────────────── */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 50, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                        className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${toast.type === 'success'
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                            : 'bg-rose-50 border-rose-200 text-rose-700'
-                            }`}
-                    >
-                        {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-                        <span>{toast.message}</span>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </div>
-    );
+                                {/* Delete button */}
+                                {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
+                                    <div className="mt-auto pt-6 border-t border-slate-100">
+                                        <button
+                                            id="txn-drawer-delete-btn"
+                                            onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}
+                                            disabled={deletingTxnId === selectedEntry.id}
+                                            className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                        >
+                                            {deletingTxnId === selectedEntry.id ? (
+                                                <Loader2 size={14} className="animate-spin" />
+                                            ) : (
+                                                <Trash2 size={14} />
+                                            )}
+                                            Delete Transaction
+                                        </button>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+        {/* ── Toast ─────────────────────────────────────────────────────────── */}
+        <AnimatePresence>
+            {toast && (
+                <motion.div
+                    initial={{ opacity: 0, y: 50, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 20, scale: 0.95 }}
+                    className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${toast.type === 'success'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}
+                >
+                    {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
+                    <span>{toast.message}</span>
+                </motion.div>
+            )}
+        </AnimatePresence>
+    </div>
+);
 };
 
 export default TransactionHistoryPage;

@@ -339,7 +339,10 @@ export function AIAppointmentAssistantPage() {
                       type="text"
                       placeholder="e.g. Clint Barton"
                       value={customPatientName}
-                      onChange={(e) => setCustomPatientName(e.target.value)}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/^\s+/, '');
+                        setCustomPatientName(v);
+                      }}
                       className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-4 py-3 text-xs font-medium text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 placeholder-slate-400 font-medium"
                     />
                   </div>

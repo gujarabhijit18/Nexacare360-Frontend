@@ -110,6 +110,10 @@ export default defineConfig(async ({ mode }) => {
               }
             : {}),
           configure: (proxy: any) => {
+            proxy.on('proxyReq', (proxyReq: any) => {
+              // Strip Cookie header to match Netlify proxy behavior and avoid cookie/session conflicts
+              proxyReq.setHeader('cookie', '');
+            });
             proxy.on('error', (err: any, _req: any, res: any) => {
               console.error('[vite] http proxy error:', err?.message ?? String(err))
               const response = res as ServerResponse<IncomingMessage> | undefined

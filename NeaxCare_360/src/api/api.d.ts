@@ -58,6 +58,7 @@ export interface CreateDoctorPayload {
   phone: string;
   email: string;
   department: string;
+  department_id?: number;
   consultation_fee?: number;
   license_number?: string;
   availability_status: AvailabilityStatus;
@@ -872,6 +873,19 @@ export declare const listPurchasesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyPurchases>>;
 
+export declare const getPurchaseByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyPurchase>>;
+
+export declare const updatePurchaseApi: (
+  id: number | string,
+  payload: CreatePharmacyPurchasePayload
+) => Promise<ApiResponse<PharmacyPurchase>>;
+
+export declare const deletePurchaseApi: (
+  id: number | string
+) => Promise<{ success: boolean; message: string }>;
+
 export declare const createPrescriptionApi: (
   payload: CreatePharmacyPrescriptionPayload
 ) => Promise<ApiResponse<PharmacyPrescription>>;
@@ -880,6 +894,10 @@ export declare const listPrescriptionsApi: (params?: {
   page?: number;
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyPrescriptions>>;
+
+export declare const getPrescriptionApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
 
 export declare const getPrescriptionByIdApi: (
   id: number | string
