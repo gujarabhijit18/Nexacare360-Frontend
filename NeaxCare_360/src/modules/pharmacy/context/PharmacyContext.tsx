@@ -188,6 +188,8 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine>): any {
     stock_quantity: Number(med.quantity ?? 0),
     reorder_level: Number(med.reorderLevel ?? 20),
     expiry_date: med.expiryDate,
+    batch_number: med.batchNumber,
+    batchNumber: med.batchNumber,
     manufacturer: med.supplier || 'Cipla',
     description: med.description || 'Used for fever and pain relief',
     is_active: med.isActive !== false,
@@ -613,8 +615,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return loadedDocs;
     };
 
-    if (currentPage === 'pharmacy-medicines' || currentPage === 'pharmacy-inventory') {
+    if (currentPage === 'pharmacy-medicines') {
       await fetchMedicines();
+    } else if (currentPage === 'pharmacy-inventory') {
+      await fetchMedicines();
+      await fetchSuppliers();
+      await fetchPurchases();
     } else if (currentPage === 'pharmacy-suppliers') {
       await fetchSuppliers();
     } else if (currentPage === 'pharmacy-purchases') {
