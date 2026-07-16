@@ -430,6 +430,7 @@ export const InventoryPage: React.FC = () => {
 
   // Fetch Lookups (Warehouses & Vendors & Items)
   const loadStaticLookups = useCallback(async () => {
+    // 1. Load Warehouses
     try {
       const whRes = await listWarehousesApi({ page: 1, size: 1000 });
       if (whRes?.success && whRes.data) {
@@ -439,7 +440,12 @@ export const InventoryPage: React.FC = () => {
           setWhTotal(whItems.length);
         }
       }
+    } catch (err) {
+      console.error("Failed to load warehouses lookup:", err);
+    }
 
+    // 2. Load Vendors
+    try {
       if (hasVendorPermission('read')) {
         const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
         if (vendorsRes?.success && vendorsRes.data) {
@@ -450,14 +456,19 @@ export const InventoryPage: React.FC = () => {
           }
         }
       }
+    } catch (err) {
+      console.error("Failed to load vendors lookup:", err);
+    }
 
+    // 3. Load Items
+    try {
       const itemsRes = await listInventoryItemsApi({ page: 1, size: 1000 });
       if (itemsRes?.success && itemsRes.data) {
-        const iItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : [];
+        const iItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : (Array.isArray(itemsRes.data) ? itemsRes.data : []);
         setLookupItems(iItems);
       }
     } catch (err) {
-      console.error("Failed to load lookups:", err);
+      console.error("Failed to load items lookup:", err);
     }
   }, [whTotal, vendTotal, hasVendorPermission]);
 
