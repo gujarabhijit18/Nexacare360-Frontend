@@ -969,6 +969,15 @@ export const collectSampleApi = async (payload) =>
 export const listLabSamplesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/samples", { params }));
 
+export const getLabSampleByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/lab/samples/${id}`));
+
+export const updateLabSampleApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/lab/samples/${id}`, payload));
+
+export const deleteLabSampleApi = async (id) =>
+  handleApiRequest(() => api.delete(`/lab/samples/${id}`));
+
 // LAB RESULTS
 export const enterLabResultApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/results", payload));
@@ -976,12 +985,21 @@ export const enterLabResultApi = async (payload) =>
 export const listLabResultsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/results", { params }));
 
+export const getLabResultByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/lab/results/${id}`));
+
+export const updateLabResultApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/lab/results/${id}`, payload));
+
 // LAB REPORTS
 export const createLabReportApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/reports", payload));
 
 export const listLabReportsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/reports", { params }));
+
+export const getLabReportByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/lab/reports/${id}`));
 
 export const listLabPendingTestsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/pending-tests", { params }));
@@ -991,6 +1009,9 @@ export const listLabCompletedTestsApi = async (params = {}) =>
 
 export const listLabCriticalAlertsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/critical-alerts", { params }));
+
+export const getLabDashboardApi = async () =>
+  handleApiRequest(() => api.get("/lab/dashboard"));
 
 export const approveLabReportApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));

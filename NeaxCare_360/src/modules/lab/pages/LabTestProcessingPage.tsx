@@ -6,9 +6,10 @@ import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
+import { hasApiAccessToken } from '@/api/api';
 
 export function LabTestProcessingPage() {
-  const { testOrders, testResults, saveTestResult, submitForApproval } = useLab();
+  const { testOrders, testResults, saveTestResult, submitForApproval, getTestResult, updateTestResult } = useLab();
 
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'processed'>('pending');
@@ -38,18 +39,30 @@ export function LabTestProcessingPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleOpenForm = (order: any) => {
+  const handleOpenForm = async (order: any) => {
     setSelectedOrder(order);
-
+ 
     // Check if result already exists for this order (draft)
-    const existingResult = testResults.find(r => r.orderId === order.id);
+    let existingResult = testResults.find(r => r.orderId === order.id);
+    if (!existingResult && hasApiAccessToken()) {
+      try {
+        const resultId = `RES-${order.dbId || order.id.replace('ORD-', '')}`;
+        const fetchedRes = await getTestResult(resultId);
+        if (fetchedRes) {
+          existingResult = fetchedRes;
+        }
+      } catch (err) {
+        console.error('Failed to fetch test result details:', err);
+      }
+    }
+
     if (existingResult) {
       setParameterName(existingResult.parameterName || existingResult.testName || '');
       setResultValue(existingResult.resultValue);
       setUnit(existingResult.unit);
       setNormalRange(existingResult.normalRange);
       setAbnormalFlag(existingResult.abnormalFlag);
-      setRemarks(existingResult.remarks);
+      setRemarks(existingResult.remarks || '');
       setProcessedBy(existingResult.processedBy);
       setUploadedFiles(existingResult.attachments || []);
     } else {
@@ -114,18 +127,31 @@ export function LabTestProcessingPage() {
   const handleSaveResult = async () => {
     if (!selectedOrder) return;
     try {
-      await saveTestResult({
-        orderId: selectedOrder.id,
-        testName: selectedOrder.testType,
-        parameterName,
-        resultValue,
-        unit,
-        normalRange,
-        abnormalFlag,
-        remarks,
-        processedBy,
-        attachments: uploadedFiles,
-      });
+      const existingResult = testResults.find(r => r.orderId === selectedOrder.id);
+      if (existingResult && hasApiAccessToken()) {
+        await updateTestResult(existingResult.id, {
+          parameterName,
+          resultValue,
+          unit,
+          normalRange,
+          abnormalFlag,
+          remarks,
+          processedBy,
+        });
+      } else {
+        await saveTestResult({
+          orderId: selectedOrder.id,
+          testName: selectedOrder.testType,
+          parameterName,
+          resultValue,
+          unit,
+          normalRange,
+          abnormalFlag,
+          remarks,
+          processedBy,
+          attachments: uploadedFiles,
+        });
+      }
       showToast('Result draft saved successfully.', 'success');
     } catch (err) {
       showToast('Failed to save result.', 'error');

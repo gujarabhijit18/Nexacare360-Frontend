@@ -1,11 +1,12 @@
 import { useState, useMemo } from 'react';
-import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers } from 'lucide-react';
+import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers, Trash2, Eye } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { hasApiAccessToken } from '@/api/api';
 
 const isScanOrRay = (type: string) => {
   if (!type) return false;
@@ -14,7 +15,7 @@ const isScanOrRay = (type: string) => {
 };
 
 export function LabSampleCollectionPage() {
-  const { samples, collectSample, updateSampleStatus, refreshOrders, loading } = useLab();
+  const { samples, collectSample, updateSampleStatus, refreshOrders, loading, getSample, deleteSample } = useLab();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -23,6 +24,8 @@ export function LabSampleCollectionPage() {
   // Modals
   const [showCollectModal, setShowCollectModal] = useState(false);
   const [showLabelModal, setShowLabelModal] = useState(false);
+  const [showDetailModal, setShowDetailModal] = useState(false);
+  const [fetchedSampleDetails, setFetchedSampleDetails] = useState<any>(null);
   const [selectedSample, setSelectedSample] = useState<any>(null);
 
   // Form State
@@ -37,6 +40,31 @@ export function LabSampleCollectionPage() {
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleViewDetails = async (sampleId: string) => {
+    try {
+      const details = await getSample(sampleId);
+      if (details) {
+        setFetchedSampleDetails(details);
+        setShowDetailModal(true);
+      } else {
+        showToast('Sample details not found.', 'error');
+      }
+    } catch (err) {
+      showToast('Failed to fetch sample details.', 'error');
+    }
+  };
+
+  const handleDeleteSample = async (sampleId: string) => {
+    if (window.confirm(`Are you sure you want to delete sample ${sampleId}?`)) {
+      try {
+        await deleteSample(sampleId);
+        showToast(`Sample ${sampleId} deleted successfully.`, 'success');
+      } catch (err) {
+        showToast('Failed to delete sample.', 'error');
+      }
+    }
   };
 
   const handleCollect = async (e: React.FormEvent) => {
@@ -190,7 +218,14 @@ export function LabSampleCollectionPage() {
                 key: 'actions',
                 label: 'Actions',
                 render: (row) => (
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 items-center">
+                    <button
+                      onClick={() => handleViewDetails(row.id)}
+                      className="p-1 hover:bg-white/10 rounded-lg text-slate-300"
+                      title="View Details"
+                    >
+                      <Eye size={12} />
+                    </button>
                     {row.status === 'Pending Collection' ? (
                       <Button
                         size="sm"
@@ -228,6 +263,13 @@ export function LabSampleCollectionPage() {
                         )}
                       </>
                     )}
+                    <button
+                      onClick={() => handleDeleteSample(row.id)}
+                      className="p-1 hover:bg-white/10 rounded-lg text-rose-400 hover:text-rose-500"
+                      title="Delete Sample"
+                    >
+                      <Trash2 size={12} />
+                    </button>
                   </div>
                 )
               }
@@ -324,6 +366,60 @@ export function LabSampleCollectionPage() {
           </SheetBody>
           </SheetContent>
         </Sheet>
+
+      {/* View Details Modal */}
+      <Sheet open={showDetailModal && !!fetchedSampleDetails} onOpenChange={(val) => { if (!val) setShowDetailModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-1.5 text-sm">
+              <FlaskConical className="text-cyan-400" size={16} />
+              Sample Specimen Information
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody className="text-xs space-y-4">
+            {fetchedSampleDetails && (
+              <div className="space-y-3">
+                <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[10px] text-cyan-400 font-bold uppercase">Sample Code: {fetchedSampleDetails.id}</span>
+                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${getStatusBadgeClass(fetchedSampleDetails.status)}`}>
+                      {fetchedSampleDetails.status}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 block font-semibold">PATIENT</span>
+                    <span className="font-bold text-white text-xs">{fetchedSampleDetails.patientName}</span>
+                  </div>
+                  <div>
+                    <span className="text-[9px] text-slate-400 block font-semibold">LAB ORDER ID</span>
+                    <span className="text-white font-mono text-xs">{fetchedSampleDetails.orderId}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 p-3 bg-white/5 rounded-xl border border-white/5 text-[10px] text-slate-300">
+                  <div><span className="font-bold text-slate-400">Specimen Type:</span> {fetchedSampleDetails.sampleType}</div>
+                  <div><span className="font-bold text-slate-400">Quantity:</span> {fetchedSampleDetails.quantity || '—'}</div>
+                  <div><span className="font-bold text-slate-400">Condition:</span> {fetchedSampleDetails.condition || 'Good'}</div>
+                  <div><span className="font-bold text-slate-400">Collected By:</span> {fetchedSampleDetails.collectedBy || '—'}</div>
+                </div>
+
+                {(fetchedSampleDetails.collectionDate) && (
+                  <div className="p-3 bg-white/5 rounded-xl border border-white/5 text-[10px] text-slate-300">
+                    <div><span className="font-bold text-slate-400">Collected On:</span> {fetchedSampleDetails.collectionDate} {fetchedSampleDetails.collectionTime}</div>
+                  </div>
+                )}
+                
+                <div className="flex justify-end pt-2">
+                  <Button size="sm" onClick={() => setShowDetailModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
+                    Close
+                  </Button>
+                </div>
+              </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* Vial Barcode Sticker Modal */}
       <Sheet open={showLabelModal && !!selectedSample} onOpenChange={(val) => { if (!val) setShowLabelModal(false); }}>

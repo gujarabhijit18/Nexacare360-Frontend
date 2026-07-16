@@ -1315,6 +1315,19 @@ export declare const listLabSamplesApi: (params?: {
   pages: number;
 }>>;
 
+export declare const getLabSampleByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabSample>>;
+
+export declare const updateLabSampleApi: (
+  id: number | string,
+  payload: Partial<LabSample>
+) => Promise<ApiResponse<LabSample>>;
+
+export declare const deleteLabSampleApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
+
 export interface LabResult {
   id: number;
   test_order_id: number;
@@ -1348,6 +1361,15 @@ export declare const listLabResultsApi: (params?: {
   pages: number;
 }>>;
 
+export declare const getLabResultByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabResult>>;
+
+export declare const updateLabResultApi: (
+  id: number | string,
+  payload: Partial<LabResult>
+) => Promise<ApiResponse<LabResult>>;
+
 export interface LabReport {
   id: number;
   test_order_id: number;
@@ -1376,6 +1398,10 @@ export declare const listLabReportsApi: (params?: {
   size: number;
   pages: number;
 }>>;
+
+export declare const getLabReportByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabReport>>;
 
 export declare const approveLabReportApi: (
   id: number | string,
@@ -1429,6 +1455,23 @@ export declare const listLabCriticalAlertsApi: (params?: {
   size: number;
   pages: number;
 } | LabCriticalAlert[]>>;
+
+export interface LabDashboardData {
+  total_tests: number;
+  pending_tests: number;
+  tests_in_progress: number;
+  completed_tests: number;
+  samples_collected: number;
+  reports_pending_approval: number;
+  approved_reports: number;
+  critical_reports: number;
+  reports_delivered: number;
+  recent_test_orders: LabOrder[];
+  critical_alerts: LabCriticalAlert[];
+  pending_report_approvals: LabReport[];
+}
+
+export declare const getLabDashboardApi: () => Promise<ApiResponse<LabDashboardData>>;
 
 export interface VitalsPayload {
   temperature: number;

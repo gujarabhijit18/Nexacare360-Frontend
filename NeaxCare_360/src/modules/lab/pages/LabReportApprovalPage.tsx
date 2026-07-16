@@ -7,9 +7,10 @@ import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { hasApiAccessToken } from '@/api/api';
 
 export function LabReportApprovalPage() {
-  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary } = useLab();
+  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport } = useLab();
   const { currentUser } = useApp();
 
   // State
@@ -116,6 +117,23 @@ export function LabReportApprovalPage() {
     }
   };
 
+  const handleOpenReview = async (report: any) => {
+    setSelectedReport(report);
+    setReviewerName(report.doctorName || 'Dr. Alexander Ross');
+    setShowReviewModal(true);
+
+    if (hasApiAccessToken()) {
+      try {
+        const details = await getLabReport(report.id);
+        if (details) {
+          setSelectedReport(details);
+        }
+      } catch (err) {
+        console.error('Failed to fetch full lab report details:', err);
+      }
+    }
+  };
+
   const filteredReports = useMemo(() => {
     return reports.filter(r => {
       const matchSearch =
@@ -208,11 +226,7 @@ export function LabReportApprovalPage() {
                     {row.status === 'Pending Approval' ? (
                       <Button
                         size="sm"
-                        onClick={() => {
-                          setSelectedReport(row);
-                          setReviewerName(row.doctorName || 'Dr. Alexander Ross');
-                          setShowReviewModal(true);
-                        }}
+                        onClick={() => handleOpenReview(row)}
                         className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
                       >
                         <FileSignature size={10} className="mr-1" />
@@ -221,10 +235,7 @@ export function LabReportApprovalPage() {
                     ) : (
                       <>
                         <button
-                          onClick={() => {
-                            setSelectedReport(row);
-                            setShowReviewModal(true);
-                          }}
+                          onClick={() => handleOpenReview(row)}
                           className="p-1 hover:bg-white/10 rounded-lg text-slate-300"
                           title="View Details"
                         >
