@@ -121,6 +121,25 @@ export interface PatientHistoryItem {
   notes?: string;
 }
 
+export interface PatientAppointment {
+  id?: number;
+  appointment_number?: string;
+  patient_id?: number;
+  doctor_id?: number;
+  department_id?: number | null;
+  appointment_date?: string;
+  appointment_time?: string;
+  appointment_type?: string | null;
+  appointment_status?: string;
+  symptoms?: string | null;
+  notes?: string | null;
+  token_number?: number;
+  consultation_type?: string | null;
+  reminder_sent?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface PatientDocument {
   id?: number;
   file_name?: string;
@@ -327,6 +346,10 @@ export declare const deletePatientApi: (
 export declare const getPatientHistoryApi: (
   id: number | string
 ) => Promise<ApiResponse<PatientHistoryItem[]>>;
+
+export declare const getPatientAppointmentsApi: (
+  id: number | string
+) => Promise<ApiResponse<PatientAppointment[]>>;
 
 export declare const listPatientDocumentsApi: (
   id: number | string,
@@ -661,6 +684,7 @@ export declare const getUpcomingAppointmentsApi: (params?: {
 export declare const getCalendarAppointmentsApi: (params?: {
   start_date: string;
   end_date: string;
+  doctor_id?: string;
 }) => Promise<{
   success?: boolean;
   message?: string;
@@ -1284,6 +1308,19 @@ export declare const createLabOrderApi: (payload: {
 
 export declare const getLabOrderByIdApi: (
   id: number | string
+) => Promise<ApiResponse<LabOrder>>;
+
+export declare const updateLabOrderApi: (
+  id: number | string,
+  payload: {
+    patient_id?: number;
+    lab_test_id?: number;
+    priority?: string;
+    notes?: string;
+    doctor_id?: number | null;
+    appointment_id?: number | null;
+    status?: string;
+  }
 ) => Promise<ApiResponse<LabOrder>>;
 
 export interface LabSample {

@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { getMeApi } from '../api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface ProfileData {
   id: number;
@@ -281,6 +282,35 @@ export const ProfilePage: React.FC = () => {
   }, [userKey]);
 
   const handleSave = async () => {
+    const trimmedAddr = address.trim();
+    if (!trimmedAddr) {
+      setApiError('Address is required.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    if (trimmedAddr.length < 10) {
+      setApiError('Address must be at least 10 characters long.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    if (trimmedAddr.length > 255) {
+      setApiError('Address cannot exceed 255 characters.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    const allowedRegex = /^[A-Za-z0-9\s,./#-]+$/;
+    if (!allowedRegex.test(trimmedAddr)) {
+      setApiError('Address contains invalid characters.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    const uniqueChars = new Set(trimmedAddr.replace(/[\s,./#-]/g, ''));
+    if (uniqueChars.size <= 1) {
+      setApiError('Please enter a valid address.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+
     setIsEditing(false);
     setShowSaved(true);
     setApiError(null);
@@ -412,7 +442,7 @@ export const ProfilePage: React.FC = () => {
   const avatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
 
   return (
-    <div className="space-y-8 text-left max-w-4xl">
+    <ResponsiveLayout maxWidth="4xl" padding="none" centered={false} className="space-y-8 text-left">
 
       {/* Profile Header Card */}
       <motion.div
@@ -630,6 +660,6 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-    </div>
+    </ResponsiveLayout>
   );
 };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   Plus,
   Search,
@@ -429,6 +430,7 @@ export const InventoryPage: React.FC = () => {
 
   // Fetch Lookups (Warehouses & Vendors & Items)
   const loadStaticLookups = useCallback(async () => {
+    // 1. Load Warehouses
     try {
       const whRes = await listWarehousesApi({ page: 1, size: 1000 });
       if (whRes?.success && whRes.data) {
@@ -438,25 +440,39 @@ export const InventoryPage: React.FC = () => {
           setWhTotal(whItems.length);
         }
       }
+    } catch (err) {
+      console.error("Failed to load warehouses lookup:", err);
+    }
 
-      if (hasVendorPermission('read')) {
-        const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
-        if (vendorsRes?.success && vendorsRes.data) {
-          const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
-          setLookupVendors(vItems);
-          if (vendTotal === 0) {
-            setVendTotal(vItems.length);
-          }
+    // 2. Load Vendors
+    try {
+      const vendorsRes = await listVendorsApi({ page: 1, size: 20 });
+      if (vendorsRes?.success && vendorsRes.data) {
+        const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
+        setLookupVendors(vItems);
+        if (vItems.length === 0) {
+          triggerToast("No vendors registered. Please add a vendor in the Vendors tab.", "info");
         }
+        if (vendTotal === 0) {
+          setVendTotal(vItems.length);
+        }
+      } else {
+        triggerToast("Backend Issue: " + (vendorsRes?.message || "Failed to load vendors lookup"), "error");
       }
+    } catch (err) {
+      console.error("Failed to load vendors lookup:", err);
+      triggerToast("Backend Error loading vendors: " + getApiErrorMessage(err), "error");
+    }
 
+    // 3. Load Items
+    try {
       const itemsRes = await listInventoryItemsApi({ page: 1, size: 1000 });
       if (itemsRes?.success && itemsRes.data) {
-        const iItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : [];
+        const iItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : (Array.isArray(itemsRes.data) ? itemsRes.data : []);
         setLookupItems(iItems);
       }
     } catch (err) {
-      console.error("Failed to load lookups:", err);
+      console.error("Failed to load items lookup:", err);
     }
   }, [whTotal, vendTotal, hasVendorPermission]);
 
@@ -472,6 +488,43 @@ export const InventoryPage: React.FC = () => {
   useEffect(() => {
     loadItemsOnly();
   }, [loadItemsOnly]);
+
+  // Centralized effect to fetch lookups whenever the Item or Transaction modals are opened
+  useEffect(() => {
+    if (showItemModal || showTxModal) {
+      loadStaticLookups();
+    }
+  }, [showItemModal, showTxModal, loadStaticLookups]);
+
+  // Auto-select first warehouse/vendor once loaded when in ADD mode
+  useEffect(() => {
+    if (lookupWarehouses.length > 0 && !itemWarehouseId && itemModalMode === 'add' && showItemModal) {
+      const firstId = lookupWarehouses[0].id;
+      if (firstId !== undefined) setItemWarehouseId(Number(firstId));
+    }
+  }, [lookupWarehouses, itemWarehouseId, itemModalMode, showItemModal]);
+
+  useEffect(() => {
+    if (lookupVendors.length > 0 && !itemVendorId && itemModalMode === 'add' && showItemModal) {
+      const firstId = lookupVendors[0].id;
+      if (firstId !== undefined) setItemVendorId(Number(firstId));
+    }
+  }, [lookupVendors, itemVendorId, itemModalMode, showItemModal]);
+
+  // Auto-select first item/warehouse once loaded when opening Transaction Modal
+  useEffect(() => {
+    if (lookupItems.length > 0 && !txItemId && showTxModal) {
+      const firstId = lookupItems[0].id;
+      if (firstId !== undefined) setTxItemId(firstId.toString());
+    }
+  }, [lookupItems, txItemId, showTxModal]);
+
+  useEffect(() => {
+    if (lookupWarehouses.length > 0 && !txWarehouseId && showTxModal) {
+      const firstId = lookupWarehouses[0].id;
+      if (firstId !== undefined) setTxWarehouseId(firstId.toString());
+    }
+  }, [lookupWarehouses, txWarehouseId, showTxModal]);
 
   // Sync Warehouses list on page/tab activation
   useEffect(() => {
@@ -660,9 +713,9 @@ export const InventoryPage: React.FC = () => {
       quantity: Number(txQty),
       unit_cost: Number(txUnitCost),
       reference_type: txRefType || 'MANUAL',
-      reference_id: txRefId ? Number(txRefId) : undefined,
-      notes: txNotes || undefined,
-      target_warehouse_id: txType === 'TRANSFER' ? Number(txTargetWarehouseId) : null
+      reference_id: txRefId ? Number(txRefId) : null,
+      notes: txNotes || null,
+      target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
     };
 
     setLoading(true);
@@ -816,23 +869,61 @@ export const InventoryPage: React.FC = () => {
     }
 
     // Email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     if (!vendorEmail.trim() || !emailRegex.test(vendorEmail.trim()) || vendorEmail.trim().length > 255) {
-      triggerToast("Please enter a valid email address under 255 characters.", "error");
+      triggerToast("Please enter a valid email address.", "error");
       return;
     }
 
-    // Phone format validation (simple digits count check)
-    const phoneClean = vendorPhone.trim().replace(/\D/g, '');
-    if (phoneClean.length < 7) {
-      triggerToast("Please enter a valid phone number.", "error");
+    // Mobile number validation: 10 digits starting with 6 to 9
+    const mobileRegex = /^[6-9]\d{9}$/;
+    if (!mobileRegex.test(vendorPhone.trim())) {
+      triggerToast("Mobile number must be a 10-digit number starting with 6-9.", "error");
       return;
     }
 
-    if (!vendorGst.trim()) {
-      triggerToast("GST Number cannot be empty.", "error");
+    // GST number validation: 15-digit alphanumeric format
+    const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i;
+    if (!vendorGst.trim() || !gstRegex.test(vendorGst.trim())) {
+      triggerToast("Please enter a valid GST number (15-digit alphanumeric format).", "error");
       return;
     }
+
+    // Duplicate checks (excluding currently edited vendor)
+    const normalizedEmail = vendorEmail.trim().toLowerCase();
+    const normalizedPhone = vendorPhone.trim();
+    const normalizedGst = vendorGst.trim().toLowerCase();
+
+    const isDuplicateEmail = lookupVendors.some(
+      (v) =>
+        v.email?.trim().toLowerCase() === normalizedEmail &&
+        String(v.id) !== String(selectedVendorId || '')
+    );
+    if (isDuplicateEmail) {
+      triggerToast("A vendor with this email address already exists.", "error");
+      return;
+    }
+
+    const isDuplicatePhone = lookupVendors.some(
+      (v) =>
+        v.phone?.trim() === normalizedPhone &&
+        String(v.id) !== String(selectedVendorId || '')
+    );
+    if (isDuplicatePhone) {
+      triggerToast("A vendor with this mobile number already exists.", "error");
+      return;
+    }
+
+    const isDuplicateGst = lookupVendors.some(
+      (v) =>
+        v.gst_number?.trim().toLowerCase() === normalizedGst &&
+        String(v.id) !== String(selectedVendorId || '')
+    );
+    if (isDuplicateGst) {
+      triggerToast("A vendor with this GST number already exists.", "error");
+      return;
+    }
+
     if (!vendorAddress.trim()) {
       triggerToast("Address cannot be empty.", "error");
       return;
@@ -938,7 +1029,7 @@ export const InventoryPage: React.FC = () => {
   const lowStockCount = stockSummary?.low_stock_count ?? reorderAlerts.length;
 
   return (
-    <div className="space-y-6 text-left relative min-h-screen bg-slate-50/50 p-4 md:p-6 text-slate-800">
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
 
       {/* Toast Banner */}
       <AnimatePresence>
@@ -1771,7 +1862,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Package className="text-indigo-600 inline mr-2" size={18} />
-              {itemModalMode === 'add' ? 'Register Batch Stock SKU' : 'Update Stock Item Details'}
+              {itemModalMode === 'add' ? 'Register Stock Item' : 'Update Stock Item Details'}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -1979,7 +2070,7 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleTxSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Target Item SKU</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">Select Item</label>
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
@@ -2075,22 +2166,22 @@ export const InventoryPage: React.FC = () => {
                 </div>
               </div>
 
-              {txType === 'TRANSFER' && (
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500 text-indigo-600">Target Warehouse (Required)</label>
-                  <select
-                    value={txTargetWarehouseId}
-                    onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                    required
-                    className="w-full bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="">Select Target Depot</option>
-                    {lookupWarehouses.map(w => (
-                      <option key={w.id} value={w.id?.toString()}>{w.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Target Warehouse {txType === 'TRANSFER' && <span className="text-indigo-600 font-bold">(Required)</span>}
+                </label>
+                <select
+                  value={txTargetWarehouseId}
+                  onChange={(e) => setTxTargetWarehouseId(e.target.value)}
+                  required={txType === 'TRANSFER'}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">Select Target Depot</option>
+                  {lookupWarehouses.map(w => (
+                    <option key={w.id} value={w.id?.toString()}>{w.name}</option>
+                  ))}
+                </select>
+              </div>
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
@@ -2367,6 +2458,6 @@ export const InventoryPage: React.FC = () => {
         </SheetContent>
       </Sheet>
 
-    </div>
+    </ResponsiveLayout>
   );
 };

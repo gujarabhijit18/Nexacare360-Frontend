@@ -13,7 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
-  AlertTriangle
+  AlertTriangle,
+  Filter
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -37,6 +38,7 @@ import {
   getPatientByIdApi,
   getDoctorByIdApi,
   listPublicDoctorsApi,
+  listDepartmentsApi,
 } from '../api/api';
 
 export const AppointmentsPage: React.FC = () => {
@@ -151,6 +153,23 @@ export const AppointmentsPage: React.FC = () => {
   const [completedCount, setCompletedCount] = useState(0);
   const [cancelledCount, setCancelledCount] = useState(0);
 
+  // Active Advanced Filter States
+  const [isAdvancedFilterActive, setIsAdvancedFilterActive] = useState(false);
+  const [advPatientId, setAdvPatientId] = useState<string>('');
+  const [advDoctorId, setAdvDoctorId] = useState<string>('');
+  const [advDepartmentId, setAdvDepartmentId] = useState<string>('');
+  const [advStatus, setAdvStatus] = useState<string>('');
+  const [advAppointmentDate, setAdvAppointmentDate] = useState<string>('');
+  const [advDepartments, setAdvDepartments] = useState<any[]>([]);
+
+  // Temporary Form States inside the Modal
+  const [showAdvancedFilterModal, setShowAdvancedFilterModal] = useState(false);
+  const [tempPatientId, setTempPatientId] = useState<string>('');
+  const [tempDoctorId, setTempDoctorId] = useState<string>('');
+  const [tempDepartmentId, setTempDepartmentId] = useState<string>('');
+  const [tempStatus, setTempStatus] = useState<string>('');
+  const [tempAppointmentDate, setTempAppointmentDate] = useState<string>('');
+
   // Helper to get start of week (Monday) from a given date
   const getStartOfWeek = (date: Date): Date => {
     const d = new Date(date);
@@ -166,6 +185,14 @@ export const AppointmentsPage: React.FC = () => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+
+  // Custom Range Filter State
+  const [showCustomRange, setShowCustomRange] = useState(false);
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
+  const [customDoctorId, setCustomDoctorId] = useState('');
+
+  const hasCustomFilter = customStartDate || customEndDate || customDoctorId;
 
   // Helper to format date in YYYY-MM-DD
   const formatDateString = (date: Date): string => {
@@ -247,16 +274,17 @@ export const AppointmentsPage: React.FC = () => {
 
 
 
-  // Load patients and doctors once on mount (bulk fetch — avoids N+1 per-ID API calls)
+  // Load patients, doctors, and departments once on mount (bulk fetch — avoids N+1 per-ID API calls)
   useEffect(() => {
     if (lookupDataLoadedRef.current) return;
     lookupDataLoadedRef.current = true;
 
     const loadDropdownData = async () => {
       try {
-        const [patientsRes, doctorsRes] = await Promise.all([
+        const [patientsRes, doctorsRes, departmentsRes] = await Promise.all([
           listPatientsApi({ page: 1, size: 1000 }),
           listDoctorsApi({ page: 1, size: 1000 }),
+          listDepartmentsApi({ page: 1, size: 1000 }),
         ]);
 
         if (patientsRes?.success && patientsRes?.data?.items) {
@@ -272,13 +300,29 @@ export const AppointmentsPage: React.FC = () => {
             setSelectedDoctorId(String(doctorsRes.data.items[0].id));
           }
         }
+
+        if (departmentsRes?.success && (departmentsRes?.data?.items || (departmentsRes as any)?.items)) {
+          const depts = departmentsRes.data?.items || (departmentsRes as any).items || [];
+          setAdvDepartments(depts);
+        }
       } catch (err) {
-        console.error('Failed to load patients/doctors for dropdowns:', err);
+        console.error('Failed to load patients/doctors/departments for dropdowns:', err);
         lookupDataLoadedRef.current = false;
       }
     };
     loadDropdownData();
   }, []);
+
+  // Sync temp advanced filter values when the modal opens
+  useEffect(() => {
+    if (showAdvancedFilterModal) {
+      setTempPatientId(advPatientId);
+      setTempDoctorId(advDoctorId);
+      setTempDepartmentId(advDepartmentId);
+      setTempStatus(advStatus);
+      setTempAppointmentDate(advAppointmentDate);
+    }
+  }, [showAdvancedFilterModal, advPatientId, advDoctorId, advDepartmentId, advStatus, advAppointmentDate]);
 
   // Fetch missing patient/doctor records referenced by appointments
   useEffect(() => {
@@ -357,34 +401,59 @@ export const AppointmentsPage: React.FC = () => {
     try {
       let fetched: Appointment[] = [];
 
-      // Calendar/grid/list views range
-      let start: Date;
-      let end: Date;
-      if (viewType === 'week') {
-        start = currentWeekStart;
-        end = new Date(currentWeekStart);
-        end.setDate(end.getDate() + 6);
-      } else {
-        // Both month and list views fetch the current month date range
-        const grid = getMonthDays(currentMonthDate);
-        start = grid[0].date;
-        end = grid[grid.length - 1].date;
-      }
+      if (isAdvancedFilterActive) {
+        const payload: any = {
+          page: page,
+          size: pageSize,
+        };
+        if (advPatientId) payload.patient_id = parseInt(advPatientId, 10);
+        if (advDoctorId) payload.doctor_id = parseInt(advDoctorId, 10);
+        if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
+        if (advStatus) payload.status = advStatus.toLowerCase();
+        if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
 
-      const calParams: any = {
-        start_date: formatDateString(start),
-        end_date: formatDateString(end),
-      };
-      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        calParams.doctor_id = loggedInDoctorId;
-      }
-      const res = await getCalendarAppointmentsApi(calParams);
-
-      if (res?.success && res?.data) {
-        const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-        fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+        const res = await listAppointmentsApi(payload);
+        if (res?.success && res?.data) {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          const items = res.data.items || [];
+          fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+          setTotalItems(res.data.total || 0);
+          setTotalPages(res.data.pages || 1);
+        } else {
+          setError(res?.message || 'Failed to fetch appointments.');
+        }
       } else {
-        setError(res?.message || 'Failed to fetch appointments.');
+        // Calendar/grid/list views range
+        let start: Date;
+        let end: Date;
+        if (viewType === 'week') {
+          start = currentWeekStart;
+          end = new Date(currentWeekStart);
+          end.setDate(end.getDate() + 6);
+        } else {
+          // Both month and list views fetch the current month date range
+          const grid = getMonthDays(currentMonthDate);
+          start = grid[0].date;
+          end = grid[grid.length - 1].date;
+        }
+
+        const calParams: any = {
+          start_date: hasCustomFilter && customStartDate ? customStartDate : formatDateString(start),
+          end_date: hasCustomFilter && customEndDate ? customEndDate : formatDateString(end),
+        };
+        if (hasCustomFilter && customDoctorId) {
+          calParams.doctor_id = customDoctorId;
+        } else if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          calParams.doctor_id = loggedInDoctorId;
+        }
+        const res = await getCalendarAppointmentsApi(calParams);
+
+        if (res?.success && res?.data) {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+        } else {
+          setError(res?.message || 'Failed to fetch appointments.');
+        }
       }
 
       setAppointmentsList(fetched);
@@ -448,7 +517,49 @@ export const AppointmentsPage: React.FC = () => {
   useEffect(() => {
     fetchAppointmentsData();
     fetchCounts();
-  }, [viewType, page, pageSize, currentWeekStart, currentMonthDate, loggedInDoctorId]);
+  }, [
+    viewType,
+    page,
+    pageSize,
+    currentWeekStart,
+    currentMonthDate,
+    loggedInDoctorId,
+    hasCustomFilter,
+    customStartDate,
+    customEndDate,
+    customDoctorId,
+    isAdvancedFilterActive,
+    advPatientId,
+    advDoctorId,
+    advDepartmentId,
+    advStatus,
+    advAppointmentDate
+  ]);
+
+  const triggerClearOrUpdateFilter = (type: string, value: string) => {
+    const checkPatient = type === 'patient' ? value : advPatientId;
+    const checkDoctor = type === 'doctor' ? value : advDoctorId;
+    const checkDept = type === 'department' ? value : advDepartmentId;
+    const checkStatus = type === 'status' ? value : advStatus;
+    const checkDate = type === 'date' ? value : advAppointmentDate;
+
+    if (!checkPatient && !checkDoctor && !checkDept && !checkStatus && !checkDate) {
+      setIsAdvancedFilterActive(false);
+      setPage(1);
+    } else {
+      setPage(1);
+    }
+  };
+
+  const clearAllAdvancedFilters = () => {
+    setAdvPatientId('');
+    setAdvDoctorId('');
+    setAdvDepartmentId('');
+    setAdvStatus('');
+    setAdvAppointmentDate('');
+    setIsAdvancedFilterActive(false);
+    setPage(1);
+  };
 
   // Operations handlers
   const handleBook = async (e: React.FormEvent) => {
@@ -821,17 +932,36 @@ export const AppointmentsPage: React.FC = () => {
         a.specialty.toLowerCase().includes(search.toLowerCase()) ||
         a.id.toLowerCase().includes(search.toLowerCase());
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
-      return matchesSearch && matchesFilter;
+
+      let matchesCustom = true;
+      if (hasCustomFilter) {
+        if (customStartDate && a.date < customStartDate) matchesCustom = false;
+        if (customEndDate && a.date > customEndDate) matchesCustom = false;
+        if (customDoctorId) {
+          const apptDocId = String((a as any).doctor_id || a.doctorId || '');
+          if (apptDocId !== customDoctorId) matchesCustom = false;
+        }
+      }
+
+      return matchesSearch && matchesFilter && matchesCustom;
     });
-  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser]);
+  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser, hasCustomFilter, customStartDate, customEndDate, customDoctorId]);
 
   const listAppts = useMemo(() => {
+    if (isAdvancedFilterActive) {
+      return filteredAppts;
+    }
     const cellDateStr = formatDateString(selectedDate);
     return filteredAppts.filter((appt) => appt.date === cellDateStr);
-  }, [filteredAppts, selectedDate]);
+  }, [filteredAppts, selectedDate, isAdvancedFilterActive]);
 
-  const displayTotalItems = currentUser?.role === 'doctor' || viewType === 'list' ? listAppts.length : (totalItems || appointmentsList.length);
-  const displayTotalPages = currentUser?.role === 'doctor' || viewType === 'list' ? 1 : totalPages;
+  const displayTotalItems = isAdvancedFilterActive
+    ? totalItems
+    : (currentUser?.role === 'doctor' || viewType === 'list' ? listAppts.length : (totalItems || appointmentsList.length));
+
+  const displayTotalPages = isAdvancedFilterActive
+    ? totalPages
+    : (currentUser?.role === 'doctor' || viewType === 'list' ? 1 : totalPages);
 
   const hours = useMemo(() => {
     const baseHours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
@@ -903,6 +1033,20 @@ export const AppointmentsPage: React.FC = () => {
             Refresh
           </button>
           <button
+            onClick={() => setShowAdvancedFilterModal(true)}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${
+              isAdvancedFilterActive
+                ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+            }`}
+          >
+            <Filter size={12} />
+            Advanced Filter
+            {isAdvancedFilterActive && (
+              <span className="ml-1 h-2 w-2 rounded-full bg-indigo-600" />
+            )}
+          </button>
+          <button
             onClick={() => navigate(`/${activeRole}/confirm-visit-list`)}
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
           >
@@ -928,15 +1072,27 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:w-80 group">
-          <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
-          <input
-            type="text"
-            placeholder="Search patient, physician, code..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-72 group">
+            <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
+            <input
+              type="text"
+              placeholder="Search patient, physician, code..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCustomRange(!showCustomRange)}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${showCustomRange
+              ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+              : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600'}`}
+          >
+            <Filter size={14} />
+            Custom Range
+          </button>
         </div>
 
         <div className="flex gap-1.5 overflow-x-auto w-full sm:w-auto p-1 rounded-xl border bg-white border-slate-200 shadow-sm">
@@ -957,6 +1113,116 @@ export const AppointmentsPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      {isAdvancedFilterActive && (
+        <div className="flex flex-wrap items-center gap-2 p-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl">
+          <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">Active Filters:</span>
+          {advPatientId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Patient: {dbPatients.find(p => String(p.id) === advPatientId) ? `${dbPatients.find(p => String(p.id) === advPatientId).first_name} ${dbPatients.find(p => String(p.id) === advPatientId).last_name}` : 'Patient #' + advPatientId}
+              <button onClick={() => { setAdvPatientId(''); triggerClearOrUpdateFilter('patient', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advDoctorId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Doctor: Dr. {dbDoctors.find(d => String(d.id) === advDoctorId) ? `${dbDoctors.find(d => String(d.id) === advDoctorId).first_name} ${dbDoctors.find(d => String(d.id) === advDoctorId).last_name}` : 'Doctor #' + advDoctorId}
+              <button onClick={() => { setAdvDoctorId(''); triggerClearOrUpdateFilter('doctor', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advDepartmentId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Dept: {advDepartments.find(d => String(d.department_id) === advDepartmentId)?.department_name || 'Dept #' + advDepartmentId}
+              <button onClick={() => { setAdvDepartmentId(''); triggerClearOrUpdateFilter('department', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advStatus && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Status: {advStatus}
+              <button onClick={() => { setAdvStatus(''); triggerClearOrUpdateFilter('status', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advAppointmentDate && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Date: {advAppointmentDate}
+              <button onClick={() => { setAdvAppointmentDate(''); triggerClearOrUpdateFilter('date', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          <button
+            onClick={clearAllAdvancedFilters}
+            className="text-[10px] font-bold text-rose-600 hover:text-rose-700 ml-auto cursor-pointer"
+          >
+            Clear All
+          </button>
+        </div>
+      )}
+
+      {/* Custom Range Panel */}
+      {showCustomRange && (
+        <div className="flex flex-col sm:flex-row gap-3 p-4 rounded-xl border border-indigo-200 bg-indigo-50/50">
+          <div className="flex-1 space-y-1">
+            <label className="text-[10px] uppercase font-bold text-slate-500">Start Date</label>
+            <input
+              type="date"
+              value={customStartDate}
+              onChange={(e) => setCustomStartDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex-1 space-y-1">
+            <label className="text-[10px] uppercase font-bold text-slate-500">End Date</label>
+            <input
+              type="date"
+              value={customEndDate}
+              min={customStartDate || undefined}
+              onChange={(e) => setCustomEndDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex-1 space-y-1 relative">
+            <label className="text-[10px] uppercase font-bold text-slate-500">Doctor</label>
+            <div className="relative">
+              <User size={12} className="absolute left-3 top-3 text-slate-400" />
+              <select
+                value={customDoctorId}
+                onChange={(e) => setCustomDoctorId(e.target.value)}
+                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500 appearance-none"
+              >
+                <option value="">All Doctors</option>
+                {dbDoctors.map((d) => (
+                  <option key={d.id} value={String(d.id)}>
+                    Dr. {d.first_name} {d.last_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {hasCustomFilter && (
+            <div className="flex items-end pb-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomStartDate('');
+                  setCustomEndDate('');
+                  setCustomDoctorId('');
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-500 hover:text-rose-600 hover:border-rose-300 transition-all cursor-pointer whitespace-nowrap"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Appointment stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -2227,6 +2493,167 @@ export const AppointmentsPage: React.FC = () => {
                       }`}
                   >
                     OK
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Advanced Filter Modal */}
+      <AnimatePresence>
+        {showAdvancedFilterModal && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.4 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowAdvancedFilterModal(false)}
+              className="fixed inset-0 bg-slate-900/40 z-50 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 15 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 15 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[480px] h-fit max-h-[90vh] bg-white border border-slate-200 rounded-2xl p-6 z-55 shadow-2xl flex flex-col gap-4 text-slate-800"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div className="flex flex-col text-left">
+                  <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider">
+                    Search & Filter
+                  </span>
+                  <h4 className="text-sm font-black text-slate-900 mt-0.5">
+                    Advanced Appointments Filter
+                  </h4>
+                </div>
+                <button
+                  onClick={() => setShowAdvancedFilterModal(false)}
+                  className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-4 py-2 overflow-y-auto max-h-[60vh] text-left">
+                {/* Patient Filter */}
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-500">Patient</label>
+                  <select
+                    value={tempPatientId}
+                    onChange={(e) => setTempPatientId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">All Patients</option>
+                    {dbPatients.map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.first_name} {p.last_name} (ID: #{p.id})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Doctor Filter */}
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-500">Doctor</label>
+                  <select
+                    value={tempDoctorId}
+                    onChange={(e) => setTempDoctorId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">All Doctors</option>
+                    {dbDoctors.map((d) => (
+                      <option key={d.id} value={String(d.id)}>
+                        Dr. {d.first_name} {d.last_name} ({d.specialization || 'General'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Department Filter */}
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-500">Department</label>
+                  <select
+                    value={tempDepartmentId}
+                    onChange={(e) => setTempDepartmentId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">All Departments</option>
+                    {advDepartments.map((d) => (
+                      <option key={d.department_id} value={String(d.department_id)}>
+                        {d.department_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Status Filter */}
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-500">Status</label>
+                  <select
+                    value={tempStatus}
+                    onChange={(e) => setTempStatus(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">All Statuses</option>
+                    <option value="scheduled">Scheduled</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                    <option value="in-progress">In-Progress</option>
+                  </select>
+                </div>
+
+                {/* Date Filter */}
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase font-bold text-slate-500">Appointment Date</label>
+                  <input
+                    type="date"
+                    value={tempAppointmentDate}
+                    onChange={(e) => setTempAppointmentDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTempPatientId('');
+                    setTempDoctorId('');
+                    setTempDepartmentId('');
+                    setTempStatus('');
+                    setTempAppointmentDate('');
+                  }}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                >
+                  Reset Form
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedFilterModal(false)}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdvPatientId(tempPatientId);
+                      setAdvDoctorId(tempDoctorId);
+                      setAdvDepartmentId(tempDepartmentId);
+                      setAdvStatus(tempStatus);
+                      setAdvAppointmentDate(tempAppointmentDate);
+                      const hasFilters = !!(tempPatientId || tempDoctorId || tempDepartmentId || tempStatus || tempAppointmentDate);
+                      setIsAdvancedFilterActive(hasFilters);
+                      setViewType('list');
+                      setPage(1);
+                      setShowAdvancedFilterModal(false);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
+                  >
+                    Apply Filters
                   </button>
                 </div>
               </div>

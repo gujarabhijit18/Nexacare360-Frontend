@@ -52,6 +52,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { listPublicDoctorsApi, listDepartmentsApi } from '../api/api';
 import type { Department } from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
 const PORTAL_FONT_FAMILY = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif";
@@ -1987,7 +1988,7 @@ export function PatientAIAssistantPage() {
         </div>
       </header>
 
-      <main className="w-full px-4 sm:px-6 lg:px-10 py-5 sm:py-6 relative z-10 space-y-5 sm:space-y-6">
+      <ResponsiveLayout as="main" className="px-4 sm:px-6 lg:px-10 py-5 sm:py-6 relative z-10 space-y-5 sm:space-y-6" fullWidth padding="none">
 
         {/* --- SUCCESS TOAST NOTIFICATION --- */}
         <AnimatePresence>
@@ -3596,7 +3597,7 @@ export function PatientAIAssistantPage() {
           )}
         </AnimatePresence>
 
-      </main>
+      </ResponsiveLayout>
 
       {/* --- FLOATING CHAT WIDGET & PANEL --- */}
       <div ref={chatbotRef} className="fixed bottom-6 right-6 z-40 flex flex-col items-end space-y-4">

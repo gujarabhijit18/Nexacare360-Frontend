@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
-import { Search, Bell, Sun, Moon, Clock, Mic, Zap, User, Settings, LogOut } from 'lucide-react';
+import { Search, Bell, Sun, Moon, Clock, Zap, User, Settings, LogOut } from 'lucide-react';
 import { insightTicker } from '@/data/aiInsights';
 import { AIQuickAction } from '@/components/ai/AIQuickAction';
 import { AIAlertCenter } from '@/components/ai/AIAlertCenter';
@@ -120,7 +120,6 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   const go = (page: PageId) => navigate(`/${role}/${page}`);
 
   const userRole = role || currentUser?.role;
-  const hasPatientsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('patients');
   const hasReportsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('reports');
   const hasNotificationsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('notifications');
 
@@ -150,11 +149,9 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   };
 
   const quickActions = [
-    { id: 'patients', label: 'Patients', icon: User },
     { id: 'reports', label: 'AI Reports', icon: Zap },
     { id: 'notifications', label: 'Alerts', icon: Bell },
   ].filter((action) => {
-    if (action.id === 'patients') return hasPatientsAccess;
     if (action.id === 'reports') return hasReportsAccess;
     if (action.id === 'notifications') return hasNotificationsAccess;
     return true;
@@ -241,9 +238,6 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <span>{time}</span>
           </div>
           <AIQuickAction actions={quickActions} onAction={(id) => go(id as PageId)} />
-          <Button variant="secondary" size="icon" onClick={onVoiceOpen} title="Voice Assistant">
-            <Mic size={16} />
-          </Button>
           <Button variant="secondary" size="icon" onClick={toggleTheme}>
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </Button>

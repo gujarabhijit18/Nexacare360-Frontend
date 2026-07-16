@@ -20,7 +20,7 @@ export function Pagination({
   onPageChange,
   className = '',
 }: PaginationProps) {
-  if (totalItems <= pageSize || totalPages <= 1) return null;
+  if (totalItems === 0) return null;
 
   const safePage = Math.min(Math.max(1, page), totalPages);
   const canGoPrev = safePage > 1;

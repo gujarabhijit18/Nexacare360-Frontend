@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/sheet';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   listStaffApi,
   getStaffDashboardStatsApi,
@@ -484,7 +485,7 @@ export function StaffManagementPage() {
   };
 
   return (
-    <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
+    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-slate-800 p-4 md:p-6`} fullWidth padding="none">
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -1210,7 +1211,7 @@ export function StaffManagementPage() {
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
-    </div>
+    </ResponsiveLayout>
   );
 }
 

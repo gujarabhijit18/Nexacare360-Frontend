@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye, RefreshCw
 } from 'lucide-react';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -368,7 +369,7 @@ export function DepartmentManagementPage() {
   );
 
   return (
-    <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
+    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-slate-800 p-4 md:p-6`} fullWidth padding="none">
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
@@ -732,6 +733,6 @@ export function DepartmentManagementPage() {
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
-    </div>
+    </ResponsiveLayout>
   );
 }
