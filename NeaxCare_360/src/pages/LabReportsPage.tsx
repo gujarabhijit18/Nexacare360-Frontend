@@ -1604,8 +1604,9 @@ export function LabReportsPage() {
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
                       <span className="text-slate-900 dark:text-white font-medium">
                         {(() => {
-                          const doc = doctorsList.find(d => d.id === (selectedTest as any).doctor_id);
-                          return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : (selectedTest.doctor_id ? `Doctor #${selectedTest.doctor_id}` : '—');
+                          const doctorId = (selectedTest as any).doctor_id;
+                          const doc = doctorsList.find(d => d.id === doctorId);
+                          return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : (doctorId ? `Doctor #${doctorId}` : '—');
                         })()}
                       </span>
                     </div>
