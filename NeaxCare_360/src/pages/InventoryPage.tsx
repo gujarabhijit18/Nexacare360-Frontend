@@ -446,14 +446,12 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      if (hasVendorPermission('read')) {
-        const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
-        if (vendorsRes?.success && vendorsRes.data) {
-          const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
-          setLookupVendors(vItems);
-          if (vendTotal === 0) {
-            setVendTotal(vItems.length);
-          }
+      const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
+      if (vendorsRes?.success && vendorsRes.data) {
+        const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
+        setLookupVendors(vItems);
+        if (vendTotal === 0) {
+          setVendTotal(vItems.length);
         }
       }
     } catch (err) {
@@ -1821,7 +1819,7 @@ export const InventoryPage: React.FC = () => {
           <SheetHeader>
             <SheetTitle>
               <Package className="text-indigo-600 inline mr-2" size={18} />
-              {itemModalMode === 'add' ? 'Register Batch Stock SKU' : 'Update Stock Item Details'}
+              {itemModalMode === 'add' ? 'Register Stock Item' : 'Update Stock Item Details'}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
