@@ -450,12 +450,18 @@ export const InventoryPage: React.FC = () => {
       if (vendorsRes?.success && vendorsRes.data) {
         const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
         setLookupVendors(vItems);
+        if (vItems.length === 0) {
+          triggerToast("No vendors registered. Please add a vendor in the Vendors tab.", "info");
+        }
         if (vendTotal === 0) {
           setVendTotal(vItems.length);
         }
+      } else {
+        triggerToast("Backend Issue: " + (vendorsRes?.message || "Failed to load vendors lookup"), "error");
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);
+      triggerToast("Backend Error loading vendors: " + getApiErrorMessage(err), "error");
     }
 
     // 3. Load Items
