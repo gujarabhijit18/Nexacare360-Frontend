@@ -78,8 +78,21 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
   }
 
   const todayStr = new Date().toISOString().split('T')[0];
-  const colDate = apiSample.collected_at ? apiSample.collected_at.split('T')[0] : todayStr;
-  const colTime = apiSample.collected_at ? apiSample.collected_at.split('T')[1].substring(0, 5) : '08:00';
+  let colDate = todayStr;
+  let colTime = '08:00';
+  if (apiSample.collected_at) {
+    if (apiSample.collected_at.includes('T')) {
+      const parts = apiSample.collected_at.split('T');
+      colDate = parts[0];
+      colTime = parts[1] ? parts[1].substring(0, 5) : '08:00';
+    } else if (apiSample.collected_at.includes(' ')) {
+      const parts = apiSample.collected_at.split(' ');
+      colDate = parts[0];
+      colTime = parts[1] ? parts[1].substring(0, 5) : '08:00';
+    } else {
+      colDate = apiSample.collected_at;
+    }
+  }
 
   let collectedBy = '';
   let quantity = '';
@@ -466,22 +479,42 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [testOrders, setTestOrders] = useState<TestOrder[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}orders`);
-    return saved ? JSON.parse(saved) : mockTestOrders;
+    try {
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && parsed.length > 0 ? parsed : mockTestOrders;
+    } catch {
+      return mockTestOrders;
+    }
   });
 
   const [samples, setSamples] = useState<Sample[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}samples`);
-    return saved ? JSON.parse(saved) : mockSamples;
+    try {
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && parsed.length > 0 ? parsed : mockSamples;
+    } catch {
+      return mockSamples;
+    }
   });
 
   const [testResults, setTestResults] = useState<TestResult[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}results`);
-    return saved ? JSON.parse(saved) : mockTestResults;
+    try {
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && parsed.length > 0 ? parsed : mockTestResults;
+    } catch {
+      return mockTestResults;
+    }
   });
 
   const [reports, setReports] = useState<Report[]>(() => {
     const saved = localStorage.getItem(`${LOCAL_STORAGE_PREFIX}reports`);
-    return saved ? JSON.parse(saved) : mockReports;
+    try {
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && parsed.length > 0 ? parsed : mockReports;
+    } catch {
+      return mockReports;
+    }
   });
 
   const [resultShares, setResultShares] = useState<ResultShareLog[]>(() => {
@@ -677,10 +710,14 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
         });
 
-        const mapped = allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, loadedPatients, loadedDoctors));
+        const mapped = allLoadedOrders.length > 0
+          ? allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, loadedPatients, loadedDoctors))
+          : mockTestOrders;
         setTestOrders(mapped);
 
-        const mappedSamples = loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped));
+        const mappedSamples = loadedApiSamples.length > 0
+          ? loadedApiSamples.map((item: any) => mapApiLabSampleToFrontend(item, mapped))
+          : mockSamples;
         const generatedSamples = [...mappedSamples];
         mapped.forEach((order: TestOrder) => {
           const hasSample = generatedSamples.some(s => s.orderId === order.id);
@@ -717,10 +754,14 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         setSamples(generatedSamples);
 
-        const mappedResults = loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mapped));
+        const mappedResults = loadedApiResults.length > 0
+          ? loadedApiResults.map((item: any) => mapApiLabResultToFrontend(item, mapped))
+          : mockTestResults;
         setTestResults(mappedResults);
 
-        const mappedReports = loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, loadedPatients, loadedDoctors));
+        const mappedReports = loadedApiReports.length > 0
+          ? loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, loadedPatients, loadedDoctors))
+          : mockReports;
         setReports(mappedReports);
 
         if (Array.isArray(loadedApiAlerts)) {

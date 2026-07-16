@@ -248,7 +248,8 @@ export function LabSampleCollectionPage() {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <form onSubmit={handleCollect} className="space-y-4 text-xs">
+            {selectedSample && (
+              <form onSubmit={handleCollect} className="space-y-4 text-xs">
                 <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-1">
                   <div className="text-[10px] text-slate-400 font-semibold uppercase">Patient</div>
                   <div className="text-sm font-bold text-white">{selectedSample.patientName}</div>
@@ -319,7 +320,8 @@ export function LabSampleCollectionPage() {
                   </Button>
                 </div>
               </form>
-            </SheetBody>
+            )}
+          </SheetBody>
           </SheetContent>
         </Sheet>
 

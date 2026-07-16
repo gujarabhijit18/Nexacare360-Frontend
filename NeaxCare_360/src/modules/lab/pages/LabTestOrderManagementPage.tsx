@@ -560,28 +560,37 @@ export function LabTestOrderManagementPage() {
 
                 <div className="space-y-1">
                   <label className="text-[9px] font-semibold text-slate-400">Doctor Name</label>
-                  <select
-                    className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    value={prescriptionDoctorName}
-                    onChange={(e) => setPrescriptionDoctorName(e.target.value)}
-                  >
-                    {doctorsList.length > 0 ? (
-                      doctorsList.map((d) => {
-                        const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
-                        return (
-                          <option key={d.id} className="bg-[#0b0f19]" value={fullName}>
-                            {fullName} {d.specialization ? `(${d.specialization})` : ''}
-                          </option>
-                        );
-                      })
-                    ) : (
-                      <>
-                        <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
-                        <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
-                        <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
-                      </>
-                    )}
-                  </select>
+                  {selectedAppointmentId ? (
+                    <Input
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-slate-300 disabled:opacity-75 disabled:cursor-not-allowed"
+                      value={prescriptionDoctorName}
+                      disabled
+                      readOnly
+                    />
+                  ) : (
+                    <select
+                      className="w-full h-8 rounded-lg bg-white/5 border border-white/10 px-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      value={prescriptionDoctorName}
+                      onChange={(e) => setPrescriptionDoctorName(e.target.value)}
+                    >
+                      {doctorsList.length > 0 ? (
+                        doctorsList.map((d) => {
+                          const fullName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+                          return (
+                            <option key={d.id} className="bg-[#0b0f19]" value={fullName}>
+                              {fullName} {d.specialization ? `(${d.specialization})` : ''}
+                            </option>
+                          );
+                        })
+                      ) : (
+                        <>
+                          <option className="bg-[#0b0f19]" value="Dr. Alexander Ross">Dr. Alexander Ross (Cardiologist)</option>
+                          <option className="bg-[#0b0f19]" value="Dr. Sarah Vance">Dr. Sarah Vance (Neurologist)</option>
+                          <option className="bg-[#0b0f19]" value="Dr. Emily Chen">Dr. Emily Chen (Pulmonologist)</option>
+                        </>
+                      )}
+                    </select>
+                  )}
                 </div>
 
                 <div className="space-y-1">
