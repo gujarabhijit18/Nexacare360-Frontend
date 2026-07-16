@@ -16,6 +16,7 @@ import {
   Loader2,
   Calendar,
   AlertCircle,
+  AlertTriangle,
   TrendingUp,
   Filter,
   RefreshCw,
@@ -62,6 +63,7 @@ import {
   getRevenueSummaryApi,
   listPatientsApi,
   getApiErrorMessage,
+  listAppointmentsApi,
 } from '@/api/api';
 
 // Interfaces
@@ -106,6 +108,8 @@ interface Bill {
   insurance?: string;
   created_at?: string;
   createdAt?: string;
+  appointment_id?: number | string | null;
+  appointmentId?: number | string | null;
   items?: BillItem[];
 }
 
@@ -179,6 +183,9 @@ export const BillingPage: React.FC = () => {
     { description: '', quantity: 1, unit_price: 0, gst_rate: 18, item_type: 'Consultation' },
   ]);
   const [submittingBill, setSubmittingBill] = useState(false);
+  const [newBillAppointmentId, setNewBillAppointmentId] = useState<string>('');
+  const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
+  const [loadingAppointments, setLoadingAppointments] = useState(false);
 
   // EDIT BILL FORM STATES
   const [editDiscount, setEditDiscount] = useState(0);
@@ -203,9 +210,6 @@ export const BillingPage: React.FC = () => {
   // Trigger Toast Notification
   const triggerToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 4000);
   };
 
   const todayDateString = useMemo(() => {
@@ -413,6 +417,29 @@ export const BillingPage: React.FC = () => {
     }
   }, [showRefundModal, selectedBillDetail]);
 
+  useEffect(() => {
+    if (!newBillPatientId) {
+      setAppointmentsList([]);
+      setNewBillAppointmentId('');
+      return;
+    }
+
+    const fetchPatientAppointments = async () => {
+      setLoadingAppointments(true);
+      try {
+        const res = await listAppointmentsApi({ patient_id: Number(newBillPatientId), size: 1000 });
+        const data = res?.data?.items ?? (res as any)?.items ?? [];
+        setAppointmentsList(data);
+      } catch (err) {
+        console.error('Error fetching patient appointments:', err);
+      } finally {
+        setLoadingAppointments(false);
+      }
+    };
+
+    fetchPatientAppointments();
+  }, [newBillPatientId]);
+
   // Calculations for creating bill
   const newBillCalculations = useMemo(() => {
     const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
@@ -472,6 +499,21 @@ export const BillingPage: React.FC = () => {
       return;
     }
 
+    // Validation for billing items description and notes/remarks
+    const descRegex = /^[a-zA-Z0-9\s.,()/\-]+$/;
+    if (newBillItems.some((item) => !descRegex.test(item.description.trim()))) {
+      triggerToast('Billing item descriptions can only contain letters, numbers, spaces, and basic punctuation (.,-/())', 'error');
+      return;
+    }
+
+    if (newBillNotes.trim()) {
+      const notesRegex = /^[a-zA-Z0-9\s.,\-()_?:;!/'"&]*$/;
+      if (!notesRegex.test(newBillNotes)) {
+        triggerToast('Notes/Remarks can only contain letters, numbers, spaces, and basic punctuation (.,-_():;!?/&\')', 'error');
+        return;
+      }
+    }
+
     setNewBillDueDateError(null);
     setSubmittingBill(true);
     try {
@@ -486,8 +528,12 @@ export const BillingPage: React.FC = () => {
       const payload = {
         patient_id: newBillPatientId,
         patientId: newBillPatientId,
+        appointment_id: newBillAppointmentId ? Number(newBillAppointmentId) : null,
+        appointmentId: newBillAppointmentId ? Number(newBillAppointmentId) : null,
         due_date: effectiveDueDate,
         dueDate: effectiveDueDate,
+        created_at: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
         notes: newBillNotes,
         gst_rate: Number(newBillGstRate),
         gstRate: Number(newBillGstRate),
@@ -523,6 +569,8 @@ export const BillingPage: React.FC = () => {
       setNewBillGstRate(18);
       setNewBillDiscount(0);
       setNewBillInsurance('');
+      setNewBillAppointmentId('');
+      setAppointmentsList([]);
       setNewBillItems([{ description: '', quantity: 1, unit_price: 0, gst_rate: 18, item_type: 'Consultation' }]);
       // Refresh data
       fetchBills();
@@ -539,6 +587,14 @@ export const BillingPage: React.FC = () => {
   const handleEditBill = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBillId) return;
+
+    if (editNotes.trim()) {
+      const notesRegex = /^[a-zA-Z0-9\s.,\-()_?:;!/'"&]*$/;
+      if (!notesRegex.test(editNotes)) {
+        triggerToast('Notes/Remarks can only contain letters, numbers, spaces, and basic punctuation (.,-_():;!?/&\')', 'error');
+        return;
+      }
+    }
 
     setSubmittingEdit(true);
     try {
@@ -1681,6 +1737,15 @@ export const BillingPage: React.FC = () => {
                     <p className="text-xs font-bold text-amber-600">{formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}</p>
                     <p className="text-[8px] font-mono text-slate-500">Created: {formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}</p>
                   </div>
+
+                  {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 col-span-2 flex justify-between items-center text-xs">
+                      <span className="text-[9px] uppercase font-bold text-slate-400">Associated Appointment</span>
+                      <span className="font-bold text-slate-800 font-mono">
+                        #{selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Items table */}
@@ -1876,6 +1941,33 @@ export const BillingPage: React.FC = () => {
                         </option>
                       );
                     })}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Appointment (Optional)</label>
+                  <select
+                    disabled={!newBillPatientId || loadingAppointments}
+                    value={newBillAppointmentId}
+                    onChange={(e) => setNewBillAppointmentId(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-slate-50"
+                  >
+                    {loadingAppointments ? (
+                      <option value="">Loading appointments...</option>
+                    ) : !newBillPatientId ? (
+                      <option value="">Choose patient first</option>
+                    ) : appointmentsList.length === 0 ? (
+                      <option value="">No appointments found</option>
+                    ) : (
+                      <>
+                        <option value="">Select appointment</option>
+                        {appointmentsList.map((app) => (
+                          <option key={app.id} value={app.id}>
+                            Appt #{app.id} - {app.appointment_date || app.date || 'N/A'}{app.appointment_time || app.time ? ` - ${app.appointment_time || app.time}` : ''}
+                          </option>
+                        ))}
+                      </>
+                    )}
                   </select>
                 </div>
 
@@ -2344,63 +2436,115 @@ export const BillingPage: React.FC = () => {
         </SheetContent>
       </Sheet>
 
-      {/* CONFIRM DELETE SHEET */}
-      <Sheet open={showDeleteConfirm} onOpenChange={(open) => { if (!open) setShowDeleteConfirm(false); }}>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>
-              <div className="flex items-center gap-3 text-rose-600">
-                <AlertCircle size={28} />
-                <h4 className="font-extrabold text-sm uppercase tracking-wider">Void Invoice Ledger?</h4>
+      {/* CONFIRM DELETE MODAL */}
+      <AnimatePresence>
+        {showDeleteConfirm && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowDeleteConfirm(false)}
+              className="fixed inset-0 bg-slate-900/40 z-60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-70 shadow-2xl"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="text-rose-600 h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+                    Void Invoice
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    This action is permanent and cannot be undone.
+                  </p>
+                </div>
               </div>
-            </SheetTitle>
-            <SheetCloseButton />
-          </SheetHeader>
-          <SheetBody>
-            <div className="space-y-2 text-xs">
-              <p className="text-slate-700">
-                Are you absolutely sure you want to delete this invoice?
-              </p>
-              <p className="text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded-xl">
-                <strong>Warning:</strong> This operation will permanently remove the invoice from all sales reporting ledgers. Any payment records linked to this invoice will be voided.
-              </p>
-            </div>
 
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(false)}
-                className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDeleteBill}
-                disabled={submittingDelete}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-55"
-              >
-                {submittingDelete ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Yes, Void Invoice'}
-              </button>
-            </div>
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+              <div className="space-y-4">
+                <p className="text-xs text-slate-700 font-medium font-sans">
+                  Are you sure you want to delete this invoice?
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDeleteBill}
+                    disabled={submittingDelete}
+                    className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer"
+                  >
+                    Yes, Delete
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
-      {/* TOAST SYSTEM */}
+      {/* POPUP SYSTEM */}
       <AnimatePresence>
         {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className={`fixed bottom-6 left-6 px-4.5 py-3.5 rounded-xl border shadow-xl z-50 flex items-center gap-2.5 max-w-[320px] font-bold text-xs ${toast.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-700 shadow-emerald-500/5'
-              : 'bg-rose-50 border-rose-200 text-rose-700 shadow-rose-500/5'
-              }`}
-          >
-            {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-            <span>{toast.message}</span>
-          </motion.div>
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 0.5 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setToast(null)}
+              className="fixed inset-0 bg-slate-900/40 z-[80] backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="fixed inset-0 m-auto w-[90%] sm:w-[400px] h-fit border border-slate-200 bg-white text-slate-800 rounded-2xl p-6 z-[90] shadow-2xl"
+            >
+              <div className="flex items-center gap-3 mb-4">
+                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${toast.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                  {toast.type === 'success' ? (
+                    <Check className="h-5 w-5" />
+                  ) : (
+                    <AlertTriangle className="h-5 w-5" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
+                    {toast.type === 'success' ? 'SUCCESS' : 'WARNING'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {toast.type === 'success' ? 'Operation completed.' : 'An issue or validation check occurred.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <p className="text-xs text-slate-700 font-medium font-sans">
+                  {toast.message}
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setToast(null)}
+                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${toast.type === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' : 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'}`}
+                  >
+                    OK
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </>
         )}
       </AnimatePresence>
 

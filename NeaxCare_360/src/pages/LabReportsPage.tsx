@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban } from 'lucide-react';
+import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Pagination } from '@/components/ui/Pagination';
@@ -35,6 +35,19 @@ interface TestOrder {
   notes?: string | null;
   ordered_at: string;
   created_at: string;
+  department_id?: number | null;
+  lab_test?: {
+    test_code?: string;
+    test_name?: string;
+    category?: string;
+    description?: string;
+    price?: number;
+    sample_type?: string;
+    turnaround_hours?: number;
+    normal_range?: string;
+    is_active?: boolean;
+    department_id?: number | null;
+  } | null;
 }
 
 
@@ -275,9 +288,9 @@ export function LabReportsPage() {
   const handleOpenOrderModal = () => {
     setOrderModalMode('create');
     setEditingOrder(null);
-    setOrderPatientId(patientsList[0]?.id ? String(patientsList[0].id) : '');
-    setOrderDoctorId((currentUser?.role === 'doctor' && loggedInDoctor) ? String(loggedInDoctor.id) : (doctorsList[0]?.id ? String(doctorsList[0].id) : ''));
-    setOrderLabTestId(tests[0]?.id ? String(tests[0].id) : '');
+    setOrderPatientId('');
+    setOrderDoctorId((currentUser?.role === 'doctor' && loggedInDoctor) ? String(loggedInDoctor.id) : '');
+    setOrderLabTestId('');
     setOrderAppointmentId('');
     setOrderPriority('normal');
     setOrderNotes('');
@@ -309,7 +322,7 @@ export function LabReportsPage() {
           const item = res.data as any;
           const pat = patientsList.find(p => p.id === item.patient_id);
           const doc = doctorsList.find(d => d.id === item.doctor_id);
-
+ 
           const freshOrder: TestOrder = {
             id: item.id,
             order_number: item.order_number || `ORD-${item.id}`,
@@ -324,7 +337,20 @@ export function LabReportsPage() {
             priority: item.priority as any,
             notes: item.notes,
             ordered_at: item.ordered_at || item.created_at,
-            created_at: item.created_at
+            created_at: item.created_at,
+            department_id: item.department_id,
+            lab_test: item.lab_test ? {
+              test_code: item.lab_test.test_code,
+              test_name: item.lab_test.test_name,
+              category: item.lab_test.category,
+              description: item.lab_test.description,
+              price: item.lab_test.price,
+              sample_type: item.lab_test.sample_type,
+              turnaround_hours: item.lab_test.turnaround_hours,
+              normal_range: item.lab_test.normal_range,
+              is_active: item.lab_test.is_active,
+              department_id: item.lab_test.department_id
+            } : null
           };
           setSelectedOrder(freshOrder);
         }
@@ -584,6 +610,8 @@ export function LabReportsPage() {
     const errors: Record<string, string> = {};
     if (!orderPatientId) errors.patient = 'Patient is required';
     if (!orderLabTestId) errors.labTest = 'Lab test is required';
+    if (!orderDoctorId) errors.doctor = 'Referring doctor is required';
+    if (!orderAppointmentId) errors.appointment = 'Appointment is required';
 
     if (Object.keys(errors).length > 0) {
       setOrderErrors(errors);
@@ -593,26 +621,57 @@ export function LabReportsPage() {
     setSubmittingOrder(true);
     try {
       if (orderModalMode === 'edit' && editingOrder) {
-        const pat = patientsList.find(p => p.id === Number(orderPatientId));
-        const doc = doctorsList.find(d => d.id === Number(orderDoctorId));
-        const lt = tests.find(t => t.id === Number(orderLabTestId));
-
-        const updatedOrder: TestOrder = {
-          ...editingOrder,
+        const payload: any = {
           patient_id: Number(orderPatientId),
-          patient_name: pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : `Patient #${orderPatientId}`,
-          doctor_id: orderDoctorId ? Number(orderDoctorId) : null,
-          doctor_name: orderDoctorId ? (doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : `Doctor #${orderDoctorId}`) : null,
           lab_test_id: Number(orderLabTestId),
-          lab_test_name: lt ? lt.test_name : `Lab Test #${orderLabTestId}`,
-          appointment_id: orderAppointmentId ? Number(orderAppointmentId) : null,
           priority: orderPriority,
-          notes: orderNotes.trim() || null,
         };
+        if (orderDoctorId) payload.doctor_id = Number(orderDoctorId);
+        else payload.doctor_id = null;
+        if (orderAppointmentId) payload.appointment_id = Number(orderAppointmentId);
+        else payload.appointment_id = null;
+        if (orderNotes.trim()) payload.notes = orderNotes.trim();
 
-        setOrders(prev => prev.map(o => o.id === editingOrder.id ? updatedOrder : o));
-        setShowOrderModal(false);
-        showToast('Lab test order updated locally (API placeholder ready)', 'success');
+        const res = await updateLabOrderApi(editingOrder.id, payload);
+        if (res?.success && res?.data) {
+          const item = res.data as any;
+          const pat = patientsList.find(p => p.id === item.patient_id);
+          const doc = doctorsList.find(d => d.id === item.doctor_id);
+          const updatedOrder: TestOrder = {
+            ...editingOrder,
+            order_number: item.order_number || editingOrder.order_number,
+            patient_id: item.patient_id,
+            patient_name: pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : item.patient_name || `Patient #${item.patient_id}`,
+            doctor_id: item.doctor_id,
+            doctor_name: item.doctor_id ? (doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : item.doctor_name || `Doctor #${item.doctor_id}`) : null,
+            lab_test_id: item.lab_test_id,
+            lab_test_name: item.lab_test?.test_name || `Lab Test #${item.lab_test_id}`,
+            appointment_id: item.appointment_id,
+            status: item.status as any,
+            priority: item.priority as any,
+            notes: item.notes,
+            ordered_at: item.ordered_at || item.created_at,
+            created_at: item.created_at,
+            department_id: item.department_id,
+            lab_test: item.lab_test ? {
+              test_code: item.lab_test.test_code,
+              test_name: item.lab_test.test_name,
+              category: item.lab_test.category,
+              description: item.lab_test.description,
+              price: item.lab_test.price,
+              sample_type: item.lab_test.sample_type,
+              turnaround_hours: item.lab_test.turnaround_hours,
+              normal_range: item.lab_test.normal_range,
+              is_active: item.lab_test.is_active,
+              department_id: item.lab_test.department_id,
+            } : null,
+          };
+          setOrders(prev => prev.map(o => o.id === editingOrder.id ? updatedOrder : o));
+          setShowOrderModal(false);
+          showToast(res.message || 'Lab test order updated successfully', 'success');
+        } else {
+          showToast(res?.message || 'Failed to update lab test order', 'error');
+        }
       } else {
         const payload: any = {
           patient_id: Number(orderPatientId),
@@ -763,10 +822,10 @@ export function LabReportsPage() {
     setTestName('');
     setCategory('');
     setCustomCategory('');
-    setDepartment(departments[0]?.department_name || '');
+    setDepartment('');
     setDescription('');
     setPrice(0);
-    setSampleType('blood');
+    setSampleType('');
     setCustomSampleType('');
     setTurnaroundHours(24);
     setNormalRange('');
@@ -807,6 +866,29 @@ export function LabReportsPage() {
     setIsActive(t.is_active);
     setFormErrors({});
     setShowEditModal(true);
+  };
+
+  const [togglingStatusId, setTogglingStatusId] = useState<number | null>(null);
+
+  const handleToggleStatus = async (test: LabTest) => {
+    if (togglingStatusId === test.id) return;
+    setTogglingStatusId(test.id);
+    try {
+      const newStatus = !test.is_active;
+      const res = await updateLabTestApi(test.id, { is_active: newStatus });
+      if (res?.success && res?.data) {
+        setTests((prev) => prev.map((t) => t.id === test.id ? res.data! : t));
+        showToast(`Lab test ${newStatus ? 'activated' : 'deactivated'} successfully.`, 'success');
+      } else {
+        // Optimistic local update on partial success
+        setTests((prev) => prev.map((t) => t.id === test.id ? { ...t, is_active: newStatus } : t));
+        showToast(`Lab test ${newStatus ? 'activated' : 'deactivated'}.`, 'success');
+      }
+    } catch (err) {
+      showToast(getApiErrorMessage(err) || 'Failed to update status.', 'error');
+    } finally {
+      setTogglingStatusId(null);
+    }
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -1081,6 +1163,26 @@ export function LabReportsPage() {
                         title="Edit"
                       >
                         <Edit2 size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleToggleStatus(row)}
+                        disabled={togglingStatusId === row.id}
+                        className={`p-1 rounded-md transition-colors ${
+                          togglingStatusId === row.id
+                            ? 'opacity-50 cursor-not-allowed text-slate-400'
+                            : row.is_active
+                            ? 'text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20'
+                            : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
+                        }`}
+                        title={row.is_active ? 'Deactivate' : 'Activate'}
+                      >
+                        {togglingStatusId === row.id ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : row.is_active ? (
+                          <Ban size={14} />
+                        ) : (
+                          <CheckCircle size={14} />
+                        )}
                       </button>
                       <button
                         onClick={() => setDeleteConfirm({ id: row.id, label: row.test_name })}
@@ -1371,6 +1473,48 @@ export function LabReportsPage() {
                   </div>
                 </div>
 
+                {selectedOrder.lab_test && (
+                  <div className="space-y-2 border-t border-slate-100 dark:border-white/5 pt-3">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Lab Test Template Details</span>
+                    <div className="grid grid-cols-2 gap-3 bg-slate-50/50 dark:bg-black/10 p-3.5 rounded-xl border border-slate-100 dark:border-white/5">
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Test Code</span>
+                        <span className="text-slate-900 dark:text-white font-medium font-mono">{selectedOrder.lab_test.test_code || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</span>
+                        <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.lab_test.category || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Sample Type</span>
+                        <span className="text-slate-900 dark:text-white font-medium capitalize">{selectedOrder.lab_test.sample_type || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Price</span>
+                        <span className="text-slate-900 dark:text-white font-semibold">₹{selectedOrder.lab_test.price !== undefined ? selectedOrder.lab_test.price : '—'}</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Turnaround Time</span>
+                        <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.lab_test.turnaround_hours || '—'} hours</span>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department</span>
+                        <span className="text-slate-900 dark:text-white font-medium">
+                          {(() => {
+                            const deptId = selectedOrder.lab_test?.department_id ?? selectedOrder.department_id;
+                            const dept = departments.find(d => d.department_id === deptId);
+                            return dept ? dept.department_name : '—';
+                          })()}
+                        </span>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Normal Range</span>
+                        <span className="text-slate-900 dark:text-white font-semibold">{selectedOrder.lab_test.normal_range || '—'}</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1 border-t border-slate-100 dark:border-white/5 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Clinical Notes</span>
                   <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-350 whitespace-pre-line bg-slate-50 dark:bg-black/20 p-3 rounded-lg border border-slate-100 dark:border-white/5">
@@ -1448,6 +1592,24 @@ export function LabReportsPage() {
                       <span className="text-slate-900 dark:text-white font-medium capitalize">{selectedTest.sample_type}</span>
                     </div>
                     <div>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department</span>
+                      <span className="text-slate-900 dark:text-white font-medium">
+                        {(() => {
+                          const dept = departments.find(d => d.department_id === selectedTest.department_id);
+                          return dept ? dept.department_name : (selectedTest.department || '—');
+                        })()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
+                      <span className="text-slate-900 dark:text-white font-medium">
+                        {(() => {
+                          const doc = doctorsList.find(d => d.id === (selectedTest as any).doctor_id);
+                          return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : (selectedTest.doctor_id ? `Doctor #${selectedTest.doctor_id}` : '—');
+                        })()}
+                      </span>
+                    </div>
+                    <div>
                       <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Price</span>
                       <span className="text-slate-900 dark:text-white font-semibold">₹{selectedTest.price}</span>
                     </div>
@@ -1501,20 +1663,6 @@ export function LabReportsPage() {
           </SheetHeader>
           <SheetBody>
               <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={isActive ? 'active' : 'inactive'}
-                    onChange={(e) => setIsActive(e.target.value === 'active')}
-                    className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                  >
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                  </select>
-                </div>
-
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
                     Test Name <span className="text-rose-600">*</span>
@@ -1575,6 +1723,7 @@ export function LabReportsPage() {
                       onChange={(e) => setSampleType(e.target.value)}
                       className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
                     >
+                      <option value="">Select Sample Type</option>
                       <option value="blood">Blood</option>
                       <option value="urine">Urine</option>
                       <option value="saliva">Saliva</option>
@@ -1785,13 +1934,14 @@ export function LabReportsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">
-                      Referring Doctor (Optional)
+                      Referring Doctor <span className="text-rose-600">*</span>
                     </label>
                     <select
                       value={orderDoctorId}
                       onChange={(e) => setOrderDoctorId(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed"
+                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-slate-200'}`}
                       disabled={currentUser?.role === 'doctor'}
+                      required
                     >
                       {currentUser?.role === 'doctor' && loggedInDoctor ? (
                         <option value={loggedInDoctor.id}>
@@ -1808,16 +1958,20 @@ export function LabReportsPage() {
                         </>
                       )}
                     </select>
+                    {orderErrors.doctor && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.doctor}</p>
+                    )}
                   </div>
 
                   <div>
                     <label className="font-semibold text-slate-500 block mb-1">
-                      Select Appointment (Optional)
+                      Select Appointment <span className="text-rose-600">*</span>
                     </label>
                     <select
                       value={orderAppointmentId}
                       onChange={(e) => setOrderAppointmentId(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.appointment ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
                     >
                       <option value="">Choose Appointment</option>
                       {filteredOrderAppointments.map((a) => (
@@ -1826,6 +1980,9 @@ export function LabReportsPage() {
                         </option>
                       ))}
                     </select>
+                    {orderErrors.appointment && (
+                      <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.appointment}</p>
+                    )}
                   </div>
                 </div>
 

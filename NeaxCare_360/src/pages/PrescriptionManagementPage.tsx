@@ -203,6 +203,12 @@ export function PrescriptionManagementPage() {
     return map;
   }, [medicinesList]);
 
+  const availableMedicines = useMemo(() => {
+    return medicinesList.filter(
+      (m: any) => !addedMedicines.some((med) => String(med.medicine_id) === String(m.id))
+    );
+  }, [medicinesList, addedMedicines]);
+
   // Load selector options on mount
   const loadSelectorOptions = async () => {
     setLoadingOptions(true);
@@ -413,7 +419,16 @@ export function PrescriptionManagementPage() {
 
   const handleAddMedicine = () => {
     const errors: Record<string, string | undefined> = {};
-    if (!selectedMedicineId) errors.selectedMedicineId = 'Medicine is required.';
+    if (!selectedMedicineId) {
+      errors.selectedMedicineId = 'Medicine is required.';
+    } else {
+      const isAlreadyAdded = addedMedicines.some(
+        (med) => String(med.medicine_id) === String(selectedMedicineId)
+      );
+      if (isAlreadyAdded) {
+        errors.selectedMedicineId = 'This medicine has already been added to the prescription.';
+      }
+    }
     if (!dosage.trim()) errors.dosage = 'Dosage is required.';
     if (!frequency.trim()) errors.frequency = 'Frequency is required.';
     if (!durationDays || isNaN(parseInt(durationDays, 10)) || parseInt(durationDays, 10) <= 0) {
@@ -439,10 +454,18 @@ export function PrescriptionManagementPage() {
       instructions: itemInstructions.trim()
     };
 
-    setAddedMedicines(prev => [...prev, newMed]);
+    const updatedAdded = [...addedMedicines, newMed];
+    setAddedMedicines(updatedAdded);
 
     // Clear medicine-specific fields
-    if (medicinesList.length > 0) setSelectedMedicineId(String(medicinesList[0].id));
+    const nextAvailable = medicinesList.filter(
+      (m: any) => !updatedAdded.some((med) => String(med.medicine_id) === String(m.id))
+    );
+    if (nextAvailable.length > 0) {
+      setSelectedMedicineId(String(nextAvailable[0].id));
+    } else {
+      setSelectedMedicineId('');
+    }
     setDosage('');
     setFrequency('Twice a day');
     setDurationDays('5');
@@ -520,8 +543,8 @@ export function PrescriptionManagementPage() {
           const dbId = rawItem.id;
           const item0 = rawItem.items?.[0] || {};
           let medicineId = item0.medicine_id;
-          
-          const matchedMed = medicinesList.find(m => 
+
+          const matchedMed = medicinesList.find(m =>
             (m.name || '').toLowerCase() === medicine.trim().toLowerCase() ||
             (m.medicine_name || '').toLowerCase() === medicine.trim().toLowerCase()
           );
@@ -794,19 +817,19 @@ export function PrescriptionManagementPage() {
                       <label className="font-semibold text-slate-500 block mb-1">
                         Doctor <span className="text-rose-600">*</span>
                       </label>
-                      <select
-                        value={selectedDoctorId}
-                        onChange={(e) => setSelectedDoctorId(e.target.value)}
-                        className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                        required
-                      >
-                        <option value="">Select Doctor</option>
-                        {doctorsList.map((d: any) => (
-                          <option key={d.id} value={d.id}>
-                            {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || `Doctor #${d.id}`}
-                          </option>
-                        ))}
-                      </select>
+                      <input
+                        type="text"
+                        value={(() => {
+                          const doc = doctorsList.find(d => String(d.id) === String(selectedDoctorId));
+                          if (doc) {
+                            return `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() || doc.name;
+                          }
+                          return currentUser?.name ? `Dr. ${currentUser.name}` : '';
+                        })()}
+                        className="w-full h-10 rounded-xl bg-slate-100 border border-slate-200 px-3 text-xs text-slate-600 cursor-not-allowed font-medium"
+                        disabled
+                        readOnly
+                      />
                       {formErrors.selectedDoctorId && (
                         <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.selectedDoctorId}</p>
                       )}
@@ -824,7 +847,7 @@ export function PrescriptionManagementPage() {
                       required
                     >
                       <option value="">Select Appointment</option>
-                      {appointmentsList.map((a: any) => (
+                      {filteredAppointments.map((a: any) => (
                         <option key={a.id} value={a.id}>
                           Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
                         </option>
@@ -885,7 +908,7 @@ export function PrescriptionManagementPage() {
                         className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
                       >
                         <option value="">Select Medicine</option>
-                        {medicinesList.map((m: any) => (
+                        {availableMedicines.map((m: any) => (
                           <option key={m.id} value={m.id}>
                             {m.name || m.medicine_name || `Medicine #${m.id}`}
                           </option>
@@ -934,8 +957,14 @@ export function PrescriptionManagementPage() {
                       </label>
                       <Input
                         type="number"
+                        min="1"
                         value={durationDays}
-                        onChange={(e) => setDurationDays(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === '+' || e.key === '.' || e.key === 'e') {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => setDurationDays(e.target.value.replace(/\D/g, ''))}
                         className={`bg-slate-50 ${formErrors.durationDays ? 'border-rose-400' : 'border-slate-200'}`}
                         placeholder="e.g. 5"
                       />
@@ -950,8 +979,14 @@ export function PrescriptionManagementPage() {
                       </label>
                       <Input
                         type="number"
+                        min="1"
                         value={quantity}
-                        onChange={(e) => setQuantity(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === '-' || e.key === '+' || e.key === '.' || e.key === 'e') {
+                            e.preventDefault();
+                          }
+                        }}
+                        onChange={(e) => setQuantity(e.target.value.replace(/\D/g, ''))}
                         className={`bg-slate-50 ${formErrors.quantity ? 'border-rose-400' : 'border-slate-200'}`}
                         placeholder="e.g. 10"
                       />

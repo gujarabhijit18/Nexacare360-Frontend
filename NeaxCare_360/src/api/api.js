@@ -962,6 +962,8 @@ export const createLabOrderApi = async (payload) =>
 export const getLabOrderByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/orders/${id}`));
 
+export const updateLabOrderApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/lab/test-orders/${id}`, payload));
 // LAB SAMPLES
 export const collectSampleApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/samples", payload));

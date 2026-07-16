@@ -1286,6 +1286,19 @@ export declare const getLabOrderByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<LabOrder>>;
 
+export declare const updateLabOrderApi: (
+  id: number | string,
+  payload: {
+    patient_id?: number;
+    lab_test_id?: number;
+    priority?: string;
+    notes?: string;
+    doctor_id?: number | null;
+    appointment_id?: number | null;
+    status?: string;
+  }
+) => Promise<ApiResponse<LabOrder>>;
+
 export interface LabSample {
   id: number;
   test_order_id: number;

@@ -74,3 +74,4 @@ Desktop.ini
 .vercel
 .netlify
 node_modules/
+scratch_leveldb/
