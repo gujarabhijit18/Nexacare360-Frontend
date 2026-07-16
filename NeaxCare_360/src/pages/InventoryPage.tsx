@@ -661,9 +661,9 @@ export const InventoryPage: React.FC = () => {
       quantity: Number(txQty),
       unit_cost: Number(txUnitCost),
       reference_type: txRefType || 'MANUAL',
-      reference_id: txRefId ? Number(txRefId) : undefined,
-      notes: txNotes || undefined,
-      target_warehouse_id: txType === 'TRANSFER' ? Number(txTargetWarehouseId) : null
+      reference_id: txRefId ? Number(txRefId) : null,
+      notes: txNotes || null,
+      target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
     };
 
     setLoading(true);
