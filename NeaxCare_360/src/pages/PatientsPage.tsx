@@ -4,7 +4,7 @@ import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
-  Loader2, RefreshCw, Upload, Download, UsersRound,
+  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar,
 } from 'lucide-react';
 import {
   Sheet,
@@ -32,6 +32,7 @@ import {
   updatePatientApi,
   deletePatientApi,
   getPatientHistoryApi,
+  getPatientAppointmentsApi,
   listPatientDocumentsApi,
   uploadPatientDocumentApi,
   listFamilyMembersApi,
@@ -42,6 +43,7 @@ import type {
   Patient as PatientApi,
   PaginatedPatients,
   PatientHistoryItem,
+  PatientAppointment,
   PatientDocument,
   FamilyMember,
   PatientStatus,
@@ -163,6 +165,28 @@ function getPincodeError(pincode: string): string | undefined {
   return undefined;
 }
 
+function getAddressError(addr: string): string | undefined {
+  const trimmed = addr.trim();
+  if (!trimmed) {
+    return 'Address is required.';
+  }
+  if (trimmed.length < 10) {
+    return 'Address must be at least 10 characters long.';
+  }
+  if (trimmed.length > 255) {
+    return 'Address cannot exceed 255 characters.';
+  }
+  const allowedRegex = /^[A-Za-z0-9\s,./#-]+$/;
+  if (!allowedRegex.test(trimmed)) {
+    return 'Address contains invalid characters.';
+  }
+  const uniqueChars = new Set(trimmed.replace(/[\s,./#-]/g, ''));
+  if (uniqueChars.size <= 1) {
+    return 'Please enter a valid address.';
+  }
+  return undefined;
+}
+
 function hasActiveFilters(filters: {
   gender: string;
   blood_group: string;
@@ -215,6 +239,9 @@ export function PatientsPage() {
   const [documentUploading, setDocumentUploading] = useState(false);
   const [downloadingDocId, setDownloadingDocId] = useState<string | number | null>(null);
   const [viewingDocId, setViewingDocId] = useState<string | number | null>(null);
+  const [patientAppointments, setPatientAppointments] = useState<PatientAppointment[]>([]);
+  const [loadingAppointments, setLoadingAppointments] = useState(false);
+  const [showAppointmentsView, setShowAppointmentsView] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
@@ -542,6 +569,7 @@ export function PatientsPage() {
       lastName: !lastName.trim() ? 'Last name is required.' : undefined,
       phone: getPhoneError(phone),
       email: getEmailError(email),
+      address: getAddressError(address),
       pincode: getPincodeError(pincode),
       dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
@@ -1286,6 +1314,33 @@ export function PatientsPage() {
           <SheetHeader>
             <SheetTitle>Patient Details</SheetTitle>
             <div className="flex gap-2 items-center">
+              {selectedPatient && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    if (showAppointmentsView) {
+                      setShowAppointmentsView(false);
+                      return;
+                    }
+                    setLoadingAppointments(true);
+                    try {
+                      const res = await getPatientAppointmentsApi(selectedPatient.id);
+                      const items = res?.data ?? [];
+                      setPatientAppointments(items);
+                      setShowAppointmentsView(true);
+                    } catch {
+                      setPatientAppointments([]);
+                      setShowAppointmentsView(true);
+                    } finally {
+                      setLoadingAppointments(false);
+                    }
+                  }}
+                  className={`border-cyan-200 text-cyan-700 hover:bg-cyan-50 ${showAppointmentsView ? 'bg-cyan-100' : ''}`}
+                >
+                  <Calendar size={12} className="mr-1" /> {showAppointmentsView ? 'Back to Details' : 'View Appointments'}
+                </Button>
+              )}
               {selectedPatient && activeRole !== 'nurse' && (
                 <>
                   <Button
@@ -1317,7 +1372,7 @@ export function PatientsPage() {
                 </div>
               )}
 
-              {!drawerLoading && selectedPatient && (
+              {!drawerLoading && selectedPatient && !showAppointmentsView && (
                 <>
                   <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                     <img
@@ -1685,6 +1740,78 @@ export function PatientsPage() {
                   </div>
                 </>
               )}
+              {!drawerLoading && selectedPatient && showAppointmentsView && (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                      <Calendar size={14} className="text-cyan-600" />
+                      Appointment History — {displayName(selectedPatient)}
+                    </h3>
+                  </div>
+                  {loadingAppointments ? (
+                    <div className="flex justify-center py-8 gap-2 text-slate-400">
+                      <Loader2 className="animate-spin" size={18} />
+                      <span className="text-sm">Loading appointments...</span>
+                    </div>
+                  ) : patientAppointments.length === 0 ? (
+                    <div className="text-center py-8 text-slate-400">
+                      <Calendar size={32} className="mx-auto mb-2 opacity-40" />
+                      <p className="text-sm font-medium">No appointments found</p>
+                      <p className="text-xs mt-1">This patient has no appointment records.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[70vh] overflow-y-auto">
+                      {patientAppointments.map((appt, idx) => {
+                        const dateStr = appt.appointment_date || '';
+                        const timeStr = appt.appointment_time || '';
+                        const status = appt.appointment_status || 'Scheduled';
+                        const docName = '—';
+                        const typeLabel = appt.appointment_type || 'Consultation';
+                        const notes = appt.notes || '';
+                        const statusColor =
+                          status === 'Completed' || status === 'confirmed'
+                            ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                            : status === 'Cancelled'
+                              ? 'bg-rose-100 text-rose-700 border-rose-200'
+                              : 'bg-indigo-100 text-indigo-700 border-indigo-200';
+                        return (
+                          <div
+                            key={appt.id ?? idx}
+                            className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="text-xs font-bold text-slate-800">
+                                    {dateStr ? formatDate(dateStr) : '—'}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-slate-500">
+                                    {timeStr || '—'}
+                                  </span>
+                                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${statusColor}`}>
+                                    {status}
+                                  </span>
+                                </div>
+                                <div className="mt-1.5 space-y-0.5">
+                                  <p className="text-xs text-slate-600">
+                                    <span className="font-semibold text-slate-700">Doctor:</span> {docName}
+                                  </p>
+                                  <p className="text-xs text-slate-600">
+                                    <span className="font-semibold text-slate-700">Type:</span> {typeLabel}
+                                  </p>
+                                  {notes && (
+                                    <p className="text-xs text-slate-500 line-clamp-2">{notes}</p>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </SheetBody>
           </SheetContent>
         </Sheet>
@@ -1834,8 +1961,11 @@ export function PatientsPage() {
                   <Input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    className={`bg-slate-50 ${formErrors.address ? 'border-rose-400' : 'border-slate-200'}`}
                   />
+                  {formErrors.address && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.address}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">City</label>

@@ -202,11 +202,13 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
 
+  const [showDoctorDropdown, setShowDoctorDropdown] = useState(false);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotStatus, setSlotStatus] = useState<SlotStatus>('idle');
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [isBooking, setIsBooking] = useState(false);
   const appointmentsListRef = useRef(appointmentsList);
+  const doctorSearchRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     appointmentsListRef.current = appointmentsList;
@@ -252,6 +254,16 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       window.scrollTo(0, scrollY);
     };
   }, [open]);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (doctorSearchRef.current && !doctorSearchRef.current.contains(e.target as Node)) {
+        setShowDoctorDropdown(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const activeDoctors = useMemo(
     () =>
@@ -383,12 +395,21 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         return !isBooked;
       });
 
-      if (freeSlots.length === 0) {
-        setSlotStatus('fully_booked');
+      const isToday = form.date === todayStr;
+      const now = new Date();
+      const currentHH = String(now.getHours()).padStart(2, '0');
+      const currentMM = String(now.getMinutes()).padStart(2, '0');
+      const currentTime24h = `${currentHH}:${currentMM}`;
+      const filteredSlots = isToday
+        ? freeSlots.filter((slot) => normalizeTime(slot) > currentTime24h)
+        : freeSlots;
+
+      if (filteredSlots.length === 0) {
+        setSlotStatus(isToday ? 'no_slots' : 'fully_booked');
         setAvailableSlots([]);
       } else {
         setSlotStatus('available');
-        setAvailableSlots(freeSlots);
+        setAvailableSlots(filteredSlots);
       }
     } catch {
       setSlotStatus('no_slots');
@@ -545,7 +566,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Patient Name *
+                    Patient Name <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
@@ -568,7 +589,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[9px] uppercase font-bold text-slate-400">
-                      Mobile Number *
+                      Mobile Number <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="tel"
@@ -590,7 +611,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Age *</label>
+                    <label className="text-[9px] uppercase font-bold text-slate-400">Age <span className="text-red-500">*</span></label>
                     <input
                       type="number"
                       min={0}
@@ -611,7 +632,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Gender *</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Gender <span className="text-red-500">*</span></label>
                   <div className="flex gap-3">
                     {(['Male', 'Female', 'Other'] as Gender[]).map((g) => (
                       <label
@@ -651,7 +672,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 </span>
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Symptoms *
+                    Symptoms <span className="text-red-500">*</span>
                   </label>
                   <textarea
                     rows={3}
@@ -674,7 +695,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   Doctor Selection
                 </span>
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor *</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
                   {isDoctorRole ? (
                     <input
                       type="text"
@@ -689,7 +710,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       Loading doctors...
                     </div>
                   ) : (
-                    <>
+                    <div ref={doctorSearchRef} className="relative">
                       <div className="relative">
                         <Search
                           size={12}
@@ -699,15 +720,54 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                           type="text"
                           value={doctorSearch}
                           disabled={disabled}
-                          onChange={(e) => setDoctorSearch(e.target.value)}
+                          onChange={(e) => {
+                            setDoctorSearch(e.target.value);
+                            if (e.target.value.trim()) {
+                              setShowDoctorDropdown(true);
+                            } else {
+                              setShowDoctorDropdown(false);
+                            }
+                          }}
+                          onFocus={() => {
+                            if (doctorSearch.trim() && filteredDoctors.length > 0) {
+                              setShowDoctorDropdown(true);
+                            }
+                          }}
                           placeholder="Search doctors..."
                           className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
                         />
                       </div>
+                      {showDoctorDropdown && filteredDoctors.length > 0 && (
+                        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                          {filteredDoctors.map((d) => (
+                            <button
+                              key={d.id}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() => {
+                                handleDoctorChange(String(d.id));
+                                setDoctorSearch(formatDoctorLabel(d));
+                                setShowDoctorDropdown(false);
+                              }}
+                              className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors hover:bg-indigo-50 hover:text-indigo-700 ${
+                                String(d.id) === form.doctorId
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : 'text-slate-700'
+                              }`}
+                            >
+                              {formatDoctorLabel(d)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <select
                         value={form.doctorId}
                         disabled={disabled}
-                        onChange={(e) => handleDoctorChange(e.target.value)}
+                        onChange={(e) => {
+                          handleDoctorChange(e.target.value);
+                          const doc = dbDoctors.find((d) => String(d.id) === e.target.value);
+                          if (doc) setDoctorSearch(formatDoctorLabel(doc));
+                        }}
                         onBlur={() => handleFieldBlur('doctor')}
                         className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
                       >
@@ -718,7 +778,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                           </option>
                         ))}
                       </select>
-                    </>
+                    </div>
                   )}
                   {shouldShowError('doctor') && formErrors.doctor && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.doctor}</p>
@@ -734,7 +794,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Appointment Date *
+                    Appointment Date <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="date"
@@ -752,7 +812,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
                 <div className="space-y-2">
                   <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Time Slot *
+                    Time Slot <span className="text-red-500">*</span>
                   </label>
 
                   {!form.doctorId || !form.date ? (

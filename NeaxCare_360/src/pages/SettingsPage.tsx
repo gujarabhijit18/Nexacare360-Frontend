@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { 
   Palette, 
   Globe, 
@@ -44,7 +45,7 @@ export const SettingsPage: React.FC = () => {
   );
 
   return (
-    <div className="space-y-8 text-left max-w-4xl">
+    <ResponsiveLayout maxWidth="4xl" padding="none" centered={false} className="space-y-8 text-left">
       
       {/* Header */}
       <div className="flex justify-between items-center">
@@ -272,6 +273,6 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-    </div>
+    </ResponsiveLayout>
   );
 };

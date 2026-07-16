@@ -21,14 +21,51 @@ import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/Pagination';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
-import {
-  listNursePrescriptionsApi,
-  createNursePrescriptionApi,
-  deleteNursePrescriptionApi,
-  logNurseMedicationApi,
-  deleteNurseMedicationLogApi,
-  listNurseMedicationSchedulesApi
-} from '@/api/api';
+import axios from 'axios';
+
+const localApi = axios.create({
+  baseURL: 'https://api-testing.nexacare360.com/api/v1',
+  timeout: 20000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+localApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+const handleLocalApiRequest = async (requestFn: () => Promise<any>) => {
+  try {
+    const response = await requestFn();
+    return response.data;
+  } catch (error: any) {
+    const data = error.response?.data;
+    throw data || { message: error.message || 'Something went wrong' };
+  }
+};
+
+const listNursePrescriptionsApi = async (params = {}) =>
+  handleLocalApiRequest(() => localApi.get('/nurses/prescriptions', { params }));
+
+const createNursePrescriptionApi = async (payload: any) =>
+  handleLocalApiRequest(() => localApi.post('/nurses/prescriptions', payload));
+
+const deleteNursePrescriptionApi = async (id: number) =>
+  handleLocalApiRequest(() => localApi.delete(`/nurses/prescriptions/${id}`));
+
+const logNurseMedicationApi = async (prescriptionId: any, payload: any) =>
+  handleLocalApiRequest(() => localApi.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));
+
+const deleteNurseMedicationLogApi = async (prescriptionId: any, logId: any) =>
+  handleLocalApiRequest(() => localApi.delete(`/nurses/prescriptions/${prescriptionId}/logs/${logId}`));
+
+const listNurseMedicationSchedulesApi = async () =>
+  handleLocalApiRequest(() => localApi.get('/nurses/medication-schedules'));
 
 interface Medication {
   medication_id: string;
@@ -1101,90 +1138,92 @@ export function NurseMedicationsPage() {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <div className="p-5 space-y-4">
-              <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Medication ID (PK)</span>
-                  <span className="font-mono font-bold text-slate-800">{selectedMedDetail.medication_id}</span>
+            {selectedMedDetail && (
+              <div className="p-5 space-y-4">
+                <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Medication ID (PK)</span>
+                    <span className="font-mono font-bold text-slate-800">{selectedMedDetail.medication_id}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Patient ID (FK)</span>
+                    <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.patient_id}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Doctor ID (FK)</span>
+                    <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.doctor_id}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Patient ID (FK)</span>
-                  <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.patient_id}</span>
+
+                <div className="grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Medicine Name</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.medicine_name}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Dosage</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.dosage}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Frequency</span>
+                    <span className="font-bold text-slate-900">{selectedMedDetail.frequency}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Prescribed By</span>
+                    <span className="font-bold text-slate-900">{selectedMedDetail.doctor_name}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Doctor ID (FK)</span>
-                  <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.doctor_id}</span>
+
+                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Start Date</span>
+                    <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.start_date}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">End Date</span>
+                    <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.end_date}</span>
+                  </div>
+                </div>
+
+                {/* Sig instructions view */}
+                {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
+                  <div className="border-t border-slate-100 pt-3 text-xs">
+                    <span className="text-slate-400 block mb-1">Sig / Doctor Instructions</span>
+                    <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed">
+                      {getMedInstructionString(selectedMedDetail)}
+                    </p>
+                  </div>
+                )}
+
+                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Meal Timing</span>
+                    <span className="font-semibold text-slate-800 capitalize">
+                      {selectedMedDetail.meal_timing?.replace('_', ' ') || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Duration</span>
+                    <span className="font-semibold text-slate-800">{selectedMedDetail.duration || '—'}</span>
+                  </div>
+                </div>
+
+                {selectedMedDetail.special_instructions && (
+                  <div className="border-t border-slate-100 pt-3 text-xs">
+                    <span className="text-slate-400 block mb-1">Special Instructions</span>
+                    <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                      {selectedMedDetail.special_instructions}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-4">
+                  <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
+                    Close Details
+                  </Button>
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Medicine Name</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.medicine_name}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Dosage</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.dosage}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Frequency</span>
-                  <span className="font-bold text-slate-900">{selectedMedDetail.frequency}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Prescribed By</span>
-                  <span className="font-bold text-slate-900">{selectedMedDetail.doctor_name}</span>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Start Date</span>
-                  <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.start_date}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">End Date</span>
-                  <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.end_date}</span>
-                </div>
-              </div>
-
-              {/* Sig instructions view */}
-              {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
-                <div className="border-t border-slate-100 pt-3 text-xs">
-                  <span className="text-slate-400 block mb-1">Sig / Doctor Instructions</span>
-                  <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed">
-                    {getMedInstructionString(selectedMedDetail)}
-                  </p>
-                </div>
-              )}
-
-              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Meal Timing</span>
-                  <span className="font-semibold text-slate-800 capitalize">
-                    {selectedMedDetail.meal_timing?.replace('_', ' ') || '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Duration</span>
-                  <span className="font-semibold text-slate-800">{selectedMedDetail.duration || '—'}</span>
-                </div>
-              </div>
-
-              {selectedMedDetail.special_instructions && (
-                <div className="border-t border-slate-100 pt-3 text-xs">
-                  <span className="text-slate-400 block mb-1">Special Instructions</span>
-                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
-                    {selectedMedDetail.special_instructions}
-                  </p>
-                </div>
-              )}
-
-              <div className="flex justify-end pt-4">
-                <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                  Close Details
-                </Button>
-              </div>
-            </div>
+            )}
           </SheetBody>
         </SheetContent>
       </Sheet>

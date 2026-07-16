@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   Plus,
   Search,
@@ -938,7 +939,7 @@ export const InventoryPage: React.FC = () => {
   const lowStockCount = stockSummary?.low_stock_count ?? reorderAlerts.length;
 
   return (
-    <div className="space-y-6 text-left relative min-h-screen bg-slate-50/50 p-4 md:p-6 text-slate-800">
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
 
       {/* Toast Banner */}
       <AnimatePresence>
@@ -2367,6 +2368,6 @@ export const InventoryPage: React.FC = () => {
         </SheetContent>
       </Sheet>
 
-    </div>
+    </ResponsiveLayout>
   );
 };

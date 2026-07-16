@@ -13,7 +13,8 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
-  AlertTriangle
+  AlertTriangle,
+  Filter
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -166,6 +167,14 @@ export const AppointmentsPage: React.FC = () => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+
+  // Custom Range Filter State
+  const [showCustomRange, setShowCustomRange] = useState(false);
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
+  const [customDoctorId, setCustomDoctorId] = useState('');
+
+  const hasCustomFilter = customStartDate || customEndDate || customDoctorId;
 
   // Helper to format date in YYYY-MM-DD
   const formatDateString = (date: Date): string => {
@@ -372,10 +381,12 @@ export const AppointmentsPage: React.FC = () => {
       }
 
       const calParams: any = {
-        start_date: formatDateString(start),
-        end_date: formatDateString(end),
+        start_date: hasCustomFilter && customStartDate ? customStartDate : formatDateString(start),
+        end_date: hasCustomFilter && customEndDate ? customEndDate : formatDateString(end),
       };
-      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+      if (hasCustomFilter && customDoctorId) {
+        calParams.doctor_id = customDoctorId;
+      } else if (currentUser?.role === 'doctor' && loggedInDoctorId) {
         calParams.doctor_id = loggedInDoctorId;
       }
       const res = await getCalendarAppointmentsApi(calParams);
@@ -448,7 +459,7 @@ export const AppointmentsPage: React.FC = () => {
   useEffect(() => {
     fetchAppointmentsData();
     fetchCounts();
-  }, [viewType, page, pageSize, currentWeekStart, currentMonthDate, loggedInDoctorId]);
+  }, [viewType, page, pageSize, currentWeekStart, currentMonthDate, loggedInDoctorId, hasCustomFilter, customStartDate, customEndDate, customDoctorId]);
 
   // Operations handlers
   const handleBook = async (e: React.FormEvent) => {
@@ -821,9 +832,20 @@ export const AppointmentsPage: React.FC = () => {
         a.specialty.toLowerCase().includes(search.toLowerCase()) ||
         a.id.toLowerCase().includes(search.toLowerCase());
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
-      return matchesSearch && matchesFilter;
+
+      let matchesCustom = true;
+      if (hasCustomFilter) {
+        if (customStartDate && a.date < customStartDate) matchesCustom = false;
+        if (customEndDate && a.date > customEndDate) matchesCustom = false;
+        if (customDoctorId) {
+          const apptDocId = String((a as any).doctor_id || a.doctorId || '');
+          if (apptDocId !== customDoctorId) matchesCustom = false;
+        }
+      }
+
+      return matchesSearch && matchesFilter && matchesCustom;
     });
-  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser]);
+  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser, hasCustomFilter, customStartDate, customEndDate, customDoctorId]);
 
   const listAppts = useMemo(() => {
     const cellDateStr = formatDateString(selectedDate);
@@ -928,15 +950,27 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:w-80 group">
-          <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
-          <input
-            type="text"
-            placeholder="Search patient, physician, code..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
-          />
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-72 group">
+            <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
+            <input
+              type="text"
+              placeholder="Search patient, physician, code..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCustomRange(!showCustomRange)}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${showCustomRange
+              ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+              : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600'}`}
+          >
+            <Filter size={14} />
+            Custom Range
+          </button>
         </div>
 
         <div className="flex gap-1.5 overflow-x-auto w-full sm:w-auto p-1 rounded-xl border bg-white border-slate-200 shadow-sm">
@@ -957,6 +991,64 @@ export const AppointmentsPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      {/* Custom Range Panel */}
+      {showCustomRange && (
+        <div className="flex flex-col sm:flex-row gap-3 p-4 rounded-xl border border-indigo-200 bg-indigo-50/50">
+          <div className="flex-1 space-y-1">
+            <label className="text-[10px] uppercase font-bold text-slate-500">Start Date</label>
+            <input
+              type="date"
+              value={customStartDate}
+              onChange={(e) => setCustomStartDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex-1 space-y-1">
+            <label className="text-[10px] uppercase font-bold text-slate-500">End Date</label>
+            <input
+              type="date"
+              value={customEndDate}
+              min={customStartDate || undefined}
+              onChange={(e) => setCustomEndDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
+            />
+          </div>
+          <div className="flex-1 space-y-1 relative">
+            <label className="text-[10px] uppercase font-bold text-slate-500">Doctor</label>
+            <div className="relative">
+              <User size={12} className="absolute left-3 top-3 text-slate-400" />
+              <select
+                value={customDoctorId}
+                onChange={(e) => setCustomDoctorId(e.target.value)}
+                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500 appearance-none"
+              >
+                <option value="">All Doctors</option>
+                {dbDoctors.map((d) => (
+                  <option key={d.id} value={String(d.id)}>
+                    Dr. {d.first_name} {d.last_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          {hasCustomFilter && (
+            <div className="flex items-end pb-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomStartDate('');
+                  setCustomEndDate('');
+                  setCustomDoctorId('');
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-500 hover:text-rose-600 hover:border-rose-300 transition-all cursor-pointer whitespace-nowrap"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Appointment stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">

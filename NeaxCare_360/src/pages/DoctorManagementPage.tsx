@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/sheet';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   listDoctorsApi,
   searchDoctorsApi,
@@ -48,7 +49,7 @@ import type {
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const DAY_TO_API: Record<string, number> = {
-  Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
+  Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7,
 };
 
 function displayName(d: Doctor) {
@@ -900,7 +901,7 @@ export function DoctorManagementPage() {
     doctorDetail ?? doctors.find((d) => d.id === selectedDoctorId) ?? null;
 
   return (
-    <div className={`min-h-full space-y-6 ${pageBg} p-4 md:p-6 text-slate-800`}>
+    <ResponsiveLayout className={`min-h-full space-y-6 ${pageBg} text-slate-800 p-4 md:p-6`} fullWidth padding="none">
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -2028,7 +2029,7 @@ export function DoctorManagementPage() {
                   value={scheduleDay}
                   onChange={(e) => setScheduleDay(Number(e.target.value))}
                 >
-                  <option value={0}>Sunday</option>
+                  <option value={7}>Sunday</option>
                   <option value={1}>Monday</option>
                   <option value={2}>Tuesday</option>
                   <option value={3}>Wednesday</option>
@@ -2124,6 +2125,6 @@ export function DoctorManagementPage() {
           </div>
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

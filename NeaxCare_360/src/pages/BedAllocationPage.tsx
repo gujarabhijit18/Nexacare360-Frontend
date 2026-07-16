@@ -14,20 +14,10 @@ import {
   getApiErrorMessage,
 } from '@/api/api';
 import axios from 'axios';
-
-const isNetlify = !import.meta.env.DEV && window.location.hostname !== 'localhost' && !window.location.hostname.includes('127.0.0.1');
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const localBedApi = axios.create({
-  baseURL: (() => {
-    if (isNetlify) {
-      const envUrl = import.meta.env.VITE_API_BASE_URL;
-      if (envUrl && envUrl.startsWith('http')) {
-        return envUrl.replace(/\/v1\/?$/, '');
-      }
-      return 'https://api-testing.nexacare360.com/api';
-    }
-    return '/api';
-  })(),
+  baseURL: '/api',
   headers: {
     'Content-Type': 'application/json',
   }
@@ -1096,7 +1086,7 @@ export function BedAllocationPage() {
   };
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800 pb-16">
+    <ResponsiveLayout className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800 pb-16" fullWidth padding="none">
       {/* Toast notifications display */}
       <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2 max-w-sm pointer-events-none">
         <AnimatePresence>
@@ -2565,7 +2555,7 @@ export function BedAllocationPage() {
         </div>
       )}
 
-    </div>
+    </ResponsiveLayout>
   );
 }
 

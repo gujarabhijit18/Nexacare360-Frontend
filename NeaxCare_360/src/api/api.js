@@ -503,6 +503,9 @@ export const deletePatientApi = async (id) => {
 export const getPatientHistoryApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}/history`));
 
+export const getPatientAppointmentsApi = async (id) =>
+  handlePatientRequest(() => api.get(`/patients/${id}/appointments`));
+
 export const listPatientDocumentsApi = async (id, params = {}) =>
   handlePatientRequest(() =>
     api.get(`/patients/${id}/documents`, {
