@@ -446,7 +446,7 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes = await listVendorsApi({ page: 1, size: 1000 });
+      const vendorsRes = await listVendorsApi({ page: 1, size: 20 });
       if (vendorsRes?.success && vendorsRes.data) {
         const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
         setLookupVendors(vItems);
