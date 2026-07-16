@@ -1980,7 +1980,7 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleTxSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Target Item SKU</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">Select Item</label>
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
@@ -2076,22 +2076,22 @@ export const InventoryPage: React.FC = () => {
                 </div>
               </div>
 
-              {txType === 'TRANSFER' && (
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500 text-indigo-600">Target Warehouse (Required)</label>
-                  <select
-                    value={txTargetWarehouseId}
-                    onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                    required
-                    className="w-full bg-white border border-indigo-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="">Select Target Depot</option>
-                    {lookupWarehouses.map(w => (
-                      <option key={w.id} value={w.id?.toString()}>{w.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Target Warehouse {txType === 'TRANSFER' && <span className="text-indigo-600 font-bold">(Required)</span>}
+                </label>
+                <select
+                  value={txTargetWarehouseId}
+                  onChange={(e) => setTxTargetWarehouseId(e.target.value)}
+                  required={txType === 'TRANSFER'}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="">Select Target Depot</option>
+                  {lookupWarehouses.map(w => (
+                    <option key={w.id} value={w.id?.toString()}>{w.name}</option>
+                  ))}
+                </select>
+              </div>
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
