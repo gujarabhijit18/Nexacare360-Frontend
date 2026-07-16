@@ -828,23 +828,61 @@ export const InventoryPage: React.FC = () => {
     }
 
     // Email format validation
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     if (!vendorEmail.trim() || !emailRegex.test(vendorEmail.trim()) || vendorEmail.trim().length > 255) {
-      triggerToast("Please enter a valid email address under 255 characters.", "error");
+      triggerToast("Please enter a valid email address.", "error");
       return;
     }
 
-    // Phone format validation (simple digits count check)
-    const phoneClean = vendorPhone.trim().replace(/\D/g, '');
-    if (phoneClean.length < 7) {
-      triggerToast("Please enter a valid phone number.", "error");
+    // Mobile number validation: 10 digits starting with 6 to 9
+    const mobileRegex = /^[6-9]\d{9}$/;
+    if (!mobileRegex.test(vendorPhone.trim())) {
+      triggerToast("Mobile number must be a 10-digit number starting with 6-9.", "error");
       return;
     }
 
-    if (!vendorGst.trim()) {
-      triggerToast("GST Number cannot be empty.", "error");
+    // GST number validation: 15-digit alphanumeric format
+    const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i;
+    if (!vendorGst.trim() || !gstRegex.test(vendorGst.trim())) {
+      triggerToast("Please enter a valid GST number (15-digit alphanumeric format).", "error");
       return;
     }
+
+    // Duplicate checks (excluding currently edited vendor)
+    const normalizedEmail = vendorEmail.trim().toLowerCase();
+    const normalizedPhone = vendorPhone.trim();
+    const normalizedGst = vendorGst.trim().toLowerCase();
+
+    const isDuplicateEmail = lookupVendors.some(
+      (v) =>
+        v.email?.trim().toLowerCase() === normalizedEmail &&
+        String(v.id) !== String(selectedVendorId || '')
+    );
+    if (isDuplicateEmail) {
+      triggerToast("A vendor with this email address already exists.", "error");
+      return;
+    }
+
+    const isDuplicatePhone = lookupVendors.some(
+      (v) =>
+        v.phone?.trim() === normalizedPhone &&
+        String(v.id) !== String(selectedVendorId || '')
+    );
+    if (isDuplicatePhone) {
+      triggerToast("A vendor with this mobile number already exists.", "error");
+      return;
+    }
+
+    const isDuplicateGst = lookupVendors.some(
+      (v) =>
+        v.gst_number?.trim().toLowerCase() === normalizedGst &&
+        String(v.id) !== String(selectedVendorId || '')
+    );
+    if (isDuplicateGst) {
+      triggerToast("A vendor with this GST number already exists.", "error");
+      return;
+    }
+
     if (!vendorAddress.trim()) {
       triggerToast("Address cannot be empty.", "error");
       return;
