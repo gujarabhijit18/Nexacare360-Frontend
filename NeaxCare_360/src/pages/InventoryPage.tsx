@@ -483,6 +483,43 @@ export const InventoryPage: React.FC = () => {
     loadItemsOnly();
   }, [loadItemsOnly]);
 
+  // Centralized effect to fetch lookups whenever the Item or Transaction modals are opened
+  useEffect(() => {
+    if (showItemModal || showTxModal) {
+      loadStaticLookups();
+    }
+  }, [showItemModal, showTxModal, loadStaticLookups]);
+
+  // Auto-select first warehouse/vendor once loaded when in ADD mode
+  useEffect(() => {
+    if (lookupWarehouses.length > 0 && !itemWarehouseId && itemModalMode === 'add' && showItemModal) {
+      const firstId = lookupWarehouses[0].id;
+      if (firstId !== undefined) setItemWarehouseId(Number(firstId));
+    }
+  }, [lookupWarehouses, itemWarehouseId, itemModalMode, showItemModal]);
+
+  useEffect(() => {
+    if (lookupVendors.length > 0 && !itemVendorId && itemModalMode === 'add' && showItemModal) {
+      const firstId = lookupVendors[0].id;
+      if (firstId !== undefined) setItemVendorId(Number(firstId));
+    }
+  }, [lookupVendors, itemVendorId, itemModalMode, showItemModal]);
+
+  // Auto-select first item/warehouse once loaded when opening Transaction Modal
+  useEffect(() => {
+    if (lookupItems.length > 0 && !txItemId && showTxModal) {
+      const firstId = lookupItems[0].id;
+      if (firstId !== undefined) setTxItemId(firstId.toString());
+    }
+  }, [lookupItems, txItemId, showTxModal]);
+
+  useEffect(() => {
+    if (lookupWarehouses.length > 0 && !txWarehouseId && showTxModal) {
+      const firstId = lookupWarehouses[0].id;
+      if (firstId !== undefined) setTxWarehouseId(firstId.toString());
+    }
+  }, [lookupWarehouses, txWarehouseId, showTxModal]);
+
   // Sync Warehouses list on page/tab activation
   useEffect(() => {
     if (activeTab === 'warehouses') {
