@@ -488,8 +488,8 @@ export const ProfilePage: React.FC = () => {
                 {currentUser?.hospitalName || 'NexaCare Network'}
               </span>
               <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${(profileData?.is_verified ?? true)
-                  ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
-                  : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
+                : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
                 }`}>
                 <Award size={12} />
                 {(profileData?.is_verified ?? true) ? 'Verified Professional' : 'Verification Pending'}

@@ -1034,11 +1034,10 @@ export const AppointmentsPage: React.FC = () => {
           </button>
           <button
             onClick={() => setShowAdvancedFilterModal(true)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${
-              isAdvancedFilterActive
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${isAdvancedFilterActive
                 ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
                 : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-            }`}
+              }`}
           >
             <Filter size={12} />
             Advanced Filter

@@ -62,7 +62,13 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     }
   }
 
+  const apiTotal = item.total_amount !== undefined
+    ? Number(item.total_amount)
+    : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
+
   const calculatedTotal = consultationFee - discount;
+  const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;
+  const totalAmount = Math.max(0, finalTotal);
 
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
@@ -71,7 +77,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     patientName: String(item.patient_name ?? item.patientName ?? 'Unknown Patient'),
     appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
     consultationFee,
-    totalAmount: calculatedTotal,
+    totalAmount,
     paymentStatus: normalizePaymentStatus(
       String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
     ),

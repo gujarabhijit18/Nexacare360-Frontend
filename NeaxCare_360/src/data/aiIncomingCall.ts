@@ -95,7 +95,7 @@ export async function fetchAppointmentsHistory() {
         if (patientPart) {
           patientName = patientPart.trim();
         }
-        
+
         const phonePart = parts[1]?.split('Phone:')[1];
         if (phonePart) {
           phone = phonePart.trim();
@@ -103,9 +103,9 @@ export async function fetchAppointmentsHistory() {
       }
 
       if (!patientName) {
-        patientName = patient.full_name || 
-          `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 
-          app.patient_name || 
+        patientName = patient.full_name ||
+          `${patient.first_name || ''} ${patient.last_name || ''}`.trim() ||
+          app.patient_name ||
           'System Patient';
       }
 
@@ -129,7 +129,7 @@ export async function fetchAppointmentsHistory() {
         }
       }
 
-      const doctorName = doctor.first_name 
+      const doctorName = doctor.first_name
         ? `Dr. ${doctor.first_name} ${doctor.last_name || ''}`.trim()
         : 'Unknown Doctor';
 
@@ -139,8 +139,8 @@ export async function fetchAppointmentsHistory() {
       const dateVal = app.appointment_date || '2026-06-22';
       const d = new Date(dateVal);
       const dayName = !isNaN(d.getTime()) ? dayNames[d.getDay()] : 'Monday';
-      const formattedDate = !isNaN(d.getTime()) 
-        ? d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' }) 
+      const formattedDate = !isNaN(d.getTime())
+        ? d.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' })
         : dateVal;
 
       const timeVal = app.appointment_time || '09:30';
@@ -244,7 +244,7 @@ export async function createRealAppointment(payload: {
       const names = payload.patientName.split(' ');
       const firstName = names[0] || 'Unknown';
       const lastName = names.slice(1).join(' ') || 'Patient';
-      
+
       const newPatientRes = await createPatientApi({
         first_name: firstName,
         last_name: lastName,
@@ -261,7 +261,7 @@ export async function createRealAppointment(payload: {
 
     // 2. Fetch doctors and find one matching the specialization
     const doctors = await fetchDoctorsList();
-    const matchingDoctor = doctors.find((d: any) => 
+    const matchingDoctor = doctors.find((d: any) =>
       String(d.specialization).toLowerCase().includes(payload.specialization.toLowerCase()) ||
       String(d.department).toLowerCase().includes(payload.specialization.toLowerCase())
     ) || doctors[0];
@@ -420,7 +420,7 @@ export async function postVoiceTurn(callSid: string, payload: { SpeechResult?: s
  */
 export async function fetchGroqCompletion(messages: any[], customApiKey?: string) {
   const apiKey = customApiKey || localStorage.getItem('GROQ_API_KEY') || '';
-  
+
   if (!apiKey) {
     const lastUserMsg = messages[messages.length - 1]?.content || '';
     let content = '{"found":false,"confidence":"low"}';
