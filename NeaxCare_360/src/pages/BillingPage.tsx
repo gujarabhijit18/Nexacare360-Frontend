@@ -110,6 +110,8 @@ interface Bill {
   createdAt?: string;
   appointment_id?: number | string | null;
   appointmentId?: number | string | null;
+  sent_to_billing?: boolean;
+  sentToBilling?: boolean;
   items?: BillItem[];
 }
 
