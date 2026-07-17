@@ -57,6 +57,9 @@ export interface CreateDoctorPayload {
   experience?: number;
   phone: string;
   email: string;
+  password?: string;
+  gender?: string;
+  date_of_birth?: string;
   department: string;
   department_id?: number;
   consultation_fee?: number;
@@ -259,6 +262,16 @@ export declare const addDoctorScheduleApi: (
 export declare const deleteDoctorScheduleApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
+
+export interface DeleteDoctorScheduleSlotResponse {
+  message: string;
+  success: boolean;
+}
+
+export declare const deleteDoctorScheduleSlotApi: (
+  doctorId: number | string,
+  slotId: number | string
+) => Promise<ApiResponse<DeleteDoctorScheduleSlotResponse>>;
 
 export interface Department {
   department_id: number;

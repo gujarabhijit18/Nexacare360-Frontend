@@ -341,20 +341,22 @@ export const getDoctorByIdApi = async (id) =>
 
 export const createDoctorApi = async (payload) => {
   clearApiCache("/doctors");
-  let department_id = 1;
-  try {
-    const res = await listDepartmentsApi({ page: 1, size: 100 });
-    const items = res?.data?.items || res?.items || [];
-    const dept = items.find(
-      (d) =>
-        String(d.department_name).trim().toLowerCase() ===
-        String(payload.department).trim().toLowerCase()
-    );
-    if (dept) {
-      department_id = dept.department_id;
+  let department_id = payload.department_id;
+  if (!department_id && payload.department) {
+    try {
+      const res = await listDepartmentsApi({ page: 1, size: 100 });
+      const items = res?.data?.items || res?.items || [];
+      const dept = items.find(
+        (d) =>
+          String(d.department_name).trim().toLowerCase() ===
+          String(payload.department).trim().toLowerCase()
+      );
+      if (dept) {
+        department_id = dept.department_id;
+      }
+    } catch (err) {
+      console.error("Failed to resolve department_id", err);
     }
-  } catch (err) {
-    console.error("Failed to resolve department_id", err);
   }
 
   const onboardPayload = {
@@ -362,15 +364,23 @@ export const createDoctorApi = async (payload) => {
     last_name: payload.last_name,
     specialization: payload.specialization,
     qualification: payload.qualification || "",
-    experience: payload.experience || 0,
+    experience: payload.experience ?? 0,
     phone: payload.phone,
-    email: payload.email,
-    password: payload.password || "SecurePass@123",
-    department_id: department_id,
-    consultation_fee: payload.consultation_fee || 0,
+    email: (payload.email || "").trim().toLowerCase(),
+    password: payload.password,
+    department_id: department_id ?? 1,
+    consultation_fee: payload.consultation_fee ?? 0,
     license_number: payload.license_number || "",
     availability_status: payload.availability_status || "available",
+    profile_image:
+      typeof payload.profile_image === "string" &&
+      (payload.profile_image.startsWith("http://") ||
+        payload.profile_image.startsWith("https://"))
+        ? payload.profile_image
+        : "",
     bio: payload.bio || "",
+    gender: payload.gender || "MALE",
+    date_of_birth: payload.date_of_birth || "",
   };
 
   const response = await handleDoctorRequest(() =>
@@ -430,6 +440,15 @@ export const addDoctorScheduleApi = async (id, payload) =>
 /** @param {number} id - Doctor ID */
 export const deleteDoctorScheduleApi = async (id) =>
   handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
+
+/** @param {number|string} doctorId - Doctor ID */
+/** @param {number|string} slotId - Schedule slot ID */
+export const deleteDoctorScheduleSlotApi = async (doctorId, slotId) =>
+  handleDoctorRequest(() =>
+    api.delete(`/doctors/${doctorId}/schedule/${slotId}`, {
+      data: { doctor_id: doctorId, slot_id: slotId },
+    })
+  );
 
 // DEPARTMENTS
 const handleDepartmentRequest = handleApiRequest;
