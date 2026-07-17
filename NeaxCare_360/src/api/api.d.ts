@@ -103,6 +103,8 @@ export interface Patient {
   status: PatientStatus | string;
   created_at?: string;
   is_deleted?: boolean;
+  name?: string;
+  full_name?: string;
 }
 
 export interface PaginatedPatients {
