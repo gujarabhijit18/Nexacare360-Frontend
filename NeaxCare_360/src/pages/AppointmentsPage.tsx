@@ -169,6 +169,8 @@ export const AppointmentsPage: React.FC = () => {
   const [tempDepartmentId, setTempDepartmentId] = useState<string>('');
   const [tempStatus, setTempStatus] = useState<string>('');
   const [tempAppointmentDate, setTempAppointmentDate] = useState<string>('');
+  const [tempStartDate, setTempStartDate] = useState('');
+  const [tempEndDate, setTempEndDate] = useState('');
 
   // Helper to get start of week (Monday) from a given date
   const getStartOfWeek = (date: Date): Date => {
@@ -186,13 +188,9 @@ export const AppointmentsPage: React.FC = () => {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
 
-  // Custom Range Filter State
-  const [showCustomRange, setShowCustomRange] = useState(false);
+  // Date range (merged into Advanced Filter)
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
-  const [customDoctorId, setCustomDoctorId] = useState('');
-
-  const hasCustomFilter = customStartDate || customEndDate || customDoctorId;
 
   // Helper to format date in YYYY-MM-DD
   const formatDateString = (date: Date): string => {
@@ -321,8 +319,10 @@ export const AppointmentsPage: React.FC = () => {
       setTempDepartmentId(advDepartmentId);
       setTempStatus(advStatus);
       setTempAppointmentDate(advAppointmentDate);
+      setTempStartDate(customStartDate);
+      setTempEndDate(customEndDate);
     }
-  }, [showAdvancedFilterModal, advPatientId, advDoctorId, advDepartmentId, advStatus, advAppointmentDate]);
+  }, [showAdvancedFilterModal, advPatientId, advDoctorId, advDepartmentId, advStatus, advAppointmentDate, customStartDate, customEndDate]);
 
   // Fetch missing patient/doctor records referenced by appointments
   useEffect(() => {
@@ -411,6 +411,8 @@ export const AppointmentsPage: React.FC = () => {
         if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
         if (advStatus) payload.status = advStatus.toLowerCase();
         if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
+        if (customStartDate) payload.start_date = customStartDate;
+        if (customEndDate) payload.end_date = customEndDate;
 
         const res = await listAppointmentsApi(payload);
         if (res?.success && res?.data) {
@@ -438,12 +440,10 @@ export const AppointmentsPage: React.FC = () => {
         }
 
         const calParams: any = {
-          start_date: hasCustomFilter && customStartDate ? customStartDate : formatDateString(start),
-          end_date: hasCustomFilter && customEndDate ? customEndDate : formatDateString(end),
+          start_date: formatDateString(start),
+          end_date: formatDateString(end),
         };
-        if (hasCustomFilter && customDoctorId) {
-          calParams.doctor_id = customDoctorId;
-        } else if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
           calParams.doctor_id = loggedInDoctorId;
         }
         const res = await getCalendarAppointmentsApi(calParams);
@@ -524,10 +524,8 @@ export const AppointmentsPage: React.FC = () => {
     currentWeekStart,
     currentMonthDate,
     loggedInDoctorId,
-    hasCustomFilter,
     customStartDate,
     customEndDate,
-    customDoctorId,
     isAdvancedFilterActive,
     advPatientId,
     advDoctorId,
@@ -542,8 +540,10 @@ export const AppointmentsPage: React.FC = () => {
     const checkDept = type === 'department' ? value : advDepartmentId;
     const checkStatus = type === 'status' ? value : advStatus;
     const checkDate = type === 'date' ? value : advAppointmentDate;
+    const checkStart = type === 'start' ? value : customStartDate;
+    const checkEnd = type === 'end' ? value : customEndDate;
 
-    if (!checkPatient && !checkDoctor && !checkDept && !checkStatus && !checkDate) {
+    if (!checkPatient && !checkDoctor && !checkDept && !checkStatus && !checkDate && !checkStart && !checkEnd) {
       setIsAdvancedFilterActive(false);
       setPage(1);
     } else {
@@ -557,6 +557,8 @@ export const AppointmentsPage: React.FC = () => {
     setAdvDepartmentId('');
     setAdvStatus('');
     setAdvAppointmentDate('');
+    setCustomStartDate('');
+    setCustomEndDate('');
     setIsAdvancedFilterActive(false);
     setPage(1);
   };
@@ -933,19 +935,9 @@ export const AppointmentsPage: React.FC = () => {
         a.id.toLowerCase().includes(search.toLowerCase());
       const matchesFilter = statusFilter === 'All' || a.status === statusFilter;
 
-      let matchesCustom = true;
-      if (hasCustomFilter) {
-        if (customStartDate && a.date < customStartDate) matchesCustom = false;
-        if (customEndDate && a.date > customEndDate) matchesCustom = false;
-        if (customDoctorId) {
-          const apptDocId = String((a as any).doctor_id || a.doctorId || '');
-          if (apptDocId !== customDoctorId) matchesCustom = false;
-        }
-      }
-
-      return matchesSearch && matchesFilter && matchesCustom;
+      return matchesSearch && matchesFilter;
     });
-  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser, hasCustomFilter, customStartDate, customEndDate, customDoctorId]);
+  }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser]);
 
   const listAppts = useMemo(() => {
     if (isAdvancedFilterActive) {
@@ -1083,16 +1075,6 @@ export const AppointmentsPage: React.FC = () => {
               className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
             />
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCustomRange(!showCustomRange)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${showCustomRange
-              ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-              : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600'}`}
-          >
-            <Filter size={14} />
-            Custom Range
-          </button>
         </div>
 
         <div className="flex gap-1.5 overflow-x-auto w-full sm:w-auto p-1 rounded-xl border bg-white border-slate-200 shadow-sm">
@@ -1113,116 +1095,6 @@ export const AppointmentsPage: React.FC = () => {
           })}
         </div>
       </div>
-
-      {isAdvancedFilterActive && (
-        <div className="flex flex-wrap items-center gap-2 p-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl">
-          <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">Active Filters:</span>
-          {advPatientId && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Patient: {dbPatients.find(p => String(p.id) === advPatientId) ? `${dbPatients.find(p => String(p.id) === advPatientId).first_name} ${dbPatients.find(p => String(p.id) === advPatientId).last_name}` : 'Patient #' + advPatientId}
-              <button onClick={() => { setAdvPatientId(''); triggerClearOrUpdateFilter('patient', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
-                <X size={10} />
-              </button>
-            </span>
-          )}
-          {advDoctorId && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Doctor: Dr. {dbDoctors.find(d => String(d.id) === advDoctorId) ? `${dbDoctors.find(d => String(d.id) === advDoctorId).first_name} ${dbDoctors.find(d => String(d.id) === advDoctorId).last_name}` : 'Doctor #' + advDoctorId}
-              <button onClick={() => { setAdvDoctorId(''); triggerClearOrUpdateFilter('doctor', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
-                <X size={10} />
-              </button>
-            </span>
-          )}
-          {advDepartmentId && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Dept: {advDepartments.find(d => String(d.department_id) === advDepartmentId)?.department_name || 'Dept #' + advDepartmentId}
-              <button onClick={() => { setAdvDepartmentId(''); triggerClearOrUpdateFilter('department', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
-                <X size={10} />
-              </button>
-            </span>
-          )}
-          {advStatus && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Status: {advStatus}
-              <button onClick={() => { setAdvStatus(''); triggerClearOrUpdateFilter('status', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
-                <X size={10} />
-              </button>
-            </span>
-          )}
-          {advAppointmentDate && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
-              Date: {advAppointmentDate}
-              <button onClick={() => { setAdvAppointmentDate(''); triggerClearOrUpdateFilter('date', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
-                <X size={10} />
-              </button>
-            </span>
-          )}
-          <button
-            onClick={clearAllAdvancedFilters}
-            className="text-[10px] font-bold text-rose-600 hover:text-rose-700 ml-auto cursor-pointer"
-          >
-            Clear All
-          </button>
-        </div>
-      )}
-
-      {/* Custom Range Panel */}
-      {showCustomRange && (
-        <div className="flex flex-col sm:flex-row gap-3 p-4 rounded-xl border border-indigo-200 bg-indigo-50/50">
-          <div className="flex-1 space-y-1">
-            <label className="text-[10px] uppercase font-bold text-slate-500">Start Date</label>
-            <input
-              type="date"
-              value={customStartDate}
-              onChange={(e) => setCustomStartDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-          <div className="flex-1 space-y-1">
-            <label className="text-[10px] uppercase font-bold text-slate-500">End Date</label>
-            <input
-              type="date"
-              value={customEndDate}
-              min={customStartDate || undefined}
-              onChange={(e) => setCustomEndDate(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-          <div className="flex-1 space-y-1 relative">
-            <label className="text-[10px] uppercase font-bold text-slate-500">Doctor</label>
-            <div className="relative">
-              <User size={12} className="absolute left-3 top-3 text-slate-400" />
-              <select
-                value={customDoctorId}
-                onChange={(e) => setCustomDoctorId(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500 appearance-none"
-              >
-                <option value="">All Doctors</option>
-                {dbDoctors.map((d) => (
-                  <option key={d.id} value={String(d.id)}>
-                    Dr. {d.first_name} {d.last_name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          {hasCustomFilter && (
-            <div className="flex items-end pb-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setCustomStartDate('');
-                  setCustomEndDate('');
-                  setCustomDoctorId('');
-                }}
-                className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-500 hover:text-rose-600 hover:border-rose-300 transition-all cursor-pointer whitespace-nowrap"
-              >
-                Clear
-              </button>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Appointment stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -1276,84 +1148,92 @@ export const AppointmentsPage: React.FC = () => {
       {/* View Switcher Controls - Clean Light Theme */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 p-4 border border-slate-200 bg-white shadow-sm rounded-2xl">
 
-        {/* Navigation for Date Ranges */}
+        {/* Navigation for Date Ranges — hidden while advanced filter is active */}
         <div className="flex items-center gap-3">
-          <div className="flex gap-1">
-            <button
-              onClick={() => {
-                if (viewType === 'week') {
-                  const d = new Date(currentWeekStart);
-                  d.setDate(d.getDate() - 7);
-                  setCurrentWeekStart(d);
-                } else if (viewType === 'month') {
-                  const d = new Date(currentMonthDate);
-                  d.setMonth(d.getMonth() - 1);
-                  setCurrentMonthDate(d);
-                } else if (viewType === 'list') {
-                  const d = new Date(selectedDate);
-                  d.setDate(d.getDate() - 1);
-                  setSelectedDate(d);
-                }
-              }}
-              className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
-            >
-              <ChevronLeft size={14} />
-            </button>
+          {isAdvancedFilterActive ? (
+            <h3 className="text-sm font-black font-heading text-slate-800">
+              All time data
+            </h3>
+          ) : (
+            <>
+              <div className="flex gap-1">
+                <button
+                  onClick={() => {
+                    if (viewType === 'week') {
+                      const d = new Date(currentWeekStart);
+                      d.setDate(d.getDate() - 7);
+                      setCurrentWeekStart(d);
+                    } else if (viewType === 'month') {
+                      const d = new Date(currentMonthDate);
+                      d.setMonth(d.getMonth() - 1);
+                      setCurrentMonthDate(d);
+                    } else if (viewType === 'list') {
+                      const d = new Date(selectedDate);
+                      d.setDate(d.getDate() - 1);
+                      setSelectedDate(d);
+                    }
+                  }}
+                  className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                >
+                  <ChevronLeft size={14} />
+                </button>
 
-            <button
-              onClick={() => {
-                const now = new Date();
-                setSelectedDate(now);
-                if (viewType === 'week') {
-                  setCurrentWeekStart(getStartOfWeek(now));
-                } else if (viewType === 'month') {
-                  setCurrentMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
-                }
-              }}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
-            >
-              Today
-            </button>
+                <button
+                  onClick={() => {
+                    const now = new Date();
+                    setSelectedDate(now);
+                    if (viewType === 'week') {
+                      setCurrentWeekStart(getStartOfWeek(now));
+                    } else if (viewType === 'month') {
+                      setCurrentMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                >
+                  Today
+                </button>
 
-            <button
-              onClick={() => {
-                if (viewType === 'week') {
-                  const d = new Date(currentWeekStart);
-                  d.setDate(d.getDate() + 7);
-                  setCurrentWeekStart(d);
-                } else if (viewType === 'month') {
-                  const d = new Date(currentMonthDate);
-                  d.setMonth(d.getMonth() + 1);
-                  setCurrentMonthDate(d);
-                } else if (viewType === 'list') {
-                  const d = new Date(selectedDate);
-                  d.setDate(d.getDate() + 1);
-                  setSelectedDate(d);
-                }
-              }}
-              className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
-            >
-              <ChevronRight size={14} />
-            </button>
-          </div>
+                <button
+                  onClick={() => {
+                    if (viewType === 'week') {
+                      const d = new Date(currentWeekStart);
+                      d.setDate(d.getDate() + 7);
+                      setCurrentWeekStart(d);
+                    } else if (viewType === 'month') {
+                      const d = new Date(currentMonthDate);
+                      d.setMonth(d.getMonth() + 1);
+                      setCurrentMonthDate(d);
+                    } else if (viewType === 'list') {
+                      const d = new Date(selectedDate);
+                      d.setDate(d.getDate() + 1);
+                      setSelectedDate(d);
+                    }
+                  }}
+                  className="p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
 
-          <h3 className="text-sm font-black font-heading text-slate-800">
-            {viewType === 'week' ? (
-              <>
-                {currentWeekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                <span className="text-slate-400 mx-2">→</span>
-                {(() => {
-                  const end = new Date(currentWeekStart);
-                  end.setDate(end.getDate() + 6);
-                  return end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-                })()}
-              </>
-            ) : viewType === 'list' ? (
-              selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
-            ) : (
-              currentMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-            )}
-          </h3>
+              <h3 className="text-sm font-black font-heading text-slate-800">
+                {viewType === 'week' ? (
+                  <>
+                    {currentWeekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    <span className="text-slate-400 mx-2">→</span>
+                    {(() => {
+                      const end = new Date(currentWeekStart);
+                      end.setDate(end.getDate() + 6);
+                      return end.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                    })()}
+                  </>
+                ) : viewType === 'list' ? (
+                  selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
+                ) : (
+                  currentMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+                )}
+              </h3>
+            </>
+          )}
         </div>
 
         {/* Categories Indicators */}
@@ -1395,6 +1275,74 @@ export const AppointmentsPage: React.FC = () => {
           })}
         </div>
       </div>
+
+      {isAdvancedFilterActive && (
+        <div className="flex flex-wrap items-center gap-2 p-3 bg-indigo-50/50 border border-indigo-100 rounded-2xl">
+          <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider">Active Filters:</span>
+          {advPatientId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Patient: {dbPatients.find(p => String(p.id) === advPatientId) ? `${dbPatients.find(p => String(p.id) === advPatientId).first_name} ${dbPatients.find(p => String(p.id) === advPatientId).last_name}` : 'Patient #' + advPatientId}
+              <button onClick={() => { setAdvPatientId(''); triggerClearOrUpdateFilter('patient', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advDoctorId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Doctor: Dr. {dbDoctors.find(d => String(d.id) === advDoctorId) ? `${dbDoctors.find(d => String(d.id) === advDoctorId).first_name} ${dbDoctors.find(d => String(d.id) === advDoctorId).last_name}` : 'Doctor #' + advDoctorId}
+              <button onClick={() => { setAdvDoctorId(''); triggerClearOrUpdateFilter('doctor', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advDepartmentId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Dept: {advDepartments.find(d => String(d.department_id) === advDepartmentId)?.department_name || 'Dept #' + advDepartmentId}
+              <button onClick={() => { setAdvDepartmentId(''); triggerClearOrUpdateFilter('department', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advStatus && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Status: {advStatus}
+              <button onClick={() => { setAdvStatus(''); triggerClearOrUpdateFilter('status', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {advAppointmentDate && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              Date: {advAppointmentDate}
+              <button onClick={() => { setAdvAppointmentDate(''); triggerClearOrUpdateFilter('date', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {customStartDate && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              From: {customStartDate}
+              <button onClick={() => { setCustomStartDate(''); triggerClearOrUpdateFilter('start', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          {customEndDate && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-indigo-150 text-[11px] font-semibold text-indigo-700">
+              To: {customEndDate}
+              <button onClick={() => { setCustomEndDate(''); triggerClearOrUpdateFilter('end', ''); }} className="hover:text-rose-600 cursor-pointer ml-1">
+                <X size={10} />
+              </button>
+            </span>
+          )}
+          <button
+            onClick={clearAllAdvancedFilters}
+            className="text-[10px] font-bold text-rose-600 hover:text-rose-700 ml-auto cursor-pointer"
+          >
+            Clear All
+          </button>
+        </div>
+      )}
 
       {loading && appointmentsList.length === 0 && (
         <div className="flex flex-col items-center justify-center py-20 text-slate-500">
@@ -2613,6 +2561,29 @@ export const AppointmentsPage: React.FC = () => {
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
                   />
                 </div>
+
+                {/* Custom Date Range */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase font-bold text-slate-500">Start Date</label>
+                    <input
+                      type="date"
+                      value={tempStartDate}
+                      onChange={(e) => setTempStartDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase font-bold text-slate-500">End Date</label>
+                    <input
+                      type="date"
+                      value={tempEndDate}
+                      min={tempStartDate || undefined}
+                      onChange={(e) => setTempEndDate(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
               </div>
 
               <div className="flex items-center justify-between border-t border-slate-100 pt-3 mt-2">
@@ -2624,6 +2595,8 @@ export const AppointmentsPage: React.FC = () => {
                     setTempDepartmentId('');
                     setTempStatus('');
                     setTempAppointmentDate('');
+                    setTempStartDate('');
+                    setTempEndDate('');
                   }}
                   className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-700 text-xs font-bold transition-all cursor-pointer"
                 >
@@ -2645,13 +2618,23 @@ export const AppointmentsPage: React.FC = () => {
                       setAdvDepartmentId(tempDepartmentId);
                       setAdvStatus(tempStatus);
                       setAdvAppointmentDate(tempAppointmentDate);
-                      const hasFilters = !!(tempPatientId || tempDoctorId || tempDepartmentId || tempStatus || tempAppointmentDate);
+                      setCustomStartDate(tempStartDate);
+                      setCustomEndDate(tempEndDate);
+                      const hasFilters = !!(
+                        tempPatientId ||
+                        tempDoctorId ||
+                        tempDepartmentId ||
+                        tempStatus ||
+                        tempAppointmentDate ||
+                        tempStartDate ||
+                        tempEndDate
+                      );
                       setIsAdvancedFilterActive(hasFilters);
                       setViewType('list');
                       setPage(1);
                       setShowAdvancedFilterModal(false);
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-indigo-650 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
                   >
                     Apply Filters
                   </button>

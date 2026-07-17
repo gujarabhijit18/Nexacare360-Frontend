@@ -39,9 +39,11 @@ function normalizeTime(timeStr: string): string {
   let hours = parseInt(match[1], 10);
   const minutes = parseInt(match[2], 10);
   const modifier = match[4];
-  if (hours < 0 || hours > 12) return '';
-  if (modifier && modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
-  if (modifier && modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return '';
+  if (modifier) {
+    if (modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
+    if (modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
+  }
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
@@ -365,9 +367,16 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
       let rawSlots: string[] = [];
       if (Array.isArray(matched.availability_slots)) {
-        rawSlots = Array.from(
-          new Set<string>(matched.availability_slots.map(convert24hTo12h))
-        ).filter(Boolean);
+        const seen = new Set<string>();
+        for (const raw of matched.availability_slots) {
+          const display = convert24hTo12h(String(raw).trim());
+          if (!display) continue;
+          const key = normalizeTime(display);
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          rawSlots.push(display);
+        }
+        rawSlots.sort((a, b) => normalizeTime(a).localeCompare(normalizeTime(b)));
       }
 
       if (rawSlots.length === 0) {

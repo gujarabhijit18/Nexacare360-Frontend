@@ -12,50 +12,23 @@ import {
 import {
   listPatientsApi,
   getApiErrorMessage,
+  listFloorsApi,
+  createFloorApi,
+  updateFloorApi,
+  deleteFloorApi,
+  createRoomApi,
+  updateRoomApi,
+  deleteRoomApi,
+  createBedApi,
+  updateBedApi,
+  deleteBedApi,
+  allocateBedApi,
+  transferBedApi,
+  releaseBedApi,
+  listBedActivityLogsApi,
+  getBedAnalyticsSummaryApi,
+  getBedIcuAnalyticsApi,
 } from '@/api/api';
-import axios from 'axios';
-import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
-
-const localBedApi = axios.create({
-  baseURL: '/api',
-  headers: {
-    'Content-Type': 'application/json',
-  }
-});
-
-localBedApi.interceptors.request.use((config) => {
-  const token = localStorage.getItem("access_token");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-const handleLocalRequest = async (requestFn: () => Promise<any>) => {
-  try {
-    const response = await requestFn();
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
-};
-
-const listFloorsApi = () => handleLocalRequest(() => localBedApi.get('/floors'));
-const createFloorApi = (payload: any) => handleLocalRequest(() => localBedApi.post('/floors', payload));
-const updateFloorApi = (floorId: any, payload: any) => handleLocalRequest(() => localBedApi.put(`/floors/${floorId}`, payload));
-const deleteFloorApi = (floorId: any) => handleLocalRequest(() => localBedApi.delete(`/floors/${floorId}`));
-const createRoomApi = (floorId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/floors/${floorId}/rooms`, payload));
-const updateRoomApi = (roomId: any, payload: any) => handleLocalRequest(() => localBedApi.put(`/rooms/${roomId}`, payload));
-const deleteRoomApi = (roomId: any) => handleLocalRequest(() => localBedApi.delete(`/rooms/${roomId}`));
-const createBedApi = (roomId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/rooms/${roomId}/beds`, payload));
-const updateBedApi = (bedId: any, payload: any) => handleLocalRequest(() => localBedApi.put(`/beds/${bedId}`, payload));
-const deleteBedApi = (bedId: any) => handleLocalRequest(() => localBedApi.delete(`/beds/${bedId}`));
-const allocateBedApi = (bedId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/beds/${bedId}/allocate`, payload));
-const transferBedApi = (payload: any) => handleLocalRequest(() => localBedApi.post('/beds/transfer', payload));
-const releaseBedApi = (bedId: any, payload: any) => handleLocalRequest(() => localBedApi.post(`/beds/${bedId}/release`, payload));
-const listBedActivityLogsApi = (params = {}) => handleLocalRequest(() => localBedApi.get('/activity-logs', { params }));
-const getBedAnalyticsSummaryApi = () => handleLocalRequest(() => localBedApi.get('/bed-analytics/summary'));
-const getBedIcuAnalyticsApi = () => handleLocalRequest(() => localBedApi.get('/bed-analytics/icu'));
 import type {
   BedApiFloor,
   BedApiRoom,
@@ -65,6 +38,7 @@ import type {
   BedIcuAnalytics,
   Patient as ApiPatient,
 } from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { AddDeviceModal } from '@/components/bed-allocation/AddDeviceModal';
 import { BedDeviceInfo } from '@/components/bed-allocation/BedDeviceInfo';
 import { useIcuDeviceMap } from '@/hooks/useIcuDevices';

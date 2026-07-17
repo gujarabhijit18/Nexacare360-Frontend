@@ -153,6 +153,16 @@ function deduplicateSlots(slots: DoctorScheduleSlot[]): DoctorScheduleSlot[] {
   });
 }
 
+function groupScheduleByDay(slots: DoctorScheduleSlot[]): [number, DoctorScheduleSlot[]][] {
+  const byDay = new Map<number, DoctorScheduleSlot[]>();
+  for (const slot of slots) {
+    const list = byDay.get(slot.day_of_week) ?? [];
+    list.push(slot);
+    byDay.set(slot.day_of_week, list);
+  }
+  return Array.from(byDay.entries()).sort(([a], [b]) => a - b);
+}
+
 /** Backend expects time-only strings like "09:00:00.000Z", not full ISO datetimes */
 function formatScheduleTime(timeValue: string): string {
   const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -1648,20 +1658,24 @@ export function DoctorManagementPage() {
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {drawerSchedule.map((slot, idx) => (
+                      {groupScheduleByDay(drawerSchedule).map(([day, slots]) => (
                         <div
-                          key={slot.id ?? idx}
-                          className="text-xs bg-slate-50 border border-slate-100 p-3 rounded-xl flex justify-between"
+                          key={day}
+                          className="text-xs bg-slate-50 border border-slate-100 p-3 rounded-xl flex justify-between gap-3"
                         >
-                          <span className="font-semibold text-slate-800">
-                            {DAYS.find((d) => DAY_TO_API[d] === slot.day_of_week) ??
-                              `Day ${slot.day_of_week}`}
+                          <span className="font-semibold text-slate-800 shrink-0">
+                            {DAYS.find((d) => DAY_TO_API[d] === day) ?? `Day ${day}`}
                           </span>
-                          <span className="text-slate-500">
-                            {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
-                            {slot.slot_duration_minutes
-                              ? ` (${slot.slot_duration_minutes}m slots)`
-                              : ''}
+                          <span className="text-slate-500 text-right">
+                            {slots
+                              .map(
+                                (s) =>
+                                  `${formatTime(s.start_time)} – ${formatTime(s.end_time)}` +
+                                  (s.slot_duration_minutes
+                                    ? ` (${s.slot_duration_minutes}m slots)`
+                                    : '')
+                              )
+                              .join(', ')}
                           </span>
                         </div>
                       ))}
