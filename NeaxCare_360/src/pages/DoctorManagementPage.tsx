@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
   Building, Calendar, CheckCircle2,
-  UserCheck, Shield, Bookmark, Check, Loader2, RefreshCw, User, Camera,
+  UserCheck, Shield, Bookmark, Loader2, RefreshCw, User, Camera,
   LayoutList, Grid, Eye,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +33,7 @@ import {
   getDoctorScheduleApi,
   addDoctorScheduleApi,
   deleteDoctorScheduleApi,
+  deleteDoctorScheduleSlotApi,
   listDepartmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
@@ -62,14 +63,25 @@ function getInitials(d: Doctor) {
 
 function availabilityBadgeVariant(
   status: AvailabilityStatus
-): 'success' | 'warning' | 'secondary' {
+): 'success' | 'warning' | 'destructive' | 'secondary' {
   if (status === 'available') return 'success';
   if (status === 'on_leave') return 'warning';
+  if (status === 'unavailable') return 'destructive';
   return 'secondary';
 }
 
 function formatAvailabilityLabel(status: AvailabilityStatus) {
-  return status.replace('_', ' ');
+  return status
+    .split('_')
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function availabilityStatusClasses(status: AvailabilityStatus): string {
+  if (status === 'available') return 'bg-emerald-50 border-emerald-200 text-emerald-700';
+  if (status === 'on_leave') return 'bg-amber-50 border-amber-200 text-amber-700';
+  if (status === 'unavailable') return 'bg-rose-50 border-rose-200 text-rose-700';
+  return 'bg-slate-50 border-slate-200 text-slate-600';
 }
 
 function formatCurrency(n?: number) {
@@ -128,15 +140,25 @@ function getAppointmentPatientName(a: DoctorAppointment) {
   return a.patient_name ?? a.patient?.full_name ?? a.patient?.name ?? 'Patient';
 }
 
-function getShiftSummary(slots: DoctorScheduleSlot[]) {
-  if (!slots.length) return '—';
-  const first = slots[0];
-  return `${formatTime(first.start_time)} – ${formatTime(first.end_time)}`;
+/** Format backend time-only strings like "09:00:00" → "09:00 AM" */
+function formatShiftTime(timeValue?: string): string {
+  if (!timeValue) return '—';
+  const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return timeValue;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const period = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
 }
 
-function scheduleHasDay(slots: DoctorScheduleSlot[], dayLabel: string) {
+function formatShiftRange(slot: DoctorScheduleSlot): string {
+  return `${formatShiftTime(slot.start_time)} – ${formatShiftTime(slot.end_time)}`;
+}
+
+function getSlotsForDay(slots: DoctorScheduleSlot[], dayLabel: string) {
   const apiDay = DAY_TO_API[dayLabel];
-  return slots.some((s) => s.day_of_week === apiDay);
+  return slots.filter((s) => s.day_of_week === apiDay);
 }
 
 function deduplicateSlots(slots: DoctorScheduleSlot[]): DoctorScheduleSlot[] {
@@ -244,6 +266,225 @@ function compressImageFile(
   });
 }
 
+const NAME_REGEX = /^[A-Za-z\s]+$/;
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+type StaffFormErrors = {
+  phone?: string;
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  specialization?: string;
+  department?: string;
+  password?: string;
+  gender?: string;
+  dateOfBirth?: string;
+  qualification?: string;
+  experience?: string;
+  licenseNumber?: string;
+  consultationFee?: string;
+  availabilityStatus?: string;
+  bio?: string;
+  profileImage?: string;
+};
+
+type AddDoctorFormState = {
+  firstName: string;
+  lastName: string;
+  staffGender: string;
+  staffDateOfBirth: string;
+  department: string;
+  staffSpecialization: string;
+  qualification: string;
+  experience: string;
+  licenseNumber: string;
+  consultationFee: string;
+  staffEmail: string;
+  staffPhone: string;
+  staffPassword: string;
+  availabilityStatus: AvailabilityStatus;
+  bio: string;
+  profileImage: string;
+};
+
+function getPhoneError(number: string): string | undefined {
+  if (!number.trim()) return 'Phone number is required.';
+  if (!/^\d{10}$/.test(number)) return 'Phone number must be exactly 10 digits.';
+  if (!/^[6-9]/.test(number)) return 'Phone number must start with 6, 7, 8, or 9.';
+  return undefined;
+}
+
+function getEmailError(email: string): string | undefined {
+  const trimmed = email.trim();
+  if (!trimmed) return 'Email address is required.';
+  const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+  if (!emailRegex.test(trimmed)) return 'Please enter a valid email address.';
+  return undefined;
+}
+
+function getFirstNameError(value: string): string | undefined {
+  const v = value.trim();
+  if (!v) return 'First name is required.';
+  if (!NAME_REGEX.test(v)) return 'First name must contain only letters.';
+  if (v.length < 2 || v.length > 50) return 'First name must be between 2 and 50 characters.';
+  return undefined;
+}
+
+function getLastNameError(value: string): string | undefined {
+  const v = value.trim();
+  if (!v) return 'Last name is required.';
+  if (!NAME_REGEX.test(v)) return 'Last name must contain only letters.';
+  return undefined;
+}
+
+function getGenderError(value: string): string | undefined {
+  if (!value || !['MALE', 'FEMALE', 'OTHER'].includes(value)) return 'Please select gender.';
+  return undefined;
+}
+
+function getDateOfBirthError(value: string): string | undefined {
+  if (!value) return 'Date of birth is required.';
+  const dob = new Date(value);
+  if (Number.isNaN(dob.getTime())) return 'Please select a valid date of birth.';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (dob > today) return 'Please select a valid date of birth.';
+  const age =
+    today.getFullYear() -
+    dob.getFullYear() -
+    (today < new Date(today.getFullYear(), dob.getMonth(), dob.getDate()) ? 1 : 0);
+  if (age < 21) return 'Doctor must be at least 21 years old.';
+  return undefined;
+}
+
+function getDepartmentError(value: string): string | undefined {
+  if (!value.trim()) return 'Please select a department.';
+  return undefined;
+}
+
+function getSpecializationError(value: string): string | undefined {
+  const v = value.trim();
+  if (!v) return 'Specialization is required.';
+  if (v.length > 100) return 'Specialization is required.';
+  return undefined;
+}
+
+function getQualificationError(value: string): string | undefined {
+  const v = value.trim();
+  if (!v) return 'Qualification is required.';
+  if (v.length > 150) return 'Qualification is required.';
+  return undefined;
+}
+
+function getExperienceError(value: string): string | undefined {
+  if (!value.trim()) return 'Experience is required.';
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0 || num > 60) {
+    return 'Experience must be between 0 and 60 years.';
+  }
+  return undefined;
+}
+
+function getLicenseError(value: string): string | undefined {
+  const v = value.trim();
+  if (!v) return 'License number is required.';
+  if (v.length > 50) return 'License number is required.';
+  return undefined;
+}
+
+function getConsultationFeeError(value: string): string | undefined {
+  if (!value.trim()) return 'Consultation fee is required.';
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) return 'Consultation fee must be a valid amount.';
+  return undefined;
+}
+
+function getPasswordError(value: string): string | undefined {
+  if (!value.trim()) return 'Password is required.';
+  if (value.length < 8) return 'Password must be at least 8 characters long.';
+  if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(value)) {
+    return 'Password must include an uppercase letter, lowercase letter, number, and special character.';
+  }
+  return undefined;
+}
+
+function getAvailabilityError(value: string): string | undefined {
+  if (!value || !['available', 'unavailable', 'on_leave'].includes(value)) {
+    return 'Please select availability status.';
+  }
+  return undefined;
+}
+
+function getBioError(value: string): string | undefined {
+  if (value.trim().length > 500) return 'Bio cannot exceed 500 characters.';
+  return undefined;
+}
+
+/** Onboard API expects URL or empty string — not base64 data URLs. */
+function profileImageForOnboard(value: string): string {
+  const v = value.trim();
+  if (!v) return '';
+  if (v.startsWith('http://') || v.startsWith('https://')) return v;
+  return '';
+}
+
+function validateProfileImageFile(file: File): string | undefined {
+  const normalizedType = file.type.toLowerCase();
+  const ext = file.name.split('.').pop()?.toLowerCase();
+  const allowedByExt = ext && ['jpg', 'jpeg', 'png', 'webp'].includes(ext);
+  if (!ALLOWED_IMAGE_TYPES.has(normalizedType) && !allowedByExt) {
+    return 'Only JPG, PNG, or WEBP images are allowed.';
+  }
+  if (file.size > PROFILE_IMAGE_MAX_FILE) return 'Image size must be less than 2 MB.';
+  return undefined;
+}
+
+function validateAddDoctorForm(state: AddDoctorFormState): StaffFormErrors {
+  return {
+    firstName: getFirstNameError(state.firstName),
+    lastName: getLastNameError(state.lastName),
+    gender: getGenderError(state.staffGender),
+    dateOfBirth: getDateOfBirthError(state.staffDateOfBirth),
+    department: getDepartmentError(state.department),
+    specialization: getSpecializationError(state.staffSpecialization),
+    qualification: getQualificationError(state.qualification),
+    experience: getExperienceError(state.experience),
+    licenseNumber: getLicenseError(state.licenseNumber),
+    consultationFee: getConsultationFeeError(state.consultationFee),
+    email: getEmailError(state.staffEmail),
+    phone: getPhoneError(state.staffPhone),
+    password: getPasswordError(state.staffPassword),
+    availabilityStatus: getAvailabilityError(state.availabilityStatus),
+    bio: getBioError(state.bio),
+    // Profile photo is optional — never block create submit
+    profileImage: undefined,
+  };
+}
+
+function mapDoctorOnboardError(err: unknown): string {
+  const status = (err as { status?: number })?.status;
+  const msg = getApiErrorMessage(err).toLowerCase();
+
+  if (msg.includes('email')) return 'This email address is already registered.';
+  if (msg.includes('phone')) return 'This phone number is already registered.';
+  if (msg.includes('license')) return 'This license number already exists.';
+  if (msg.includes('department')) return 'Selected department does not exist.';
+  if (
+    msg.includes('network') ||
+    msg.includes('connect') ||
+    msg.includes('reach') ||
+    msg.includes('internet')
+  ) {
+    return 'Unable to connect. Please check your internet connection.';
+  }
+  if (status && status >= 500) return 'Something went wrong. Please try again later.';
+
+  const backendMsg = getApiErrorMessage(err);
+  return backendMsg && backendMsg !== 'Something went wrong'
+    ? backendMsg
+    : 'Unable to register doctor. Please try again.';
+}
+
 export function DoctorManagementPage() {
   const pageBg = 'bg-sky-50';
   const pageTitle = 'Doctor Management';
@@ -281,6 +522,7 @@ export function DoctorManagementPage() {
     Record<string, DoctorScheduleSlot[]>
   >({});
   const [schedulesLoading, setSchedulesLoading] = useState(false);
+  const [schedulesError, setSchedulesError] = useState<string | null>(null);
 
   const [showStaffModal, setShowStaffModal] = useState(false);
   const [staffModalMode, setStaffModalMode] = useState<'add' | 'edit'>('add');
@@ -295,6 +537,11 @@ export function DoctorManagementPage() {
   const [scheduleEnd, setScheduleEnd] = useState('17:00');
   const [scheduleSlotMinutes, setScheduleSlotMinutes] = useState(30);
   const [scheduleSubmitting, setScheduleSubmitting] = useState(false);
+  const [scheduleDeleteConfirm, setScheduleDeleteConfirm] = useState<{
+    doctorId: number;
+    dayLabel: string;
+    slotIds: number[];
+  } | null>(null);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -310,20 +557,16 @@ export function DoctorManagementPage() {
   const [profileImage, setProfileImage] = useState('');
   const [bio, setBio] = useState('');
   const [editDoctorCode, setEditDoctorCode] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
+  const [staffGender, setStaffGender] = useState('MALE');
+  const [staffDateOfBirth, setStaffDateOfBirth] = useState('');
 
   const [deleteConfirm, setDeleteConfirm] = useState<{
     id: number;
     label: string;
   } | null>(null);
 
-  const [staffFormErrors, setStaffFormErrors] = useState<{
-    phone?: string;
-    email?: string;
-    firstName?: string;
-    lastName?: string;
-    specialization?: string;
-    department?: string;
-  }>({});
+  const [staffFormErrors, setStaffFormErrors] = useState<StaffFormErrors>({});
 
   const [toast, setToast] = useState<{
     message: string;
@@ -474,22 +717,31 @@ export function DoctorManagementPage() {
   const loadSchedulesForDoctors = useCallback(async (doctorList: Doctor[]) => {
     if (!doctorList.length) {
       setSchedulesByDoctorId({});
+      setSchedulesError(null);
       return;
     }
     setSchedulesLoading(true);
+    setSchedulesError(null);
     try {
       const results = await Promise.all(
         doctorList.map(async (d) => {
           try {
             const res = await getDoctorScheduleApi(d.id);
             const slots = Array.isArray(res?.data) ? res.data : [];
-            return [String(d.id), deduplicateSlots(slots)] as const;
+            return { id: String(d.id), slots: deduplicateSlots(slots), ok: true as const };
           } catch {
-            return [String(d.id), []] as const;
+            return { id: String(d.id), slots: [] as DoctorScheduleSlot[], ok: false as const };
           }
         })
       );
-      setSchedulesByDoctorId(Object.fromEntries(results));
+      setSchedulesByDoctorId(
+        Object.fromEntries(results.map((r) => [r.id, r.slots]))
+      );
+      if (results.length > 0 && results.every((r) => !r.ok)) {
+        setSchedulesError('Failed to load schedules. Please try again.');
+      }
+    } catch {
+      setSchedulesError('Failed to load schedules. Please try again.');
     } finally {
       setSchedulesLoading(false);
     }
@@ -502,38 +754,75 @@ export function DoctorManagementPage() {
     }
   }, [activeTab, doctors, loadSchedulesForDoctors]);
 
-  const getPhoneError = (number: string): string | undefined => {
-    if (!number.trim()) return 'Mobile number is required.';
-    if (!/^\d{10}$/.test(number)) {
-      if (!/^\d+$/.test(number)) return 'Only digits allowed — no letters or symbols.';
-      return 'Enter exactly 10 digits.';
-    }
-    if (!/^[6-9]/.test(number)) return 'Number must start with 6, 7, 8, or 9 (not 1–5).';
-    return undefined;
-  };
+  const addDoctorFormState = useMemo<AddDoctorFormState>(
+    () => ({
+      firstName,
+      lastName,
+      staffGender,
+      staffDateOfBirth,
+      department,
+      staffSpecialization,
+      qualification,
+      experience,
+      licenseNumber,
+      consultationFee,
+      staffEmail,
+      staffPhone,
+      staffPassword,
+      availabilityStatus,
+      bio,
+      profileImage,
+    }),
+    [
+      firstName,
+      lastName,
+      staffGender,
+      staffDateOfBirth,
+      department,
+      staffSpecialization,
+      qualification,
+      experience,
+      licenseNumber,
+      consultationFee,
+      staffEmail,
+      staffPhone,
+      staffPassword,
+      availabilityStatus,
+      bio,
+      profileImage,
+    ]
+  );
 
-  const getEmailError = (email: string): string | undefined => {
-    const trimmed = email.trim();
-    if (!trimmed) return 'Email address is required.';
-    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!emailRegex.test(trimmed)) return 'Enter a valid email (e.g. name@gmail.com).';
-    return undefined;
-  };
+  const isAddFormValid = useMemo(() => {
+    if (staffModalMode !== 'add') return true;
+    const errors = validateAddDoctorForm(addDoctorFormState);
+    return !Object.values(errors).some(Boolean);
+  }, [staffModalMode, addDoctorFormState]);
+
+  const setFieldError = useCallback(
+    <K extends keyof StaffFormErrors>(field: K, error: StaffFormErrors[K]) => {
+      setStaffFormErrors((prev) => ({ ...prev, [field]: error }));
+    },
+    []
+  );
+
+  const clearFieldError = useCallback((field: keyof StaffFormErrors) => {
+    setStaffFormErrors((prev) => {
+      if (!prev[field]) return prev;
+      return { ...prev, [field]: undefined };
+    });
+  }, []);
 
   const handlePhoneChange = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 10);
     if (digits.length > 0 && !['6', '7', '8', '9'].includes(digits[0])) return;
     setStaffPhone(digits);
-    if (staffFormErrors.phone) {
-      setStaffFormErrors((prev) => ({ ...prev, phone: undefined }));
-    }
+    if (!getPhoneError(digits)) clearFieldError('phone');
   };
 
   const handleEmailChange = (value: string) => {
     setStaffEmail(value);
-    if (staffFormErrors.email) {
-      setStaffFormErrors((prev) => ({ ...prev, email: undefined }));
-    }
+    if (!getEmailError(value)) clearFieldError('email');
   };
 
   const formPhotoInitials = `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase() || 'DR';
@@ -541,13 +830,9 @@ export function DoctorManagementPage() {
   const handleProfilePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a JPG, PNG, or WEBP image.', 'error');
-      e.target.value = '';
-      return;
-    }
-    if (file.size > PROFILE_IMAGE_MAX_FILE) {
-      showToast('Image must be under 2MB.', 'error');
+    const fileError = validateProfileImageFile(file);
+    if (fileError) {
+      setFieldError('profileImage', fileError);
       e.target.value = '';
       return;
     }
@@ -555,8 +840,9 @@ export function DoctorManagementPage() {
     try {
       const compressed = await compressImageFile(file);
       setProfileImage(compressed);
+      clearFieldError('profileImage');
     } catch {
-      showToast('Could not compress image. Try a smaller photo.', 'error');
+      setFieldError('profileImage', 'Image size must be less than 2 MB.');
     } finally {
       setPhotoCompressing(false);
       e.target.value = '';
@@ -578,6 +864,9 @@ export function DoctorManagementPage() {
     setProfileImage('');
     setBio('');
     setEditDoctorCode('');
+    setStaffPassword('');
+    setStaffGender('MALE');
+    setStaffDateOfBirth('');
     setStaffFormErrors({});
   };
 
@@ -601,8 +890,23 @@ export function DoctorManagementPage() {
     const userId = currentUser?.id
       ? Number.parseInt(String(currentUser.id).replace(/\D/g, ''), 10) || 1
       : 1;
+    const matchedDept = departments.find(
+      (d) =>
+        d.department_name.trim().toLowerCase() === department.trim().toLowerCase()
+    );
     return {
       ...buildDoctorFields(),
+      email: staffEmail.trim().toLowerCase(),
+      qualification: qualification.trim(),
+      experience: Number(experience),
+      consultation_fee: Number(consultationFee),
+      license_number: licenseNumber.trim(),
+      password: staffPassword,
+      gender: staffGender,
+      date_of_birth: staffDateOfBirth,
+      department_id: matchedDept?.department_id,
+      // Optional: URL only — omit base64 so onboard API matches Swagger
+      profile_image: profileImageForOnboard(profileImage),
       user_id: userId,
     };
   };
@@ -648,29 +952,37 @@ export function DoctorManagementPage() {
 
   const handleStaffSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const phoneError = getPhoneError(staffPhone);
-    const emailError = getEmailError(staffEmail);
-    const errors: typeof staffFormErrors = {
-      phone: phoneError,
-      email: emailError,
-      firstName: !firstName.trim() ? 'First name is required.' : undefined,
-      lastName: !lastName.trim() ? 'Last name is required.' : undefined,
-      specialization: !staffSpecialization.trim()
-        ? 'Specialization is required.'
-        : undefined,
-      department: !department.trim() ? 'Department is required.' : undefined,
-    };
-    if (Object.values(errors).some(Boolean)) {
-      setStaffFormErrors(errors);
-      return;
-    }
 
-    if (profileImage.trim() && !profileImageForApi(profileImage)) {
-      showToast(
-        'Photo is too large to upload. Remove it or choose another image.',
-        'error'
-      );
-      return;
+    if (staffModalMode === 'add') {
+      const errors = validateAddDoctorForm(addDoctorFormState);
+      if (Object.values(errors).some(Boolean)) {
+        setStaffFormErrors(errors);
+        return;
+      }
+    } else {
+      const phoneError = getPhoneError(staffPhone);
+      const emailError = getEmailError(staffEmail);
+      const errors: StaffFormErrors = {
+        phone: phoneError,
+        email: emailError,
+        firstName: !firstName.trim() ? 'First name is required.' : undefined,
+        lastName: !lastName.trim() ? 'Last name is required.' : undefined,
+        specialization: !staffSpecialization.trim()
+          ? 'Specialization is required.'
+          : undefined,
+        department: !department.trim() ? 'Department is required.' : undefined,
+      };
+      if (Object.values(errors).some(Boolean)) {
+        setStaffFormErrors(errors);
+        return;
+      }
+      if (profileImage.trim() && !profileImageForApi(profileImage)) {
+        showToast(
+          'Photo is too large to upload. Remove it or choose another image.',
+          'error'
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -678,6 +990,10 @@ export function DoctorManagementPage() {
       if (staffModalMode === 'add') {
         const res = await createDoctorApi(buildCreatePayload());
         const doctor = res?.data;
+        showToast(
+          res?.message ?? 'Doctor registered successfully.',
+          'success'
+        );
         if (doctor) {
           setSuccessPopupConfig({
             title: 'Doctor Onboarded Successfully!',
@@ -685,8 +1001,6 @@ export function DoctorManagementPage() {
             doctorInfo: doctor,
           });
           setSuccessPopupOpen(true);
-        } else {
-          showToast(res?.message ?? 'Doctor added successfully', 'success');
         }
       } else if (editingDoctorId != null) {
         const res = await updateDoctorApi(editingDoctorId, buildUpdatePayload());
@@ -709,7 +1023,12 @@ export function DoctorManagementPage() {
         openDoctorDrawer(editingDoctorId);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showToast(
+        staffModalMode === 'add'
+          ? mapDoctorOnboardError(err)
+          : getApiErrorMessage(err),
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -900,6 +1219,48 @@ export function DoctorManagementPage() {
       showToast('All schedule slots removed', 'success');
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
+    }
+  };
+
+  const requestRemoveDaySlot = (doctorId: number, dayLabel: string) => {
+    const slots = schedulesByDoctorId[String(doctorId)] ?? [];
+    const daySlots = getSlotsForDay(slots, dayLabel).filter((s) => s.id != null);
+    if (!daySlots.length) {
+      showToast('No removable slots found for this day.', 'error');
+      return;
+    }
+    setScheduleDeleteConfirm({
+      doctorId,
+      dayLabel,
+      slotIds: daySlots.map((s) => s.id!),
+    });
+  };
+
+  const handleRemoveDaySlots = async () => {
+    if (!scheduleDeleteConfirm) return;
+    const { doctorId, dayLabel, slotIds } = scheduleDeleteConfirm;
+    if (!slotIds.length) {
+      showToast('No removable slots found for this day.', 'error');
+      setScheduleDeleteConfirm(null);
+      return;
+    }
+    try {
+      await Promise.all(
+        slotIds.map((slotId) => deleteDoctorScheduleSlotApi(doctorId, slotId))
+      );
+      const schedRes = await getDoctorScheduleApi(doctorId);
+      const updatedSlots = deduplicateSlots(
+        Array.isArray(schedRes?.data) ? schedRes.data : []
+      );
+      setSchedulesByDoctorId((prev) => ({ ...prev, [String(doctorId)]: updatedSlots }));
+      if (selectedDoctorId === doctorId) {
+        setDrawerSchedule(updatedSlots);
+      }
+      showToast(`${dayLabel} schedule removed`, 'success');
+    } catch (err) {
+      showToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setScheduleDeleteConfirm(null);
     }
   };
 
@@ -1369,15 +1730,79 @@ export function DoctorManagementPage() {
             <div>
               <h3 className="font-bold text-lg text-slate-900">Weekly Availability Matrix</h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Schedule slots from the API. Use Add slot to create new availability.
+                Schedule slots from the API. Use day cells to add or update availability.
               </p>
             </div>
 
-            {schedulesLoading && (
-              <div className="mt-5 flex items-center justify-center py-8 text-slate-400 text-sm gap-2">
-                <Loader2 size={16} className="animate-spin" /> Loading schedules...
+            {schedulesError && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3">
+                <p className="text-sm text-rose-700">{schedulesError}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 border-rose-200 text-rose-700 hover:bg-rose-100"
+                  onClick={() => loadSchedulesForDoctors(doctors)}
+                  disabled={schedulesLoading}
+                >
+                  <RefreshCw size={12} className="mr-1" /> Retry
+                </Button>
               </div>
             )}
+
+            {schedulesLoading && (
+              <div className="mt-5 overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[700px]">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                      <th className="p-4">Clinician</th>
+                      {DAYS.map((d) => (
+                        <th key={d} className="p-4 text-center">{d}</th>
+                      ))}
+                      <th className="p-4 text-center">Doctor Status</th>
+                      <th className="p-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {Array.from({ length: Math.max(doctors.length, 3) }).map((_, i) => (
+                      <tr key={i}>
+                        <td className="p-4">
+                          <div className="h-4 w-28 rounded bg-slate-100 animate-pulse" />
+                          <div className="mt-1.5 h-3 w-20 rounded bg-slate-100 animate-pulse" />
+                        </td>
+                        {DAYS.map((d) => (
+                          <td key={d} className="p-4">
+                            <div className="mx-auto h-8 w-20 rounded-lg bg-slate-100 animate-pulse" />
+                          </td>
+                        ))}
+                        <td className="p-4">
+                          <div className="mx-auto h-6 w-16 rounded-lg bg-slate-100 animate-pulse" />
+                        </td>
+                        <td className="p-4">
+                          <div className="ml-auto h-7 w-20 rounded bg-slate-100 animate-pulse" />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {!schedulesLoading &&
+              !schedulesError &&
+              doctors.length > 0 &&
+              doctors.every((d) => (schedulesByDoctorId[String(d.id)] ?? []).length === 0) && (
+                <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 py-12 px-6 text-center">
+                  <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-400">
+                    <Calendar size={28} />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-700">
+                    No schedule has been added for this doctor.
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 max-w-sm">
+                    Click a day cell below to add shift timings, or open a clinician row to configure availability.
+                  </p>
+                </div>
+              )}
 
             {!schedulesLoading && (
               <div className="mt-5 overflow-x-auto">
@@ -1385,13 +1810,12 @@ export function DoctorManagementPage() {
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
                       <th className="p-4">Clinician</th>
-                      <th className="p-4">Shift Hours</th>
                       {DAYS.map((d) => (
                         <th key={d} className="p-4 text-center">
                           {d}
                         </th>
                       ))}
-                      <th className="p-4 text-center">Status</th>
+                      <th className="p-4 text-center">Doctor Status</th>
                       <th className="p-4 text-right">Actions</th>
                     </tr>
                   </thead>
@@ -1418,54 +1842,73 @@ export function DoctorManagementPage() {
                                 Doctor • {doctor.specialization}
                               </div>
                             </td>
-                            <td className="p-4 font-mono font-bold text-slate-500">
-                              {getShiftSummary(slots)}
-                            </td>
                             {DAYS.map((d) => {
-                              const isAvailable = scheduleHasDay(slots, d);
+                              const daySlots = getSlotsForDay(slots, d);
                               return (
-                                <td key={d} className="p-4 text-center">
-                                  <button
-                                    type="button"
-                                    title={isAvailable ? `Add another slot for ${d}` : `Add slot for ${d}`}
-                                    onClick={(e) => openScheduleModal(doctor.id, e, d)}
-                                    className={`group h-7 w-7 rounded-full inline-flex items-center justify-center border transition-all duration-150 ${isAvailable
-                                        ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-600 font-bold hover:bg-cyan-500/20 hover:border-cyan-500/60'
-                                        : 'bg-slate-50 border-slate-200 text-slate-300 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-500'
-                                      }`}
-                                  >
-                                    {isAvailable ? (
-                                      <span className="group-hover:hidden"><Check size={12} strokeWidth={3} /></span>
-                                    ) : (
-                                      <span className="group-hover:hidden text-[11px] font-semibold">{d[0]}</span>
-                                    )}
-                                    <Plus size={11} strokeWidth={3} className={`${isAvailable ? 'hidden group-hover:inline' : 'hidden group-hover:inline'} text-emerald-500`} />
-                                  </button>
+                                <td key={d} className="p-3 text-center align-top min-w-[110px] relative group/cell">
+                                  {daySlots.length === 0 ? (
+                                    <button
+                                      type="button"
+                                      title={`Add slot for ${d}`}
+                                      disabled={schedulesLoading}
+                                      onClick={(e) => openScheduleModal(doctor.id, e, d)}
+                                      className="inline-flex items-center justify-center rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50 disabled:pointer-events-none"
+                                    >
+                                      Off
+                                    </button>
+                                  ) : (
+                                    <div className="flex flex-col gap-1 items-stretch">
+                                      {daySlots.map((slot) => (
+                                        <button
+                                          key={slot.id ?? `${slot.start_time}-${slot.end_time}`}
+                                          type="button"
+                                          title={`Add another slot for ${d}`}
+                                          disabled={schedulesLoading}
+                                          onClick={(e) => openScheduleModal(doctor.id, e, d)}
+                                          className="w-full rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-1 text-[10px] font-semibold text-cyan-700 leading-tight whitespace-normal break-words hover:bg-cyan-500/20 hover:border-cyan-500/50 disabled:opacity-50 disabled:pointer-events-none"
+                                        >
+                                          ✓ {formatShiftRange(slot)}
+                                        </button>
+                                      ))}
+                                      <button
+                                        type="button"
+                                        title={`Remove ${d} schedule`}
+                                        disabled={schedulesLoading}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          requestRemoveDaySlot(doctor.id, d);
+                                        }}
+                                        className="hidden group-hover/cell:inline-flex mx-auto h-5 w-5 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 hover:bg-rose-50 hover:border-rose-300 shadow-sm disabled:opacity-50"
+                                      >
+                                        <Trash2 size={10} />
+                                      </button>
+                                    </div>
+                                  )}
                                 </td>
                               );
                             })}
                             <td className="p-4 text-center">
                               <span
-                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${doctor.availability_status === 'available'
-                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                    : 'bg-amber-50 border-amber-200 text-amber-700'
-                                  }`}
+                                className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${availabilityStatusClasses(doctor.availability_status)}`}
                               >
-                                {doctor.availability_status === 'available' ? 'Available' : 'On Leave'}
+                                {formatAvailabilityLabel(doctor.availability_status)}
                               </span>
                             </td>
                             <td className="p-4 text-right">
-                              {(schedulesByDoctorId[String(doctor.id)] ?? []).length > 0 ? (
+                              {slots.length > 0 ? (
                                 <Button
                                   size="sm"
                                   variant="outline"
+                                  disabled={schedulesLoading}
                                   className="text-[10px] h-7 border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300"
                                   onClick={() => handleRemoveAllSlots(doctor.id)}
                                 >
                                   <Trash2 size={11} className="mr-0.5" /> Remove All
                                 </Button>
                               ) : (
-                                <span className="text-[10px] text-slate-300 italic">No slots</span>
+                                <span className="text-[10px] text-slate-400 italic max-w-[140px] inline-block leading-snug">
+                                  No schedule has been added for this doctor.
+                                </span>
                               )}
                             </td>
                           </tr>
@@ -1670,7 +2113,7 @@ export function DoctorManagementPage() {
                             {slots
                               .map(
                                 (s) =>
-                                  `${formatTime(s.start_time)} – ${formatTime(s.end_time)}` +
+                                  `${formatShiftRange(s)}` +
                                   (s.slot_duration_minutes
                                     ? ` (${s.slot_duration_minutes}m slots)`
                                     : '')
@@ -1759,7 +2202,7 @@ export function DoctorManagementPage() {
                   onChange={handleProfilePhotoChange}
                 />
                 <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
-                  Profile Photo
+                  Profile Photo <span className="font-normal normal-case text-slate-400">(Optional)</span>
                 </p>
                 <div className="flex gap-2">
                   <Button
@@ -1787,14 +2230,20 @@ export function DoctorManagementPage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      onClick={() => setProfileImage('')}
+                      onClick={() => {
+                        setProfileImage('');
+                        clearFieldError('profileImage');
+                      }}
                       className="border-slate-200 text-slate-500 text-[11px] h-8"
                     >
                       Remove
                     </Button>
                   )}
                 </div>
-                <p className="text-[10px] text-slate-400">JPG, PNG or WEBP · Max 2MB</p>
+                <p className="text-[10px] text-slate-400">Optional · JPG, PNG or WEBP · Max 2MB</p>
+                {staffFormErrors.profileImage && (
+                  <p className="text-[10px] text-rose-600">{staffFormErrors.profileImage}</p>
+                )}
               </div>
 
               {staffModalMode === 'edit' && (
@@ -1814,7 +2263,12 @@ export function DoctorManagementPage() {
                   <Input
                     placeholder="Amit"
                     value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
+                    onChange={(e) => {
+                      setFirstName(e.target.value);
+                      if (!getFirstNameError(e.target.value)) clearFieldError('firstName');
+                    }}
+                    onBlur={() => setFieldError('firstName', getFirstNameError(firstName))}
+                    maxLength={50}
                     className={`bg-slate-50 ${staffFormErrors.firstName ? 'border-rose-400' : 'border-slate-200'}`}
                     required
                   />
@@ -1827,7 +2281,12 @@ export function DoctorManagementPage() {
                   <Input
                     placeholder="Patil"
                     value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
+                    onChange={(e) => {
+                      setLastName(e.target.value);
+                      if (!getLastNameError(e.target.value)) clearFieldError('lastName');
+                    }}
+                    onBlur={() => setFieldError('lastName', getLastNameError(lastName))}
+                    maxLength={50}
                     className={`bg-slate-50 ${staffFormErrors.lastName ? 'border-rose-400' : 'border-slate-200'}`}
                     required
                   />
@@ -1837,27 +2296,60 @@ export function DoctorManagementPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Specialization</label>
-                  <Input
-                    placeholder="Cardiologist"
-                    value={staffSpecialization}
-                    onChange={(e) => setStaffSpecialization(e.target.value)}
-                    className={`bg-slate-50 ${staffFormErrors.specialization ? 'border-rose-400' : 'border-slate-200'}`}
-                    required
-                  />
-                  {staffFormErrors.specialization && (
-                    <p className="text-[10px] text-rose-600">
-                      {staffFormErrors.specialization}
-                    </p>
-                  )}
+              {staffModalMode === 'add' && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="font-semibold text-slate-500">Gender</label>
+                    <select
+                      value={staffGender}
+                      onChange={(e) => {
+                        setStaffGender(e.target.value);
+                        if (!getGenderError(e.target.value)) clearFieldError('gender');
+                      }}
+                      onBlur={() => setFieldError('gender', getGenderError(staffGender))}
+                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.gender ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    >
+                      <option value="MALE">Male</option>
+                      <option value="FEMALE">Female</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                    {staffFormErrors.gender && (
+                      <p className="text-[10px] text-rose-600">{staffFormErrors.gender}</p>
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <label className="font-semibold text-slate-500">Date of Birth</label>
+                    <Input
+                      type="date"
+                      value={staffDateOfBirth}
+                      onChange={(e) => {
+                        setStaffDateOfBirth(e.target.value);
+                        if (!getDateOfBirthError(e.target.value)) clearFieldError('dateOfBirth');
+                      }}
+                      onBlur={() =>
+                        setFieldError('dateOfBirth', getDateOfBirthError(staffDateOfBirth))
+                      }
+                      className={`bg-slate-50 ${staffFormErrors.dateOfBirth ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {staffFormErrors.dateOfBirth && (
+                      <p className="text-[10px] text-rose-600">{staffFormErrors.dateOfBirth}</p>
+                    )}
+                  </div>
                 </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-500">Department</label>
                   <select
                     value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
+                    onChange={(e) => {
+                      setDepartment(e.target.value);
+                      if (!getDepartmentError(e.target.value)) clearFieldError('department');
+                    }}
+                    onBlur={() => setFieldError('department', getDepartmentError(department))}
                     className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.department ? 'border-rose-400' : 'border-slate-200'
                       }`}
                     required
@@ -1873,6 +2365,28 @@ export function DoctorManagementPage() {
                     <p className="text-[10px] text-rose-600">{staffFormErrors.department}</p>
                   )}
                 </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Specialization</label>
+                  <Input
+                    placeholder="Cardiologist"
+                    value={staffSpecialization}
+                    onChange={(e) => {
+                      setStaffSpecialization(e.target.value);
+                      if (!getSpecializationError(e.target.value)) clearFieldError('specialization');
+                    }}
+                    onBlur={() =>
+                      setFieldError('specialization', getSpecializationError(staffSpecialization))
+                    }
+                    maxLength={100}
+                    className={`bg-slate-50 ${staffFormErrors.specialization ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.specialization && (
+                    <p className="text-[10px] text-rose-600">
+                      {staffFormErrors.specialization}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -1881,48 +2395,85 @@ export function DoctorManagementPage() {
                   <Input
                     placeholder="MBBS, MD"
                     value={qualification}
-                    onChange={(e) => setQualification(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    onChange={(e) => {
+                      setQualification(e.target.value);
+                      if (!getQualificationError(e.target.value)) clearFieldError('qualification');
+                    }}
+                    onBlur={() =>
+                      setFieldError('qualification', getQualificationError(qualification))
+                    }
+                    maxLength={150}
+                    className={`bg-slate-50 ${staffFormErrors.qualification ? 'border-rose-400' : 'border-slate-200'}`}
+                    required={staffModalMode === 'add'}
                   />
+                  {staffFormErrors.qualification && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.qualification}</p>
+                  )}
                 </div>
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Experience (years)</label>
+                  <label className="font-semibold text-slate-500">Experience (Years)</label>
                   <Input
                     type="number"
                     min={0}
+                    max={60}
                     placeholder="8"
                     value={experience}
-                    onChange={(e) => setExperience(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    onChange={(e) => {
+                      setExperience(e.target.value);
+                      if (!getExperienceError(e.target.value)) clearFieldError('experience');
+                    }}
+                    onBlur={() => setFieldError('experience', getExperienceError(experience))}
+                    className={`bg-slate-50 ${staffFormErrors.experience ? 'border-rose-400' : 'border-slate-200'}`}
+                    required={staffModalMode === 'add'}
                   />
+                  {staffFormErrors.experience && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.experience}</p>
+                  )}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Phone (10 digits)</label>
+                  <label className="font-semibold text-slate-500">License Number</label>
                   <Input
-                    type="tel"
-                    inputMode="numeric"
-                    placeholder="9876543210"
-                    value={staffPhone}
-                    onChange={(e) => handlePhoneChange(e.target.value)}
-                    onBlur={() =>
-                      setStaffFormErrors((prev) => ({
-                        ...prev,
-                        phone: getPhoneError(staffPhone),
-                      }))
-                    }
-                    maxLength={10}
-                    className={`bg-slate-50 ${staffFormErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
-                    required
+                    placeholder="DOC12345"
+                    value={licenseNumber}
+                    onChange={(e) => {
+                      setLicenseNumber(e.target.value);
+                      if (!getLicenseError(e.target.value)) clearFieldError('licenseNumber');
+                    }}
+                    onBlur={() => setFieldError('licenseNumber', getLicenseError(licenseNumber))}
+                    maxLength={50}
+                    className={`bg-slate-50 ${staffFormErrors.licenseNumber ? 'border-rose-400' : 'border-slate-200'}`}
+                    required={staffModalMode === 'add'}
                   />
-                  {staffFormErrors.phone && (
-                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">
-                      {staffFormErrors.phone}
-                    </p>
+                  {staffFormErrors.licenseNumber && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.licenseNumber}</p>
                   )}
                 </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Consultation Fee (₹)</label>
+                  <Input
+                    placeholder="700"
+                    value={consultationFee}
+                    onChange={(e) => {
+                      const next = e.target.value.replace(/\D/g, '');
+                      setConsultationFee(next);
+                      if (!getConsultationFeeError(next)) clearFieldError('consultationFee');
+                    }}
+                    onBlur={() =>
+                      setFieldError('consultationFee', getConsultationFeeError(consultationFee))
+                    }
+                    className={`bg-slate-50 ${staffFormErrors.consultationFee ? 'border-rose-400' : 'border-slate-200'}`}
+                    required={staffModalMode === 'add'}
+                  />
+                  {staffFormErrors.consultationFee && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.consultationFee}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-500">Email</label>
                   <Input
@@ -1945,41 +2496,76 @@ export function DoctorManagementPage() {
                     </p>
                   )}
                 </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Phone Number</label>
+                  <Input
+                    type="tel"
+                    inputMode="numeric"
+                    placeholder="9876543210"
+                    value={staffPhone}
+                    onChange={(e) => handlePhoneChange(e.target.value)}
+                    onBlur={() =>
+                      setStaffFormErrors((prev) => ({
+                        ...prev,
+                        phone: getPhoneError(staffPhone),
+                      }))
+                    }
+                    maxLength={10}
+                    className={`bg-slate-50 ${staffFormErrors.phone ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.phone && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">
+                      {staffFormErrors.phone}
+                    </p>
+                  )}
+                </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className={`grid gap-4 ${staffModalMode === 'add' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {staffModalMode === 'add' && (
+                  <div className="space-y-1">
+                    <label className="font-semibold text-slate-500">Password</label>
+                    <Input
+                      type="password"
+                      placeholder="Min. 8 characters"
+                      value={staffPassword}
+                      onChange={(e) => {
+                        setStaffPassword(e.target.value);
+                        if (!getPasswordError(e.target.value)) clearFieldError('password');
+                      }}
+                      onBlur={() => setFieldError('password', getPasswordError(staffPassword))}
+                      className={`bg-slate-50 ${staffFormErrors.password ? 'border-rose-400' : 'border-slate-200'}`}
+                      required
+                    />
+                    {staffFormErrors.password && (
+                      <p className="text-[10px] text-rose-600">{staffFormErrors.password}</p>
+                    )}
+                  </div>
+                )}
                 <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">Consultation Fee (₹)</label>
-                  <Input
-                    placeholder="700"
-                    value={consultationFee}
-                    onChange={(e) => setConsultationFee(e.target.value.replace(/\D/g, ''))}
-                    className="bg-slate-50 border-slate-200"
-                  />
+                  <label className="font-semibold text-slate-500">Availability Status</label>
+                  <select
+                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.availabilityStatus ? 'border-rose-400' : 'border-slate-200'}`}
+                    value={availabilityStatus}
+                    onChange={(e) => {
+                      const next = e.target.value as AvailabilityStatus;
+                      setAvailabilityStatus(next);
+                      if (!getAvailabilityError(next)) clearFieldError('availabilityStatus');
+                    }}
+                    onBlur={() =>
+                      setFieldError('availabilityStatus', getAvailabilityError(availabilityStatus))
+                    }
+                    required={staffModalMode === 'add'}
+                  >
+                    <option value="available">Available</option>
+                    <option value="unavailable">Unavailable</option>
+                    <option value="on_leave">On Leave</option>
+                  </select>
+                  {staffFormErrors.availabilityStatus && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.availabilityStatus}</p>
+                  )}
                 </div>
-                <div className="space-y-1">
-                  <label className="font-semibold text-slate-500">License Number</label>
-                  <Input
-                    placeholder="DOC12345"
-                    value={licenseNumber}
-                    onChange={(e) => setLicenseNumber(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label className="font-semibold text-slate-500">Availability Status</label>
-                <select
-                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
-                  value={availabilityStatus}
-                  onChange={(e) =>
-                    setAvailabilityStatus(e.target.value as AvailabilityStatus)
-                  }
-                >
-                  <option value="available">Available</option>
-                  <option value="on_leave">On Leave</option>
-                </select>
               </div>
 
               <div className="space-y-1">
@@ -1987,9 +2573,17 @@ export function DoctorManagementPage() {
                 <Input
                   placeholder="Experienced specialist..."
                   value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  className="bg-slate-50 border-slate-200"
+                  onChange={(e) => {
+                    setBio(e.target.value);
+                    if (!getBioError(e.target.value)) clearFieldError('bio');
+                  }}
+                  onBlur={() => setFieldError('bio', getBioError(bio))}
+                  maxLength={500}
+                  className={`bg-slate-50 ${staffFormErrors.bio ? 'border-rose-400' : 'border-slate-200'}`}
                 />
+                {staffFormErrors.bio && (
+                  <p className="text-[10px] text-rose-600">{staffFormErrors.bio}</p>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-4">
@@ -2004,15 +2598,20 @@ export function DoctorManagementPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={submitting || photoCompressing}
+                  disabled={
+                    submitting ||
+                    photoCompressing ||
+                    (staffModalMode === 'add' && !isAddFormValid)
+                  }
                   className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
                 >
                   {submitting ? (
                     <>
-                      <Loader2 size={14} className="mr-1 animate-spin" /> Saving...
+                      <Loader2 size={14} className="mr-1 animate-spin" />{' '}
+                      {staffModalMode === 'add' ? 'Creating Doctor...' : 'Saving...'}
                     </>
                   ) : staffModalMode === 'add' ? (
-                    'Confirm Addition'
+                    'Save Doctor'
                   ) : (
                     'Save Changes'
                   )}
@@ -2117,6 +2716,25 @@ export function DoctorManagementPage() {
         confirmLabel="Remove doctor"
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
+      />
+
+      <ConfirmDeleteDialog
+        open={scheduleDeleteConfirm !== null}
+        title="Remove day schedule?"
+        description="This will remove this doctor's schedule for the selected day."
+        itemLabel={
+          scheduleDeleteConfirm
+            ? `${displayName(
+                doctors.find((d) => d.id === scheduleDeleteConfirm.doctorId) ?? {
+                  first_name: 'Doctor',
+                  last_name: '',
+                } as Doctor
+              )} · ${scheduleDeleteConfirm.dayLabel}`
+            : undefined
+        }
+        confirmLabel="Remove day"
+        onConfirm={handleRemoveDaySlots}
+        onCancel={() => setScheduleDeleteConfirm(null)}
       />
 
       <SuccessPopup

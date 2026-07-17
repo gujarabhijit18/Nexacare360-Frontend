@@ -1320,7 +1320,7 @@ export const InventoryPage: React.FC = () => {
                 <Search size={14} className="absolute left-3.5 top-3.5 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
-                  placeholder="Search item name, SKU, barcode..."
+                  placeholder="Search item name... "
                   value={search}
                   onChange={(e) => {
                     setSearch(e.target.value);
