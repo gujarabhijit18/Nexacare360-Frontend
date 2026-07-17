@@ -33,6 +33,7 @@ export interface TestOrder {
 
 export interface Sample {
   id: string;
+  dbId?: number;
   orderId: string;
   patientName: string;
   sampleType: 'Blood' | 'Urine' | 'Stool' | 'Saliva' | 'Sputum' | 'Tissue' | 'X-Ray' | 'MRI' | 'CT Scan' | 'Other';
@@ -46,6 +47,7 @@ export interface Sample {
 
 export interface TestResult {
   id: string;
+  dbId?: number;
   orderId: string;
   testId: string;
   testName: string;

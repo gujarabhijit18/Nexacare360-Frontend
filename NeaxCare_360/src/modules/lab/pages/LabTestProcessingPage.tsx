@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, Beaker, FileText, Check, Upload, Clock, AlertTriangle, Eye, ShieldCheck, X, FileUp } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { hasApiAccessToken } from '@/api/api';
 
 export function LabTestProcessingPage() {
-  const { testOrders, testResults, saveTestResult, submitForApproval, getTestResult, updateTestResult } = useLab();
+  const { testOrders, testResults, saveTestResult, submitForApproval, getTestResult, updateTestResult, refreshOrders, loading } = useLab();
 
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'processed'>('pending');
@@ -34,6 +34,19 @@ export function LabTestProcessingPage() {
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+  useEffect(() => {
+    const initLoad = async () => {
+      if (hasApiAccessToken()) {
+        try {
+          await refreshOrders();
+        } catch (err) {
+          console.error('Failed to load initial lab results:', err);
+        }
+      }
+    };
+    initLoad();
+  }, []);
+
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
@@ -44,10 +57,15 @@ export function LabTestProcessingPage() {
  
     // Check if result already exists for this order (draft)
     let existingResult = testResults.find(r => r.orderId === order.id);
-    if (!existingResult && hasApiAccessToken()) {
+    
+    // Always fetch fresh test result details if connected to API
+    if (hasApiAccessToken()) {
       try {
-        const resultId = `RES-${order.dbId || order.id.replace('ORD-', '')}`;
-        const fetchedRes = await getTestResult(resultId);
+        const identifier = existingResult?.dbId 
+          ? `RES-${existingResult.dbId}` 
+          : (order.dbId ? `ORD-${order.dbId}` : order.id);
+          
+        const fetchedRes = await getTestResult(identifier);
         if (fetchedRes) {
           existingResult = fetchedRes;
         }

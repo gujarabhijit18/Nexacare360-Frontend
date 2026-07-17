@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers, Trash2, Eye } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,19 @@ export function LabSampleCollectionPage() {
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    const initLoad = async () => {
+      if (hasApiAccessToken()) {
+        try {
+          await refreshOrders();
+        } catch (err) {
+          console.error('Failed to load initial samples:', err);
+        }
+      }
+    };
+    initLoad();
+  }, []);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });

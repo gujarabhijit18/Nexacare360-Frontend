@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, ShieldCheck, XCircle, Printer, Download, Eye, FileText, Check, ShieldAlert, FileSignature, Edit } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButt
 import { hasApiAccessToken } from '@/api/api';
 
 export function LabReportApprovalPage() {
-  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport } = useLab();
+  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport, refreshOrders, loading } = useLab();
   const { currentUser } = useApp();
 
   // State
@@ -44,6 +44,19 @@ export function LabReportApprovalPage() {
 
   // Toast
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    const initLoad = async () => {
+      if (hasApiAccessToken()) {
+        try {
+          await refreshOrders();
+        } catch (err) {
+          console.error('Failed to load initial lab reports:', err);
+        }
+      }
+    };
+    initLoad();
+  }, []);
 
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });

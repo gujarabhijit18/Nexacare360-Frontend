@@ -978,7 +978,7 @@ export const getLabSampleByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/samples/${id}`));
 
 export const updateLabSampleApi = async (id, payload) =>
-  handleApiRequest(() => api.patch(`/lab/samples/${id}`, payload));
+  handleApiRequest(() => api.put(`/lab/samples/${id}`, payload));
 
 export const deleteLabSampleApi = async (id) =>
   handleApiRequest(() => api.delete(`/lab/samples/${id}`));
@@ -994,7 +994,7 @@ export const getLabResultByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/results/${id}`));
 
 export const updateLabResultApi = async (id, payload) =>
-  handleApiRequest(() => api.patch(`/lab/results/${id}`, payload));
+  handleApiRequest(() => api.put(`/lab/results/${id}`, payload));
 
 // LAB REPORTS
 export const createLabReportApi = async (payload) =>

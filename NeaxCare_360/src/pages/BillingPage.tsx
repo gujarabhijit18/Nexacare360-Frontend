@@ -1262,9 +1262,20 @@ export const BillingPage: React.FC = () => {
                                 {formatCurrency(balance)}
                               </td>
                               <td className="py-4 px-3">
-                                <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                  {status}
-                                </span>
+                                <div className="flex flex-col gap-1 items-start">
+                                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
+                                    {status}
+                                  </span>
+                                  {Boolean(
+                                    bill.sent_to_billing ??
+                                    bill.sentToBilling ??
+                                    String(bill.notes || '').includes('Sent to Billing Department by Reception')
+                                  ) && (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 border border-sky-100 text-[8px] font-bold uppercase tracking-wider">
+                                      From Reception
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="py-4 px-3 font-mono text-slate-500">{formatDate(dueDate)}</td>
                               <td className="py-4 px-3 font-mono text-slate-500">{formatDate(createdAt)}</td>

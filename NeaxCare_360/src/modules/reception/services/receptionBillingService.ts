@@ -77,7 +77,11 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ),
     createdAt: String(item.created_at ?? item.createdAt ?? ''),
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
-    sentToBilling: Boolean(item.sent_to_billing ?? item.sentToBilling ?? false),
+    sentToBilling: Boolean(
+      item.sent_to_billing ??
+      item.sentToBilling ??
+      String(item.notes || '').includes('Sent to Billing Department by Reception')
+    ),
     tax,
     discount,
   };
@@ -188,6 +192,8 @@ export async function generateBillSummary(payload: {
       notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
       payment_status: 'Pending',
       paymentStatus: 'Pending',
+      sent_to_billing: false,
+      sentToBilling: false,
     });
     if (res?.success && res?.data) {
       const bill = mapApiBillToReceptionBill(res.data as Record<string, unknown>);
@@ -224,14 +230,54 @@ export async function generateBillSummary(payload: {
 
 export async function sendBillToBillingDepartment(billId: string): Promise<boolean> {
   try {
-    const res = await updateBillApi(billId, {
-      notes: 'Sent to Billing Department by Reception',
-      sent_to_billing: true,
-    });
-    return Boolean(res?.success);
-  } catch {
-    return true;
+    const getRes = await getBillByIdApi(billId);
+    if (!getRes?.success || !getRes?.data) {
+      return false;
+    }
+    const existing = getRes.data as Record<string, any>;
+
+    const notesStr = existing.notes 
+      ? (String(existing.notes).includes('Sent to Billing Department by Reception')
+         ? existing.notes
+         : `${existing.notes} | Sent to Billing Department by Reception`)
+      : 'Sent to Billing Department by Reception';
+
+    const statusStr = existing.status ?? existing.payment_status ?? existing.paymentStatus ?? 'Pending';
+    const discountRateNum = existing.discount_rate ?? existing.discountRate ?? existing.discount ?? 0;
+    const discountAmountNum = existing.discount_amount ?? existing.discountAmount ?? existing.discount ?? 0;
+
+    // Try 1: Send update with sent_to_billing field (excluding read-only / nested relations)
+    try {
+      const payloadWithFlag = {
+        notes: notesStr,
+        status: statusStr,
+        discount_rate: discountRateNum,
+        discount_amount: discountAmountNum,
+        sent_to_billing: true,
+        sentToBilling: true,
+      };
+      const res = await updateBillApi(billId, payloadWithFlag);
+      if (res?.success) {
+        return true;
+      }
+    } catch (apiErr) {
+      console.warn('Backend rejected sent_to_billing field, falling back to notes-only update:', apiErr);
+    }
+
+    // Try 2: Fallback update without sent_to_billing field (only notes & standard fields)
+    const fallbackPayload = {
+      notes: notesStr,
+      status: statusStr,
+      discount_rate: discountRateNum,
+      discount_amount: discountAmountNum,
+    };
+    const fallbackRes = await updateBillApi(billId, fallbackPayload);
+    return Boolean(fallbackRes?.success);
+
+  } catch (err) {
+    console.error('Failed to send bill to billing department:', err);
   }
+  return false;
 }
 
 function isToday(dateStr?: string): boolean {

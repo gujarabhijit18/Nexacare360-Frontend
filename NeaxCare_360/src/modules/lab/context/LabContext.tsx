@@ -48,9 +48,9 @@ const mapApiLabOrderToFrontend = (apiOrder: any, patientsList: any[], doctorsLis
   const statusRaw = String(apiOrder.status).toLowerCase();
   const status =
     statusRaw === 'approved' ? 'Approved' :
-    statusRaw === 'completed' ? 'Completed' :
-    (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
-    'Pending';
+      statusRaw === 'completed' ? 'Completed' :
+        (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
+          'Pending';
 
   return {
     id: apiOrder.order_number || String(apiOrder.id),
@@ -163,6 +163,7 @@ const mapApiLabSampleToFrontend = (apiSample: any, testOrdersList: TestOrder[]):
 
   return {
     id: apiSample.sample_code || `SAM-${apiSample.id}`,
+    dbId: apiSample.id,
     orderId,
     patientName,
     sampleType,
@@ -193,6 +194,7 @@ const mapApiLabResultToFrontend = (apiResult: any, testOrdersList: TestOrder[]):
 
   return {
     id: `RES-${apiResult.id}`,
+    dbId: apiResult.id,
     orderId,
     testId: `T-${apiResult.id}`,
     testName,
@@ -1933,14 +1935,28 @@ startxref
 
   const getSample = async (sampleId: string): Promise<Sample | null> => {
     const localSample = samples.find(s => s.id === sampleId);
-    if (hasApiAccessToken()) {
+    let dbId = localSample?.dbId;
+    if (!localSample) {
+      const parsed = sampleId.replace('SAM-', '');
+      if (/^\d+$/.test(parsed)) {
+        dbId = Number(parsed);
+      }
+    }
+    if (hasApiAccessToken() && dbId && /^\d+$/.test(String(dbId))) {
       try {
-        const dbId = sampleId.replace('SAM-', '');
-        if (/^\d+$/.test(dbId)) {
-          const res = await getLabSampleByIdApi(dbId);
-          if (res?.success && res?.data) {
-            return mapApiLabSampleToFrontend(res.data, testOrders);
-          }
+        const res = await getLabSampleByIdApi(String(dbId));
+        if (res?.success && res?.data) {
+          const mapped = mapApiLabSampleToFrontend(res.data, testOrders);
+          setSamples(prev => {
+            const idx = prev.findIndex(s => s.id === mapped.id || (s.dbId && s.dbId === mapped.dbId));
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = mapped;
+              return next;
+            }
+            return [mapped, ...prev];
+          });
+          return mapped;
         }
       } catch (err) {
         console.error('Failed to get sample from backend:', err);
@@ -1956,70 +1972,128 @@ startxref
 
     if (hasApiAccessToken()) {
       try {
-        const dbId = sampleId.replace('SAM-', '');
-        if (/^\d+$/.test(dbId)) {
+        const sample = samples.find(s => s.id === sampleId);
+        const dbId = sample?.dbId;
+        if (dbId && /^\d+$/.test(String(dbId))) {
           const payload: any = {};
           if (updatedFields.status) {
             const statusRaw = updatedFields.status.toLowerCase();
             payload.status =
               statusRaw === 'pending collection' ? 'pending' :
-              statusRaw === 'collected' ? 'collected' :
-              statusRaw === 'sent to lab' ? 'sent_to_lab' :
-              statusRaw === 'processing' ? 'processing' :
-              statusRaw === 'completed' ? 'completed' : statusRaw;
+                statusRaw === 'collected' ? 'collected' :
+                  statusRaw === 'sent to lab' ? 'sent_to_lab' :
+                    statusRaw === 'processing' ? 'processing' :
+                      statusRaw === 'completed' ? 'completed' : statusRaw;
           }
           if (updatedFields.sampleType) {
             payload.sample_type = updatedFields.sampleType;
           }
           if (updatedFields.collectedBy || updatedFields.quantity || updatedFields.condition) {
-            const sample = samples.find(s => s.id === sampleId);
             const collectedBy = updatedFields.collectedBy || sample?.collectedBy || '';
             const quantity = updatedFields.quantity || sample?.quantity || '';
             const condition = updatedFields.condition || sample?.condition || 'Good';
             payload.notes = `Collected by: ${collectedBy}, Quantity: ${quantity}, Condition: ${condition}`;
           }
 
-          await updateLabSampleApi(dbId, payload);
+          const res = await updateLabSampleApi(String(dbId), payload);
+          if (res?.success && res?.data) {
+            const mapped = mapApiLabSampleToFrontend(res.data, testOrders);
+            setSamples(prev => prev.map(s => s.id === sampleId ? mapped : s));
+          }
           console.log(`Sample ${sampleId} updated on backend`);
         }
       } catch (err) {
         console.error('Failed to update sample on backend:', err);
+        throw err;
       }
     }
   };
 
   const deleteSample = async (sampleId: string) => {
-    setSamples(prev => prev.filter(s => s.id !== sampleId));
+    const sample = samples.find(s => s.id === sampleId);
+    const dbId = sample?.dbId;
 
-    if (hasApiAccessToken()) {
+    if (hasApiAccessToken() && dbId && /^\d+$/.test(String(dbId))) {
       try {
-        const dbId = sampleId.replace('SAM-', '');
-        if (/^\d+$/.test(dbId)) {
-          await deleteLabSampleApi(dbId);
-          console.log(`Sample ${sampleId} deleted on backend`);
-        }
+        await deleteLabSampleApi(String(dbId));
+        setSamples(prev => prev.filter(s => s.id !== sampleId));
+        console.log(`Sample ${sampleId} deleted on backend`);
       } catch (err) {
         console.error('Failed to delete sample on backend:', err);
+        throw err;
       }
+    } else {
+      setSamples(prev => prev.filter(s => s.id !== sampleId));
     }
   };
 
   const getTestResult = async (resultId: string): Promise<TestResult | null> => {
-    const localResult = testResults.find(r => r.id === resultId);
+    const isResultIdFormat = resultId.startsWith('RES-');
+    let dbId = '';
+
+    if (isResultIdFormat) {
+      const localResult = testResults.find(r => r.id === resultId);
+      dbId = localResult?.dbId ? String(localResult.dbId) : '';
+      if (!localResult) {
+        dbId = resultId.replace('RES-', '');
+      }
+    }
+
     if (hasApiAccessToken()) {
       try {
-        const dbId = resultId.replace('RES-', '');
-        if (/^\d+$/.test(dbId)) {
+        if (isResultIdFormat && dbId && /^\d+$/.test(dbId)) {
           const res = await getLabResultByIdApi(dbId);
           if (res?.success && res?.data) {
-            return mapApiLabResultToFrontend(res.data, testOrders);
+            const mapped = mapApiLabResultToFrontend(res.data, testOrders);
+            setTestResults(prev => {
+              const idx = prev.findIndex(r => r.id === mapped.id || (r.dbId && r.dbId === mapped.dbId));
+              if (idx >= 0) {
+                const next = [...prev];
+                next[idx] = mapped;
+                return next;
+              }
+              return [mapped, ...prev];
+            });
+            return mapped;
+          }
+        } else if (resultId.startsWith('ORD-') || /^\d+$/.test(resultId)) {
+          // It might be an order ID (ORD-xxx or numeric)
+          const localByOrder = testResults.find(r => r.orderId === resultId);
+          if (localByOrder && localByOrder.dbId) {
+            const res = await getLabResultByIdApi(String(localByOrder.dbId));
+            if (res?.success && res?.data) {
+              const mapped = mapApiLabResultToFrontend(res.data, testOrders);
+              setTestResults(prev => prev.map(r => r.id === mapped.id ? mapped : r));
+              return mapped;
+            }
+          }
+
+          // Fallback to fetch by test_order_id query parameter (only if the order has dbId)
+          const numericOrderId = resultId.replace('ORD-', '');
+          const matchedOrder = testOrders.find(o => o.id === resultId || String(o.dbId) === numericOrderId);
+          if (matchedOrder && matchedOrder.dbId && /^\d+$/.test(String(matchedOrder.dbId))) {
+            const res = await listLabResultsApi({ test_order_id: Number(matchedOrder.dbId) } as any);
+            if (res?.success && res?.data?.items && res.data.items.length > 0) {
+              const mapped = mapApiLabResultToFrontend(res.data.items[0], testOrders);
+              setTestResults(prev => {
+                const idx = prev.findIndex(r => r.id === mapped.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = mapped;
+                  return next;
+                }
+                return [mapped, ...prev];
+              });
+              return mapped;
+            }
           }
         }
       } catch (err) {
         console.error('Failed to get test result from backend:', err);
       }
     }
-    return localResult || null;
+
+    return testResults.find(r => r.id === resultId || r.orderId === resultId) || null;
   };
 
   const updateTestResult = async (resultId: string, updatedFields: Partial<TestResult>) => {
@@ -2029,8 +2103,9 @@ startxref
 
     if (hasApiAccessToken()) {
       try {
-        const dbId = resultId.replace('RES-', '');
-        if (/^\d+$/.test(dbId)) {
+        const result = testResults.find(r => r.id === resultId);
+        const dbId = result?.dbId;
+        if (dbId && /^\d+$/.test(String(dbId))) {
           const payload: any = {};
           if (updatedFields.parameterName) payload.parameter_name = updatedFields.parameterName;
           if (updatedFields.resultValue) payload.result_value = String(updatedFields.resultValue);
@@ -2038,26 +2113,44 @@ startxref
           if (updatedFields.normalRange) payload.normal_range = updatedFields.normalRange;
           if (updatedFields.abnormalFlag) payload.is_critical = updatedFields.abnormalFlag === 'Critical';
 
-          await updateLabResultApi(dbId, payload);
+          const res = await updateLabResultApi(String(dbId), payload);
+          if (res?.success && res?.data) {
+            const mapped = mapApiLabResultToFrontend(res.data, testOrders);
+            setTestResults(prev => prev.map(r => r.id === resultId ? mapped : r));
+          }
           console.log(`Test result ${resultId} updated on backend`);
         }
       } catch (err) {
         console.error('Failed to update test result on backend:', err);
+        throw err;
       }
     }
   };
 
   const getLabReport = async (reportId: string): Promise<Report | null> => {
     const localReport = reports.find(r => r.id === reportId);
-    if (hasApiAccessToken()) {
+    let dbId = localReport?.dbId;
+    if (!localReport) {
+      const parsed = reportId.replace('REP-', '');
+      if (parsed && !isNaN(Number(parsed))) {
+        dbId = Number(parsed);
+      }
+    }
+    if (hasApiAccessToken() && dbId && !isNaN(Number(dbId))) {
       try {
-        const matched = reports.find(r => r.id === reportId);
-        const dbId = matched?.dbId || reportId.replace('REP-', '');
-        if (dbId && !isNaN(Number(dbId))) {
-          const res = await getLabReportByIdApi(Number(dbId));
-          if (res?.success && res?.data) {
-            return mapApiLabReportToFrontend(res.data, testOrders, apiPatients, apiDoctors);
-          }
+        const res = await getLabReportByIdApi(Number(dbId));
+        if (res?.success && res?.data) {
+          const mapped = mapApiLabReportToFrontend(res.data, testOrders, apiPatients, apiDoctors);
+          setReports(prev => {
+            const idx = prev.findIndex(r => r.id === mapped.id || (r.dbId && r.dbId === mapped.dbId));
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = mapped;
+              return next;
+            }
+            return [mapped, ...prev];
+          });
+          return mapped;
         }
       } catch (err) {
         console.error('Failed to get lab report from backend:', err);
@@ -2066,58 +2159,58 @@ startxref
     return localReport || null;
   };
 
-  const getLabDashboard = async (): Promise<LabDashboardData | null> => {
-    if (hasApiAccessToken()) {
-      try {
-        const res = await getLabDashboardApi();
-        if (res?.success && res?.data) {
-          return res.data;
-        }
-      } catch (err) {
-        console.error('Failed to get lab dashboard stats:', err);
+const getLabDashboard = async (): Promise<LabDashboardData | null> => {
+  if (hasApiAccessToken()) {
+    try {
+      const res = await getLabDashboardApi();
+      if (res?.success && res?.data) {
+        return res.data;
       }
+    } catch (err) {
+      console.error('Failed to get lab dashboard stats:', err);
     }
-    return null;
-  };
+  }
+  return null;
+};
 
-  return (
-    <LabContext.Provider
-      value={{
-        testOrders,
-        samples,
-        testResults,
-        reports,
-        resultShares,
-        alerts,
-        loading,
-        registerPatientTest,
-        createOrderFromPrescription,
-        updateOrderStatus,
-        cancelOrder,
-        collectSample,
-        updateSampleStatus,
-        saveTestResult,
-        submitForApproval,
-        generateReport,
-        approveReport,
-        rejectReport,
-        downloadReport,
-        updateReportSummary,
-        shareReport,
-        dismissAlert,
-        refreshOrders,
-        getSample,
-        updateSample,
-        deleteSample,
-        getTestResult,
-        updateTestResult,
-        getLabReport,
-        getLabDashboard,
-      }}
-    >
-      {children}
-    </LabContext.Provider>
-  );
+return (
+  <LabContext.Provider
+    value={{
+      testOrders,
+      samples,
+      testResults,
+      reports,
+      resultShares,
+      alerts,
+      loading,
+      registerPatientTest,
+      createOrderFromPrescription,
+      updateOrderStatus,
+      cancelOrder,
+      collectSample,
+      updateSampleStatus,
+      saveTestResult,
+      submitForApproval,
+      generateReport,
+      approveReport,
+      rejectReport,
+      downloadReport,
+      updateReportSummary,
+      shareReport,
+      dismissAlert,
+      refreshOrders,
+      getSample,
+      updateSample,
+      deleteSample,
+      getTestResult,
+      updateTestResult,
+      getLabReport,
+      getLabDashboard,
+    }}
+  >
+    {children}
+  </LabContext.Provider>
+);
 };
 
 export const useLab = () => {
@@ -2127,3 +2220,4 @@ export const useLab = () => {
   }
   return context;
 };
+
