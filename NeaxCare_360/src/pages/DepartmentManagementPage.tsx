@@ -525,7 +525,7 @@ export function DepartmentManagementPage() {
               )}
             </tbody>
           </table>
-          {!loading && paginatedDepartments.total > 0 && (
+          {!loading && paginatedDepartments.pages > 1 && (
             <Pagination
               page={paginatedDepartments.page}
               totalPages={paginatedDepartments.pages}

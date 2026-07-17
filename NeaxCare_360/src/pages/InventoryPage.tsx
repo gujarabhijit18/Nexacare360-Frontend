@@ -115,6 +115,105 @@ interface StockSummary {
   total_value: number;
 }
 
+const VENDOR_SERVICE_TYPES = [
+  'Medical Supplies',
+  'Pharmaceuticals',
+  'Medical Equipment',
+  'Laboratory Supplies',
+  'Diagnostics',
+  'Consumables',
+  'Office Supplies',
+  'Maintenance',
+  'Logistics',
+  'Surgical Equipment',
+  'IT Equipment',
+  'Furniture',
+  'Cleaning Supplies',
+  'Stationery',
+  'Food & Catering',
+  'Laundry Services',
+  'Waste Management',
+  'Biomedical Equipment',
+  'Oxygen & Gas Supply',
+  'Ambulance Services',
+];
+
+type VendorFormField = 'vendorName' | 'vendorContact' | 'vendorEmail' | 'vendorPhone' | 'vendorGst';
+type VendorFormErrors = Partial<Record<VendorFormField, string>>;
+
+const VENDOR_NAME_REGEX = /^[a-zA-Z0-9\s&.,\-'()]+$/;
+const VENDOR_CONTACT_REGEX = /^[a-zA-Z\s\-']+$/;
+const VENDOR_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const VENDOR_PHONE_REGEX = /^[6-9]\d{9}$/;
+const VENDOR_GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+
+function getVendorNameError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Vendor/Company name is required.';
+  if (
+    trimmed.length < 3 ||
+    trimmed.length > 100 ||
+    !VENDOR_NAME_REGEX.test(trimmed) ||
+    /\s{2,}/.test(trimmed)
+  ) {
+    return 'Enter a valid vendor/company name.';
+  }
+  return undefined;
+}
+
+function getVendorContactError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Primary contact person is required.';
+  if (trimmed.length < 3 || trimmed.length > 50 || !VENDOR_CONTACT_REGEX.test(trimmed)) {
+    return 'Enter a valid contact person name.';
+  }
+  return undefined;
+}
+
+function getVendorEmailError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Email address is required.';
+  if (!VENDOR_EMAIL_REGEX.test(trimmed)) return 'Enter a valid email address.';
+  return undefined;
+}
+
+function getVendorPhoneError(value: string): string | undefined {
+  const digits = value.replace(/\s/g, '');
+  if (!digits) return 'Phone number is required.';
+  if (!/^\d+$/.test(digits) || !VENDOR_PHONE_REGEX.test(digits)) {
+    return 'Phone number must be a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.';
+  }
+  return undefined;
+}
+
+function getVendorGstError(value: string): string | undefined {
+  const trimmed = value.trim().toUpperCase();
+  if (!trimmed) return 'GST number is required.';
+  if (!VENDOR_GST_REGEX.test(trimmed)) return 'Enter a valid GST number.';
+  return undefined;
+}
+
+function collectVendorFormErrors(values: {
+  vendorName: string;
+  vendorContact: string;
+  vendorEmail: string;
+  vendorPhone: string;
+  vendorGst: string;
+}): VendorFormErrors {
+  const errors: VendorFormErrors = {};
+  const nameErr = getVendorNameError(values.vendorName);
+  if (nameErr) errors.vendorName = nameErr;
+  const contactErr = getVendorContactError(values.vendorContact);
+  if (contactErr) errors.vendorContact = contactErr;
+  const emailErr = getVendorEmailError(values.vendorEmail);
+  if (emailErr) errors.vendorEmail = emailErr;
+  const phoneErr = getVendorPhoneError(values.vendorPhone);
+  if (phoneErr) errors.vendorPhone = phoneErr;
+  const gstErr = getVendorGstError(values.vendorGst);
+  if (gstErr) errors.vendorGst = gstErr;
+  return errors;
+}
+
 export const InventoryPage: React.FC = () => {
   const { theme, currentUser } = useApp();
 
@@ -220,17 +319,17 @@ export const InventoryPage: React.FC = () => {
   const [whCode, setWhCode] = useState('');
   const [whLocation, setWhLocation] = useState('');
   const [whCapacity, setWhCapacity] = useState(1000);
-  const [whDesc, setWhDesc] = useState('');
 
   // Form Fields - Vendor
   const [vendorName, setVendorName] = useState('');
   const [vendorContact, setVendorContact] = useState('');
   const [vendorEmail, setVendorEmail] = useState('');
   const [vendorPhone, setVendorPhone] = useState('');
-  const [vendorAddress, setVendorAddress] = useState('');
   const [vendorGst, setVendorGst] = useState('');
   const [vendorType, setVendorType] = useState<'expense' | 'expenses' | 'inventory'>('inventory');
   const [vendorServiceType, setVendorServiceType] = useState('');
+  const [vendorFormErrors, setVendorFormErrors] = useState<VendorFormErrors>({});
+  const [existingVendorAddress, setExistingVendorAddress] = useState('');
 
   // Display Toast helper
   const triggerToast = (message: string, type: 'success' | 'error' | 'info') => {
@@ -767,7 +866,6 @@ export const InventoryPage: React.FC = () => {
       code: whCode.trim(),
       location: whLocation.trim(),
       capacity: Number(whCapacity),
-      description: whDesc.trim() || undefined
     };
 
     setLoading(true);
@@ -790,6 +888,15 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
+  const setVendorFieldError = useCallback((field: VendorFormField, error?: string) => {
+    setVendorFormErrors((prev) => {
+      const next = { ...prev };
+      if (error) next[field] = error;
+      else delete next[field];
+      return next;
+    });
+  }, []);
+
   // Open Add Vendor form
   const openAddVendor = () => {
     setVendorModalMode('add');
@@ -798,11 +905,12 @@ export const InventoryPage: React.FC = () => {
     setVendorContact('');
     setVendorEmail('');
     setVendorPhone('');
-    setVendorAddress('');
     setVendorGst('');
     setVendorType('inventory');
-    setVendorServiceType('Supplies');
+    setVendorServiceType('Medical Supplies');
     setVendorIsActive(true);
+    setExistingVendorAddress('');
+    setVendorFormErrors({});
     setShowVendorModal(true);
   };
 
@@ -818,12 +926,13 @@ export const InventoryPage: React.FC = () => {
         setVendorName(v.name || '');
         setVendorContact(v.contact_person || '');
         setVendorEmail(v.email || '');
-        setVendorPhone(v.phone || '');
-        setVendorAddress(v.address || '');
-        setVendorGst(v.gst_number || '');
+        setVendorPhone((v.phone || '').replace(/\D/g, '').slice(-10));
+        setVendorGst((v.gst_number || '').toUpperCase());
         setVendorType(v.vendor_type || 'inventory');
         setVendorServiceType(v.service_type || '');
         setVendorIsActive(v.is_active !== false);
+        setExistingVendorAddress(v.address || '');
+        setVendorFormErrors({});
         setShowVendorModal(true);
       } else {
         throw new Error(res?.message || "Failed to fetch vendor details.");
@@ -859,40 +968,32 @@ export const InventoryPage: React.FC = () => {
   const handleVendorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!vendorName.trim() || vendorName.trim().length > 255) {
-      triggerToast("Vendor Name must be between 1 and 255 characters.", "error");
+    const fieldErrors = collectVendorFormErrors({
+      vendorName,
+      vendorContact,
+      vendorEmail,
+      vendorPhone,
+      vendorGst,
+    });
+    if (Object.keys(fieldErrors).length > 0) {
+      setVendorFormErrors(fieldErrors);
       return;
     }
-    if (!vendorContact.trim() || vendorContact.trim().length > 255) {
-      triggerToast("Contact Person must be between 1 and 255 characters.", "error");
-      return;
-    }
-
-    // Email format validation
-    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-    if (!vendorEmail.trim() || !emailRegex.test(vendorEmail.trim()) || vendorEmail.trim().length > 255) {
-      triggerToast("Please enter a valid email address.", "error");
-      return;
-    }
-
-    // Mobile number validation: 10 digits starting with 6 to 9
-    const mobileRegex = /^[6-9]\d{9}$/;
-    if (!mobileRegex.test(vendorPhone.trim())) {
-      triggerToast("Mobile number must be a 10-digit number starting with 6-9.", "error");
+    if (!vendorServiceType.trim()) {
+      triggerToast("Service Type must be between 1 and 255 characters.", "error");
       return;
     }
 
-    // GST number validation: 15-digit alphanumeric format
-    const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i;
-    if (!vendorGst.trim() || !gstRegex.test(vendorGst.trim())) {
-      triggerToast("Please enter a valid GST number (15-digit alphanumeric format).", "error");
-      return;
-    }
+    const sanitizedName = vendorName.trim();
+    const sanitizedContact = vendorContact.trim();
+    const sanitizedEmail = vendorEmail.trim().toLowerCase();
+    const sanitizedPhone = vendorPhone.replace(/\s/g, '');
+    const sanitizedGst = vendorGst.trim().toUpperCase();
 
     // Duplicate checks (excluding currently edited vendor)
-    const normalizedEmail = vendorEmail.trim().toLowerCase();
-    const normalizedPhone = vendorPhone.trim();
-    const normalizedGst = vendorGst.trim().toLowerCase();
+    const normalizedEmail = sanitizedEmail;
+    const normalizedPhone = sanitizedPhone;
+    const normalizedGst = sanitizedGst.toLowerCase();
 
     const isDuplicateEmail = lookupVendors.some(
       (v) =>
@@ -924,23 +1025,14 @@ export const InventoryPage: React.FC = () => {
       return;
     }
 
-    if (!vendorAddress.trim()) {
-      triggerToast("Address cannot be empty.", "error");
-      return;
-    }
-    if (!vendorServiceType.trim() || vendorServiceType.trim().length > 255) {
-      triggerToast("Service Type must be between 1 and 255 characters.", "error");
-      return;
-    }
-
     const payload: any = {
-      name: vendorName.trim(),
+      name: sanitizedName,
       vendor_type: vendorType,
-      contact_person: vendorContact.trim(),
-      phone: vendorPhone.trim(),
-      email: vendorEmail.trim(),
-      address: vendorAddress.trim(),
-      gst_number: vendorGst.trim(),
+      contact_person: sanitizedContact,
+      phone: sanitizedPhone,
+      email: sanitizedEmail,
+      address: vendorModalMode === 'edit' ? existingVendorAddress.trim() : '',
+      gst_number: sanitizedGst,
       service_type: vendorServiceType.trim()
     };
 
@@ -996,7 +1088,6 @@ export const InventoryPage: React.FC = () => {
       setWhCode('');
       setWhLocation('');
       setWhCapacity(1000);
-      setWhDesc('');
       setShowWarehouseModal(true);
     } else if (activeTab === 'vendors') {
       openAddVendor();
@@ -2277,16 +2368,6 @@ export const InventoryPage: React.FC = () => {
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Description</label>
-                <textarea
-                  rows={3}
-                  value={whDesc}
-                  onChange={(e) => setWhDesc(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
               <div className="flex gap-3 justify-end pt-4">
                 <button
                   type="button"
@@ -2320,17 +2401,26 @@ export const InventoryPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-500">Vendor / Company Name</label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Novartis Global Logistics"
                   value={vendorName}
-                  onChange={(e) => setVendorName(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  maxLength={100}
+                  onChange={(e) => {
+                    setVendorName(e.target.value);
+                    if (vendorFormErrors.vendorName && !getVendorNameError(e.target.value)) {
+                      setVendorFieldError('vendorName');
+                    }
+                  }}
+                  onBlur={() => setVendorFieldError('vendorName', getVendorNameError(vendorName))}
+                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${vendorFormErrors.vendorName ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
                 />
+                {vendorFormErrors.vendorName && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorName}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -2349,14 +2439,19 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">Service Type</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Supplies, Logistics"
+                  <select
                     value={vendorServiceType}
                     onChange={(e) => setVendorServiceType(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
+                  >
+                    <option value="">Select Service Type</option>
+                    {VENDOR_SERVICE_TYPES.map((type) => (
+                      <option key={type} value={type}>{type}</option>
+                    ))}
+                    {vendorServiceType && !VENDOR_SERVICE_TYPES.includes(vendorServiceType) && (
+                      <option value={vendorServiceType}>{vendorServiceType}</option>
+                    )}
+                  </select>
                 </div>
               </div>
 
@@ -2364,12 +2459,21 @@ export const InventoryPage: React.FC = () => {
                 <label className="text-[9px] uppercase font-bold text-slate-500">Primary Contact Person</label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. John Doe"
                   value={vendorContact}
-                  onChange={(e) => setVendorContact(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  maxLength={50}
+                  onChange={(e) => {
+                    setVendorContact(e.target.value);
+                    if (vendorFormErrors.vendorContact && !getVendorContactError(e.target.value)) {
+                      setVendorFieldError('vendorContact');
+                    }
+                  }}
+                  onBlur={() => setVendorFieldError('vendorContact', getVendorContactError(vendorContact))}
+                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${vendorFormErrors.vendorContact ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
                 />
+                {vendorFormErrors.vendorContact && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorContact}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -2377,24 +2481,49 @@ export const InventoryPage: React.FC = () => {
                   <label className="text-[9px] uppercase font-bold text-slate-500">Email Address</label>
                   <input
                     type="email"
-                    required
                     placeholder="orders@company.com"
                     value={vendorEmail}
-                    onChange={(e) => setVendorEmail(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      setVendorEmail(e.target.value);
+                      if (vendorFormErrors.vendorEmail && !getVendorEmailError(e.target.value)) {
+                        setVendorFieldError('vendorEmail');
+                      }
+                    }}
+                    onBlur={() => {
+                      const trimmed = vendorEmail.trim().toLowerCase();
+                      setVendorEmail(trimmed);
+                      setVendorFieldError('vendorEmail', getVendorEmailError(trimmed));
+                    }}
+                    className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none font-mono ${vendorFormErrors.vendorEmail ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
                   />
+                  {vendorFormErrors.vendorEmail && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorEmail}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">Phone Number</label>
                   <input
                     type="tel"
-                    required
-                    placeholder="+1 555-0123"
+                    inputMode="numeric"
+                    placeholder="e.g. 9876543210"
                     value={vendorPhone}
-                    onChange={(e) => setVendorPhone(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    maxLength={10}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
+                        setVendorPhone(cleaned);
+                        if (vendorFormErrors.vendorPhone && !getVendorPhoneError(cleaned)) {
+                          setVendorFieldError('vendorPhone');
+                        }
+                      }
+                    }}
+                    onBlur={() => setVendorFieldError('vendorPhone', getVendorPhoneError(vendorPhone))}
+                    className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none font-mono ${vendorFormErrors.vendorPhone ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
                   />
+                  {vendorFormErrors.vendorPhone && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorPhone}</p>
+                  )}
                 </div>
               </div>
 
@@ -2402,23 +2531,22 @@ export const InventoryPage: React.FC = () => {
                 <label className="text-[9px] uppercase font-bold text-slate-500">GST Number</label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. 27AABCM1234K1Z5"
                   value={vendorGst}
-                  onChange={(e) => setVendorGst(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                  maxLength={15}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase().slice(0, 15);
+                    setVendorGst(val);
+                    if (vendorFormErrors.vendorGst && !getVendorGstError(val)) {
+                      setVendorFieldError('vendorGst');
+                    }
+                  }}
+                  onBlur={() => setVendorFieldError('vendorGst', getVendorGstError(vendorGst))}
+                  className={`w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none font-mono ${vendorFormErrors.vendorGst ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`}
                 />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Address / Delivery HQ</label>
-                <textarea
-                  required
-                  rows={3}
-                  value={vendorAddress}
-                  onChange={(e) => setVendorAddress(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                />
+                {vendorFormErrors.vendorGst && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorGst}</p>
+                )}
               </div>
 
               {vendorModalMode === 'edit' && (

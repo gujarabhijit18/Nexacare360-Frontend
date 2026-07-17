@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,7 +14,8 @@ import {
   ChevronRight,
   RefreshCw,
   AlertTriangle,
-  Filter
+  Filter,
+  Loader2
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -110,6 +111,7 @@ export const AppointmentsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [selectedDateForPopup, setSelectedDateForPopup] = useState<Date | null>(null);
   const [selectedApptDetails, setSelectedApptDetails] = useState<Appointment | null>(null);
+  const [checkedInApptIds, setCheckedInApptIds] = useState<Set<string>>(new Set());
 
   // Form State for Booking
   const [selectedPatientId, setSelectedPatientId] = useState('');
@@ -124,6 +126,13 @@ export const AppointmentsPage: React.FC = () => {
   const [rescheduleDate, setRescheduleDate] = useState('');
   const [rescheduleTime, setRescheduleTime] = useState('');
   const [rescheduleNotes, setRescheduleNotes] = useState('');
+  const [rescheduleDoctorId, setRescheduleDoctorId] = useState('');
+  const [rescheduleAvailableSlots, setRescheduleAvailableSlots] = useState<string[]>([]);
+  const [rescheduleSlotStatus, setRescheduleSlotStatus] = useState<
+    'idle' | 'available' | 'not_available' | 'fully_booked'
+  >('idle');
+  const [rescheduleLoadingSlots, setRescheduleLoadingSlots] = useState(false);
+  const rescheduleAppointmentsRef = useRef<Appointment[]>([]);
 
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
@@ -221,6 +230,39 @@ export const AppointmentsPage: React.FC = () => {
     if (isPm && hr !== 12) hr += 12;
     if (!isPm && hr === 12) hr = 0;
     return hr * 60 + min;
+  };
+
+  const normalizeRescheduleSlot = (timeStr: string): string => {
+    if (!timeStr) return '';
+    const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+    if (!match) return '';
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const modifier = match[4];
+    if (modifier) {
+      if (modifier.toUpperCase() === 'PM' && hours < 12) hours += 12;
+      if (modifier.toUpperCase() === 'AM' && hours === 12) hours = 0;
+    }
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return '';
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  };
+
+  const convertRescheduleSlotTo12h = (timeStr: string): string => {
+    if (!timeStr || typeof timeStr !== 'string') return '';
+    const parts = timeStr.split(':');
+    if (parts.length < 2) return '';
+    let hours = parseInt(parts[0], 10);
+    const minutes = parts[1] ? parseInt(parts[1], 10) : 0;
+    if (isNaN(hours) || isNaN(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return '';
+    const modifier = hours >= 12 ? 'PM' : 'AM';
+    if (hours > 12) hours -= 12;
+    if (hours === 0) hours = 12;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${modifier}`;
+  };
+
+  const formatRescheduleDoctorLabel = (d: any): string => {
+    const name = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+    return d.specialization ? `${name} (${d.specialization})` : name;
   };
 
   // Generate Week Days (Monday to Sunday)
@@ -611,6 +653,16 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
+  const handleCheckIn = (apptId: string) => {
+    if (!selectedApptDetails) return;
+    setCheckedInApptIds((prev) => new Set(prev).add(apptId));
+    setSelectedApptDetails({
+      ...selectedApptDetails,
+      status: 'In-Progress',
+    });
+    showStatus('Patient checked in successfully.', 'success');
+  };
+
   const handleConfirm = async (apptId: string) => {
     try {
       setLoading(true);
@@ -674,8 +726,8 @@ export const AppointmentsPage: React.FC = () => {
   const handleReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApptDetails) return;
-    if (!rescheduleDate || !rescheduleTime) {
-      showStatus('Date and time are required.', 'error');
+    if (!rescheduleDate || !rescheduleTime || !rescheduleDoctorId) {
+      showStatus('Doctor, date, and time slot are required.', 'error');
       return;
     }
     const todayStr = new Date().toISOString().split('T')[0];
@@ -702,7 +754,7 @@ export const AppointmentsPage: React.FC = () => {
       }
 
       // Check Doctor Availability
-      const doctorIdStr = String(selectedApptDetails.doctorId || '');
+      const doctorIdStr = String(rescheduleDoctorId || selectedApptDetails.doctorId || '');
       if (doctorIdStr) {
         const doctorsRes = await listPublicDoctorsApi({ date: rescheduleDate });
         const publicDoctors = Array.isArray(doctorsRes?.data) ? doctorsRes.data : [];
@@ -790,6 +842,9 @@ export const AppointmentsPage: React.FC = () => {
         setRescheduleDate('');
         setRescheduleTime('');
         setRescheduleNotes('');
+        setRescheduleDoctorId('');
+        setRescheduleAvailableSlots([]);
+        setRescheduleSlotStatus('idle');
         fetchAppointmentsData();
         fetchCounts();
         refreshAppointments();
@@ -924,6 +979,120 @@ export const AppointmentsPage: React.FC = () => {
       setSelectedApptDetails(updated);
     }
   }, [enrichedAppointments, selectedApptDetails]);
+
+  useEffect(() => {
+    rescheduleAppointmentsRef.current =
+      enrichedAppointments.length > 0
+        ? enrichedAppointments
+        : (contextAppointments?.length ? contextAppointments : appointmentsList);
+  }, [enrichedAppointments, contextAppointments, appointmentsList]);
+
+  const fetchRescheduleSlots = useCallback(async () => {
+    if (!rescheduleDoctorId || !rescheduleDate) {
+      setRescheduleSlotStatus('idle');
+      setRescheduleAvailableSlots([]);
+      return;
+    }
+
+    const doctorFromDb = dbDoctors.find((d) => String(d.id) === rescheduleDoctorId);
+    if (doctorFromDb?.availability_status === 'on_leave') {
+      setRescheduleSlotStatus('not_available');
+      setRescheduleAvailableSlots([]);
+      return;
+    }
+
+    setRescheduleLoadingSlots(true);
+    setRescheduleSlotStatus('idle');
+    setRescheduleAvailableSlots([]);
+
+    try {
+      const res = await listPublicDoctorsApi({ date: rescheduleDate });
+      const doctors = Array.isArray(res?.data) ? res.data : [];
+      const matched = doctors.find((d: any) => String(d.id) === rescheduleDoctorId);
+
+      if (!matched) {
+        setRescheduleSlotStatus('not_available');
+        setRescheduleAvailableSlots([]);
+        return;
+      }
+
+      let rawSlots: string[] = [];
+      if (Array.isArray(matched.availability_slots)) {
+        const seen = new Set<string>();
+        for (const raw of matched.availability_slots) {
+          const display = convertRescheduleSlotTo12h(String(raw).trim());
+          if (!display) continue;
+          const key = normalizeRescheduleSlot(display);
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          rawSlots.push(display);
+        }
+        rawSlots.sort((a, b) => normalizeRescheduleSlot(a).localeCompare(normalizeRescheduleSlot(b)));
+      }
+
+      if (rawSlots.length === 0) {
+        setRescheduleSlotStatus('not_available');
+        setRescheduleAvailableSlots([]);
+        return;
+      }
+
+      const doctorName = doctorFromDb
+        ? `Dr. ${doctorFromDb.first_name || ''} ${doctorFromDb.last_name || ''}`.trim()
+        : matched.name
+          ? (String(matched.name).toLowerCase().startsWith('dr.')
+            ? matched.name
+            : `Dr. ${matched.name}`)
+          : '';
+
+      const currentApptId = selectedApptDetails?.id;
+      const freeSlots = rawSlots.filter((slot) => {
+        const isBooked = rescheduleAppointmentsRef.current.some((appt) => {
+          if (currentApptId && String(appt.id) === String(currentApptId)) return false;
+          const sameDoctor =
+            String(appt.doctorId) === rescheduleDoctorId ||
+            (doctorName &&
+              appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
+          return (
+            sameDoctor &&
+            appt.date === rescheduleDate &&
+            normalizeRescheduleSlot(appt.time) === normalizeRescheduleSlot(slot) &&
+            appt.status !== 'Cancelled'
+          );
+        });
+        return !isBooked;
+      });
+
+      const todayStr = formatDateString(new Date());
+      const isToday = rescheduleDate === todayStr;
+      const now = new Date();
+      const currentTime24h = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const filteredSlots = isToday
+        ? freeSlots.filter((slot) => normalizeRescheduleSlot(slot) > currentTime24h)
+        : freeSlots;
+
+      if (filteredSlots.length === 0) {
+        setRescheduleSlotStatus('fully_booked');
+        setRescheduleAvailableSlots([]);
+      } else {
+        setRescheduleSlotStatus('available');
+        setRescheduleAvailableSlots(filteredSlots);
+      }
+    } catch {
+      setRescheduleSlotStatus('not_available');
+      setRescheduleAvailableSlots([]);
+    } finally {
+      setRescheduleLoadingSlots(false);
+    }
+  }, [rescheduleDoctorId, rescheduleDate, dbDoctors, selectedApptDetails?.id]);
+
+  const fetchRescheduleSlotsRef = useRef(fetchRescheduleSlots);
+  fetchRescheduleSlotsRef.current = fetchRescheduleSlots;
+
+  useEffect(() => {
+    if (!showRescheduleModal) return;
+    setRescheduleTime('');
+    fetchRescheduleSlotsRef.current();
+  }, [showRescheduleModal, rescheduleDoctorId, rescheduleDate]);
 
   const filteredAppts = useMemo(() => {
     return enrichedAppointments.filter(a => {
@@ -1815,6 +1984,22 @@ export const AppointmentsPage: React.FC = () => {
                   <span className="font-bold text-slate-800">{selectedApptDetails.doctorName}</span>
                 </div>
                 <div>
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Date</span>
+                  <span className="font-bold text-slate-800">
+                    {selectedApptDetails.date
+                      ? (() => {
+                          const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
+                          return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          });
+                        })()
+                      : 'N/A'}
+                  </span>
+                </div>
+                <div>
                   <span className="text-[9px] uppercase font-bold text-slate-400 block">Timing</span>
                   <span className="font-bold font-mono text-slate-800">{selectedApptDetails.time}</span>
                 </div>
@@ -1924,7 +2109,20 @@ export const AppointmentsPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-2 pt-1">
                 {canConfirmVisit &&
                   selectedApptDetails.status === 'Scheduled' &&
-                  selectedApptDetails.date <= formatDateString(new Date()) && (
+                  selectedApptDetails.date <= formatDateString(new Date()) &&
+                  !checkedInApptIds.has(selectedApptDetails.id) && (
+                    <button
+                      onClick={() => handleCheckIn(selectedApptDetails.id)}
+                      className="col-span-2 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                    >
+                      Check In
+                    </button>
+                  )}
+
+                {canConfirmVisit &&
+                  selectedApptDetails.date <= formatDateString(new Date()) &&
+                  (selectedApptDetails.status === 'In-Progress' ||
+                    checkedInApptIds.has(selectedApptDetails.id)) && (
                     <button
                       onClick={() => handleConfirm(selectedApptDetails.id)}
                       className="col-span-2 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
@@ -1937,9 +2135,12 @@ export const AppointmentsPage: React.FC = () => {
                   <>
                     <button
                       onClick={() => {
+                        setRescheduleDoctorId(String(selectedApptDetails.doctorId || ''));
                         setRescheduleDate(selectedApptDetails.date);
-                        setRescheduleTime(selectedApptDetails.time);
+                        setRescheduleTime('');
                         setRescheduleNotes(selectedApptDetails.notes);
+                        setRescheduleAvailableSlots([]);
+                        setRescheduleSlotStatus('idle');
                         setShowRescheduleModal(true);
                       }}
                       className="py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
@@ -2141,26 +2342,81 @@ export const AppointmentsPage: React.FC = () => {
               </h3>
               <form onSubmit={handleReschedule} className="space-y-4">
                 <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor</label>
+                  <select
+                    required
+                    value={rescheduleDoctorId}
+                    onChange={(e) => {
+                      setRescheduleDoctorId(e.target.value);
+                      setRescheduleTime('');
+                    }}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
+                  >
+                    <option value="">Select a doctor</option>
+                    {dbDoctors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {formatRescheduleDoctorLabel(d)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
                   <input
                     type="date"
                     required
                     value={rescheduleDate}
-                    onChange={(e) => setRescheduleDate(e.target.value)}
+                    onChange={(e) => {
+                      setRescheduleDate(e.target.value);
+                      setRescheduleTime('');
+                    }}
                     min={new Date().toISOString().split('T')[0]}
                     className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Time</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. 11:30 AM"
-                    value={rescheduleTime}
-                    onChange={(e) => setRescheduleTime(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900"
-                  />
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Slot</label>
+                  {!rescheduleDoctorId || !rescheduleDate ? (
+                    <p className="text-[10px] text-slate-400 italic">
+                      Select a doctor and date to view available slots.
+                    </p>
+                  ) : rescheduleLoadingSlots ? (
+                    <div className="flex items-center gap-2 py-2">
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                      <span className="text-xs text-slate-500">Loading available slots...</span>
+                    </div>
+                  ) : rescheduleSlotStatus === 'available' ? (
+                    <select
+                      required
+                      value={rescheduleTime}
+                      onChange={(e) => setRescheduleTime(e.target.value)}
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 font-mono"
+                    >
+                      <option value="">Select a time slot</option>
+                      {rescheduleAvailableSlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  ) : rescheduleSlotStatus === 'not_available' ? (
+                    <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+                      This doctor is not available on the selected date.
+                    </p>
+                  ) : rescheduleSlotStatus === 'fully_booked' ? (
+                    <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+                      No appointment slots are available for the selected date.
+                    </p>
+                  ) : null}
+                  {rescheduleSlotStatus !== 'available' && rescheduleDoctorId && rescheduleDate && !rescheduleLoadingSlots && (
+                    <select
+                      disabled
+                      value=""
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-400 cursor-not-allowed mt-1"
+                    >
+                      <option value="">No slots available</option>
+                    </select>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Reschedule Notes</label>
@@ -2175,7 +2431,8 @@ export const AppointmentsPage: React.FC = () => {
                 <div className="flex gap-2">
                   <button
                     type="submit"
-                    className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer"
+                    disabled={loading || rescheduleLoadingSlots || rescheduleSlotStatus !== 'available' || !rescheduleTime}
+                    className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Reschedule
                   </button>
