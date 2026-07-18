@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/sheet';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
-import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi } from '@/api/api';
+import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi, getVendorPaymentByIdApi, updateVendorPaymentApi, deleteVendorPaymentApi, getVendorByIdApi, updateVendorApi, deleteVendorApi } from '@/api/api';
 
 
 interface Expense {
@@ -138,6 +138,14 @@ export const ExpensesPage: React.FC = () => {
     const [loadingPayments, setLoadingPayments] = useState(false);
     const [loadingDetail, setLoadingDetail] = useState(false);
     const [loadingCatDetail, setLoadingCatDetail] = useState(false);
+    const [loadingPaymentDetail, setLoadingPaymentDetail] = useState(false);
+    const [showViewVendorModal, setShowViewVendorModal] = useState(false);
+    const [selectedVendor, setSelectedVendor] = useState<any>(null);
+    const [loadingVendorDetail, setLoadingVendorDetail] = useState(false);
+    const [editingVendor, setEditingVendor] = useState<any>(null);
+    const [loadingEditVendor, setLoadingEditVendor] = useState(false);
+    const [showViewCategoryModal, setShowViewCategoryModal] = useState(false);
+    const [selectedViewCategory, setSelectedViewCategory] = useState<any>(null);
 
     const fetchCategoriesData = useCallback(async (page: number) => {
         setLoadingMetadata(true);
@@ -770,6 +778,27 @@ export const ExpensesPage: React.FC = () => {
         setNewCatDesc('');
     };
 
+    const handleViewCategory = async (cat: ExpenseCategory) => {
+        setSelectedViewCategory(cat);
+        setLoadingCatDetail(true);
+        setShowViewCategoryModal(true);
+        try {
+            const dbId = cat.id.replace('CAT-', '');
+            const res = await getExpenseCategoryByIdApi(dbId);
+            if (res?.success && res?.data) {
+                setSelectedViewCategory({
+                    ...cat,
+                    ...res.data
+                });
+            }
+        } catch (err) {
+            console.error('Failed to load full category details:', err);
+            triggerToast(getApiErrorMessage(err), 'error');
+        } finally {
+            setLoadingCatDetail(false);
+        }
+    };
+
     const handleStartEditCategory = async (cat: ExpenseCategory) => {
         setEditingCategory(cat);
         setNewCatName(cat.name);
@@ -826,13 +855,62 @@ export const ExpensesPage: React.FC = () => {
         }
     };
 
-    const handleAddVendor = async (e: React.FormEvent) => {
+    const handleViewVendor = async (vendor: any) => {
+        setSelectedVendor(vendor);
+        setLoadingVendorDetail(true);
+        setShowViewVendorModal(true);
+        try {
+            const dbId = vendor.dbId || Number(vendor.id.replace('VND-', ''));
+            const res = await getVendorByIdApi(dbId);
+            if (res?.success && res?.data) {
+                setSelectedVendor(res.data);
+            }
+        } catch (err) {
+            console.error('Failed to load full vendor details:', err);
+            triggerToast(getApiErrorMessage(err), 'error');
+        } finally {
+            setLoadingVendorDetail(false);
+        }
+    };
+
+    const handleStartEditVendor = async (vendor: any) => {
+        setEditingVendor(vendor);
+        setNewVenName(vendor.name || '');
+        setNewVenContactPerson('');
+        setNewVenPhone('');
+        setNewVenEmail('');
+        setNewVenAddress('');
+        setNewVenGst('');
+        setNewVenServiceType('');
+        setShowVendorModal(true);
+        setLoadingEditVendor(true);
+        try {
+            const dbId = vendor.dbId || Number(vendor.id.replace('VND-', ''));
+            const res = await getVendorByIdApi(dbId);
+            if (res?.success && res?.data) {
+                setNewVenName(res.data.name || '');
+                setNewVenContactPerson(res.data.contact_person || '');
+                setNewVenPhone(res.data.phone || '');
+                setNewVenEmail(res.data.email || '');
+                setNewVenAddress(res.data.address || '');
+                setNewVenGst(res.data.gst_number || '');
+                setNewVenServiceType(res.data.service_type || '');
+            }
+        } catch (err) {
+            console.error('Failed to load full vendor details:', err);
+            triggerToast(getApiErrorMessage(err), 'error');
+        } finally {
+            setLoadingEditVendor(false);
+        }
+    };
+
+    const handleSaveVendor = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newVenName) return;
 
         setSubmittingVendor(true);
         try {
-            const res = await createExpenseVendorApi({
+            const payload = {
                 name: newVenName,
                 vendor_type: 'expenses',
                 contact_person: newVenContactPerson,
@@ -840,44 +918,75 @@ export const ExpensesPage: React.FC = () => {
                 email: newVenEmail,
                 address: newVenAddress,
                 gst_number: newVenGst,
-                service_type: newVenServiceType
-            });
+                service_type: newVenServiceType,
+                is_active: true
+            };
 
-            if (res?.success && res?.data) {
-                const created = res.data;
-                const newVendor: Vendor = {
-                    id: `VND-${created.id}`,
-                    dbId: created.id,
-                    name: created.name,
-                    contact: created.email || created.phone || '—',
-                    status: created.is_active === false ? 'Inactive' : 'Active',
-                    totalPaid: 0
-                };
-
-                setVendors(prev => [...prev, newVendor]);
-                triggerToast('Vendor created successfully', 'success');
-
-                setNewVenName('');
-                setNewVenContactPerson('');
-                setNewVenPhone('');
-                setNewVenEmail('');
-                setNewVenAddress('');
-                setNewVenGst('');
-                setNewVenServiceType('');
-                setShowVendorModal(false);
+            if (editingVendor) {
+                const dbId = editingVendor.dbId || Number(editingVendor.id.replace('VND-', ''));
+                const res = await updateVendorApi(dbId, payload);
+                if (res?.success && res?.data) {
+                    const updated = res.data;
+                    setVendors(prev => prev.map(v => v.id === editingVendor.id ? {
+                        ...v,
+                        name: updated.name,
+                        contact: updated.email || updated.phone || '—',
+                        status: updated.is_active === false ? 'Inactive' : 'Active'
+                    } : v));
+                    triggerToast('Vendor updated successfully', 'success');
+                    handleCloseVendorModal();
+                } else {
+                    triggerToast('Failed to update vendor. Please try again.', 'error');
+                }
             } else {
-                triggerToast('Failed to create vendor. Please try again.', 'error');
+                const res = await createExpenseVendorApi(payload);
+                if (res?.success && res?.data) {
+                    const created = res.data;
+                    const newVendor: Vendor = {
+                        id: `VND-${created.id}`,
+                        dbId: created.id,
+                        name: created.name,
+                        contact: created.email || created.phone || '—',
+                        status: created.is_active === false ? 'Inactive' : 'Active',
+                        totalPaid: 0
+                    };
+
+                    setVendors(prev => [...prev, newVendor]);
+                    triggerToast('Vendor created successfully', 'success');
+                    handleCloseVendorModal();
+                } else {
+                    triggerToast('Failed to create vendor. Please try again.', 'error');
+                }
             }
+
         } catch (err) {
-            console.error('Failed to create vendor:', err);
+            console.error('Failed to save vendor:', err);
             triggerToast(getApiErrorMessage(err), 'error');
         } finally {
             setSubmittingVendor(false);
         }
     };
 
+    const handleDeleteVendor = async (vendor: any) => {
+        if (!window.confirm("Are you sure you want to delete this vendor?")) return;
+        try {
+            const dbId = vendor.dbId || Number(vendor.id.replace('VND-', ''));
+            const res = await deleteVendorApi(dbId);
+            if (res?.success) {
+                setVendors(prev => prev.filter(v => v.id !== vendor.id));
+                triggerToast('Vendor deleted successfully', 'success');
+            } else {
+                triggerToast('Failed to delete vendor. Please try again.', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to delete vendor:', err);
+            triggerToast(getApiErrorMessage(err), 'error');
+        }
+    };
+
     const handleCloseVendorModal = () => {
         setShowVendorModal(false);
+        setEditingVendor(null);
         setNewVenName('');
         setNewVenContactPerson('');
         setNewVenPhone('');
@@ -909,19 +1018,43 @@ export const ExpensesPage: React.FC = () => {
         const expenseId = expObj ? Number(expObj.id.replace('EXP-', '')) : 0;
 
         if (editingPayment) {
-            setVendorPayments(prev => prev.map(p => p.id === editingPayment.id ? {
-                ...p,
-                amount: Number(paymentAmount),
-                vendor: paymentVendor,
-                date: paymentDate,
-                status: paymentStatus
-            } : p));
-            triggerToast('Vendor payment updated successfully', 'success');
-            setShowPaymentModal(false);
-            setEditingPayment(null);
-            setPaymentAmount('');
-            setPaymentVendor('');
-            setPaymentExpenseId('');
+            setSubmittingPayment(true);
+            try {
+                const dbId = editingPayment.id.replace('VPM-', '');
+                const res = await updateVendorPaymentApi(dbId, {
+                    vendor_id: vendorId,
+                    expense_id: expenseId,
+                    amount: Number(paymentAmount),
+                    payment_method: paymentMethod,
+                    payment_date: paymentDate,
+                    status: paymentStatus
+                });
+
+                if (res?.success && res?.data) {
+                    const updated = res.data;
+                    setVendorPayments(prev => prev.map(p => p.id === editingPayment.id ? {
+                        ...p,
+                        amount: Number(updated.amount),
+                        vendor: paymentVendor,
+                        date: updated.payment_date?.split('T')[0] || updated.payment_date || '—',
+                        status: paymentStatus
+                    } : p));
+                    
+                    triggerToast('Vendor payment updated successfully', 'success');
+                    setShowPaymentModal(false);
+                    setEditingPayment(null);
+                    setPaymentAmount('');
+                    setPaymentVendor('');
+                    setPaymentExpenseId('');
+                } else {
+                    triggerToast('Failed to update vendor payment. Please try again.', 'error');
+                }
+            } catch (err) {
+                console.error('Failed to update vendor payment:', err);
+                triggerToast(getApiErrorMessage(err), 'error');
+            } finally {
+                setSubmittingPayment(false);
+            }
         } else {
             setSubmittingPayment(true);
             try {
@@ -965,23 +1098,72 @@ export const ExpensesPage: React.FC = () => {
         }
     };
 
-    const handleViewPayment = (pay: any) => {
+    const handleViewPayment = async (pay: any) => {
         setSelectedPayment(pay);
-        triggerToast('Viewing vendor payment details', 'success');
+        setLoadingPaymentDetail(true);
+        try {
+            const dbId = pay.id.replace('VPM-', '');
+            const res = await getVendorPaymentByIdApi(dbId);
+            if (res?.success && res?.data) {
+                const p = res.data;
+                const vendorObj = vendors.find((v: any) => v.dbId === p.vendor_id || Number(v.id.replace('VND-', '')) === p.vendor_id);
+                setSelectedPayment({
+                    id: `VPM-${p.id}`,
+                    vendor: vendorObj ? vendorObj.name : (pay.vendor || `Vendor #${p.vendor_id}`),
+                    amount: Number(p.amount),
+                    date: p.payment_date?.split('T')[0] || p.payment_date || '—',
+                    status: 'Paid',
+                    paymentMethod: p.payment_method || '—',
+                    expenseRef: p.expense_id ? `EXP-${p.expense_id}` : '—',
+                    createdAt: p.created_at?.replace('T', ' ').substring(0, 19) || '—'
+                });
+            }
+        } catch (err) {
+            console.error('Failed to load vendor payment details:', err);
+            triggerToast(getApiErrorMessage(err), 'error');
+        } finally {
+            setLoadingPaymentDetail(false);
+        }
     };
 
-    const handleStartEditPayment = (pay: any) => {
+    const handleStartEditPayment = async (pay: any) => {
         setEditingPayment(pay);
         setPaymentAmount(String(pay.amount));
         setPaymentVendor(pay.vendor);
         setPaymentDate(pay.date);
         setPaymentStatus(pay.status);
         setShowPaymentModal(true);
+
+        try {
+            const dbId = pay.id.replace('VPM-', '');
+            const res = await getVendorPaymentByIdApi(dbId);
+            if (res?.success && res?.data) {
+                if (res.data.expense_id) {
+                    setPaymentExpenseId(`EXP-${res.data.expense_id}`);
+                }
+                if (res.data.payment_method) {
+                    setPaymentMethod(res.data.payment_method);
+                }
+            }
+        } catch (err) {
+            console.error('Failed to load full payment details for editing:', err);
+        }
     };
 
-    const handleCancelPayment = (id: string) => {
-        setVendorPayments(prev => prev.map(p => p.id === id ? { ...p, status: 'Cancelled' } : p));
-        triggerToast('Vendor payment cancelled successfully', 'success');
+    const handleDeletePayment = async (id: string) => {
+        try {
+            const dbId = id.replace('VPM-', '');
+            const res = await deleteVendorPaymentApi(dbId);
+            if (res?.success) {
+                setVendorPayments(prev => prev.filter(p => p.id !== id));
+                triggerToast('Vendor payment deleted successfully', 'success');
+            } else {
+                triggerToast('Failed to delete vendor payment', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to delete vendor payment:', err);
+            triggerToast(getApiErrorMessage(err), 'error');
+        }
     };
 
     return (
@@ -1189,6 +1371,12 @@ export const ExpensesPage: React.FC = () => {
                                             </div>
                                             <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
                                                 <button
+                                                    onClick={() => handleViewCategory(cat)}
+                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all cursor-pointer"
+                                                >
+                                                    View
+                                                </button>
+                                                <button
                                                     onClick={() => handleStartEditCategory(cat)}
                                                     className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
                                                 >
@@ -1271,9 +1459,34 @@ export const ExpensesPage: React.FC = () => {
                                             {vendor.status}
                                         </span>
                                     </div>
-                                    <div className="pt-3 border-t border-slate-100 flex justify-between items-end">
-                                        <span className="text-[10px] font-bold text-slate-500 uppercase">Total Paid</span>
-                                        <span className="font-mono text-emerald-600 font-bold">{formatCurrency(vendor.totalPaid)}</span>
+                                    <div className="pt-3 border-t border-slate-100 flex justify-between items-center gap-2">
+                                        <div className="flex gap-1">
+                                            <button
+                                                onClick={() => handleViewVendor(vendor)}
+                                                className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                title="View Details"
+                                            >
+                                                <Eye size={13} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleStartEditVendor(vendor)}
+                                                className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                title="Edit Vendor"
+                                            >
+                                                <Edit size={13} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteVendor(vendor)}
+                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                title="Delete Vendor"
+                                            >
+                                                <Trash2 size={13} />
+                                            </button>
+                                        </div>
+                                        <div className="flex flex-col items-end">
+                                            <span className="text-[10px] font-bold text-slate-500 uppercase leading-none mb-1">Total Paid</span>
+                                            <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid)}</span>
+                                        </div>
                                     </div>
                                 </div>
                             ))}
@@ -1331,40 +1544,39 @@ export const ExpensesPage: React.FC = () => {
                                                                     >
                                                                         <Eye size={13} />
                                                                     </button>
-                                                                    {pay.status === 'Pending' ? (
-                                                                        <>
-                                                                            <button
-                                                                                onClick={() => handleStartEditPayment(pay)}
-                                                                                className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                                                title="Edit"
-                                                                            >
-                                                                                <Edit size={13} />
-                                                                            </button>
-                                                                            <button
-                                                                                onClick={() => handleCancelPayment(pay.id)}
-                                                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                                title="Cancel"
-                                                                            >
-                                                                                <Ban size={13} />
-                                                                            </button>
-                                                                        </>
+                                                                    {pay.status === 'Pending' || pay.status === 'Paid' ? (
+                                                                        <button
+                                                                            onClick={() => handleStartEditPayment(pay)}
+                                                                            className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                            title="Edit"
+                                                                        >
+                                                                            <Edit size={13} />
+                                                                        </button>
                                                                     ) : (
-                                                                        <>
-                                                                            <button
-                                                                                className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
-                                                                                title="Edit not allowed for Paid/Cancelled payments"
-                                                                                disabled
-                                                                            >
-                                                                                <Edit size={13} />
-                                                                            </button>
-                                                                            <button
-                                                                                className="p-1.5 rounded-lg bg-slate-50 text-slate-355 inline-flex cursor-not-allowed"
-                                                                                title="Cancel/Delete not allowed for Paid/Cancelled payments"
-                                                                                disabled
-                                                                            >
-                                                                                <Ban size={13} />
-                                                                            </button>
-                                                                        </>
+                                                                        <button
+                                                                            className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
+                                                                            title="Edit not allowed for Cancelled payments"
+                                                                            disabled
+                                                                        >
+                                                                            <Edit size={13} />
+                                                                        </button>
+                                                                    )}
+                                                                    {pay.status === 'Pending' ? (
+                                                                        <button
+                                                                            onClick={() => handleDeletePayment(pay.id)}
+                                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                            title="Delete"
+                                                                        >
+                                                                            <Trash2 size={13} />
+                                                                        </button>
+                                                                    ) : (
+                                                                        <button
+                                                                            className="p-1.5 rounded-lg bg-slate-50 text-slate-355 inline-flex cursor-not-allowed"
+                                                                            title="Delete not allowed for Paid/Cancelled payments"
+                                                                            disabled
+                                                                        >
+                                                                            <Trash2 size={13} />
+                                                                        </button>
                                                                     )}
                                                                 </div>
                                                             </td>
@@ -1596,16 +1808,124 @@ export const ExpensesPage: React.FC = () => {
                 </SheetContent>
             </Sheet>
 
-            <Sheet open={showVendorModal} onOpenChange={(open) => { if (!open) handleCloseVendorModal(); }}>
+            <Sheet open={showViewCategoryModal} onOpenChange={(open) => { if (!open) setShowViewCategoryModal(false); }}>
                 <SheetContent>
                     <SheetHeader>
                         <SheetTitle>
-                            Add Vendor
+                            View Category
                         </SheetTitle>
                         <SheetCloseButton />
                     </SheetHeader>
                     <SheetBody>
-                        <form onSubmit={handleAddVendor} className="space-y-4">
+                        {loadingCatDetail ? (
+                            <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+                                <p className="text-xs text-slate-500 font-medium">Loading details...</p>
+                            </div>
+                        ) : selectedViewCategory ? (
+                            <div className="space-y-5">
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
+                                    <h4 className="text-lg font-bold text-slate-900">{selectedViewCategory.name}</h4>
+                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedViewCategory.is_active ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                        {selectedViewCategory.is_active ? 'Active' : 'Inactive'}
+                                    </span>
+                                </div>
+                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Description</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedViewCategory.description || '—'}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Created At</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedViewCategory.created_at ? new Date(selectedViewCategory.created_at).toLocaleString() : '—'}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Updated At</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedViewCategory.updated_at ? new Date(selectedViewCategory.updated_at).toLocaleString() : '—'}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : null}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            <Sheet open={showViewVendorModal} onOpenChange={(open) => { if (!open) setShowViewVendorModal(false); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            View Vendor
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        {loadingVendorDetail ? (
+                            <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+                                <p className="text-xs text-slate-500 font-medium">Loading details...</p>
+                            </div>
+                        ) : selectedVendor ? (
+                            <div className="space-y-5">
+                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
+                                    <h4 className="text-lg font-bold text-slate-900">{selectedVendor.name}</h4>
+                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedVendor.is_active ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                        {selectedVendor.is_active ? 'Active' : 'Inactive'}
+                                    </span>
+                                </div>
+                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Vendor Type</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right capitalize">{selectedVendor.vendor_type}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Contact Person</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.contact_person}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Phone</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.phone}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Email</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right break-all">{selectedVendor.email}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Address</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.address}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">GST Number</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.gst_number}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Service Type</span>
+                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.service_type}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Created At</span>
+                                        <span className="text-xs font-mono font-medium text-slate-900 text-right">{selectedVendor.created_at}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <span className="text-xs font-bold text-slate-400">Updated At</span>
+                                        <span className="text-xs font-mono font-medium text-slate-900 text-right">{selectedVendor.updated_at}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : null}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            <Sheet open={showVendorModal} onOpenChange={(open) => { if (!open) handleCloseVendorModal(); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle>
+                            {editingVendor ? 'Edit Vendor' : 'Add Vendor'}
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody>
+                        <form onSubmit={handleSaveVendor} className="space-y-4">
                             <div className="space-y-1">
                                 <label className="text-[9px] uppercase font-bold text-slate-400">Vendor Name</label>
                                 <input type="text" required value={newVenName} onChange={e => setNewVenName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
@@ -1654,13 +1974,13 @@ export const ExpensesPage: React.FC = () => {
                                     disabled={submittingVendor}
                                     className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-xs hover:bg-indigo-700 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 >
-                                    {submittingVendor ? (
+                                    {submittingVendor || loadingEditVendor ? (
                                         <>
                                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                             Saving...
                                         </>
                                     ) : (
-                                        'Add Vendor'
+                                        editingVendor ? 'Save Changes' : 'Add Vendor'
                                     )}
                                 </button>
                             </div>
@@ -1674,12 +1994,20 @@ export const ExpensesPage: React.FC = () => {
                     <SheetHeader>
                         <SheetTitle>
                             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono block">Payment Details</span>
-                            <span>{selectedPayment?.id}</span>
+                            <span className="flex items-center gap-2">
+                                {selectedPayment?.id}
+                                {loadingPaymentDetail && <Loader2 className="animate-spin text-indigo-600 h-4.5 w-4.5" />}
+                            </span>
                         </SheetTitle>
                         <SheetCloseButton />
                     </SheetHeader>
                     <SheetBody>
-                        {selectedPayment ? (
+                        {loadingPaymentDetail ? (
+                            <div className="flex flex-col items-center justify-center py-12 space-y-3">
+                                <Loader2 className="h-8 w-8 animate-spin text-indigo-600" />
+                                <p className="text-xs text-slate-500 font-medium">Loading details...</p>
+                            </div>
+                        ) : selectedPayment ? (
                             <div className="space-y-5">
                                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
                                     <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
@@ -1700,6 +2028,24 @@ export const ExpensesPage: React.FC = () => {
                                         <span className="text-xs font-bold text-slate-400">Vendor</span>
                                         <span className="text-xs font-medium text-slate-900">{selectedPayment.vendor}</span>
                                     </div>
+                                    {selectedPayment.paymentMethod && (
+                                        <div className="flex justify-between">
+                                            <span className="text-xs font-bold text-slate-400">Payment Method</span>
+                                            <span className="text-xs font-medium text-slate-900">{selectedPayment.paymentMethod}</span>
+                                        </div>
+                                    )}
+                                    {selectedPayment.expenseRef && (
+                                        <div className="flex justify-between">
+                                            <span className="text-xs font-bold text-slate-400">Expense Ref</span>
+                                            <span className="text-xs font-mono font-medium text-slate-900">{selectedPayment.expenseRef}</span>
+                                        </div>
+                                    )}
+                                    {selectedPayment.createdAt && (
+                                        <div className="flex justify-between">
+                                            <span className="text-xs font-bold text-slate-400">Created At</span>
+                                            <span className="text-xs font-mono font-medium text-slate-900">{selectedPayment.createdAt}</span>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         ) : null}
@@ -1771,13 +2117,15 @@ export const ExpensesPage: React.FC = () => {
                                     </select>
                                 </div>
                             </div>
-                            <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
-                                <select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value as 'Pending' | 'Paid')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
-                                    <option value="Pending">Pending</option>
-                                    <option value="Paid">Paid</option>
-                                </select>
-                            </div>
+                            {!editingPayment && (
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
+                                    <select value={paymentStatus} onChange={e => setPaymentStatus(e.target.value as 'Pending' | 'Paid')} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                        <option value="Pending">Pending</option>
+                                        <option value="Paid">Paid</option>
+                                    </select>
+                                </div>
+                            )}
                             <div className="pt-2 flex gap-3">
                                 <button type="button" onClick={() => setShowPaymentModal(false)} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
                                 <button

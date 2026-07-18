@@ -1961,6 +1961,19 @@ export declare const listVendorPaymentsApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedVendorPayments>>;
 
+export declare const getVendorPaymentByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const updateVendorPaymentApi: (
+  id: number | string,
+  payload: any
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const deleteVendorPaymentApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export interface CreateExpenseCategoryPayload {
   name: string;
   description: string;

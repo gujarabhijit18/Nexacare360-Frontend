@@ -1178,6 +1178,15 @@ export const listExpensesApi = async (params = {}) =>
 export const listVendorPaymentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/expenses/vendor-payments", { params }));
 
+export const getVendorPaymentByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/vendor-payments/${id}`));
+
+export const updateVendorPaymentApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/vendor-payments/${id}`, payload));
+
+export const deleteVendorPaymentApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/vendor-payments/${id}`));
+
 export const createExpenseCategoryApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses/categories", payload));
 

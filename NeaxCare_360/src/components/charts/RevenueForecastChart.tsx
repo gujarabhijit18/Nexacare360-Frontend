@@ -24,7 +24,7 @@ export function RevenueForecastChart() {
           { dataKey: 'predicted', name: 'Predicted', color: theme.colors.predicted },
         ]}
         variant="dark"
-        yTickFormatter={(v) => `$${v / 1000}k`}
+        yTickFormatter={(v) => `₹${v / 1000}k`}
       />
     </ChartCardShell>
   );

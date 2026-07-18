@@ -207,7 +207,7 @@ export function LabReportsPage() {
           doctor_id: item.doctor_id,
           doctor_name: item.doctor_name || (item.doctor_id ? `Doctor #${item.doctor_id}` : null),
           lab_test_id: item.lab_test_id,
-          lab_test_name: item.lab_test?.test_name || `Lab Test #${item.lab_test_id}`,
+          lab_test_name: item.lab_test?.test_name || `Lab Report #${item.lab_test_id}`,
           appointment_id: item.appointment_id,
           status: item.status as any,
           priority: item.priority as any,
@@ -278,7 +278,7 @@ export function LabReportsPage() {
 
 
 
-  // Auto-select logged-in doctor for Order Lab Test modal
+  // Auto-select logged-in doctor for Order Lab Report modal
   useEffect(() => {
     if (currentUser?.role === 'doctor' && loggedInDoctor && showOrderModal && orderModalMode === 'create') {
       setOrderDoctorId(String(loggedInDoctor.id));
@@ -331,7 +331,7 @@ export function LabReportsPage() {
             doctor_id: item.doctor_id,
             doctor_name: item.doctor_id ? (doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : item.doctor_name || `Doctor #${item.doctor_id}`) : null,
             lab_test_id: item.lab_test_id,
-            lab_test_name: item.lab_test?.test_name || `Lab Test #${item.lab_test_id}`,
+            lab_test_name: item.lab_test?.test_name || `Lab Report #${item.lab_test_id}`,
             appointment_id: item.appointment_id,
             status: item.status as any,
             priority: item.priority as any,
@@ -609,7 +609,7 @@ export function LabReportsPage() {
 
     const errors: Record<string, string> = {};
     if (!orderPatientId) errors.patient = 'Patient is required';
-    if (!orderLabTestId) errors.labTest = 'Lab test is required';
+    if (!orderLabTestId) errors.labTest = 'Lab report is required';
     if (!orderDoctorId) errors.doctor = 'Referring doctor is required';
     if (!orderAppointmentId) errors.appointment = 'Appointment is required';
 
@@ -645,7 +645,7 @@ export function LabReportsPage() {
             doctor_id: item.doctor_id,
             doctor_name: item.doctor_id ? (doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : item.doctor_name || `Doctor #${item.doctor_id}`) : null,
             lab_test_id: item.lab_test_id,
-            lab_test_name: item.lab_test?.test_name || `Lab Test #${item.lab_test_id}`,
+            lab_test_name: item.lab_test?.test_name || `Lab Report #${item.lab_test_id}`,
             appointment_id: item.appointment_id,
             status: item.status as any,
             priority: item.priority as any,
@@ -668,9 +668,9 @@ export function LabReportsPage() {
           };
           setOrders(prev => prev.map(o => o.id === editingOrder.id ? updatedOrder : o));
           setShowOrderModal(false);
-          showToast(res.message || 'Lab test order updated successfully', 'success');
+          showToast(res.message || 'Lab report order updated successfully', 'success');
         } else {
-          showToast(res?.message || 'Failed to update lab test order', 'error');
+          showToast(res?.message || 'Failed to update lab report order', 'error');
         }
       } else {
         const payload: any = {
@@ -702,7 +702,7 @@ export function LabReportsPage() {
             doctor_id: item.doctor_id,
             doctor_name: item.doctor_id ? (doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : item.doctor_name || `Doctor #${item.doctor_id}`) : null,
             lab_test_id: item.lab_test_id,
-            lab_test_name: item.lab_test?.test_name || `Lab Test #${item.lab_test_id}`,
+            lab_test_name: item.lab_test?.test_name || `Lab Report #${item.lab_test_id}`,
             appointment_id: item.appointment_id,
             status: item.status as any,
             priority: item.priority as any,
@@ -712,9 +712,9 @@ export function LabReportsPage() {
           };
           setOrders(prev => [newOrder, ...prev]);
           setShowOrderModal(false);
-          showToast(res.message || 'Lab test ordered successfully', 'success');
+          showToast(res.message || 'Lab report ordered successfully', 'success');
         } else {
-          showToast(res?.message || 'Failed to order lab test', 'error');
+          showToast(res?.message || 'Failed to order lab report', 'error');
         }
       }
     } catch (err) {
@@ -878,11 +878,11 @@ export function LabReportsPage() {
       const res = await updateLabTestApi(test.id, { is_active: newStatus });
       if (res?.success && res?.data) {
         setTests((prev) => prev.map((t) => t.id === test.id ? res.data! : t));
-        showToast(`Lab test ${newStatus ? 'activated' : 'deactivated'} successfully.`, 'success');
+        showToast(`Lab report ${newStatus ? 'activated' : 'deactivated'} successfully.`, 'success');
       } else {
         // Optimistic local update on partial success
         setTests((prev) => prev.map((t) => t.id === test.id ? { ...t, is_active: newStatus } : t));
-        showToast(`Lab test ${newStatus ? 'activated' : 'deactivated'}.`, 'success');
+        showToast(`Lab report ${newStatus ? 'activated' : 'deactivated'}.`, 'success');
       }
     } catch (err) {
       showToast(getApiErrorMessage(err) || 'Failed to update status.', 'error');
@@ -944,7 +944,7 @@ export function LabReportsPage() {
         if (res?.success && res?.data) {
           setTests((prev) => prev.map((t) => (t.id === editTest.id ? res.data! : t)));
           setShowEditModal(false);
-          showToast('Lab test updated successfully.', 'success');
+          showToast('Lab report updated successfully.', 'success');
         } else {
           // Fallback update local state if res success is not true
           const updated: LabTest = {
@@ -955,14 +955,14 @@ export function LabReportsPage() {
           };
           setTests((prev) => prev.map((t) => (t.id === editTest.id ? updated : t)));
           setShowEditModal(false);
-          showToast('Lab test updated locally.', 'success');
+          showToast('Lab report updated locally.', 'success');
         }
       } else {
         const res = await createLabTestApi(payload);
         if (res?.success && res?.data) {
           setTests((prev) => [res.data!, ...prev]);
           setShowEditModal(false);
-          showToast('Lab test created successfully.', 'success');
+          showToast('Lab report created successfully.', 'success');
         } else {
           // Fallback create local state if res success is not true
           const newTest: LabTest = {
@@ -975,7 +975,7 @@ export function LabReportsPage() {
           };
           setTests((prev) => [newTest, ...prev]);
           setShowEditModal(false);
-          showToast('Lab test created locally.', 'success');
+          showToast('Lab report created locally.', 'success');
         }
       }
     } catch (err) {
@@ -1022,7 +1022,7 @@ export function LabReportsPage() {
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
           >
             <Plus size={16} />
-            Create Lab Test
+            Create Lab Report
           </Button>
         ) : (
           <Button
@@ -1030,7 +1030,7 @@ export function LabReportsPage() {
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
           >
             <Plus size={16} />
-            Order Lab Test
+            Order Lab Report
           </Button>
         )}
       </div>
@@ -1053,7 +1053,7 @@ export function LabReportsPage() {
             : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
         >
-          Order Lab Test
+          Order Lab Report
         </button>
       </div>
 
@@ -1200,7 +1200,7 @@ export function LabReportsPage() {
             {!loading && tests.length === 0 && (
               <div className="p-8 text-center text-slate-500">
                 <FlaskConical className="mx-auto mb-2 text-slate-300" size={32} />
-                <p className="text-sm font-semibold">No lab tests found</p>
+                <p className="text-sm font-semibold">No lab reports found</p>
                 <p className="text-xs mt-1">Try adapting your search parameters.</p>
               </div>
             )}
@@ -1220,7 +1220,7 @@ export function LabReportsPage() {
         </>
       ) : (
         <>
-          {/* Order Lab Test Sub-module view */}
+          {/* Order Lab Report Sub-module view */}
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
             {loadingLists && (
               <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">
@@ -1253,7 +1253,7 @@ export function LabReportsPage() {
                 },
                 {
                   key: 'lab_test_name',
-                  label: 'Lab Test',
+                  label: 'Lab Report',
                   render: (row: TestOrder) => (
                     <span className="font-medium text-slate-700">
                       {row.lab_test_name}
@@ -1370,8 +1370,8 @@ export function LabReportsPage() {
             {orders.length === 0 && (
               <div className="p-8 text-center text-slate-500">
                 <ClipboardList className="mx-auto mb-2 text-slate-300" size={32} />
-                <p className="text-sm font-semibold">No lab test orders placed yet</p>
-                <p className="text-xs mt-1">Click 'Order Lab Test' to request a new diagnostic test.</p>
+                <p className="text-sm font-semibold">No lab report orders placed yet</p>
+                <p className="text-xs mt-1">Click 'Order Lab Report' to request a new diagnostic test.</p>
               </div>
             )}
           </div>
@@ -1434,7 +1434,7 @@ export function LabReportsPage() {
                 <div className="space-y-3 p-3.5 bg-slate-50/50 dark:bg-black/10 rounded-xl border border-slate-100 dark:border-white/5">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Lab Test</span>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Lab Report</span>
                       <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.lab_test_name}</span>
                     </div>
                     <div>
@@ -1475,7 +1475,7 @@ export function LabReportsPage() {
 
                 {selectedOrder.lab_test && (
                   <div className="space-y-2 border-t border-slate-100 dark:border-white/5 pt-3">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Lab Test Template Details</span>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Lab Report Template Details</span>
                     <div className="grid grid-cols-2 gap-3 bg-slate-50/50 dark:bg-black/10 p-3.5 rounded-xl border border-slate-100 dark:border-white/5">
                       <div>
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Test Code</span>
@@ -1539,8 +1539,8 @@ export function LabReportsPage() {
       {/* Delete Order Confirmation Dialog */}
       <ConfirmDeleteDialog
         open={deleteOrderConfirm !== null}
-        title="Delete Lab Test Order"
-        description="Are you sure you want to delete this lab test order? This action cannot be undone."
+        title="Delete Lab Report Order"
+        description="Are you sure you want to delete this lab report order? This action cannot be undone."
         itemLabel={deleteOrderConfirm?.order_number}
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -1548,14 +1548,14 @@ export function LabReportsPage() {
         onCancel={() => setDeleteOrderConfirm(null)}
       />
 
-      {/* View Test Details Sheet */}
+      {/* View Report Details Sheet */}
       <Sheet open={showViewModal && !!selectedTest} onOpenChange={(open) => { if (!open) setShowViewModal(false); }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
               <span className="flex items-center gap-2">
                 <FlaskConical className="text-cyan-600 dark:text-cyan-400" />
-                Lab Test Details
+                Lab Report Details
                 {loadingDetail && <Loader2 className="animate-spin text-cyan-600 h-4 w-4" />}
               </span>
             </SheetTitle>
@@ -1628,7 +1628,7 @@ export function LabReportsPage() {
                 <div className="space-y-1 border-t border-slate-100 dark:border-white/5 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Description</span>
                   <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-350 whitespace-pre-line bg-slate-50 dark:bg-black/20 p-3 rounded-lg border border-slate-100 dark:border-white/5">
-                    {selectedTest.description || 'No description available for this test.'}
+                    {selectedTest.description || 'No description available for this report.'}
                   </p>
                 </div>
 
@@ -1646,7 +1646,7 @@ export function LabReportsPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Edit/Create Test Sheet */}
+      {/* Edit/Create Report Sheet */}
       <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
         <SheetContent>
           <SheetHeader>
@@ -1657,7 +1657,7 @@ export function LabReportsPage() {
                 ) : (
                   <Plus className="text-cyan-600 dark:text-cyan-400" size={20} />
                 )}
-                {editTest ? 'Edit Lab Test' : 'Create Lab Test'}
+                {editTest ? 'Edit Lab Report' : 'Create Lab Report'}
               </span>
             </SheetTitle>
             <SheetCloseButton />
@@ -1848,7 +1848,7 @@ export function LabReportsPage() {
                         Saving...
                       </>
                     ) : (
-                      editTest ? 'Save Changes' : 'Create Test'
+                      editTest ? 'Save Changes' : 'Create Report'
                     )}
                   </Button>
                 </div>
@@ -1860,8 +1860,8 @@ export function LabReportsPage() {
       {/* Delete Confirmation Dialog */}
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
-        title="Delete Lab Test Template"
-        description="Are you sure you want to delete this lab test template? This will permanently remove the test specification from the list."
+        title="Delete Lab Report Template"
+        description="Are you sure you want to delete this lab report template? This will permanently remove the report specification from the list."
         itemLabel={deleteConfirm?.label}
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -1869,14 +1869,14 @@ export function LabReportsPage() {
         onCancel={() => setDeleteConfirm(null)}
       />
 
-      {/* Order Test Form Sheet */}
+      {/* Order Report Form Sheet */}
       <Sheet open={showOrderModal} onOpenChange={(open) => { if (!open) setShowOrderModal(false); }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
               <span className="flex items-center gap-2">
                 <ClipboardList className="text-cyan-600 dark:text-cyan-400" />
-                {orderModalMode === 'edit' ? 'Edit Lab Test Order' : 'Order Lab Test'}
+                {orderModalMode === 'edit' ? 'Edit Lab Report Order' : 'Order Lab Report'}
               </span>
             </SheetTitle>
             <SheetCloseButton />
@@ -1911,7 +1911,7 @@ export function LabReportsPage() {
 
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
-                    Select Lab Test <span className="text-rose-600">*</span>
+                    Select Lab Report <span className="text-rose-600">*</span>
                   </label>
                   <select
                     value={orderLabTestId}
@@ -1920,7 +1920,7 @@ export function LabReportsPage() {
                       }`}
                     required
                   >
-                    <option value="">Choose Lab Test</option>
+                    <option value="">Choose Lab Report</option>
                     {tests.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.test_name} ({t.category})
@@ -2034,7 +2034,7 @@ export function LabReportsPage() {
                         {orderModalMode === 'edit' ? 'Saving...' : 'Ordering...'}
                       </>
                     ) : (
-                      orderModalMode === 'edit' ? 'Save Changes' : 'Order Test'
+                      orderModalMode === 'edit' ? 'Save Changes' : 'Order Report'
                     )}
                   </Button>
                 </div>
