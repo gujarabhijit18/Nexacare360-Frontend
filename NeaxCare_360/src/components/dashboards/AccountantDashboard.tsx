@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { DollarSign, CreditCard, FileCheck, TrendingUp, RefreshCw, Loader2 } from 'lucide-react';
+import { DollarSign, CreditCard, TrendingUp, Loader2, Coins } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { KpiCard } from '@/components/cards/KpiCard';
@@ -8,16 +8,18 @@ import { AIInsightCard } from '@/components/ai/AIInsightCard';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { AIPredictionChart } from '@/components/ai/AIPredictionChart';
-import { GlassCard } from '@/components/cards/GlassCard';
 import { getInsightsForRole, getRecommendationsForRole } from '@/utils/dataSelectors';
 import { revenueForecast } from '@/data/forecast';
 import { getAccountantDashboardApi } from '@/api/api';
 import type { AccountantDashboardData } from '@/api/api';
 
-const formatCurrency = (amount: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(
-    isNaN(amount) ? 0 : amount
-  );
+const formatCurrency = (amount: number, showDecimals = false) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: showDecimals ? 2 : 0,
+    maximumFractionDigits: showDecimals ? 2 : 0,
+  }).format(isNaN(amount) ? 0 : amount);
 
 export function AccountantDashboard() {
   const { transactions, insuranceClaims } = useApp();
@@ -54,31 +56,31 @@ export function AccountantDashboard() {
 
   const monthlyRevStr = dashboardData
     ? formatCurrency(dashboardData.monthly_revenue)
-    : '$0';
+    : '₹0';
 
   const pendingBillsStr = dashboardData
     ? String(dashboardData.pending_bills)
     : '0';
 
-  const insuranceClaimsStr = dashboardData
-    ? String(dashboardData.insurance_claims)
-    : '0';
+  const todayCollectionStr = dashboardData
+    ? formatCurrency(dashboardData.today_collection)
+    : '₹0';
 
   const totalPaymentsStr = dashboardData
     ? formatCurrency(dashboardData.total_payments)
-    : '$0';
+    : '₹0';
 
   const monthlyRevChange = dashboardData
-    ? `Yearly: ${formatCurrency(dashboardData.yearly_revenue)}`
+    ? `Yearly: ${formatCurrency(dashboardData.yearly_revenue)} | Total: ${formatCurrency(dashboardData.total_revenue)}`
     : 'AI billing forecast';
 
   const pendingBillsChange = dashboardData
     ? `Amt: ${formatCurrency(dashboardData.pending_amount)} | ${dashboardData.overdue_bills} overdue`
     : 'AI billing assist';
 
-  const claimsChange = dashboardData
-    ? `Pending: ${dashboardData.pending_claims} | Approved: ${dashboardData.approved_claims}`
-    : 'Pending verification';
+  const todayCollectionChange = dashboardData
+    ? `Total Billed: ${formatCurrency(dashboardData.total_billed)}`
+    : 'Today\'s billed summary';
 
   const paymentsChange = dashboardData
     ? `Refunds: ${formatCurrency(dashboardData.total_refunds)} | Bills: ${dashboardData.total_bills}`
@@ -111,10 +113,10 @@ export function AccountantDashboard() {
         </BentoCell>
         <BentoCell>
           <KpiCard
-            title="Insurance Claims"
-            value={renderKpiValue(insuranceClaimsStr)}
-            change={claimsChange}
-            icon={FileCheck}
+            title="Today's Collection"
+            value={renderKpiValue(todayCollectionStr)}
+            change={todayCollectionChange}
+            icon={Coins}
             color="blue"
           />
         </BentoCell>
@@ -133,28 +135,14 @@ export function AccountantDashboard() {
           <AIPredictionChart title="Expense Prediction" data={revenueForecast.slice(0, 4).map(r => ({ label: r.month, actual: r.actual ? r.actual * 0.18 : null, predicted: (r.predicted ?? 0) * 0.18 }))} labelKey="label" />
         </BentoCell>
         <BentoCell span={2}>
-          <AISmartTable title="Insurance Tracker" columns={[
-            { key: 'patientName', label: 'Patient' },
-            { key: 'provider', label: 'Provider' },
-            { key: 'amountClaimed', label: 'Amount', render: (r) => `$${r.amountClaimed}` },
-            { key: 'status', label: 'Status' },
-          ]} data={insuranceClaims} />
-        </BentoCell>
-        <BentoCell span={2}>
           <AISmartTable title="Daily Transactions Summary" columns={[
             { key: 'department', label: 'Type' },
-            { key: 'amount', label: 'Amount', render: (r) => `$${r.amount.toFixed(2)}` },
+            { key: 'amount', label: 'Amount', render: (r) => formatCurrency(r.amount, true) },
             { key: 'status', label: 'Status' },
             { key: 'date', label: 'Date/Time' },
           ]} data={transactions} />
         </BentoCell>
         <BentoCell span={2}><AIRecommendationPanel recommendations={recs} /></BentoCell>
-        <BentoCell span={2}>
-          <GlassCard>
-            <h4 className="font-bold text-sm text-white mb-2">AI Billing Assistant</h4>
-            <p className="text-sm text-slate-400">Suggesting batch verification for 5 claims — saves ~4.2 hours</p>
-          </GlassCard>
-        </BentoCell>
       </BentoGrid>
     </div>
   );
