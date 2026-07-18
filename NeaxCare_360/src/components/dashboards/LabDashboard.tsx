@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { FlaskConical, AlertTriangle, Clock, FileText, CheckCircle, XCircle, Beaker, ClipboardList, ShieldAlert, ArrowRight } from 'lucide-react';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -21,24 +21,61 @@ import {
 
 export function LabDashboard() {
   const { theme } = useApp();
-  const { testOrders, samples, reports, alerts, dismissAlert } = useLab();
+  const { testOrders, samples, reports, alerts, dismissAlert, getLabDashboard } = useLab();
   const [activeAlertTab, setActiveAlertTab] = useState<'all' | 'unread'>('unread');
+  const [apiDashboardData, setApiDashboardData] = useState<any>(null);
+  const [loadingStats, setLoadingStats] = useState(false);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      setLoadingStats(true);
+      try {
+        const data = await getLabDashboard();
+        if (data) {
+          setApiDashboardData(data);
+        }
+      } catch (err) {
+        console.error('Error fetching dashboard stats:', err);
+      } finally {
+        setLoadingStats(false);
+      }
+    };
+    fetchStats();
+  }, []);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
   // Statistics calculations
-  const totalTestsToday = testOrders.filter(o => o.orderDate === todayStr).length;
-  const pendingTests = testOrders.filter(o => o.status === 'Pending').length;
-  const inProgressTests = testOrders.filter(o => o.status === 'In Progress').length;
-  const completedTests = testOrders.filter(o => o.status === 'Completed').length;
+  const totalTestsToday = apiDashboardData
+    ? apiDashboardData.total_tests
+    : testOrders.filter(o => o.orderDate === todayStr).length;
 
-  const approvedReports = reports.filter(r => r.status === 'Approved').length;
+  const pendingTests = apiDashboardData
+    ? apiDashboardData.pending_tests
+    : testOrders.filter(o => o.status === 'Pending').length;
+
+  const inProgressTests = apiDashboardData
+    ? apiDashboardData.tests_in_progress
+    : testOrders.filter(o => o.status === 'In Progress').length;
+
+  const completedTests = apiDashboardData
+    ? apiDashboardData.completed_tests
+    : testOrders.filter(o => o.status === 'Completed').length;
+
+  const approvedReports = apiDashboardData
+    ? apiDashboardData.approved_reports
+    : reports.filter(r => r.status === 'Approved').length;
+
   const rejectedReports = reports.filter(r => r.status === 'Rejected').length;
 
-  const criticalReportsCount = reports.filter(r => r.resultSummary.toLowerCase().includes('critical')).length +
-    testOrders.filter(o => o.priority === 'Critical' && o.status !== 'Approved').length;
+  const criticalReportsCount = apiDashboardData
+    ? apiDashboardData.critical_reports
+    : (reports.filter(r => r.resultSummary.toLowerCase().includes('critical')).length +
+       testOrders.filter(o => o.priority === 'Critical' && o.status !== 'Approved').length);
 
-  const samplesCollectedToday = samples.filter(s => s.collectionDate === todayStr && s.status !== 'Pending Collection').length;
+  const samplesCollectedToday = apiDashboardData
+    ? apiDashboardData.samples_collected
+    : samples.filter(s => s.collectionDate === todayStr && s.status !== 'Pending Collection').length;
 
   // Recent Test Orders (last 5)
   const recentOrders = testOrders.slice(0, 5);

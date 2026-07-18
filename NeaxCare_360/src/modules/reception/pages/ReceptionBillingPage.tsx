@@ -228,12 +228,17 @@ export function ReceptionBillingPage() {
 
   const handleSendToBilling = async (billId: string) => {
     setActionLoading(true);
+    setError(null);
     try {
-      await sendBillToBillingDepartment(billId);
-      setBills((prev) =>
-        prev.map((b) => (b.billId === billId ? { ...b, sentToBilling: true } : b))
-      );
-      showSuccess('Bill sent to Billing Department');
+      const success = await sendBillToBillingDepartment(billId);
+      if (success) {
+        setBills((prev) =>
+          prev.map((b) => (b.billId === billId ? { ...b, sentToBilling: true } : b))
+        );
+        showSuccess('Bill sent to Billing Department');
+      } else {
+        setError('Failed to update bill status on the backend. Please verify database schema and try again.');
+      }
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -350,20 +355,10 @@ export function ReceptionBillingPage() {
                     <button
                       type="button"
                       onClick={() => handleViewSummary(row.billId)}
-                      className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[10px] font-semibold text-indigo-300"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 active:scale-95 transition-all duration-150 cursor-pointer"
                     >
+                      <FileText size={12} />
                       View Summary
-                    </button>
-                    <button
-                      type="button"
-                      disabled={actionLoading || row.sentToBilling}
-                      onClick={() => handleSendToBilling(row.billId)}
-                      className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-300 disabled:opacity-50"
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <Send size={10} />
-                        {row.sentToBilling ? 'Sent' : 'Send to Billing'}
-                      </span>
                     </button>
                   </div>
                 ),

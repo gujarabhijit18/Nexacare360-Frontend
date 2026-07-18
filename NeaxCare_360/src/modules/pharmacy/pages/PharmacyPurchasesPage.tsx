@@ -609,7 +609,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       {/* View Details Modal */}
       {viewingPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0d111d] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+          <div className="w-full max-w-2xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white">Purchase Order Details</h3>
@@ -618,7 +618,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               <StatusBadge status={viewingPurchase.deliveryStatus} />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white/5 p-4 rounded-xl border border-white/5 text-xs text-slate-350">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white/5 p-4 rounded-xl border border-white/10 text-xs text-slate-200">
               <div>
                 <p className="text-[10px] text-slate-400 uppercase font-bold">Supplier</p>
                 <p className="mt-1 font-semibold text-white">{viewingPurchase.supplier}</p>
@@ -635,17 +635,17 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
             <div className="space-y-1.5 text-xs">
               <p className="text-[10px] text-slate-400 uppercase font-bold">Order Notes</p>
-              <p className="p-3 bg-black/20 border border-white/5 rounded-xl text-slate-350 min-h-[50px] leading-relaxed">
+              <p className="p-3 bg-white/5 border border-white/10 rounded-xl text-slate-200 min-h-[50px] leading-relaxed">
                 {viewingPurchase.notes || 'No notes provided for this order.'}
               </p>
             </div>
 
             <div className="space-y-1.5">
               <p className="text-[10px] text-slate-400 uppercase font-bold">Ordered Items ({viewingPurchase.items?.length || 0})</p>
-              <div className="border border-white/5 rounded-xl bg-black/20 overflow-hidden">
+              <div className="border border-white/10 rounded-xl bg-white/5 overflow-hidden">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/5 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
+                    <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
                       <th className="p-2.5">Medicine Name</th>
                       <th className="p-2.5 text-right">Unit Price</th>
                       <th className="p-2.5 text-right">Quantity</th>
@@ -655,7 +655,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   </thead>
                   <tbody>
                     {viewingPurchase.items?.map((item: any, idx: number) => (
-                      <tr key={idx} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
+                      <tr key={idx} className="border-b border-white/10 text-xs text-slate-200 hover:bg-white/5">
                         <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
                         <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                         <td className="p-2.5 text-right font-mono">{item.quantity}</td>
@@ -673,7 +673,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </div>
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-white/5">
+            <div className="flex justify-end pt-3 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setViewingPurchase(null)}
@@ -689,8 +689,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       {/* Edit Purchase Modal */}
       {editingPurchase && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-3xl rounded-2xl border border-white/10 bg-[#0d111d] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+          <div className="w-full max-w-3xl rounded-2xl border border-white/10 bg-[#0b0f19] p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <h3 className="text-base font-bold text-white">Edit Purchase Order</h3>
                 <p className="text-xs text-slate-400">Modifying: <span className="text-indigo-400 font-mono font-bold">{editingPurchase.purchaseNumber || editingPurchase.id}</span></p>
@@ -706,7 +706,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
             {editError && (
               <div className="rounded-xl border border-rose-500/30 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2 shadow-md">
-                <AlertCircle size={14} className="shrink-0 text-rose-450" />
+                <AlertCircle size={14} className="shrink-0 text-rose-455" />
                 <span className="font-bold text-rose-100">{editError}</span>
               </div>
             )}
@@ -717,7 +717,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 <select
                   value={editSupplierIndex}
                   onChange={(e) => setEditSupplierIndex(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                 >
                   {suppliers.map((item, idx) => (
                     <option key={item.id} value={idx}>
@@ -733,14 +733,14 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   type="text"
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   placeholder="E.g., Monthly refill notes..."
                 />
               </label>
             </div>
 
             {/* Add Item Panel within edit */}
-            <div className="border border-white/5 bg-black/20 p-4 rounded-xl space-y-3">
+            <div className="border border-white/10 bg-white/5 p-4 rounded-xl space-y-3">
               <h4 className="text-xs font-bold text-white">Add Medicine Item</h4>
               <div className="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs">
                 <label className="text-[10px] text-slate-400 uppercase font-bold block">
@@ -753,7 +753,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       const m = medicines.find(item => item.id === id);
                       setEditPrice(m ? m.price : '');
                     }}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select medicine...</option>
                     {medicines.map((item) => (
@@ -771,7 +771,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     min={0}
                     value={editPrice}
                     onChange={(e) => setEditPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </label>
 
@@ -782,7 +782,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     min={1}
                     value={editQuantity}
                     onChange={(e) => setEditQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </label>
 
@@ -792,7 +792,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     type="date"
                     value={editExpiryDate}
                     onChange={(e) => setEditExpiryDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                   />
                 </label>
               </div>
@@ -809,10 +809,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
             {/* Table of items in Edit */}
             <div className="space-y-1.5">
               <span className="text-[10px] text-slate-400 uppercase font-bold">Items in this Order ({editOrderItems.length})</span>
-              <div className="border border-white/5 rounded-xl bg-black/20 overflow-hidden">
+              <div className="border border-white/10 rounded-xl bg-white/5 overflow-hidden">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-white/5 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
+                    <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
                       <th className="p-2.5">Medicine</th>
                       <th className="p-2.5 text-right">Price</th>
                       <th className="p-2.5 text-right">Qty</th>
@@ -823,7 +823,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   </thead>
                   <tbody>
                     {editOrderItems.map((item, idx) => (
-                      <tr key={idx} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
+                      <tr key={idx} className="border-b border-white/10 text-xs text-slate-200 hover:bg-white/5">
                         <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
                         <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                         <td className="p-2.5 text-right font-mono">{item.quantity}</td>
@@ -852,7 +852,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-white/5">
+            <div className="flex justify-end gap-2 pt-3 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setEditingPurchase(null)}

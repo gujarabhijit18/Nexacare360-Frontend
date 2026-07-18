@@ -4,7 +4,7 @@ import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
   MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
-  Loader2, RefreshCw, Upload, Download, UsersRound,
+  Loader2, RefreshCw, Upload, Download, UsersRound, Calendar,
 } from 'lucide-react';
 import {
   Sheet,
@@ -32,6 +32,7 @@ import {
   updatePatientApi,
   deletePatientApi,
   getPatientHistoryApi,
+  getPatientAppointmentsApi,
   listPatientDocumentsApi,
   uploadPatientDocumentApi,
   listFamilyMembersApi,
@@ -42,6 +43,7 @@ import type {
   Patient as PatientApi,
   PaginatedPatients,
   PatientHistoryItem,
+  PatientAppointment,
   PatientDocument,
   FamilyMember,
   PatientStatus,
@@ -163,6 +165,28 @@ function getPincodeError(pincode: string): string | undefined {
   return undefined;
 }
 
+function getAddressError(addr: string): string | undefined {
+  const trimmed = addr.trim();
+  if (!trimmed) {
+    return 'Address is required.';
+  }
+  if (trimmed.length < 10) {
+    return 'Address must be at least 10 characters long.';
+  }
+  if (trimmed.length > 255) {
+    return 'Address cannot exceed 255 characters.';
+  }
+  const allowedRegex = /^[A-Za-z0-9\s,./#-]+$/;
+  if (!allowedRegex.test(trimmed)) {
+    return 'Address contains invalid characters.';
+  }
+  const uniqueChars = new Set(trimmed.replace(/[\s,./#-]/g, ''));
+  if (uniqueChars.size <= 1) {
+    return 'Please enter a valid address.';
+  }
+  return undefined;
+}
+
 function hasActiveFilters(filters: {
   gender: string;
   blood_group: string;
@@ -215,6 +239,9 @@ export function PatientsPage() {
   const [documentUploading, setDocumentUploading] = useState(false);
   const [downloadingDocId, setDownloadingDocId] = useState<string | number | null>(null);
   const [viewingDocId, setViewingDocId] = useState<string | number | null>(null);
+  const [patientAppointments, setPatientAppointments] = useState<PatientAppointment[]>([]);
+  const [loadingAppointments, setLoadingAppointments] = useState(false);
+  const [showAppointmentsView, setShowAppointmentsView] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
@@ -375,11 +402,11 @@ export function PatientsPage() {
 
       // Perform local search and filters
       let filtered = [...items];
-      
+
       // Search filter
       if (debouncedSearch.trim()) {
         const query = debouncedSearch.toLowerCase().trim();
-        filtered = filtered.filter(p => 
+        filtered = filtered.filter(p =>
           `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().includes(query) ||
           (p.phone || '').includes(query) ||
           (p.email || '').toLowerCase().includes(query) ||
@@ -542,6 +569,7 @@ export function PatientsPage() {
       lastName: !lastName.trim() ? 'Last name is required.' : undefined,
       phone: getPhoneError(phone),
       email: getEmailError(email),
+      address: getAddressError(address),
       pincode: getPincodeError(pincode),
       dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
@@ -1025,15 +1053,13 @@ export function PatientsPage() {
                           type="button"
                           disabled={activeRole === 'nurse'}
                           onClick={() => handleToggleStatus(numericId, currentStatus)}
-                          className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${
-                            isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                          } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                          className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                            } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
                           title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
                         >
                           <div
-                            className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${
-                              isActive ? 'transform translate-x-6' : 'transform translate-x-0'
-                            }`}
+                            className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
+                              }`}
                           />
                         </button>
                       );
@@ -1117,15 +1143,13 @@ export function PatientsPage() {
                             type="button"
                             disabled={activeRole === 'nurse'}
                             onClick={() => handleToggleStatus(patient.id, patient.status)}
-                            className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${
-                              isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                            } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                            className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                              } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
                             title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
                           >
                             <div
-                              className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${
-                                isActive ? 'transform translate-x-6' : 'transform translate-x-0'
-                              }`}
+                              className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
+                                }`}
                             />
                           </button>
                         );
@@ -1216,15 +1240,13 @@ export function PatientsPage() {
                               type="button"
                               disabled={activeRole === 'nurse'}
                               onClick={() => handleToggleStatus(patient.id, patient.status)}
-                              className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${
-                                isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                              } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
+                              className={`w-12 h-6 rounded-full transition-all duration-300 focus:outline-none relative flex items-center p-1 shadow-[inset_0_2px_4px_rgba(0,0,0,0.15)] ${isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                                } ${activeRole === 'nurse' ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer hover:scale-105'}`}
                               title={activeRole !== 'nurse' ? 'Click to toggle status' : undefined}
                             >
                               <div
-                                className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${
-                                  isActive ? 'transform translate-x-6' : 'transform translate-x-0'
-                                }`}
+                                className={`w-4 h-4 bg-white rounded-full shadow-[0_2px_4px_rgba(0,0,0,0.3)] transition-transform duration-300 ease-in-out ${isActive ? 'transform translate-x-6' : 'transform translate-x-0'
+                                  }`}
                               />
                             </button>
                           );
@@ -1286,6 +1308,33 @@ export function PatientsPage() {
           <SheetHeader>
             <SheetTitle>Patient Details</SheetTitle>
             <div className="flex gap-2 items-center">
+              {selectedPatient && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    if (showAppointmentsView) {
+                      setShowAppointmentsView(false);
+                      return;
+                    }
+                    setLoadingAppointments(true);
+                    try {
+                      const res = await getPatientAppointmentsApi(selectedPatient.id);
+                      const items = res?.data ?? [];
+                      setPatientAppointments(items);
+                      setShowAppointmentsView(true);
+                    } catch {
+                      setPatientAppointments([]);
+                      setShowAppointmentsView(true);
+                    } finally {
+                      setLoadingAppointments(false);
+                    }
+                  }}
+                  className={`border-cyan-200 text-cyan-700 hover:bg-cyan-50 ${showAppointmentsView ? 'bg-cyan-100' : ''}`}
+                >
+                  <Calendar size={12} className="mr-1" /> {showAppointmentsView ? 'Back to Details' : 'View Appointments'}
+                </Button>
+              )}
               {selectedPatient && activeRole !== 'nurse' && (
                 <>
                   <Button
@@ -1310,384 +1359,456 @@ export function PatientsPage() {
           </SheetHeader>
           <SheetBody className="flex flex-col gap-5">
 
-              {drawerLoading && (
-                <div className="flex justify-center py-12 gap-2 text-slate-400">
-                  <Loader2 className="animate-spin" size={20} />
-                  <span className="text-sm">Loading profile...</span>
-                </div>
-              )}
+            {drawerLoading && (
+              <div className="flex justify-center py-12 gap-2 text-slate-400">
+                <Loader2 className="animate-spin" size={20} />
+                <span className="text-sm">Loading profile...</span>
+              </div>
+            )}
 
-              {!drawerLoading && selectedPatient && (
-                <>
-                  <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
-                    <img
-                      src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
-                      alt=""
-                      className="h-14 w-14 rounded-xl border border-slate-200"
-                    />
-                    <div>
-                      <h2 className="text-lg font-bold text-slate-900">{displayName(selectedPatient)}</h2>
-                      <p className="text-xs text-slate-500">
-                        {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
-                        {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
-                      </p>
-                      <div className="mt-1.5 flex gap-1.5">
-                        <Badge variant={statusBadgeVariant(selectedPatient.status)}>
-                          {selectedPatient.status}
-                        </Badge>
-                        {selectedPatient.blood_group && (
-                          <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
-                        )}
-                      </div>
+            {!drawerLoading && selectedPatient && !showAppointmentsView && (
+              <>
+                <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+                  <img
+                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
+                    alt=""
+                    className="h-14 w-14 rounded-xl border border-slate-200"
+                  />
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">{displayName(selectedPatient)}</h2>
+                    <p className="text-xs text-slate-500">
+                      {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
+                      {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
+                    </p>
+                    <div className="mt-1.5 flex gap-1.5">
+                      <Badge variant={statusBadgeVariant(selectedPatient.status)}>
+                        {selectedPatient.status}
+                      </Badge>
+                      {selectedPatient.blood_group && (
+                        <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
+                      )}
                     </div>
                   </div>
+                </div>
 
-                  <div className="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    <p>
-                      <span className="text-slate-500">Allergies:</span>{' '}
-                      {selectedPatient.allergies || 'None recorded'}
-                    </p>
-                    <p>
-                      <span className="text-slate-500">Medical history:</span>{' '}
-                      {selectedPatient.medical_history || '—'}
-                    </p>
-                    <p>
-                      <span className="text-slate-500">Chronic disease:</span>{' '}
-                      {selectedPatient.chronic_disease || '—'}
-                    </p>
-                    <p>
-                      <span className="text-slate-500">Insurance:</span>{' '}
-                      {selectedPatient.insurance_provider
-                        ? `${selectedPatient.insurance_provider} (${selectedPatient.insurance_number})`
-                        : '—'}
-                    </p>
-                  </div>
+                <div className="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <p>
+                    <span className="text-slate-500">Allergies:</span>{' '}
+                    {selectedPatient.allergies || 'None recorded'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Medical history:</span>{' '}
+                    {selectedPatient.medical_history || '—'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Chronic disease:</span>{' '}
+                    {selectedPatient.chronic_disease || '—'}
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Insurance:</span>{' '}
+                    {selectedPatient.insurance_provider
+                      ? `${selectedPatient.insurance_provider} (${selectedPatient.insurance_number})`
+                      : '—'}
+                  </p>
+                </div>
 
+                <div className="space-y-2">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                    <Clock size={11} /> Visit History
+                  </h4>
+                  {history.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No visit history recorded.</p>
+                  ) : (
+                    <ul className="space-y-2 max-h-32 overflow-y-auto border-l border-slate-200 pl-3">
+                      {history.map((h, i) => (
+                        <li key={h.id ?? i} className="text-xs">
+                          <p className="text-slate-400">
+                            {formatDate(h.visit_date ?? h.date)}
+                          </p>
+                          <p className="font-semibold text-slate-800">{h.diagnosis || 'Visit'}</p>
+                          {h.doctor_name || h.doctor ? (
+                            <p className="text-slate-500">Dr. {h.doctor_name ?? h.doctor}</p>
+                          ) : null}
+                          {h.prescription && (
+                            <p className="text-slate-600">Rx: {h.prescription}</p>
+                          )}
+                          {h.notes && <p className="text-slate-500">{h.notes}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {prescriptionsFromHistory.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <Clock size={11} /> Visit History
+                      <Activity size={11} /> Prescriptions (from history)
                     </h4>
-                    {history.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No visit history recorded.</p>
-                    ) : (
-                      <ul className="space-y-2 max-h-32 overflow-y-auto border-l border-slate-200 pl-3">
-                        {history.map((h, i) => (
-                          <li key={h.id ?? i} className="text-xs">
-                            <p className="text-slate-400">
-                              {formatDate(h.visit_date ?? h.date)}
-                            </p>
-                            <p className="font-semibold text-slate-800">{h.diagnosis || 'Visit'}</p>
-                            {h.doctor_name || h.doctor ? (
-                              <p className="text-slate-500">Dr. {h.doctor_name ?? h.doctor}</p>
-                            ) : null}
-                            {h.prescription && (
-                              <p className="text-slate-600">Rx: {h.prescription}</p>
-                            )}
-                            {h.notes && <p className="text-slate-500">{h.notes}</p>}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    <div className="space-y-1">
+                      {prescriptionsFromHistory.map((h, i) => (
+                        <div
+                          key={i}
+                          className="text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                        >
+                          {h.prescription}
+                        </div>
+                      ))}
+                    </div>
                   </div>
+                )}
 
-                  {prescriptionsFromHistory.length > 0 && (
-                    <div className="space-y-2">
-                      <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                        <Activity size={11} /> Prescriptions (from history)
-                      </h4>
-                      <div className="space-y-1">
-                        {prescriptionsFromHistory.map((h, i) => (
+                <div className="space-y-2">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                    <FileText size={11} /> Documents
+                  </h4>
+                  <input
+                    ref={documentInputRef}
+                    type="file"
+                    accept=".pdf,image/*"
+                    className="hidden"
+                    onChange={handleDocumentUpload}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={documentUploading}
+                    onClick={() => documentInputRef.current?.click()}
+                    className="text-xs"
+                  >
+                    {documentUploading ? (
+                      <>
+                        <Loader2 size={12} className="mr-1 animate-spin" /> {uploadProgress}%
+                      </>
+                    ) : (
+                      <>
+                        <Upload size={12} className="mr-1" /> Upload document
+                      </>
+                    )}
+                  </Button>
+                  {documents.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No documents uploaded.</p>
+                  ) : (
+                    <div className="space-y-1">
+                      {documents.map((doc, i) => {
+                        const anyDoc = doc as any;
+                        const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Document';
+                        const filePath = anyDoc.file_path ?? anyDoc.filePath ?? doc.url ?? doc.file_url;
+
+                        let url = '';
+                        if (filePath) {
+                          if (filePath.startsWith('http://') || filePath.startsWith('https://') || filePath.startsWith('blob:') || filePath.startsWith('data:')) {
+                            url = filePath;
+                          } else {
+                            const envBase = import.meta.env.VITE_API_BASE_URL;
+                            const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
+                            let backendRoot = 'https://api-testing.nexacare360.com';
+                            if (import.meta.env.DEV) {
+                              backendRoot = envProxy ?? 'https://api-testing.nexacare360.com';
+                            } else if (envBase && envBase.startsWith('http')) {
+                              backendRoot = envBase.replace(/\/v1\/?$/, '');
+                            }
+                            backendRoot = backendRoot.replace(/\/+$/, '');
+                            const normalizedPath = filePath.replace(/^app\//, '');
+                            const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
+                            url = `${backendRoot}${cleanPath}`;
+                          }
+                        }
+
+                        const docId = doc.id ?? i;
+                        const isDownloading = downloadingDocId === docId;
+                        const isViewing = viewingDocId === docId;
+
+                        return (
                           <div
-                            key={i}
-                            className="text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                            key={docId}
+                            className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
                           >
-                            {h.prescription}
+                            <div className="min-w-0 flex-1 pr-2">
+                              <p className="font-semibold text-slate-800 truncate" title={name}>{name}</p>
+                              <p className="text-slate-400">
+                                {formatDate(doc.created_at ?? doc.uploaded_at)}
+                              </p>
+                            </div>
+                            {url && (
+                              <div className="flex gap-1 shrink-0">
+                                <button
+                                  onClick={() => handleViewDocument(docId, url)}
+                                  disabled={isViewing || isDownloading}
+                                  className="p-1 text-cyan-600 hover:bg-cyan-50 rounded disabled:opacity-50"
+                                  title="View Document"
+                                >
+                                  {isViewing ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Eye size={12} />
+                                  )}
+                                </button>
+                                <button
+                                  onClick={() => handleDownloadDocument(docId, url, name)}
+                                  disabled={isViewing || isDownloading}
+                                  className="p-1 text-slate-600 hover:bg-slate-100 rounded disabled:opacity-50"
+                                  title="Download Document"
+                                >
+                                  {isDownloading ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Download size={12} />
+                                  )}
+                                </button>
+                              </div>
+                            )}
                           </div>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
                   )}
+                </div>
 
-                  <div className="space-y-2">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <FileText size={11} /> Documents
-                    </h4>
-                    <input
-                      ref={documentInputRef}
-                      type="file"
-                      accept=".pdf,image/*"
-                      className="hidden"
-                      onChange={handleDocumentUpload}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={documentUploading}
-                      onClick={() => documentInputRef.current?.click()}
-                      className="text-xs"
-                    >
-                      {documentUploading ? (
-                        <>
-                          <Loader2 size={12} className="mr-1 animate-spin" /> {uploadProgress}%
-                        </>
-                      ) : (
-                        <>
-                          <Upload size={12} className="mr-1" /> Upload document
-                        </>
+                <div className="space-y-3">
+                  <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
+                    <UsersRound size={11} /> Family Members
+                    {familyMembers.length > 0 && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cyan-50 text-cyan-700 text-[9px] font-bold normal-case">
+                        {familyMembers.length}
+                      </span>
+                    )}
+                  </h4>
+                  {familyMembers.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No family members listed.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {familyMembers.map((fm, i) => (
+                        <div
+                          key={fm.id ?? i}
+                          className="flex items-start gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
+                        >
+                          <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
+                            {fm.full_name
+                              .split(/\s+/)
+                              .map((n) => n[0])
+                              .join('')
+                              .slice(0, 2)
+                              .toUpperCase() || 'FM'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-bold text-slate-800 text-xs">{fm.full_name}</p>
+                              <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">
+                                {fm.relationship_type}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-500 flex items-center gap-1 mt-1">
+                              <Phone size={10} className="shrink-0" />
+                              {fm.phone}
+                            </p>
+                            {fm.email && (
+                              <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+                                <Mail size={10} className="shrink-0" />
+                                {fm.email}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <form
+                    noValidate
+                    onSubmit={handleAddFamilyMember}
+                    className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-100"
+                  >
+                    <p className="text-[9px] font-bold text-slate-400 uppercase">Add family member</p>
+                    <div>
+                      <Input
+                        placeholder="Full name"
+                        value={familyName}
+                        onChange={(e) => {
+                          setFamilyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''));
+                          if (familyFormErrors.fullName) {
+                            setFamilyFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.fullName;
+                              return next;
+                            });
+                          }
+                        }}
+                        className={`text-xs bg-white ${familyFormErrors.fullName ? 'border-rose-400' : ''}`}
+                      />
+                      {familyFormErrors.fullName && (
+                        <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.fullName}</p>
                       )}
-                    </Button>
-                    {documents.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No documents uploaded.</p>
-                    ) : (
-                      <div className="space-y-1">
-                        {documents.map((doc, i) => {
-                          const anyDoc = doc as any;
-                          const name = anyDoc.document_name ?? doc.file_name ?? doc.name ?? 'Document';
-                          const filePath = anyDoc.file_path ?? anyDoc.filePath ?? doc.url ?? doc.file_url;
-                          
-                          let url = '';
-                          if (filePath) {
-                            if (filePath.startsWith('http://') || filePath.startsWith('https://') || filePath.startsWith('blob:') || filePath.startsWith('data:')) {
-                              url = filePath;
-                            } else {
-                              const envBase = import.meta.env.VITE_API_BASE_URL;
-                              const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
-                              let backendRoot = 'https://api-testing.nexacare360.com';
-                              if (import.meta.env.DEV) {
-                                backendRoot = envProxy ?? 'https://api-testing.nexacare360.com';
-                              } else if (envBase && envBase.startsWith('http')) {
-                                backendRoot = envBase.replace(/\/v1\/?$/, '');
-                              }
-                              backendRoot = backendRoot.replace(/\/+$/, '');
-                              const normalizedPath = filePath.replace(/^app\//, '');
-                              const cleanPath = normalizedPath.startsWith('/') ? normalizedPath : `/${normalizedPath}`;
-                              url = `${backendRoot}${cleanPath}`;
+                    </div>
+                    <select
+                      className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs bg-white"
+                      value={familyRelationship}
+                      onChange={(e) => setFamilyRelationship(e.target.value)}
+                    >
+                      {['Spouse', 'Parent', 'Child', 'Sibling', 'Other'].map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <div>
+                      <Input
+                        type="tel"
+                        placeholder="Phone (10 digits)"
+                        value={familyPhone}
+                        onChange={(e) => {
+                          const d = e.target.value.replace(/\D/g, '').slice(0, 10);
+                          if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
+                            setFamilyPhone(d);
+                            if (familyFormErrors.phone) {
+                              setFamilyFormErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.phone;
+                                return next;
+                              });
                             }
                           }
-                          
-                          const docId = doc.id ?? i;
-                          const isDownloading = downloadingDocId === docId;
-                          const isViewing = viewingDocId === docId;
-
-                          return (
-                            <div
-                              key={docId}
-                              className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
-                            >
-                              <div className="min-w-0 flex-1 pr-2">
-                                <p className="font-semibold text-slate-800 truncate" title={name}>{name}</p>
-                                <p className="text-slate-400">
-                                  {formatDate(doc.created_at ?? doc.uploaded_at)}
-                                </p>
-                              </div>
-                              {url && (
-                                <div className="flex gap-1 shrink-0">
-                                  <button
-                                    onClick={() => handleViewDocument(docId, url)}
-                                    disabled={isViewing || isDownloading}
-                                    className="p-1 text-cyan-600 hover:bg-cyan-50 rounded disabled:opacity-50"
-                                    title="View Document"
-                                  >
-                                    {isViewing ? (
-                                      <Loader2 size={12} className="animate-spin" />
-                                    ) : (
-                                      <Eye size={12} />
-                                    )}
-                                  </button>
-                                  <button
-                                    onClick={() => handleDownloadDocument(docId, url, name)}
-                                    disabled={isViewing || isDownloading}
-                                    className="p-1 text-slate-600 hover:bg-slate-100 rounded disabled:opacity-50"
-                                    title="Download Document"
-                                  >
-                                    {isDownloading ? (
-                                      <Loader2 size={12} className="animate-spin" />
-                                    ) : (
-                                      <Download size={12} />
-                                    )}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="space-y-3">
-                    <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
-                      <UsersRound size={11} /> Family Members
-                      {familyMembers.length > 0 && (
-                        <span className="ml-1 px-1.5 py-0.5 rounded-full bg-cyan-50 text-cyan-700 text-[9px] font-bold normal-case">
-                          {familyMembers.length}
-                        </span>
+                        }}
+                        className={`text-xs bg-white ${familyFormErrors.phone ? 'border-rose-400' : ''}`}
+                      />
+                      {familyFormErrors.phone && (
+                        <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.phone}</p>
                       )}
-                    </h4>
-                    {familyMembers.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No family members listed.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {familyMembers.map((fm, i) => (
-                          <div
-                            key={fm.id ?? i}
-                            className="flex items-start gap-3 bg-white p-3 rounded-xl border border-slate-100 shadow-sm"
-                          >
-                            <div className="h-9 w-9 rounded-full bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[10px] font-bold text-cyan-700 shrink-0">
-                              {fm.full_name
-                                .split(/\s+/)
-                                .map((n) => n[0])
-                                .join('')
-                                .slice(0, 2)
-                                .toUpperCase() || 'FM'}
-                            </div>
+                    </div>
+                    <div>
+                      <Input
+                        type="email"
+                        placeholder="Email (optional)"
+                        value={familyEmail}
+                        onChange={(e) => {
+                          setFamilyEmail(e.target.value);
+                          if (familyFormErrors.email) {
+                            setFamilyFormErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.email;
+                              return next;
+                            });
+                          }
+                        }}
+                        className={`text-xs bg-white ${familyFormErrors.email ? 'border-rose-400' : ''}`}
+                      />
+                      {familyFormErrors.email && (
+                        <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.email}</p>
+                      )}
+                    </div>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={familySubmitting}
+                      className="bg-slate-800 text-white text-xs w-full"
+                    >
+                      {familySubmitting ? 'Adding...' : 'Add member'}
+                    </Button>
+                  </form>
+                </div>
+
+                <div className="mt-auto pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1.5">
+                  <p className="flex items-center gap-1.5">
+                    <Phone size={12} /> {selectedPatient.phone}
+                  </p>
+                  {selectedPatient.email && (
+                    <p className="flex items-center gap-1.5">
+                      <Mail size={12} /> {selectedPatient.email}
+                    </p>
+                  )}
+                  <p className="flex items-center gap-1.5">
+                    <MapPin size={12} />{' '}
+                    {[selectedPatient.address, selectedPatient.city, selectedPatient.state]
+                      .filter(Boolean)
+                      .join(', ') || '—'}
+                  </p>
+                  <div className="pt-2 mt-2 border-t border-slate-100 text-[10px] text-slate-400 flex flex-col gap-1">
+                    <p>
+                      <span className="font-semibold text-slate-500">Created:</span>{' '}
+                      {formatDateTime(selectedPatient.created_at)}
+                    </p>
+                    <p>
+                      <span className="font-semibold text-slate-500">Last Updated:</span>{' '}
+                      {formatDateTime((selectedPatient as any).updated_at || selectedPatient.created_at)}
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
+            {!drawerLoading && selectedPatient && showAppointmentsView && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    <Calendar size={14} className="text-cyan-600" />
+                    Appointment History — {displayName(selectedPatient)}
+                  </h3>
+                </div>
+                {loadingAppointments ? (
+                  <div className="flex justify-center py-8 gap-2 text-slate-400">
+                    <Loader2 className="animate-spin" size={18} />
+                    <span className="text-sm">Loading appointments...</span>
+                  </div>
+                ) : patientAppointments.length === 0 ? (
+                  <div className="text-center py-8 text-slate-400">
+                    <Calendar size={32} className="mx-auto mb-2 opacity-40" />
+                    <p className="text-sm font-medium">No appointments found</p>
+                    <p className="text-xs mt-1">This patient has no appointment records.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-[70vh] overflow-y-auto">
+                    {patientAppointments.map((appt, idx) => {
+                      const dateStr = appt.appointment_date || '';
+                      const timeStr = appt.appointment_time || '';
+                      const status = appt.appointment_status || 'Scheduled';
+                      const docName = '—';
+                      const typeLabel = appt.appointment_type || 'Consultation';
+                      const notes = appt.notes || '';
+                      const statusColor =
+                        status === 'Completed' || status === 'confirmed'
+                          ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                          : status === 'Cancelled'
+                            ? 'bg-rose-100 text-rose-700 border-rose-200'
+                            : 'bg-indigo-100 text-indigo-700 border-indigo-200';
+                      return (
+                        <div
+                          key={appt.id ?? idx}
+                          className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
+                        >
+                          <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <p className="font-bold text-slate-800 text-xs">{fm.full_name}</p>
-                                <span className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">
-                                  {fm.relationship_type}
+                                <span className="text-xs font-bold text-slate-800">
+                                  {dateStr ? formatDate(dateStr) : '—'}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-500">
+                                  {timeStr || '—'}
+                                </span>
+                                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${statusColor}`}>
+                                  {status}
                                 </span>
                               </div>
-                              <p className="text-[10px] text-slate-500 flex items-center gap-1 mt-1">
-                                <Phone size={10} className="shrink-0" />
-                                {fm.phone}
-                              </p>
-                              {fm.email && (
-                                <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
-                                  <Mail size={10} className="shrink-0" />
-                                  {fm.email}
+                              <div className="mt-1.5 space-y-0.5">
+                                <p className="text-xs text-slate-600">
+                                  <span className="font-semibold text-slate-700">Doctor:</span> {docName}
                                 </p>
-                              )}
+                                <p className="text-xs text-slate-600">
+                                  <span className="font-semibold text-slate-700">Type:</span> {typeLabel}
+                                </p>
+                                {notes && (
+                                  <p className="text-xs text-slate-500 line-clamp-2">{notes}</p>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                    <form
-                      noValidate
-                      onSubmit={handleAddFamilyMember}
-                      className="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-100"
-                    >
-                      <p className="text-[9px] font-bold text-slate-400 uppercase">Add family member</p>
-                      <div>
-                        <Input
-                          placeholder="Full name"
-                          value={familyName}
-                          onChange={(e) => {
-                            setFamilyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''));
-                            if (familyFormErrors.fullName) {
-                              setFamilyFormErrors((prev) => {
-                                const next = { ...prev };
-                                delete next.fullName;
-                                return next;
-                              });
-                            }
-                          }}
-                          className={`text-xs bg-white ${familyFormErrors.fullName ? 'border-rose-400' : ''}`}
-                        />
-                        {familyFormErrors.fullName && (
-                          <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.fullName}</p>
-                        )}
-                      </div>
-                      <select
-                        className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs bg-white"
-                        value={familyRelationship}
-                        onChange={(e) => setFamilyRelationship(e.target.value)}
-                      >
-                        {['Spouse', 'Parent', 'Child', 'Sibling', 'Other'].map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                      <div>
-                        <Input
-                          type="tel"
-                          placeholder="Phone (10 digits)"
-                          value={familyPhone}
-                          onChange={(e) => {
-                            const d = e.target.value.replace(/\D/g, '').slice(0, 10);
-                            if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
-                              setFamilyPhone(d);
-                              if (familyFormErrors.phone) {
-                                setFamilyFormErrors((prev) => {
-                                  const next = { ...prev };
-                                  delete next.phone;
-                                  return next;
-                                });
-                              }
-                            }
-                          }}
-                          className={`text-xs bg-white ${familyFormErrors.phone ? 'border-rose-400' : ''}`}
-                        />
-                        {familyFormErrors.phone && (
-                          <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.phone}</p>
-                        )}
-                      </div>
-                      <div>
-                        <Input
-                          type="email"
-                          placeholder="Email (optional)"
-                          value={familyEmail}
-                          onChange={(e) => {
-                            setFamilyEmail(e.target.value);
-                            if (familyFormErrors.email) {
-                              setFamilyFormErrors((prev) => {
-                                const next = { ...prev };
-                                delete next.email;
-                                return next;
-                              });
-                            }
-                          }}
-                          className={`text-xs bg-white ${familyFormErrors.email ? 'border-rose-400' : ''}`}
-                        />
-                        {familyFormErrors.email && (
-                          <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.email}</p>
-                        )}
-                      </div>
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={familySubmitting}
-                        className="bg-slate-800 text-white text-xs w-full"
-                      >
-                        {familySubmitting ? 'Adding...' : 'Add member'}
-                      </Button>
-                    </form>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  <div className="mt-auto pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1.5">
-                    <p className="flex items-center gap-1.5">
-                      <Phone size={12} /> {selectedPatient.phone}
-                    </p>
-                    {selectedPatient.email && (
-                      <p className="flex items-center gap-1.5">
-                        <Mail size={12} /> {selectedPatient.email}
-                      </p>
-                    )}
-                    <p className="flex items-center gap-1.5">
-                      <MapPin size={12} />{' '}
-                      {[selectedPatient.address, selectedPatient.city, selectedPatient.state]
-                        .filter(Boolean)
-                        .join(', ') || '—'}
-                    </p>
-                    <div className="pt-2 mt-2 border-t border-slate-100 text-[10px] text-slate-400 flex flex-col gap-1">
-                      <p>
-                        <span className="font-semibold text-slate-500">Created:</span>{' '}
-                        {formatDateTime(selectedPatient.created_at)}
-                      </p>
-                      <p>
-                        <span className="font-semibold text-slate-500">Last Updated:</span>{' '}
-                        {formatDateTime((selectedPatient as any).updated_at || selectedPatient.created_at)}
-                      </p>
-                    </div>
-                  </div>
-                </>
-              )}
-            </SheetBody>
-          </SheetContent>
-        </Sheet>
+                )}
+              </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={showModal} onOpenChange={(open) => { if (!open) setShowModal(false); }}>
         <SheetContent>
@@ -1834,8 +1955,11 @@ export function PatientsPage() {
                   <Input
                     value={address}
                     onChange={(e) => setAddress(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    className={`bg-slate-50 ${formErrors.address ? 'border-rose-400' : 'border-slate-200'}`}
                   />
+                  {formErrors.address && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.address}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">City</label>

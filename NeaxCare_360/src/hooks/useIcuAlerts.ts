@@ -64,3 +64,4 @@ export function useAcknowledgeAlert(options?: UseAcknowledgeAlertOptions) {
     },
   });
 }
+

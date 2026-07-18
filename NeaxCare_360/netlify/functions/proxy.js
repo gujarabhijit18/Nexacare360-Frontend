@@ -5,8 +5,8 @@ export const handler = async function (event, context) {
   let subpath = '';
   if (event.path.includes('/.netlify/functions/proxy/')) {
     subpath = event.path.split('/.netlify/functions/proxy/')[1] || '';
-  } else if (event.path.includes('/api/v1/')) {
-    subpath = event.path.split('/api/v1/')[1] || '';
+  } else if (event.path.includes('/api/')) {
+    subpath = event.path.split('/api/')[1] || '';
   }
 
   // Reconstruct query parameters if they exist
@@ -15,7 +15,7 @@ export const handler = async function (event, context) {
     queryStr = '?' + new URLSearchParams(event.queryStringParameters).toString();
   }
 
-  const targetUrl = `https://api-testing.nexacare360.com/api/v1/${subpath}${queryStr}`;
+  const targetUrl = `https://api-testing.nexacare360.com/api/${subpath}${queryStr}`;
 
   // Filter incoming headers to forward only necessary ones to the backend
   const headers = {};

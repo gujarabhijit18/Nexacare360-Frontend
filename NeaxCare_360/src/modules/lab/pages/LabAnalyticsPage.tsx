@@ -1,7 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Search, BarChart3, Calendar, Clock, AlertTriangle, CheckCircle, TrendingUp, Info } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { useLab } from '../context/LabContext';
+import { hasApiAccessToken } from '@/api/api';
 import {
   ResponsiveContainer,
   BarChart,
@@ -19,8 +20,21 @@ import {
 } from 'recharts';
 
 export function LabAnalyticsPage() {
-  const { testOrders, reports } = useLab();
+  const { testOrders, reports, refreshOrders } = useLab();
   const [timeRange, setTimeRange] = useState<'7days' | '30days' | 'month'>('7days');
+
+  useEffect(() => {
+    const initLoad = async () => {
+      if (hasApiAccessToken()) {
+        try {
+          await refreshOrders();
+        } catch (err) {
+          console.error('Failed to load initial lab data:', err);
+        }
+      }
+    };
+    initLoad();
+  }, []);
 
   // KPI Calculations
   const totalProcessed = reports.filter(r => r.status === 'Approved').length;

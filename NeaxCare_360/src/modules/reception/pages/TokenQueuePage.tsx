@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
-import { getTodayAppointmentsApi, getApiErrorMessage } from '@/api/api';
+import { getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -57,19 +57,70 @@ export function TokenQueuePage() {
         const items = Array.isArray(res.data)
           ? res.data
           : ((res.data as Record<string, unknown>).items ?? []);
+        
         if (Array.isArray(items)) {
+          const patientIds = items
+            .map(item => String(item.patient_id || item.patientId || ''))
+            .filter(Boolean);
+
+          const patientsLookup: Record<string, string> = {};
+          try {
+            const listRes = await listPatientsApi({ page: 1, size: 100 });
+            const pItems = Array.isArray(listRes?.data) ? listRes.data : (listRes?.data?.items ?? []);
+            if (Array.isArray(pItems)) {
+              pItems.forEach((p: any) => {
+                const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
+                if (name) {
+                  patientsLookup[String(p.id)] = name;
+                }
+              });
+            }
+          } catch (e) {
+            console.warn('Failed to fetch patients batch:', e);
+          }
+
+          // Fetch missing individual patients
+          const missingIds = patientIds.filter(id => id && !patientsLookup[id] && /^\d+$/.test(id));
+          if (missingIds.length > 0) {
+            await Promise.all(
+              missingIds.map(async (id) => {
+                try {
+                  const pRes = await getPatientByIdApi(id);
+                  if (pRes?.success && pRes?.data) {
+                    const p = pRes.data;
+                    const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
+                    if (name) {
+                      patientsLookup[id] = name;
+                    }
+                  }
+                } catch (e) {
+                  console.warn(`Failed to fetch patient ${id}:`, e);
+                }
+              })
+            );
+          }
+
           setAppointments(
             items.map((item) => {
               const appt = mapApiAppointmentToFrontend(item);
-              return { id: appt.id, patientName: appt.patientName };
+              let patientName = appt.patientName;
+              const pId = String(item.patient_id || item.patientId || '');
+              if (pId && patientsLookup[pId]) {
+                patientName = patientsLookup[pId];
+              }
+              if (pId) {
+                patientName = `${patientName} (ID: ${pId})`;
+              }
+              return { id: appt.id, patientName };
             })
           );
         }
       }
-    } catch {
+    } catch (err) {
+      console.error(err);
       setAppointments([
-        { id: 'APT-301', patientName: 'Steve Rogers' },
-        { id: 'APT-302', patientName: 'Natasha Romanoff' },
+        { id: 'APT-301', patientName: 'Steve Rogers (ID: 301)' },
+        { id: 'APT-302', patientName: 'Natasha Romanoff (ID: 302)' },
       ]);
     }
   }, []);
@@ -226,18 +277,18 @@ export function TokenQueuePage() {
                 setGenerateOpen(true);
                 loadAppointmentsForGenerate();
               }}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-500/20 active:scale-95 transition-all duration-150"
             >
-              <Plus size={14} />
+              <Plus size={14} className="stroke-[2.5]" />
               Generate Token
             </button>
             <button
               type="button"
               onClick={handleCallNext}
               disabled={actionLoading}
-              className="inline-flex items-center gap-2 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 disabled:opacity-50"
             >
-              <PhoneCall size={14} />
+              <PhoneCall size={14} className="stroke-[2.5]" />
               Call Next Patient
             </button>
           </div>
@@ -261,14 +312,26 @@ export function TokenQueuePage() {
                 key: 'actions',
                 header: 'Actions',
                 render: (row) => (
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-2 py-1">
+                    {row.status === 'Waiting' && (
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => handleStatusUpdate(row.tokenId, 'Called')}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150"
+                      >
+                        <PhoneCall size={12} className="stroke-[2.5]" />
+                        Call Patient
+                      </button>
+                    )}
                     {row.status === 'Called' && (
                       <button
                         type="button"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'In Consultation')}
-                        className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[10px] font-semibold text-indigo-300"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-400/20 active:scale-95 transition-all duration-150"
                       >
+                        <UserCheck size={12} className="stroke-[2.5]" />
                         In Consultation
                       </button>
                     )}
@@ -277,8 +340,9 @@ export function TokenQueuePage() {
                         type="button"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'Completed')}
-                        className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-300"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150"
                       >
+                        <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Completed
                       </button>
                     )}

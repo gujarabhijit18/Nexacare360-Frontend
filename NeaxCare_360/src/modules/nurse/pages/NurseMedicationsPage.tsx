@@ -21,14 +21,51 @@ import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/Pagination';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
-import {
-  listNursePrescriptionsApi,
-  createNursePrescriptionApi,
-  deleteNursePrescriptionApi,
-  logNurseMedicationApi,
-  deleteNurseMedicationLogApi,
-  listNurseMedicationSchedulesApi
-} from '@/api/api';
+import axios from 'axios';
+
+const localApi = axios.create({
+  baseURL: 'https://api-testing.nexacare360.com/api/v1',
+  timeout: 20000,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+localApi.interceptors.request.use((config) => {
+  const token = localStorage.getItem('access_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+const handleLocalApiRequest = async (requestFn: () => Promise<any>) => {
+  try {
+    const response = await requestFn();
+    return response.data;
+  } catch (error: any) {
+    const data = error.response?.data;
+    throw data || { message: error.message || 'Something went wrong' };
+  }
+};
+
+const listNursePrescriptionsApi = async (params = {}) =>
+  handleLocalApiRequest(() => localApi.get('/nurses/prescriptions', { params }));
+
+const createNursePrescriptionApi = async (payload: any) =>
+  handleLocalApiRequest(() => localApi.post('/nurses/prescriptions', payload));
+
+const deleteNursePrescriptionApi = async (id: number) =>
+  handleLocalApiRequest(() => localApi.delete(`/nurses/prescriptions/${id}`));
+
+const logNurseMedicationApi = async (prescriptionId: any, payload: any) =>
+  handleLocalApiRequest(() => localApi.post(`/nurses/prescriptions/${prescriptionId}/logs`, payload));
+
+const deleteNurseMedicationLogApi = async (prescriptionId: any, logId: any) =>
+  handleLocalApiRequest(() => localApi.delete(`/nurses/prescriptions/${prescriptionId}/logs/${logId}`));
+
+const listNurseMedicationSchedulesApi = async () =>
+  handleLocalApiRequest(() => localApi.get('/nurses/medication-schedules'));
 
 interface Medication {
   medication_id: string;
@@ -134,7 +171,7 @@ const initialMedications: Medication[] = [
 
 export function NurseMedicationsPage() {
   const { patients, nurseMeds, markMedicationGiven, currentUser } = useApp();
-  
+
   const [medications, setMedications] = useState<any[]>([]);
   const [apiSchedules, setApiSchedules] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -146,13 +183,13 @@ export function NurseMedicationsPage() {
   const [schedulePage, setSchedulePage] = useState(1);
   const [prescriptionPage, setPrescriptionPage] = useState(1);
   const pageSize = 20;
-  
+
   // Modals / Alerts
   const [showLogModal, setShowLogModal] = useState(false);
   const [showAddMedModal, setShowAddMedModal] = useState(false);
   const [selectedMedDetail, setSelectedMedDetail] = useState<any | null>(null);
   const [selectedLogDetail, setSelectedLogDetail] = useState<any | null>(null);
-  
+
   // Custom Log Form State
   const [logForm, setLogForm] = useState({
     medicationId: '',
@@ -160,7 +197,7 @@ export function NurseMedicationsPage() {
     status: 'Administered' as 'Administered' | 'Missed',
     notes: ''
   });
-  
+
   // Custom Prescription Form State
   const [prescriptionForm, setPrescriptionForm] = useState({
     patientId: '1',
@@ -232,7 +269,7 @@ export function NurseMedicationsPage() {
       m.medicine_name.toLowerCase().includes(search.toLowerCase()) ||
       m.medication_id.toLowerCase().includes(search.toLowerCase()) ||
       m.admin_id.toLowerCase().includes(search.toLowerCase());
-    
+
     const matchFilter = filter === 'All' || m.status === filter;
     return matchSearch && matchFilter;
   });
@@ -362,7 +399,7 @@ export function NurseMedicationsPage() {
   const getMedInstructionString = (med: any) => {
     const dosage = med.dosage || '';
     const freq = med.frequency || '';
-    
+
     let mealStr = '';
     if (med.meal_timing) {
       const mapping: Record<string, string> = {
@@ -381,7 +418,7 @@ export function NurseMedicationsPage() {
         const exactTime = med.exact_times?.[t];
         return exactTime ? `${t.toLowerCase()} (${exactTime})` : t.toLowerCase();
       });
-      
+
       if (list.length === 1) {
         timeStr = `in the ${list[0]}`;
       } else if (list.length === 2) {
@@ -433,7 +470,7 @@ export function NurseMedicationsPage() {
       await createNursePrescriptionApi(payload);
       setToast({ message: "Prescription successfully recorded!", type: "success" });
       setShowAddMedModal(false);
-      
+
       setPrescriptionForm({
         patientId: patients[0]?.id || '1',
         medicineName: '',
@@ -465,7 +502,7 @@ export function NurseMedicationsPage() {
 
   return (
     <div className="space-y-6 text-slate-800">
-      
+
       {/* Header section with light theme capability */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -546,21 +583,19 @@ export function NurseMedicationsPage() {
       <div className="flex border-b border-slate-200 gap-4">
         <button
           onClick={() => { setActiveTab('schedule'); setSearch(''); }}
-          className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${
-            activeTab === 'schedule'
+          className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'schedule'
               ? 'border-cyan-600 text-cyan-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
+            }`}
         >
           Active Schedule & Medication Log
         </button>
         <button
           onClick={() => { setActiveTab('ehr'); setSearch(''); }}
-          className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${
-            activeTab === 'ehr'
+          className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'ehr'
               ? 'border-cyan-600 text-cyan-600'
               : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
+            }`}
         >
           Prescriptions Database
         </button>
@@ -578,18 +613,17 @@ export function NurseMedicationsPage() {
             onChange={e => setSearch(e.target.value)}
           />
         </div>
-        
+
         {activeTab === 'schedule' && (
           <div className="flex gap-1.5 w-full sm:w-auto overflow-x-auto">
             {['All', 'Due', 'Administered', 'Missed'].map(opt => (
               <button
                 key={opt}
                 onClick={() => setFilter(opt)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${
-                  filter === opt
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${filter === opt
                     ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
+                  }`}
               >
                 {opt === 'Administered' ? 'Given' : opt}
               </button>
@@ -624,84 +658,84 @@ export function NurseMedicationsPage() {
                 ) : (
                   paginatedSchedules.map(row => (
                     <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-500">{row.admin_id}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-500">{row.medication_id}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-900">{row.patientName}</div>
-                      <div className="text-[10px] text-slate-400">{row.room} · ID: {row.patient_id}</div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                        <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
-                      </div>
-                      <div className="text-[10px] text-slate-400">Dosage: {row.dosage}</div>
-                    </td>
-                    <td className="py-3.5 px-4 text-center">
-                      <span className="px-2 py-0.5 rounded-lg bg-slate-100 font-medium font-mono">{row.scheduledTime}</span>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600">
-                      {row.nurse_name !== '—' ? (
-                        <div>
-                          <span className="font-semibold text-slate-800">{row.nurse_name}</span>
-                          <span className="block text-[9px] text-slate-400">Code: {row.nurse_id}</span>
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-500">{row.admin_id}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.medication_id}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-900">{row.patientName}</div>
+                        <div className="text-[10px] text-slate-400">{row.room} · ID: {row.patient_id}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                          <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
                         </div>
-                      ) : '—'}
-                    </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-500">{row.administered_time}</td>
-                    <td className="py-3.5 px-4 text-center">
-                      {row.status === 'Administered' ? (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 border-emerald-200 text-emerald-700">
-                          Given
-                        </span>
-                      ) : row.status === 'Missed' ? (
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 border-rose-200 text-rose-700">
-                          Missed
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {row.status === 'Administered' || row.status === 'Missed' ? (
-                        <div className="flex gap-2 justify-end items-center">
-                          <button
-                            onClick={() => setSelectedLogDetail(row)}
-                            title="View Log Details"
-                            className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Eye size={16} />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteLog(row.id)}
-                            title="Delete Log"
-                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex gap-1 justify-end">
-                          <button
-                            onClick={() => {
-                              setLogForm({
-                                medicationId: row.medication_id,
-                                nurseId: 'NUR-002',
-                                status: 'Administered',
-                                notes: ''
-                              });
-                              setShowLogModal(true);
-                            }}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer"
-                          >
-                            Give
-                          </button>
-                          <button
-                            onClick={() => handleMarkMissed(row.id)}
-                            className="border border-slate-200 hover:bg-slate-50 text-rose-600 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
-                          >
-                            Miss
-                          </button>
-                        </div>
-                      )}
-                    </td>
+                        <div className="text-[10px] text-slate-400">Dosage: {row.dosage}</div>
+                      </td>
+                      <td className="py-3.5 px-4 text-center">
+                        <span className="px-2 py-0.5 rounded-lg bg-slate-100 font-medium font-mono">{row.scheduledTime}</span>
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-600">
+                        {row.nurse_name !== '—' ? (
+                          <div>
+                            <span className="font-semibold text-slate-800">{row.nurse_name}</span>
+                            <span className="block text-[9px] text-slate-400">Code: {row.nurse_id}</span>
+                          </div>
+                        ) : '—'}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.administered_time}</td>
+                      <td className="py-3.5 px-4 text-center">
+                        {row.status === 'Administered' ? (
+                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-emerald-50 border-emerald-200 text-emerald-700">
+                            Given
+                          </span>
+                        ) : row.status === 'Missed' ? (
+                          <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-rose-50 border-rose-200 text-rose-700">
+                            Missed
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        {row.status === 'Administered' || row.status === 'Missed' ? (
+                          <div className="flex gap-2 justify-end items-center">
+                            <button
+                              onClick={() => setSelectedLogDetail(row)}
+                              title="View Log Details"
+                              className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Eye size={16} />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteLog(row.id)}
+                              title="Delete Log"
+                              className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex gap-1 justify-end">
+                            <button
+                              onClick={() => {
+                                setLogForm({
+                                  medicationId: row.medication_id,
+                                  nurseId: 'NUR-002',
+                                  status: 'Administered',
+                                  notes: ''
+                                });
+                                setShowLogModal(true);
+                              }}
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-xs transition-colors cursor-pointer"
+                            >
+                              Give
+                            </button>
+                            <button
+                              onClick={() => handleMarkMissed(row.id)}
+                              className="border border-slate-200 hover:bg-slate-50 text-rose-600 text-[10px] font-bold px-2 py-1 rounded-lg transition-colors cursor-pointer"
+                            >
+                              Miss
+                            </button>
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -741,42 +775,42 @@ export function NurseMedicationsPage() {
                 ) : (
                   paginatedPrescriptions.map(row => (
                     <tr key={row.medication_id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-900">{row.medication_id}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-900">{row.patient_name}</div>
-                      <div className="text-[10px] text-slate-400">ID: {row.patient_id}</div>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800 flex items-center gap-1.5">
-                        <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
-                      </div>
-                      <div className="text-[10px] text-slate-400">Dosage: {row.dosage}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-700">{row.frequency}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-500">{row.start_date}</td>
-                    <td className="py-3.5 px-4 font-mono text-slate-500">{row.end_date}</td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-800">{row.doctor_name}</div>
-                      <span className="text-[10px] text-slate-400">Code: {row.doctor_id}</span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex gap-2 justify-end items-center">
-                        <button
-                          onClick={() => setSelectedMedDetail(row)}
-                          title="View Details"
-                          className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Eye size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleDeletePrescription(row.id)}
-                          title="Delete Prescription"
-                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-                    </td>
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900">{row.medication_id}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-900">{row.patient_name}</div>
+                        <div className="text-[10px] text-slate-400">ID: {row.patient_id}</div>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800 flex items-center gap-1.5">
+                          <Pill size={12} className="text-cyan-500" /> {row.medicine_name}
+                        </div>
+                        <div className="text-[10px] text-slate-400">Dosage: {row.dosage}</div>
+                      </td>
+                      <td className="py-3.5 px-4 font-medium text-slate-700">{row.frequency}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.start_date}</td>
+                      <td className="py-3.5 px-4 font-mono text-slate-500">{row.end_date}</td>
+                      <td className="py-3.5 px-4">
+                        <div className="font-semibold text-slate-800">{row.doctor_name}</div>
+                        <span className="text-[10px] text-slate-400">Code: {row.doctor_id}</span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex gap-2 justify-end items-center">
+                          <button
+                            onClick={() => setSelectedMedDetail(row)}
+                            title="View Details"
+                            className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Eye size={16} />
+                          </button>
+                          <button
+                            onClick={() => handleDeletePrescription(row.id)}
+                            title="Delete Prescription"
+                            className="p-1 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))
                 )}
@@ -978,7 +1012,7 @@ export function NurseMedicationsPage() {
               {/* Medicine Instructions (Meal Timing & Time of Day) */}
               <div className="border-t border-slate-100 pt-3">
                 <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Medicine Instructions</h4>
-                
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Meal Timing *</label>
@@ -994,7 +1028,7 @@ export function NurseMedicationsPage() {
                       <option value="anytime">Anytime</option>
                     </select>
                   </div>
-                  
+
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Time of Day *</label>
                     <div className="space-y-1.5 bg-slate-50 border border-slate-200 p-2.5 rounded-xl text-xs max-h-40 overflow-y-auto">
@@ -1016,7 +1050,7 @@ export function NurseMedicationsPage() {
                               />
                               {time} {time === 'Morning' && '(Breakfast)'} {time === 'Afternoon' && '(Lunch)'} {time === 'Night' && '(Dinner)'}
                             </label>
-                            
+
                             {isChecked && (
                               <div className="pl-6 flex items-center gap-1.5">
                                 <span className="text-[9px] text-slate-400 uppercase font-semibold">Time:</span>
@@ -1065,7 +1099,7 @@ export function NurseMedicationsPage() {
                     </select>
                   </div>
                 </div>
-                
+
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Special Instructions</label>
                   <textarea
@@ -1101,90 +1135,92 @@ export function NurseMedicationsPage() {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <div className="p-5 space-y-4">
-              <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Medication ID (PK)</span>
-                  <span className="font-mono font-bold text-slate-800">{selectedMedDetail.medication_id}</span>
+            {selectedMedDetail && (
+              <div className="p-5 space-y-4">
+                <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Medication ID (PK)</span>
+                    <span className="font-mono font-bold text-slate-800">{selectedMedDetail.medication_id}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Patient ID (FK)</span>
+                    <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.patient_id}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Doctor ID (FK)</span>
+                    <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.doctor_id}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Patient ID (FK)</span>
-                  <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.patient_id}</span>
+
+                <div className="grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Medicine Name</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.medicine_name}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Dosage</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.dosage}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Frequency</span>
+                    <span className="font-bold text-slate-900">{selectedMedDetail.frequency}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Prescribed By</span>
+                    <span className="font-bold text-slate-900">{selectedMedDetail.doctor_name}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Doctor ID (FK)</span>
-                  <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.doctor_id}</span>
+
+                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Start Date</span>
+                    <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.start_date}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">End Date</span>
+                    <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.end_date}</span>
+                  </div>
+                </div>
+
+                {/* Sig instructions view */}
+                {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
+                  <div className="border-t border-slate-100 pt-3 text-xs">
+                    <span className="text-slate-400 block mb-1">Sig / Doctor Instructions</span>
+                    <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed">
+                      {getMedInstructionString(selectedMedDetail)}
+                    </p>
+                  </div>
+                )}
+
+                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Meal Timing</span>
+                    <span className="font-semibold text-slate-800 capitalize">
+                      {selectedMedDetail.meal_timing?.replace('_', ' ') || '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Duration</span>
+                    <span className="font-semibold text-slate-800">{selectedMedDetail.duration || '—'}</span>
+                  </div>
+                </div>
+
+                {selectedMedDetail.special_instructions && (
+                  <div className="border-t border-slate-100 pt-3 text-xs">
+                    <span className="text-slate-400 block mb-1">Special Instructions</span>
+                    <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                      {selectedMedDetail.special_instructions}
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-4">
+                  <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
+                    Close Details
+                  </Button>
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Medicine Name</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.medicine_name}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Dosage</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.dosage}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Frequency</span>
-                  <span className="font-bold text-slate-900">{selectedMedDetail.frequency}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Prescribed By</span>
-                  <span className="font-bold text-slate-900">{selectedMedDetail.doctor_name}</span>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Start Date</span>
-                  <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.start_date}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">End Date</span>
-                  <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.end_date}</span>
-                </div>
-              </div>
-
-              {/* Sig instructions view */}
-              {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
-                <div className="border-t border-slate-100 pt-3 text-xs">
-                  <span className="text-slate-400 block mb-1">Sig / Doctor Instructions</span>
-                  <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed">
-                    {getMedInstructionString(selectedMedDetail)}
-                  </p>
-                </div>
-              )}
-
-              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Meal Timing</span>
-                  <span className="font-semibold text-slate-800 capitalize">
-                    {selectedMedDetail.meal_timing?.replace('_', ' ') || '—'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Duration</span>
-                  <span className="font-semibold text-slate-800">{selectedMedDetail.duration || '—'}</span>
-                </div>
-              </div>
-
-              {selectedMedDetail.special_instructions && (
-                <div className="border-t border-slate-100 pt-3 text-xs">
-                  <span className="text-slate-400 block mb-1">Special Instructions</span>
-                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
-                    {selectedMedDetail.special_instructions}
-                  </p>
-                </div>
-              )}
-
-              <div className="flex justify-end pt-4">
-                <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                  Close Details
-                </Button>
-              </div>
-            </div>
+            )}
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -1201,82 +1237,80 @@ export function NurseMedicationsPage() {
           <SheetBody>
             {selectedLogDetail && (
               <div className="space-y-4">
-              <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Log ID</span>
-                  <span className="font-mono font-bold text-slate-800">{selectedLogDetail.admin_id}</span>
+                <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Log ID</span>
+                    <span className="font-mono font-bold text-slate-800">{selectedLogDetail.admin_id}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Medication ID</span>
+                    <span className="font-mono font-semibold text-slate-800">{selectedLogDetail.medication_id}</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-slate-500">Patient</span>
+                    <span className="font-semibold text-slate-800">{selectedLogDetail.patientName}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Medication ID</span>
-                  <span className="font-mono font-semibold text-slate-800">{selectedLogDetail.medication_id}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-slate-500">Patient</span>
-                  <span className="font-semibold text-slate-800">{selectedLogDetail.patientName}</span>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Medicine Name</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.medicine_name}</span>
+                <div className="grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Medicine Name</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.medicine_name}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Dosage</span>
+                    <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.dosage}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Scheduled Time</span>
+                    <span className="font-bold text-slate-900">{selectedLogDetail.scheduledTime}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Status</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${selectedLogDetail.status === 'Administered'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                        : 'bg-rose-50 border-rose-200 text-rose-700'
+                      }`}>
+                      {selectedLogDetail.status === 'Administered' ? 'Given' : 'Missed'}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Dosage</span>
-                  <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.dosage}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Scheduled Time</span>
-                  <span className="font-bold text-slate-900">{selectedLogDetail.scheduledTime}</span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Status</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                    selectedLogDetail.status === 'Administered'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                      : 'bg-rose-50 border-rose-200 text-rose-700'
-                  }`}>
-                    {selectedLogDetail.status === 'Administered' ? 'Given' : 'Missed'}
-                  </span>
-                </div>
-              </div>
 
-              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Given By</span>
-                  <span className="font-semibold text-slate-800">{selectedLogDetail.nurse_name}</span>
+                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Given By</span>
+                    <span className="font-semibold text-slate-800">{selectedLogDetail.nurse_name}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-400 block mb-0.5">Given Time</span>
+                    <span className="font-semibold text-slate-800 font-mono">{selectedLogDetail.administered_time}</span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-slate-400 block mb-0.5">Given Time</span>
-                  <span className="font-semibold text-slate-800 font-mono">{selectedLogDetail.administered_time}</span>
+
+                {/* Show notes if any */}
+                <div className="border-t border-slate-100 pt-3 text-xs">
+                  <span className="text-slate-400 block mb-1">Notes</span>
+                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                    {selectedLogDetail.notes || 'No notes recorded.'}
+                  </p>
+                </div>
+
+                <div className="flex justify-end pt-4">
+                  <Button onClick={() => setSelectedLogDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
+                    Close Details
+                  </Button>
                 </div>
               </div>
-
-              {/* Show notes if any */}
-              <div className="border-t border-slate-100 pt-3 text-xs">
-                <span className="text-slate-400 block mb-1">Notes</span>
-                <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
-                  {selectedLogDetail.notes || 'No notes recorded.'}
-                </p>
-              </div>
-
-              <div className="flex justify-end pt-4">
-                <Button onClick={() => setSelectedLogDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                  Close Details
-                </Button>
-              </div>
-            </div>
             )}
           </SheetBody>
         </SheetContent>
       </Sheet>
 
       {toast && (
-        <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
-          toast.type === 'success'
+        <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
             : 'bg-rose-50 text-rose-800 border-rose-200'
-        }`}>
+          }`}>
           {toast.message}
         </div>
       )}

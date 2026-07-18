@@ -50,6 +50,8 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
     stock_quantity: Number(medicine.quantity),
     reorder_level: Number(medicine.reorderLevel || 20),
     expiry_date: medicine.expiryDate,
+    batch_number: medicine.batchNumber,
+    batchNumber: medicine.batchNumber,
     manufacturer: medicine.supplier || 'Cipla',
     description: medicine.description || 'Used for fever and pain relief',
   };

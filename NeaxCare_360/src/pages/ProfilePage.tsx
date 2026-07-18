@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { getMeApi } from '../api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface ProfileData {
   id: number;
@@ -281,6 +282,35 @@ export const ProfilePage: React.FC = () => {
   }, [userKey]);
 
   const handleSave = async () => {
+    const trimmedAddr = address.trim();
+    if (!trimmedAddr) {
+      setApiError('Address is required.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    if (trimmedAddr.length < 10) {
+      setApiError('Address must be at least 10 characters long.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    if (trimmedAddr.length > 255) {
+      setApiError('Address cannot exceed 255 characters.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    const allowedRegex = /^[A-Za-z0-9\s,./#-]+$/;
+    if (!allowedRegex.test(trimmedAddr)) {
+      setApiError('Address contains invalid characters.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+    const uniqueChars = new Set(trimmedAddr.replace(/[\s,./#-]/g, ''));
+    if (uniqueChars.size <= 1) {
+      setApiError('Please enter a valid address.');
+      setTimeout(() => setApiError(null), 5000);
+      return;
+    }
+
     setIsEditing(false);
     setShowSaved(true);
     setApiError(null);
@@ -412,7 +442,7 @@ export const ProfilePage: React.FC = () => {
   const avatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
 
   return (
-    <div className="space-y-8 text-left max-w-4xl">
+    <ResponsiveLayout maxWidth="4xl" padding="none" centered={false} className="space-y-8 text-left">
 
       {/* Profile Header Card */}
       <motion.div
@@ -458,8 +488,8 @@ export const ProfilePage: React.FC = () => {
                 {currentUser?.hospitalName || 'NexaCare Network'}
               </span>
               <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${(profileData?.is_verified ?? true)
-                  ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
-                  : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+                ? 'bg-purple-500/10 border-purple-500/20 text-purple-400'
+                : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
                 }`}>
                 <Award size={12} />
                 {(profileData?.is_verified ?? true) ? 'Verified Professional' : 'Verification Pending'}
@@ -630,6 +660,6 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-    </div>
+    </ResponsiveLayout>
   );
 };

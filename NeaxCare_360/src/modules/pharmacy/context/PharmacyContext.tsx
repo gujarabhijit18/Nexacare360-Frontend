@@ -122,6 +122,13 @@ function unwrapItems(response: any): any[] {
     const record = data as Record<string, unknown>;
     if (Array.isArray(record.items)) return record.items as any[];
     if (Array.isArray(record.data)) return record.data as any[];
+    
+    // Check nested response structure e.g. response.data.data.items
+    if (record.data && typeof record.data === 'object') {
+      const nested = record.data as Record<string, unknown>;
+      if (Array.isArray(nested.items)) return nested.items as any[];
+      if (Array.isArray(nested.data)) return nested.data as any[];
+    }
   }
   return [];
 }
@@ -188,6 +195,8 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine>): any {
     stock_quantity: Number(med.quantity ?? 0),
     reorder_level: Number(med.reorderLevel ?? 20),
     expiry_date: med.expiryDate,
+    batch_number: med.batchNumber,
+    batchNumber: med.batchNumber,
     manufacturer: med.supplier || 'Cipla',
     description: med.description || 'Used for fever and pain relief',
     is_active: med.isActive !== false,
@@ -438,6 +447,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     setLoading(true);
     setError(null);
+    setIsApiOffline(false);
 
     let mappedMeds: Medicine[] = [];
     let mappedSuppliers: Supplier[] = [];
@@ -613,8 +623,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return loadedDocs;
     };
 
-    if (currentPage === 'pharmacy-medicines' || currentPage === 'pharmacy-inventory') {
+    if (currentPage === 'pharmacy-medicines') {
       await fetchMedicines();
+    } else if (currentPage === 'pharmacy-inventory') {
+      await fetchMedicines();
+      await fetchSuppliers();
+      await fetchPurchases();
     } else if (currentPage === 'pharmacy-suppliers') {
       await fetchSuppliers();
     } else if (currentPage === 'pharmacy-purchases') {
@@ -642,10 +656,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   useEffect(() => {
-    const isPharmacyPage = currentPage?.startsWith('pharmacy-');
+    const isPharmacyPage = location.pathname.includes('/pharmacy');
     console.log('PharmacyContext useEffect triggered:', {
       currentUser: currentUser ? { email: currentUser.email, role: currentUser.role } : null,
-      currentPage,
+      pathname: location.pathname,
       isPharmacyPage,
       hasToken: hasApiAccessToken(),
       isApi
@@ -654,7 +668,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.log('PharmacyContext: Calling loadAllData()');
       loadAllData();
     }
-  }, [currentUser, currentPage]);
+  }, [currentUser, location.pathname]);
 
   // Medicine CRUD
   const addMedicine = async (med: Omit<Medicine, 'status'>) => {
@@ -849,7 +863,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const matchPatient = invoice.patientName.match(/#([A-Za-z0-9-]+)/);
       const rawPatientId = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
-      
+
       let patientIdVal = 1;
       const numId = Number(String(rawPatientId).replace(/\D/g, ''));
       if (!isNaN(numId)) {
@@ -1324,12 +1338,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         prev.map((p) =>
           p.id === id
             ? {
-                ...p,
-                supplier: supplierName,
-                medicineCount: items.length,
-                totalAmount: total,
-                medicines: medNames,
-              }
+              ...p,
+              supplier: supplierName,
+              medicineCount: items.length,
+              totalAmount: total,
+              medicines: medNames,
+            }
             : p
         )
       );
@@ -1410,12 +1424,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         prev.map((p) =>
           p.id === id
             ? {
-                ...p,
-                supplier: supplierName,
-                medicineCount: items.length,
-                totalAmount: total,
-                medicines: medNames,
-              }
+              ...p,
+              supplier: supplierName,
+              medicineCount: items.length,
+              totalAmount: total,
+              medicines: medNames,
+            }
             : p
         )
       );

@@ -57,6 +57,9 @@ export interface CreateDoctorPayload {
   experience?: number;
   phone: string;
   email: string;
+  password?: string;
+  gender?: string;
+  date_of_birth?: string;
   department: string;
   department_id?: number;
   consultation_fee?: number;
@@ -100,6 +103,8 @@ export interface Patient {
   status: PatientStatus | string;
   created_at?: string;
   is_deleted?: boolean;
+  name?: string;
+  full_name?: string;
 }
 
 export interface PaginatedPatients {
@@ -119,6 +124,25 @@ export interface PatientHistoryItem {
   doctor?: string;
   doctor_name?: string;
   notes?: string;
+}
+
+export interface PatientAppointment {
+  id?: number;
+  appointment_number?: string;
+  patient_id?: number;
+  doctor_id?: number;
+  department_id?: number | null;
+  appointment_date?: string;
+  appointment_time?: string;
+  appointment_type?: string | null;
+  appointment_status?: string;
+  symptoms?: string | null;
+  notes?: string | null;
+  token_number?: number;
+  consultation_type?: string | null;
+  reminder_sent?: boolean;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface PatientDocument {
@@ -241,6 +265,16 @@ export declare const deleteDoctorScheduleApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export interface DeleteDoctorScheduleSlotResponse {
+  message: string;
+  success: boolean;
+}
+
+export declare const deleteDoctorScheduleSlotApi: (
+  doctorId: number | string,
+  slotId: number | string
+) => Promise<ApiResponse<DeleteDoctorScheduleSlotResponse>>;
+
 export interface Department {
   department_id: number;
   department_name: string;
@@ -327,6 +361,10 @@ export declare const deletePatientApi: (
 export declare const getPatientHistoryApi: (
   id: number | string
 ) => Promise<ApiResponse<PatientHistoryItem[]>>;
+
+export declare const getPatientAppointmentsApi: (
+  id: number | string
+) => Promise<ApiResponse<PatientAppointment[]>>;
 
 export declare const listPatientDocumentsApi: (
   id: number | string,
@@ -661,6 +699,7 @@ export declare const getUpcomingAppointmentsApi: (params?: {
 export declare const getCalendarAppointmentsApi: (params?: {
   start_date: string;
   end_date: string;
+  doctor_id?: string;
 }) => Promise<{
   success?: boolean;
   message?: string;
@@ -1328,6 +1367,19 @@ export declare const listLabSamplesApi: (params?: {
   pages: number;
 }>>;
 
+export declare const getLabSampleByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabSample>>;
+
+export declare const updateLabSampleApi: (
+  id: number | string,
+  payload: Partial<LabSample>
+) => Promise<ApiResponse<LabSample>>;
+
+export declare const deleteLabSampleApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
+
 export interface LabResult {
   id: number;
   test_order_id: number;
@@ -1361,6 +1413,15 @@ export declare const listLabResultsApi: (params?: {
   pages: number;
 }>>;
 
+export declare const getLabResultByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabResult>>;
+
+export declare const updateLabResultApi: (
+  id: number | string,
+  payload: Partial<LabResult>
+) => Promise<ApiResponse<LabResult>>;
+
 export interface LabReport {
   id: number;
   test_order_id: number;
@@ -1389,6 +1450,10 @@ export declare const listLabReportsApi: (params?: {
   size: number;
   pages: number;
 }>>;
+
+export declare const getLabReportByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<LabReport>>;
 
 export declare const approveLabReportApi: (
   id: number | string,
@@ -1442,6 +1507,23 @@ export declare const listLabCriticalAlertsApi: (params?: {
   size: number;
   pages: number;
 } | LabCriticalAlert[]>>;
+
+export interface LabDashboardData {
+  total_tests: number;
+  pending_tests: number;
+  tests_in_progress: number;
+  completed_tests: number;
+  samples_collected: number;
+  reports_pending_approval: number;
+  approved_reports: number;
+  critical_reports: number;
+  reports_delivered: number;
+  recent_test_orders: LabOrder[];
+  critical_alerts: LabCriticalAlert[];
+  pending_report_approvals: LabReport[];
+}
+
+export declare const getLabDashboardApi: () => Promise<ApiResponse<LabDashboardData>>;
 
 export interface VitalsPayload {
   temperature: number;

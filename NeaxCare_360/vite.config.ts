@@ -67,7 +67,7 @@ async function resolveProxyTargetWithRetry(
 
   console.warn(
     `[vite] DNS lookup failed for ${hostname} after ${attempts} attempts; using hostname. ` +
-      'If proxy errors continue, check your network or set VITE_API_PROXY_TARGET in .env.development.',
+    'If proxy errors continue, check your network or set VITE_API_PROXY_TARGET in .env.development.',
     lastError,
   )
   return { target }
@@ -97,17 +97,17 @@ export default defineConfig(async ({ mode }) => {
           proxyTimeout: 20_000,
           agent: apiProxyTarget.startsWith('https://')
             ? new https.Agent({
-                keepAlive: true,
-                rejectUnauthorized: false,
-                servername: tlsServername,
-              })
+              keepAlive: true,
+              rejectUnauthorized: false,
+              servername: tlsServername,
+            })
             : new http.Agent({ keepAlive: true }),
           ...(hostHeader
             ? {
-                headers: {
-                  Host: hostHeader,
-                },
-              }
+              headers: {
+                Host: hostHeader,
+              },
+            }
             : {}),
           configure: (proxy: any) => {
             proxy.on('proxyReq', (proxyReq: any) => {

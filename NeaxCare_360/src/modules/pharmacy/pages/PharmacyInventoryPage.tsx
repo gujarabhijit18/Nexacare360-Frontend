@@ -4,12 +4,9 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
-import { PharmacyMedicinesPage } from './PharmacyMedicinesPage';
-import { PharmacyPurchasesPage } from './PharmacyPurchasesPage';
 
 export function PharmacyInventoryPage() {
   const { medicines, stockMovements, addStockMovement } = usePharmacy();
-  const [activeTab, setActiveTab] = useState<'overview' | 'medicines' | 'purchases'>('overview');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id ?? '');
   const [movementType, setMovementType] = useState<'Stock In' | 'Stock Out'>('Stock In');
@@ -33,7 +30,7 @@ export function PharmacyInventoryPage() {
   const getExpiryTimeline = () => {
     const months = ['June 2026', 'July 2026', 'August 2026', 'September 2026'];
     const counts = [0, 0, 0, 0];
-
+    
     medicines.forEach((m) => {
       const expDate = new Date(m.expiryDate);
       if (expDate.getFullYear() === 2026) {
@@ -65,100 +62,61 @@ export function PharmacyInventoryPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <PageHeader title="Inventory Management" subtitle="Track stock movement, threshold alerts and expiry pipeline" />
-        
-        {activeTab === 'overview' && (
-          <button
-            type="button"
-            onClick={() => {
-              if (medicines.length > 0 && !selectedMedId) {
-                setSelectedMedId(medicines[0].id);
-              }
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650"
-          >
-            <Plus size={14} />
-            Log Stock Adjustment
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (medicines.length > 0 && !selectedMedId) {
+              setSelectedMedId(medicines[0].id);
+            }
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-md hover:from-indigo-650"
+        >
+          <Plus size={14} />
+          Log Stock Adjustment
+        </button>
       </div>
 
-      <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 self-start">
-        {[
-          { id: 'overview', label: 'Inventory Overview' },
-          { id: 'medicines', label: 'Medicines List' },
-          { id: 'purchases', label: 'Purchase Orders' },
-        ].map((tab) => {
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-                active
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <InventoryCard label="In Stock" count={inStockCount} color="emerald" />
+        <InventoryCard label="Low Stock" count={lowStockCount} color="amber" />
+        <InventoryCard label="Out of Stock" count={outOfStockCount} color="rose" />
+        <InventoryCard label="Expiring Soon" count={expiringSoonCount} color="indigo" />
       </div>
 
-      {activeTab === 'overview' && (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <InventoryCard label="In Stock" count={inStockCount} color="emerald" />
-            <InventoryCard label="Low Stock" count={lowStockCount} color="amber" />
-            <InventoryCard label="Out of Stock" count={outOfStockCount} color="rose" />
-            <InventoryCard label="Expiring Soon" count={expiringSoonCount} color="indigo" />
-          </div>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <ReportChart title="Weekly Stock Movement" type="line" data={weeklyStockTrend} xKey="label" yKey="sales" />
+        <ReportChart title="Inventory Status Distribution" type="pie" data={dynamicStatusDistribution} pieNameKey="name" pieValueKey="value" />
+      </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <ReportChart title="Weekly Stock Movement" type="line" data={weeklyStockTrend} xKey="label" yKey="sales" />
-            <ReportChart title="Inventory Status Distribution" type="pie" data={dynamicStatusDistribution} pieNameKey="name" pieValueKey="value" />
-          </div>
-
-          <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4">
-            <h3 className="text-sm font-bold text-white mb-3">Expiry Timeline</h3>
-            <div className="space-y-3">
-              {dynamicExpiryTimeline.map((e) => (
-                <div key={e.month}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-slate-300">{e.month}</span>
-                    <span className="text-slate-400">{e.count} items</span>
-                  </div>
-                  <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.min(e.count * 20, 100)}%` }} />
-                  </div>
-                </div>
-              ))}
+      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4">
+        <h3 className="text-sm font-bold text-white mb-3">Expiry Timeline</h3>
+        <div className="space-y-3">
+          {dynamicExpiryTimeline.map((e) => (
+            <div key={e.month}>
+              <div className="flex items-center justify-between text-xs mb-1">
+                <span className="text-slate-300">{e.month}</span>
+                <span className="text-slate-400">{e.count} items</span>
+              </div>
+              <div className="h-2 rounded-full bg-white/10 overflow-hidden">
+                <div className="h-full rounded-full bg-amber-400" style={{ width: `${Math.min(e.count * 20, 100)}%` }} />
+              </div>
             </div>
-          </div>
+          ))}
+        </div>
+      </div>
 
-          <DataTable
-            rows={stockMovements}
-            columns={[
-              { key: 'id', header: 'Move ID', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
-              { key: 'medicine', header: 'Medicine', render: (row) => <span className="text-white">{row.medicineName}</span> },
-              { key: 'type', header: 'Type', render: (row) => <StatusBadge status={row.type === 'Stock In' ? 'In Stock' : 'Low Stock'} /> },
-              { key: 'qty', header: 'Qty', render: (row) => row.quantity },
-              { key: 'date', header: 'Date', render: (row) => row.date },
-              { key: 'ref', header: 'Reference', render: (row) => row.reference },
-            ]}
-          />
-        </>
-      )}
-
-      {activeTab === 'medicines' && (
-        <PharmacyMedicinesPage hideHeader />
-      )}
-
-      {activeTab === 'purchases' && (
-        <PharmacyPurchasesPage hideHeader />
-      )}
+      <DataTable
+        rows={stockMovements}
+        columns={[
+          { key: 'id', header: 'Move ID', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
+          { key: 'medicine', header: 'Medicine', render: (row) => <span className="text-white">{row.medicineName}</span> },
+          { key: 'type', header: 'Type', render: (row) => <StatusBadge status={row.type === 'Stock In' ? 'In Stock' : 'Low Stock'} /> },
+          { key: 'qty', header: 'Qty', render: (row) => row.quantity },
+          { key: 'date', header: 'Date', render: (row) => row.date },
+          { key: 'ref', header: 'Reference', render: (row) => row.reference },
+        ]}
+      />
 
       {/* Log Stock Adjustment Modal */}
       {modalOpen && (
