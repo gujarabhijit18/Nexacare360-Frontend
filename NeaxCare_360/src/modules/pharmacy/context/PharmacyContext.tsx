@@ -71,7 +71,7 @@ interface PharmacyContextType {
     invoice: Omit<Invoice, 'id' | 'date' | 'paymentStatus'>,
     items: { medicineId: string; quantity: number; unitPrice?: number }[],
     prescriptionId?: string
-  ) => Promise<any>;
+  ) => Promise<void>;
 
   // Prescription Actions
   completePrescription: (id: string) => void;
@@ -122,7 +122,7 @@ function unwrapItems(response: any): any[] {
     const record = data as Record<string, unknown>;
     if (Array.isArray(record.items)) return record.items as any[];
     if (Array.isArray(record.data)) return record.data as any[];
-    
+
     // Check nested response structure e.g. response.data.data.items
     if (record.data && typeof record.data === 'object') {
       const nested = record.data as Record<string, unknown>;
@@ -967,16 +967,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      let createdInvoice: Invoice | undefined;
-
       if (res) {
         const newInvoiceData = res.data ?? res;
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines);
         setInvoices((prev) => [mappedNewInvoice, ...prev]);
-        createdInvoice = mappedNewInvoice;
       }
       await loadAllData();
-      return createdInvoice;
     } catch (err) {
       console.warn('API create invoice failed, falling back to local simulation:', err);
       const newInvoiceId = `INV-${5600 + invoices.length + 1}`;
@@ -997,7 +993,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       setInvoices((prev) => [newInvoice, ...prev]);
-      return newInvoice;
     } finally {
       setLoading(false);
     }

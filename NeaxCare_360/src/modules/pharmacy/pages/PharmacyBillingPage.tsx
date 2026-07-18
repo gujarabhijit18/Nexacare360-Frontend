@@ -1,11 +1,11 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, X, Download, Loader2 } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { InvoiceItem } from '../types';
-import { getApiErrorMessage, downloadPharmacyInvoiceApi } from '@/api/api';
+import { getApiErrorMessage } from '@/api/api';
 
 export function PharmacyBillingPage() {
   const { medicines, invoices, addInvoice, completePrescription, patients, prescriptions } = usePharmacy();
@@ -37,108 +37,6 @@ export function PharmacyBillingPage() {
   const discountWarning = discountPercent !== '' && Number(discountPercent) < 0 ? 'Discount percentage cannot be negative.' : null;
   const [showPreview, setShowPreview] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
-  const [createdInvoiceId, setCreatedInvoiceId] = useState<string | null>(null);
-
-  const handleDownloadInvoice = async (invoiceId: string) => {
-    setDownloadingInvoiceId(invoiceId);
-    setValidationError(null);
-    
-    let dbId = invoiceId;
-    if (invoiceId.startsWith('INV-')) {
-      const num = Number(invoiceId.replace(/\D/g, ''));
-      if (!isNaN(num) && num > 5600) {
-        dbId = String(num - 5600);
-      }
-    }
-
-    try {
-      const blob = await downloadPharmacyInvoiceApi(dbId);
-      const downloadUrl = URL.createObjectURL(blob);
-      const element = document.createElement('a');
-      element.href = downloadUrl;
-      element.download = `${invoiceId}_Receipt.pdf`;
-      document.body.appendChild(element);
-      element.click();
-      document.body.removeChild(element);
-      URL.revokeObjectURL(downloadUrl);
-    } catch (err) {
-      console.warn("API invoice download failed, falling back to local receipt generation:", err);
-      // Fallback local HTML receipt generation
-      const invoiceRow = invoices.find(inv => inv.id === invoiceId);
-      if (!invoiceRow) {
-        setValidationError("Invoice details not found.");
-        setDownloadingInvoiceId(null);
-        return;
-      }
-      
-      const htmlContent = `
-<html>
-<head>
-  <style>
-    body { font-family: system-ui, sans-serif; padding: 30px; background: #fafafa; color: #1e293b; }
-    .card { max-width: 600px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); border: 1px solid #e2e8f0; }
-    .header { border-bottom: 2px solid #5B2D6E; padding-bottom: 15px; margin-bottom: 20px; }
-    .title { font-size: 22px; font-weight: bold; color: #5B2D6E; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; font-size: 14px; }
-    .section-title { font-weight: bold; text-transform: uppercase; font-size: 11px; color: #64748b; margin-bottom: 5px; }
-    .medicines-box { background: #f8fafc; border: 1px solid #f1f5f9; padding: 15px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }
-    .flex-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
-    .total-box { display: flex; justify-content: space-between; font-weight: bold; font-size: 16px; border-top: 2px solid #e2e8f0; padding-top: 10px; margin-top: 10px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="header">
-      <div class="title">NexaCare AI 360 - Pharmacy Receipt</div>
-      <div style="font-size: 12px; color: #64748b; margin-top: 5px;">Invoice Number: ${invoiceRow.id} | Date: ${invoiceRow.date}</div>
-    </div>
-    <div class="grid">
-      <div>
-        <div class="section-title">Patient Name</div>
-        <div>${invoiceRow.patientName}</div>
-      </div>
-      <div>
-        <div class="section-title">Payment Method</div>
-        <div>${invoiceRow.paymentMethod}</div>
-      </div>
-    </div>
-    <div class="section-title">Medicines / Items</div>
-    <div class="medicines-box">
-      <div style="line-height: 1.6; white-space: pre-line;">${invoiceRow.medicines}</div>
-    </div>
-    <div>
-      <div class="flex-row">
-        <span>Subtotal</span>
-        <span>Rs. ${(invoiceRow.totalAmount + (invoiceRow.discount || 0)).toFixed(2)}</span>
-      </div>
-      <div class="flex-row" style="color: #ef4444;">
-        <span>Discount</span>
-        <span>- Rs. ${(invoiceRow.discount || 0).toFixed(2)}</span>
-      </div>
-      <div class="total-box">
-        <span>Grand Total</span>
-        <span style="color: #10b981;">Rs. ${invoiceRow.totalAmount.toFixed(2)}</span>
-      </div>
-    </div>
-  </div>
-</body>
-</html>
-      `;
-      
-      const blob = new Blob([htmlContent], { type: 'text/html' });
-      const downloadUrl = URL.createObjectURL(blob);
-      const element = document.createElement('a');
-      element.href = downloadUrl;
-      element.download = `${invoiceId}_Receipt.html`;
-      document.body.appendChild(element);
-      element.click();
-      document.body.removeChild(element);
-      URL.revokeObjectURL(downloadUrl);
-    } finally {
-      setDownloadingInvoiceId(null);
-    }
-  };
 
   useEffect(() => {
     if (validationError) {
@@ -444,7 +342,7 @@ export function PharmacyBillingPage() {
                   const subtotalVal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
                   const discountVal = (subtotalVal * Number(discountPercent)) / 100;
 
-                  const generated = await addInvoice(
+                  await addInvoice(
                     {
                       patientName,
                       medicines: items.map((item) => item.medicineName).join(', '),
@@ -455,9 +353,6 @@ export function PharmacyBillingPage() {
                     items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity })),
                     selectedPrescriptionId || undefined
                   );
-                  if (generated) {
-                    setCreatedInvoiceId(generated.id);
-                  }
 
                   // Mark prescription completed if selected
                   if (selectedPrescriptionId) {
@@ -490,27 +385,6 @@ export function PharmacyBillingPage() {
           { key: 'method', header: 'Method', render: (row) => row.paymentMethod },
           { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
           { key: 'date', header: 'Date', render: (row) => row.date },
-          {
-            key: 'actions',
-            header: 'Actions',
-            render: (row) => (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={downloadingInvoiceId === row.id}
-                  onClick={() => handleDownloadInvoice(row.id)}
-                  className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center cursor-pointer"
-                  title="Download Invoice"
-                >
-                  {downloadingInvoiceId === row.id ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <Download size={12} />
-                  )}
-                </button>
-              </div>
-            ),
-          },
         ]}
       />
 
@@ -520,9 +394,7 @@ export function PharmacyBillingPage() {
         items={items}
         taxPercent={Number(taxPercent)}
         discountPercent={Number(discountPercent)}
-        onClose={() => { setShowPreview(false); setCreatedInvoiceId(null); }}
-        onDownload={() => { if (createdInvoiceId) handleDownloadInvoice(createdInvoiceId); }}
-        isDownloading={downloadingInvoiceId === createdInvoiceId && createdInvoiceId !== null}
+        onClose={() => setShowPreview(false)}
       />
     </div>
   );
