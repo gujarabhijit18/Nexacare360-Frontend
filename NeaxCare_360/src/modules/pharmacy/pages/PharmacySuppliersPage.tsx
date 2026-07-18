@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Eye, Power } from 'lucide-react';
+import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage, getPharmacySupplierByIdApi } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard } from '../components';
@@ -276,7 +276,7 @@ export function PharmacySuppliersPage() {
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-slate-200 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Sync API
+            Sync
           </button>
           <button
             type="button"
@@ -366,23 +366,6 @@ export function PharmacySuppliersPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={togglingId === row.id}
-                    onClick={() => handleToggleSupplierStatus(row)}
-                    className={`p-1 rounded border disabled:cursor-not-allowed disabled:opacity-60 transition-colors ${
-                      row.status === 'Active'
-                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20'
-                        : 'bg-rose-500/10 text-rose-400 border-rose-500/20 hover:bg-rose-500/20'
-                    }`}
-                    title={row.status === 'Active' ? 'Deactivate Supplier' : 'Activate Supplier'}
-                  >
-                    {togglingId === row.id ? (
-                      <Loader2 size={12} className="animate-spin" />
-                    ) : (
-                      <Power size={12} />
-                    )}
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => {
                       setEditing(row);
                       setForm(row);
@@ -415,8 +398,6 @@ export function PharmacySuppliersPage() {
               key={supplier.id}
               supplier={supplier}
               onView={() => handleViewSupplier(supplier.id)}
-              onToggleStatus={() => handleToggleSupplierStatus(supplier)}
-              toggling={togglingId === supplier.id}
             />
           ))}
         </div>
@@ -530,10 +511,7 @@ export function PharmacySuppliersPage() {
                   <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">GST Number</p>
                   <p className="text-slate-200 font-mono font-semibold">{viewingSupplier.gstNumber}</p>
                 </div>
-                <div>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Total Orders</p>
-                  <p className="text-slate-200 font-semibold">{viewingSupplier.totalOrders}</p>
-                </div>
+
               </div>
               
               <div className="border-t border-white/5 pt-3">

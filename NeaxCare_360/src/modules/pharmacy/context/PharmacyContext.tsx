@@ -71,7 +71,7 @@ interface PharmacyContextType {
     invoice: Omit<Invoice, 'id' | 'date' | 'paymentStatus'>,
     items: { medicineId: string; quantity: number; unitPrice?: number }[],
     prescriptionId?: string
-  ) => Promise<void>;
+  ) => Promise<any>;
 
   // Prescription Actions
   completePrescription: (id: string) => void;
@@ -967,12 +967,16 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
+      let createdInvoice: Invoice | undefined;
+
       if (res) {
         const newInvoiceData = res.data ?? res;
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines);
         setInvoices((prev) => [mappedNewInvoice, ...prev]);
+        createdInvoice = mappedNewInvoice;
       }
       await loadAllData();
+      return createdInvoice;
     } catch (err) {
       console.warn('API create invoice failed, falling back to local simulation:', err);
       const newInvoiceId = `INV-${5600 + invoices.length + 1}`;
@@ -993,6 +997,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       setInvoices((prev) => [newInvoice, ...prev]);
+      return newInvoice;
     } finally {
       setLoading(false);
     }

@@ -960,6 +960,10 @@ export declare const listInvoicesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyInvoices>>;
 
+export declare const downloadPharmacyInvoiceApi: (
+  id: number | string
+) => Promise<Blob>;
+
 export declare const getLowStockAlertsApi: () => Promise<ApiResponse<PharmacyMedicine[]>>;
 
 export declare const getExpiryAlertsApi: (params?: {
