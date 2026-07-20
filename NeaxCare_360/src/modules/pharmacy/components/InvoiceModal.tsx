@@ -9,9 +9,10 @@ interface InvoiceModalProps {
   taxPercent: number;
   discountPercent: number;
   onClose: () => void;
+  onDownload?: () => void;
 }
 
-export function InvoiceModal({ open, patientName, items, taxPercent, discountPercent, onClose }: InvoiceModalProps) {
+export function InvoiceModal({ open, patientName, items, taxPercent, discountPercent, onClose, onDownload }: InvoiceModalProps) {
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const tax = (subtotal * taxPercent) / 100;
   const discount = (subtotal * discountPercent) / 100;
@@ -58,10 +59,17 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
               <p className="font-bold text-white">Final Amount: Rs. {total.toFixed(2)}</p>
             </div>
             <div className="flex gap-2 pt-2">
-              <button className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2">
+              <button 
+                type="button"
+                className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2"
+              >
                 <Printer size={14} /> Print Bill
               </button>
-              <button className="flex-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2">
+              <button 
+                type="button"
+                onClick={onDownload}
+                className="flex-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2"
+              >
                 <Download size={14} /> Download Bill
               </button>
             </div>

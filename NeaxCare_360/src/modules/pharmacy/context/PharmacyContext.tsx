@@ -360,6 +360,18 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
       .join(', ')
     : 'No items';
 
+  const mappedItems = Array.isArray(item.items)
+    ? item.items.map((it: any) => {
+      const med = medicinesList.find(m => m.id === String(it.medicine_id));
+      return {
+        medicineId: String(it.medicine_id),
+        medicineName: med?.name ?? `Medicine #${it.medicine_id}`,
+        unitPrice: Number(it.unit_price ?? it.unitPrice ?? 0),
+        quantity: Number(it.quantity ?? 0),
+      };
+    })
+    : [];
+
   const patientObj = patientsList.find(
     p => p && String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
   );
@@ -391,6 +403,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
 
   return {
     id: invoiceNumber,
+    dbId: item.id ? Number(item.id) : undefined,
     patientName,
     medicines: medListStr,
     totalAmount: Number(item.total_amount ?? 0),
@@ -398,6 +411,8 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     paymentStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Paid',
     date: String(item.created_at ?? '').split('T')[0],
     discount: Number(item.discount_amount ?? item.discount ?? 0),
+    taxPercent: Number(item.tax_percent ?? item.taxPercent ?? 5),
+    items: mappedItems,
   };
 }
 
