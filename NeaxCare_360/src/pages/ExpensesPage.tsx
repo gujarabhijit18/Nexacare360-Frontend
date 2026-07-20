@@ -34,7 +34,7 @@ import { Pagination } from '@/components/ui/Pagination';
 
 
 
-import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi, getVendorByIdApi, updateVendorApi, deleteVendorApi } from '@/api/api';
+import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, getVendorPaymentByIdApi, updateVendorPaymentApi, deleteVendorPaymentApi, createExpenseVendorApi, getVendorByIdApi, updateVendorApi, deleteVendorApi } from '@/api/api';
 
 interface Expense {
     id: string;
