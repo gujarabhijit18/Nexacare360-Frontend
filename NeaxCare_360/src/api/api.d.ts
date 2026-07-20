@@ -1978,6 +1978,8 @@ export interface CreateVendorPaymentPayload {
   payment_date?: string;
   reference_number?: string;
   notes?: string;
+  status?: string;
+  [key: string]: any;
 }
 
 export declare const createVendorPaymentApi: (
