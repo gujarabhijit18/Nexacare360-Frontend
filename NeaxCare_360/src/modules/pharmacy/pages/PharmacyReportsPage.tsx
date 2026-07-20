@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Download } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import {

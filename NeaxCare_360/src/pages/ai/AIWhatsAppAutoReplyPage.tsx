@@ -18,6 +18,7 @@ import {
   Check
 } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';

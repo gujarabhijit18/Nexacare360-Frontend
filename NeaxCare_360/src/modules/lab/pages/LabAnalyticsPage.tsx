@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Search, BarChart3, Calendar, Clock, AlertTriangle, CheckCircle, TrendingUp, Info } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useLab } from '../context/LabContext';
 import { hasApiAccessToken } from '@/api/api';
 import {

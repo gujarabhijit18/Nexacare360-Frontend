@@ -16,6 +16,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { Badge } from '@/components/ui/badge';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useApp } from '@/context/AppContext';
 import {
   createPrescriptionApi,

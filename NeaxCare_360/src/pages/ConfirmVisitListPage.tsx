@@ -25,6 +25,7 @@ import {
 import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   listAppointmentsApi,
   listPatientsApi,

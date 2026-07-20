@@ -18,6 +18,7 @@ import {
   updateAppointmentApi,
 } from '@/api/api';
 
+type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked' | 'not_available';
 type ConsultationType = 'In-Person' | 'Video' | 'Phone';
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Phone'];
