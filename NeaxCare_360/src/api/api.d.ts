@@ -1971,10 +1971,13 @@ export declare const createExpenseCategoryApi: (
 ) => Promise<ApiResponse<ExpenseCategoryBackend>>;
 
 export interface CreateVendorPaymentPayload {
-  vendor_id: number;
-  expense_id: number;
-  amount: number;
-  payment_method: string;
+  vendor_id?: number;
+  expense_id?: number;
+  amount?: number;
+  payment_method?: string;
+  payment_date?: string;
+  reference_number?: string;
+  notes?: string;
 }
 
 export declare const createVendorPaymentApi: (
