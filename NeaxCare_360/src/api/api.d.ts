@@ -1981,6 +1981,19 @@ export declare const createVendorPaymentApi: (
   payload: CreateVendorPaymentPayload
 ) => Promise<ApiResponse<VendorPaymentBackend>>;
 
+export declare const getVendorPaymentByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const updateVendorPaymentApi: (
+  id: number | string,
+  payload: Partial<CreateVendorPaymentPayload>
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const deleteVendorPaymentApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string }>>;
+
 export interface CreateExpenseVendorPayload {
   name: string;
   vendor_type: string;

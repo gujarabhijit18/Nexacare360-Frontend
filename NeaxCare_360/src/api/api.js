@@ -1204,6 +1204,15 @@ export const deleteExpenseCategoryApi = async (id) =>
 export const createVendorPaymentApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses/vendor-payments", payload));
 
+export const getVendorPaymentByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/vendor-payments/${id}`));
+
+export const updateVendorPaymentApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/vendor-payments/${id}`, payload));
+
+export const deleteVendorPaymentApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/vendor-payments/${id}`));
+
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
 
