@@ -44,7 +44,7 @@ import { CLINICAL_MONITORING_MODULES } from '@/config/clinicalMonitoringModules'
 const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
   dashboard: LayoutDashboard,
   'pharmacy-dashboard': LayoutDashboard,
-  'pharmacy-medicines': Package,
+  'pharmacy-medicines': Pill,
   'pharmacy-inventory': Package,
   'pharmacy-prescriptions': Calendar,
   'pharmacy-billing': CreditCard,
@@ -90,8 +90,8 @@ const ICONS: Record<PageId, React.ComponentType<{ size?: number }>> = {
 const LABELS: Record<PageId, string> = {
   dashboard: 'Dashboard',
   'pharmacy-dashboard': 'Pharmacy Dashboard',
-  'pharmacy-medicines': 'Medicines',
-  'pharmacy-inventory': 'Inventory',
+  'pharmacy-medicines': 'Medicine Management',
+  'pharmacy-inventory': 'Inventory Management',
   'pharmacy-prescriptions': 'Prescriptions',
   'pharmacy-billing': 'Billing',
   'pharmacy-suppliers': 'Suppliers',

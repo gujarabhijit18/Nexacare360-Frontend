@@ -280,15 +280,25 @@ function mapBackendPrescription(
     pending: 'Pending',
     completed: 'Completed',
     dispensed: 'Completed',
+    approved: 'Approved',
+    sent: 'Approved',
+    'sent to pharmacy': 'Approved',
+    active: 'Approved',
   };
 
-  const medNames = Array.isArray(item.items)
+  const medNames = Array.isArray(item.items) && item.items.length > 0
     ? item.items.map((it: any) => {
       if (!it) return '';
       const med = medicinesList.find(m => m.id === String(it.medicine_id));
       return med?.name ?? `Medicine #${it.medicine_id}`;
     }).filter(Boolean)
-    : [];
+    : Array.isArray(item.medicines)
+      ? item.medicines
+      : typeof item.medicines === 'string'
+        ? item.medicines.split(',').map((s: string) => s.trim()).filter(Boolean)
+        : item.medicine
+          ? [item.medicine]
+          : [];
 
   const patientObj = patientsList.find(
     p => p && String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
@@ -298,7 +308,9 @@ function mapBackendPrescription(
     patientName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
   }
   if (!patientName) {
-    if (!item.patient_id) {
+    if (item.patient_name || item.patientName) {
+      patientName = item.patient_name || item.patientName;
+    } else if (!item.patient_id) {
       patientName = 'Walk-in Patient';
     } else {
       const numericId = parseInt(String(item.patient_id).replace(/\D/g, ''), 10);
@@ -319,12 +331,16 @@ function mapBackendPrescription(
     doctorName = doctorObj.name || `${doctorObj.first_name || ''} ${doctorObj.last_name || ''}`.trim();
   }
   if (!doctorName) {
-    const numericId = parseInt(String(item.doctor_id).replace(/\D/g, ''), 10);
-    if (!isNaN(numericId) && demoDoctors.length > 0) {
-      const fallbackDoctor = demoDoctors[(numericId - 1) % demoDoctors.length];
-      doctorName = fallbackDoctor.name;
+    if (item.doctor_name || item.doctorName) {
+      doctorName = item.doctor_name || item.doctorName;
     } else {
-      doctorName = `Doctor #${item.doctor_id}`;
+      const numericId = parseInt(String(item.doctor_id).replace(/\D/g, ''), 10);
+      if (!isNaN(numericId) && demoDoctors.length > 0) {
+        const fallbackDoctor = demoDoctors[(numericId - 1) % demoDoctors.length];
+        doctorName = fallbackDoctor.name;
+      } else {
+        doctorName = `Doctor #${item.doctor_id}`;
+      }
     }
   }
   if (doctorName && !doctorName.startsWith('Dr. ')) {
@@ -332,13 +348,13 @@ function mapBackendPrescription(
   }
 
   return {
-    id: item.prescription_number || `PRSC-${item.id}`,
-    dbId: Number(item.id),
+    id: item.prescription_number || (item.id ? `PRSC-${item.id}` : `PRSC-${Date.now()}`),
+    dbId: item.id ? Number(item.id) : undefined,
     patientName,
     doctorName,
-    date: String(item.created_at ?? '').split('T')[0],
+    date: String(item.created_at || item.date || '').split('T')[0] || new Date().toISOString().split('T')[0],
     medicines: medNames,
-    notes: item.instructions ?? '',
+    notes: item.instructions || item.notes || '',
     status: statusMap[String(item.status || '').toLowerCase()] ?? 'Approved',
   };
 }
@@ -596,6 +612,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 100 }), 1500);
         let mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
+        if (mappedPrescriptions.length === 0) {
+          mappedPrescriptions = initialPrescriptions;
+        }
         setPrescriptions(mappedPrescriptions);
       } catch (err) {
         console.error('Failed to load pharmacy prescriptions from API', err);

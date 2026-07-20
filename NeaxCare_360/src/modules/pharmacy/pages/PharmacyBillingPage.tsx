@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, X, Download, Loader2 } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, X, Download, Loader2, Receipt } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
@@ -22,6 +22,19 @@ export function PharmacyBillingPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
+  const resolveInvoiceDbId = (invoice: Invoice): number | undefined => {
+    if (invoice.dbId) return invoice.dbId;
+    const matched = invoices.find((inv) => inv.id === invoice.id);
+    if (matched?.dbId) return matched.dbId;
+    const invMatch = invoice.id.match(/INV-(\d+)/i);
+    if (invMatch) {
+      const derived = Number(invMatch[1]) - 5600;
+      if (derived > 0) return derived;
+    }
+    const numeric = Number(String(invoice.id).replace(/\D/g, ''));
+    return numeric > 0 ? numeric : undefined;
+  };
+
   useEffect(() => {
     if (invoices.length > 0 && !downloadInvoiceId) {
       setDownloadInvoiceId(invoices[0].id);
@@ -32,10 +45,13 @@ export function PharmacyBillingPage() {
     setDownloadingId(invoice.id);
     showToast(`Initiating invoice download for ${invoice.id}...`, 'success');
 
+    const dbId = resolveInvoiceDbId(invoice);
+
     try {
-      if (hasApiAccessToken() && invoice.dbId) {
-        const blob = await downloadPharmacyInvoiceApi(invoice.dbId);
-        const url = window.URL.createObjectURL(blob);
+      if (hasApiAccessToken() && dbId) {
+        const blob = await downloadPharmacyInvoiceApi(dbId);
+        const pdfBlob = blob instanceof Blob ? blob : new Blob([blob], { type: 'application/pdf' });
+        const url = window.URL.createObjectURL(pdfBlob);
         const a = document.createElement('a');
         a.href = url;
         a.download = `${invoice.id}_Invoice.pdf`;
@@ -48,7 +64,12 @@ export function PharmacyBillingPage() {
         return;
       }
     } catch (err) {
-      console.error('API invoice download failed, falling back to local generation:', err);
+      console.error('API invoice download failed:', err);
+      if (hasApiAccessToken()) {
+        showToast(getApiErrorMessage(err) || 'Failed to download invoice from server', 'error');
+        setDownloadingId(null);
+        return;
+      }
     }
 
     try {
@@ -307,7 +328,7 @@ export function PharmacyBillingPage() {
 
   const prefilled = location.state?.prefilledInvoice;
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState(prefilled?.prescriptionId ?? '');
-  const [patientName, setPatientName] = useState(prefilled?.patientName ?? 'None');
+  const [patientName, setPatientName] = useState(prefilled?.patientName ?? '');
   const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
   const [items, setItems] = useState<InvoiceItem[]>(() => {
     if (prefilled?.items && prefilled.items.length > 0) {
@@ -374,57 +395,145 @@ export function PharmacyBillingPage() {
         </button>
       </div>
 
-      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
-        <h3 className="text-sm font-bold text-white">Create Invoice</h3>
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5 shadow-sm">
+        {/* Header Section */}
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+              <Receipt size={18} />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 tracking-wide">Create Invoice</h3>
+              <p className="text-[11px] text-slate-500">Select prescription or patient, add medicines, and generate bill.</p>
+            </div>
+          </div>
+        </div>
 
         {validationError && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center justify-between gap-2.5 shadow-lg animate-in fade-in duration-200">
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 flex items-center justify-between gap-2.5 shadow-sm animate-in fade-in duration-200">
             <div className="flex items-center gap-2">
-              <AlertCircle size={14} className="shrink-0 text-rose-450" />
-              <span className="font-bold text-rose-100">{validationError}</span>
+              <AlertCircle size={14} className="shrink-0 text-rose-500" />
+              <span className="font-bold text-rose-900">{validationError}</span>
             </div>
             <button
               type="button"
               onClick={() => setValidationError(null)}
-              className="p-1 hover:bg-white/5 rounded-lg text-rose-200 hover:text-rose-100 transition-all shrink-0 cursor-pointer"
+              className="p-1 hover:bg-rose-100 rounded-lg text-rose-500 transition-all shrink-0 cursor-pointer"
             >
               <X size={14} />
             </button>
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <select
-            value={selectedPrescriptionId}
-            onChange={(e) => {
-              const presId = e.target.value;
-              setSelectedPrescriptionId(presId);
-              if (presId) {
-                const pres = prescriptions.find((p) => p.id === presId);
-                if (pres) {
-                  const patientObj = patients.find(
-                    (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === pres.patientName.toLowerCase()
-                  );
-                  const prefilledPatientName = patientObj
-                    ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
-                    : pres.patientName;
-                  setPatientName(prefilledPatientName);
+        {/* Section 1: Prescription & Patient Details */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Prescription (Optional)</label>
+            <select
+              value={selectedPrescriptionId}
+              onChange={(e) => {
+                const presId = e.target.value;
+                setSelectedPrescriptionId(presId);
+                if (presId) {
+                  const pres = prescriptions.find((p) => p.id === presId);
+                  if (pres) {
+                    const patientObj = patients.find(
+                      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === pres.patientName.toLowerCase()
+                    );
+                    const prefilledPatientName = patientObj
+                      ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+                      : pres.patientName;
+                    setPatientName(prefilledPatientName);
 
-                  const invoiceItems = pres.medicines.map((medName) => {
-                    const med = medicines.find((m) => m.name.toLowerCase() === medName.toLowerCase());
-                    return {
-                      medicineId: med?.id ?? `MED-TEMP-${Date.now()}`,
-                      medicineName: med?.name ?? medName,
-                      unitPrice: med?.price ?? 50,
-                      quantity: 1,
-                    };
-                  });
-                  setItems(invoiceItems);
+                    const invoiceItems = pres.medicines.map((medName) => {
+                      const med = medicines.find((m) => m.name.toLowerCase() === medName.toLowerCase());
+                      return {
+                        medicineId: med?.id ?? `MED-TEMP-${Date.now()}`,
+                        medicineName: med?.name ?? medName,
+                        unitPrice: med?.price ?? 50,
+                        quantity: 1,
+                      };
+                    });
+                    setItems(invoiceItems);
+                  }
+                } else {
+                  setPatientName('');
+                  if (medicines.length > 0) {
+                    setItems([
+                      {
+                        medicineId: medicines[0].id,
+                        medicineName: medicines[0].name,
+                        unitPrice: medicines[0].price,
+                        quantity: 1,
+                      },
+                    ]);
+                  } else {
+                    setItems([]);
+                  }
                 }
-              } else {
-                setPatientName('None');
+              }}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+            >
+              <option value="">Select Prescription (Optional)</option>
+              {prescriptions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.id} ({p.patientName})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Patient Name</label>
+            <select
+              value={patientName}
+              onChange={(e) => setPatientName(e.target.value)}
+              disabled={!!selectedPrescriptionId}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:bg-slate-100 disabled:cursor-not-allowed transition-all shadow-xs"
+            >
+              <option value="">Select Patient</option>
+              {patients.map((p: any) => {
+                const fullName = p.name || `${p.first_name} ${p.last_name}`;
+                const value = `${fullName} (#${p.id})`;
+                return (
+                  <option key={p.id} value={value}>
+                    {fullName}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Payment Method</label>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Card' | 'UPI')}
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
+            >
+              <option value="Cash">Cash</option>
+              <option value="Card">Card</option>
+              <option value="UPI">UPI</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Section 2: Medicine Items List */}
+        <div className="space-y-3 bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Medicine Items</span>
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                {items.length} {items.length === 1 ? 'item' : 'items'}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={medicines.length === 0}
+              onClick={() => {
                 if (medicines.length > 0) {
-                  setItems([
+                  setItems((prev) => [
+                    ...prev,
                     {
                       medicineId: medicines[0].id,
                       medicineName: medicines[0].name,
@@ -432,121 +541,97 @@ export function PharmacyBillingPage() {
                       quantity: 1,
                     },
                   ]);
-                } else {
-                  setItems([]);
                 }
-              }
-            }}
-            className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-          >
-            <option value="">Select Prescription (None)</option>
-            {prescriptions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.id} ({p.patientName})
-              </option>
-            ))}
-          </select>
-          <select
-            value={patientName}
-            onChange={(e) => setPatientName(e.target.value)}
-            disabled={!!selectedPrescriptionId}
-            className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <option value="None">None</option>
-            {patients.map((p: any) => {
-              const fullName = p.name || `${p.first_name} ${p.last_name}`;
-              const value = `${fullName} (#${p.id})`;
-              return (
-                <option key={p.id} value={value}>
-                  {fullName}
-                </option>
-              );
-            })}
-          </select>
-          <select
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Card' | 'UPI')}
-            className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-          >
-            <option>Cash</option>
-            <option>Card</option>
-            <option>UPI</option>
-          </select>
-          <button
-            type="button"
-            disabled={medicines.length === 0}
-            onClick={() => {
-              if (medicines.length > 0) {
-                setItems((prev) => [
-                  ...prev,
-                  {
-                    medicineId: medicines[0].id,
-                    medicineName: medicines[0].name,
-                    unitPrice: medicines[0].price,
-                    quantity: 1,
-                  },
-                ]);
-              }
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 text-xs font-bold px-3 py-2 disabled:opacity-40"
-          >
-            <Plus size={13} />
-            Add Medicine
-          </button>
-        </div>
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold px-3 py-1.5 transition-all shadow-xs cursor-pointer disabled:opacity-40"
+            >
+              <Plus size={14} />
+              Add Medicine
+            </button>
+          </div>
 
-        <div className="space-y-2">
-          {items.map((item, index) => (
-            <div key={`${item.medicineId}-${index}`} className="grid grid-cols-1 md:grid-cols-5 gap-2 items-center">
-              <select
-                value={item.medicineId}
-                onChange={(e) => {
-                  const med = medicines.find((m) => m.id === e.target.value);
-                  if (!med) return;
-                  setItems((prev) =>
-                    prev.map((row, rowIndex) =>
-                      rowIndex === index
-                        ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
-                        : row
-                    )
-                  );
-                }}
-                className="md:col-span-2 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                {medicines.map((medicine) => (
-                  <option key={medicine.id} value={medicine.id}>
-                    {medicine.name} (Available: {medicine.quantity})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="number"
-                min={1}
-                value={item.quantity}
-                onChange={(e) =>
-                  setItems((prev) =>
-                    prev.map((row, rowIndex) =>
-                      rowIndex === index ? { ...row, quantity: Number(e.target.value) } : row
-                    )
-                  )
-                }
-                className="rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-              <span className="text-xs text-slate-300">Rs. {item.unitPrice * item.quantity}</span>
-              <button
-                type="button"
-                onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== index))}
-                className="justify-self-start md:justify-self-end p-2 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-300"
-              >
-                <Trash2 size={13} />
-              </button>
+          {items.length > 0 && (
+            <div className="hidden sm:grid grid-cols-12 gap-3 px-3 py-1 text-[10px] font-bold uppercase text-slate-500 tracking-wider">
+              <div className="col-span-6">Medicine</div>
+              <div className="col-span-2 text-center">Quantity</div>
+              <div className="col-span-3 text-right">Amount</div>
+              <div className="col-span-1 text-right">Remove</div>
             </div>
-          ))}
+          )}
+
+          <div className="space-y-2">
+            {items.map((item, index) => (
+              <div key={`${item.medicineId}-${index}`} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs hover:border-slate-300 transition-all">
+                <div className="sm:col-span-6">
+                  <select
+                    value={item.medicineId}
+                    onChange={(e) => {
+                      const med = medicines.find((m) => m.id === e.target.value);
+                      if (!med) return;
+                      setItems((prev) =>
+                        prev.map((row, rowIndex) =>
+                          rowIndex === index
+                            ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
+                            : row
+                        )
+                      );
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    {medicines.map((medicine) => (
+                      <option key={medicine.id} value={medicine.id}>
+                        {medicine.name} (Available: {medicine.quantity})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2 flex items-center justify-center">
+                  <input
+                    type="number"
+                    min={1}
+                    value={item.quantity}
+                    onChange={(e) =>
+                      setItems((prev) =>
+                        prev.map((row, rowIndex) =>
+                          rowIndex === index ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
+                        )
+                      )
+                    }
+                    className="w-full text-center rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
+                  />
+                </div>
+
+                <div className="sm:col-span-3 flex items-center justify-between sm:justify-end gap-1.5 px-2">
+                  <span className="text-[10px] text-slate-500 sm:hidden">Total:</span>
+                  <span className="text-xs font-bold font-mono text-emerald-600">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</span>
+                </div>
+
+                <div className="sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== index))}
+                    className="p-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer"
+                    title="Remove medicine item"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+
+            {items.length === 0 && (
+              <div className="text-center py-6 text-xs text-slate-500 italic bg-white rounded-xl border border-slate-200">
+                No medicine items added yet. Click "+ Add Medicine" above to add items.
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-          <label className="text-slate-400">
-            Tax %
+        {/* Section 3: Tax, Discount & Final Amount Summary */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
+          <div className="md:col-span-3 space-y-1">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tax %</label>
             <input
               type="number"
               min={0}
@@ -555,17 +640,15 @@ export function PharmacyBillingPage() {
                 const val = e.target.value;
                 setTaxPercent(val === '' ? '' : Number(val));
               }}
-              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${taxWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
-                }`}
+              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none ${taxWarning ? 'border-rose-500 focus:border-rose-600' : 'border-slate-200 focus:border-indigo-500'}`}
             />
             {taxWarning && (
-              <span className="text-[9px] text-rose-400 font-semibold mt-1 block">
-                {taxWarning}
-              </span>
+              <span className="text-[9px] text-rose-600 font-semibold block">{taxWarning}</span>
             )}
-          </label>
-          <label className="text-slate-400">
-            Discount %
+          </div>
+
+          <div className="md:col-span-3 space-y-1">
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Discount %</label>
             <input
               type="number"
               min={0}
@@ -574,106 +657,101 @@ export function PharmacyBillingPage() {
                 const val = e.target.value;
                 setDiscountPercent(val === '' ? '' : Number(val));
               }}
-              className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-slate-200 focus:outline-none ${discountWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
-                }`}
+              className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none ${discountWarning ? 'border-rose-500 focus:border-rose-600' : 'border-slate-200 focus:border-indigo-500'}`}
             />
             {discountWarning && (
-              <span className="text-[9px] text-rose-400 font-semibold mt-1 block">
-                {discountWarning}
-              </span>
+              <span className="text-[9px] text-rose-600 font-semibold block">{discountWarning}</span>
             )}
-          </label>
-          <div className="md:col-span-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2 flex items-center justify-between">
-            <span className="text-slate-300">Final Amount</span>
-            <span className="text-white font-bold">Rs. {total.toFixed(2)}</span>
           </div>
-        </div>
 
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              setValidationError(null);
+          <div className="md:col-span-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-2 md:pt-0">
+            <div className="flex-1 rounded-xl border border-indigo-100 bg-indigo-50/80 px-4 py-2.5 flex items-center justify-between">
+              <span className="text-xs font-semibold text-indigo-900">Final Amount</span>
+              <span className="text-base font-extrabold font-mono text-emerald-600">Rs. {total.toFixed(2)}</span>
+            </div>
 
-              if (!selectedPrescriptionId) {
-                setValidationError('Please select a prescription.');
-                return;
-              }
-              if (!patientName || patientName === 'None') {
-                setValidationError('Please select a patient.');
-                return;
-              }
+            <button
+              type="button"
+              onClick={() => {
+                setValidationError(null);
 
-              if (Number(taxPercent) < 0) {
-                setValidationError('Tax percentage cannot be negative.');
-                return;
-              }
-              if (Number(discountPercent) < 0) {
-                setValidationError('Discount percentage cannot be negative.');
-                return;
-              }
-
-              if (items.length === 0) {
-                setValidationError('Please add at least one medicine to the invoice.');
-                return;
-              }
-
-              // Validate stock levels
-              let hasStockError = false;
-              for (const item of items) {
-                const med = medicines.find((m) => m.id === item.medicineId);
-                if (!med) {
-                  setValidationError(`Medicine "${item.medicineName}" not found in catalog.`);
-                  hasStockError = true;
-                  break;
+                if (!patientName || patientName === 'None' || patientName === '') {
+                  setValidationError('Please select a prescription or patient.');
+                  return;
                 }
-                if (med.quantity < item.quantity) {
-                  setValidationError(`Insufficient stock for "${item.medicineName}". Available: ${med.quantity}.`);
-                  hasStockError = true;
-                  break;
+
+                if (Number(taxPercent) < 0) {
+                  setValidationError('Tax percentage cannot be negative.');
+                  return;
                 }
-                if (med.status === 'Expired') {
-                  setValidationError(`Medicine "${item.medicineName}" is expired and cannot be sold.`);
-                  hasStockError = true;
-                  break;
+                if (Number(discountPercent) < 0) {
+                  setValidationError('Discount percentage cannot be negative.');
+                  return;
                 }
-              }
-              if (hasStockError) return;
 
-              // Generate invoice in context
-              (async () => {
-                try {
-                  const subtotalVal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-                  const discountVal = (subtotalVal * Number(discountPercent)) / 100;
+                if (items.length === 0) {
+                  setValidationError('Please add at least one medicine to the invoice.');
+                  return;
+                }
 
-                  await addInvoice(
-                    {
-                      patientName,
-                      medicines: items.map((item) => item.medicineName).join(', '),
-                      totalAmount: Number(total.toFixed(2)),
-                      paymentMethod,
-                      discount: Number(discountVal.toFixed(2)),
-                    },
-                    items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity })),
-                    selectedPrescriptionId || undefined
-                  );
-
-                  // Mark prescription completed if selected
-                  if (selectedPrescriptionId) {
-                    completePrescription(selectedPrescriptionId);
+                // Validate stock levels
+                let hasStockError = false;
+                for (const item of items) {
+                  const med = medicines.find((m) => m.id === item.medicineId);
+                  if (!med) {
+                    setValidationError(`Medicine "${item.medicineName}" not found in catalog.`);
+                    hasStockError = true;
+                    break;
                   }
-
-                  setShowPreview(true);
-                } catch (err: any) {
-                  console.error("Failed to generate invoice:", err);
-                  setValidationError(getApiErrorMessage(err) || "Failed to create invoice. Please check details.");
+                  if (med.quantity < item.quantity) {
+                    setValidationError(`Insufficient stock for "${item.medicineName}". Available: ${med.quantity}.`);
+                    hasStockError = true;
+                    break;
+                  }
+                  if (med.status === 'Expired') {
+                    setValidationError(`Medicine "${item.medicineName}" is expired and cannot be sold.`);
+                    hasStockError = true;
+                    break;
+                  }
                 }
-              })();
-            }}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-white text-xs font-bold"
-          >
-            Generate Invoice
-          </button>
+                if (hasStockError) return;
+
+                // Generate invoice in context
+                (async () => {
+                  try {
+                    const subtotalVal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+                    const discountVal = (subtotalVal * Number(discountPercent)) / 100;
+
+                    await addInvoice(
+                      {
+                        patientName,
+                        medicines: items.map((item) => item.medicineName).join(', '),
+                        totalAmount: Number(total.toFixed(2)),
+                        paymentMethod,
+                        discount: Number(discountVal.toFixed(2)),
+                      },
+                      items.map((item) => ({ medicineId: item.medicineId, quantity: item.quantity })),
+                      selectedPrescriptionId || undefined
+                    );
+
+                    // Mark prescription completed if selected
+                    if (selectedPrescriptionId) {
+                      completePrescription(selectedPrescriptionId);
+                    }
+
+                    setShowPreview(true);
+                  } catch (err: any) {
+                    console.error("Failed to generate invoice:", err);
+                    setValidationError(getApiErrorMessage(err) || "Failed to create invoice. Please check details.");
+                  }
+                })();
+              }}
+              className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white text-xs font-extrabold shadow-sm hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+            >
+              <Receipt size={15} />
+              Generate Invoice
+            </button>
+          </div>
         </div>
       </div>
 
@@ -791,6 +869,8 @@ export function PharmacyBillingPage() {
                     const targetInv = invoices.find(inv => inv.id === downloadInvoiceId);
                     if (targetInv) {
                       await handleDownloadInvoice(targetInv);
+                    } else if (hasApiAccessToken()) {
+                      await handleDownloadInvoice({ id: downloadInvoiceId } as Invoice);
                     } else {
                       await handleDownloadInvoice({
                         id: downloadInvoiceId,

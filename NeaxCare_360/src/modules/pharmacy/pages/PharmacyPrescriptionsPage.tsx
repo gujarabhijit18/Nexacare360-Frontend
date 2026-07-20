@@ -11,10 +11,11 @@ export function PharmacyPrescriptionsPage() {
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
 
   const rows = prescriptions
-    .filter((item) => item.status === 'Approved')
+    .filter((item) => statusFilter === 'All' || item.status === statusFilter)
     .filter((item) => {
       const matchesSearch =
         item.id.toLowerCase().includes(search.toLowerCase()) ||
@@ -77,6 +78,10 @@ export function PharmacyPrescriptionsPage() {
         searchValue={search}
         onSearchChange={setSearch}
         placeholder="Search prescription, patient, doctor..."
+        filterLabel="Status"
+        filterValue={statusFilter}
+        filterOptions={['All', 'Approved', 'Pending', 'Completed']}
+        onFilterChange={setStatusFilter}
       />
 
       <DataTable

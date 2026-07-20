@@ -892,6 +892,20 @@ export const createInvoiceApi = async (payload) =>
 export const listInvoicesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/invoices", { params }));
 
+export const downloadPharmacyInvoiceApi = async (id) => {
+  try {
+    const response = await api.get(`/pharmacy/invoices/${id}/download`, {
+      responseType: "blob",
+    });
+    return response.data;
+  } catch (error) {
+    const data = error.response?.data;
+    throw data
+      ? { ...data, status: error.response?.status }
+      : { message: getApiErrorMessage(error) };
+  }
+};
+
 // PHARMACY - ALERTS & REPORTS
 export const getLowStockAlertsApi = async () =>
   handleApiRequest(() => api.get("/pharmacy/low-stock"));
