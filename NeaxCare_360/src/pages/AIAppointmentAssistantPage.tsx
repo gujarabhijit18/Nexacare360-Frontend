@@ -42,6 +42,7 @@ import { demoDoctors } from '@/data/doctors';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function AIAppointmentAssistantPage() {
   const { theme, appointments, bookAppointment, patients } = useApp();
@@ -1036,7 +1037,11 @@ export function AIAppointmentAssistantPage() {
                 .filter(r => reminderFilter === 'All' || r.status === reminderFilter)
                 .map((rem) => {
                   return (
-                    <div key={rem.id} className="p-3 bg-white border border-slate-150 rounded-xl flex items-center justify-between gap-3 text-left shadow-sm">
+                    <ResponsiveLayout
+                      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 p-3 bg-white border border-slate-150 rounded-xl flex items-center justify-between gap-3 text-left shadow-sm"
+                      fullWidth
+                      padding="none"
+                    >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-xs text-slate-900">{rem.patientName}</span>
@@ -1080,7 +1085,7 @@ export function AIAppointmentAssistantPage() {
                           </button>
                         )}
                       </div>
-                    </div>
+                    </ResponsiveLayout>
                   );
                 })}
             </div>

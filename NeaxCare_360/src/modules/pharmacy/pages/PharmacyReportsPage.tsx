@@ -25,7 +25,11 @@ export function PharmacyReportsPage() {
   const netProfit = baseProfit + Math.round(dynamicSales * 0.18); // 18% margin on sales
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <PageHeader title="Reports & Analytics" subtitle="Sales, inventory, expiry and profit/loss intelligence" />
         <div className="flex gap-2">
@@ -143,6 +147,6 @@ export function PharmacyReportsPage() {
           <h3 className="text-xl text-indigo-200 font-bold mt-1">18.3%</h3>
         </div>
       </div>
-    </div>
+    </ResponsiveLayout>
   );
 }

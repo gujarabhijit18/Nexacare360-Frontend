@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyPrescriptionsPage() {
   const { medicines, prescriptions, patients } = usePharmacy();
@@ -133,7 +134,11 @@ export function PharmacyPrescriptionsPage() {
                   {selected.medicines.map((medicineName) => {
                     const validation = getMedicineValidation(medicineName);
                     return (
-                      <div key={medicineName} className="flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5">
+                      <ResponsiveLayout
+                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5"
+                        fullWidth
+                        padding="none"
+                      >
                         <div className="flex items-center gap-2">
                           {validation.valid ? (
                             <CheckCircle size={14} className="text-emerald-500 shrink-0" />
@@ -145,7 +150,7 @@ export function PharmacyPrescriptionsPage() {
                         <span className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold ${validation.color}`}>
                           {validation.text}
                         </span>
-                      </div>
+                      </ResponsiveLayout>
                     );
                   })}
                 </div>

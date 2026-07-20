@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { type NurseTask, type TaskStatus } from '../data';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
 import { useApp } from '@/context/AppContext';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function NurseTasksPage() {
   const { nurseTasks, updateNurseTaskStatus: updateStatus } = useApp();
@@ -23,7 +24,11 @@ export function NurseTasksPage() {
   });
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <PageHeader title="Task Management" subtitle="Daily nursing tasks — dressing, injections, lab samples — with status tracking" />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -89,6 +94,6 @@ export function NurseTasksPage() {
           },
         ]}
       />
-    </div>
+    </ResponsiveLayout>
   );
 }

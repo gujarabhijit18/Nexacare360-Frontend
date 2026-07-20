@@ -8,6 +8,7 @@ import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import { listPatientsApi } from '@/api/api';
 import { sendMessageApi, listMessagesApi, WhatsappMessage } from '@/api/whatsapp';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function AIMessageReminderPage() {
   // Settings & UI state
@@ -256,7 +257,11 @@ export function AIMessageReminderPage() {
   }, [messages]);
 
   return (
-    <>
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <AIModulePageShell
         title="AI Message Reminder"
         subtitle="Automated SMS and text messaging reminders for patients"
@@ -566,6 +571,6 @@ export function AIMessageReminderPage() {
           </div>
         </div>
       )}
-    </>
+    </ResponsiveLayout>
   );
 }

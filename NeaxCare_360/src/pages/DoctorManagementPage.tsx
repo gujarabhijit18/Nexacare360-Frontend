@@ -540,7 +540,8 @@ export function DoctorManagementPage() {
   const [scheduleDeleteConfirm, setScheduleDeleteConfirm] = useState<{
     doctorId: number;
     dayLabel: string;
-    slotIds: number[];
+    slotId: number;
+    slotLabel: string;
   } | null>(null);
 
   const [firstName, setFirstName] = useState('');
@@ -1222,32 +1223,24 @@ export function DoctorManagementPage() {
     }
   };
 
-  const requestRemoveDaySlot = (doctorId: number, dayLabel: string) => {
-    const slots = schedulesByDoctorId[String(doctorId)] ?? [];
-    const daySlots = getSlotsForDay(slots, dayLabel).filter((s) => s.id != null);
-    if (!daySlots.length) {
-      showToast('No removable slots found for this day.', 'error');
+  const requestRemoveSlot = (doctorId: number, dayLabel: string, slot: DoctorScheduleSlot) => {
+    if (slot.id == null) {
+      showToast('No removable slot found.', 'error');
       return;
     }
     setScheduleDeleteConfirm({
       doctorId,
       dayLabel,
-      slotIds: daySlots.map((s) => s.id!),
+      slotId: slot.id,
+      slotLabel: formatShiftRange(slot),
     });
   };
 
-  const handleRemoveDaySlots = async () => {
+  const handleRemoveScheduleSlot = async () => {
     if (!scheduleDeleteConfirm) return;
-    const { doctorId, dayLabel, slotIds } = scheduleDeleteConfirm;
-    if (!slotIds.length) {
-      showToast('No removable slots found for this day.', 'error');
-      setScheduleDeleteConfirm(null);
-      return;
-    }
+    const { doctorId, dayLabel, slotId } = scheduleDeleteConfirm;
     try {
-      await Promise.all(
-        slotIds.map((slotId) => deleteDoctorScheduleSlotApi(doctorId, slotId))
-      );
+      await deleteDoctorScheduleSlotApi(doctorId, slotId);
       const schedRes = await getDoctorScheduleApi(doctorId);
       const updatedSlots = deduplicateSlots(
         Array.isArray(schedRes?.data) ? schedRes.data : []
@@ -1256,7 +1249,7 @@ export function DoctorManagementPage() {
       if (selectedDoctorId === doctorId) {
         setDrawerSchedule(updatedSlots);
       }
-      showToast(`${dayLabel} schedule removed`, 'success');
+      showToast(`${dayLabel} slot removed`, 'success');
     } catch (err) {
       showToast(getApiErrorMessage(err), 'error');
     } finally {
@@ -1859,29 +1852,33 @@ export function DoctorManagementPage() {
                                   ) : (
                                     <div className="flex flex-col gap-1 items-stretch">
                                       {daySlots.map((slot) => (
-                                        <button
+                                        <div
                                           key={slot.id ?? `${slot.start_time}-${slot.end_time}`}
-                                          type="button"
-                                          title={`Add another slot for ${d}`}
-                                          disabled={schedulesLoading}
-                                          onClick={(e) => openScheduleModal(doctor.id, e, d)}
-                                          className="w-full rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-1 text-[10px] font-semibold text-cyan-700 leading-tight whitespace-normal break-words hover:bg-cyan-500/20 hover:border-cyan-500/50 disabled:opacity-50 disabled:pointer-events-none"
+                                          className="group/slot flex items-center gap-1"
                                         >
-                                          ✓ {formatShiftRange(slot)}
-                                        </button>
+                                          <button
+                                            type="button"
+                                            title={`Add another slot for ${d}`}
+                                            disabled={schedulesLoading}
+                                            onClick={(e) => openScheduleModal(doctor.id, e, d)}
+                                            className="min-w-0 flex-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-1 text-[10px] font-semibold text-cyan-700 leading-tight whitespace-normal break-words hover:bg-cyan-500/20 hover:border-cyan-500/50 disabled:opacity-50 disabled:pointer-events-none"
+                                          >
+                                            ✓ {formatShiftRange(slot)}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            title={`Remove ${formatShiftRange(slot)}`}
+                                            disabled={schedulesLoading}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              requestRemoveSlot(doctor.id, d, slot);
+                                            }}
+                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-colors hover:bg-rose-50 hover:border-rose-300 disabled:opacity-50"
+                                          >
+                                            <Trash2 size={10} />
+                                          </button>
+                                        </div>
                                       ))}
-                                      <button
-                                        type="button"
-                                        title={`Remove ${d} schedule`}
-                                        disabled={schedulesLoading}
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          requestRemoveDaySlot(doctor.id, d);
-                                        }}
-                                        className="hidden group-hover/cell:inline-flex mx-auto h-5 w-5 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 hover:bg-rose-50 hover:border-rose-300 shadow-sm disabled:opacity-50"
-                                      >
-                                        <Trash2 size={10} />
-                                      </button>
                                     </div>
                                   )}
                                 </td>
@@ -2720,8 +2717,8 @@ export function DoctorManagementPage() {
 
       <ConfirmDeleteDialog
         open={scheduleDeleteConfirm !== null}
-        title="Remove day schedule?"
-        description="This will remove this doctor's schedule for the selected day."
+        title="Remove schedule slot?"
+        description="This will remove this doctor's time slot for the selected day."
         itemLabel={
           scheduleDeleteConfirm
             ? `${displayName(
@@ -2729,11 +2726,11 @@ export function DoctorManagementPage() {
                   first_name: 'Doctor',
                   last_name: '',
                 } as Doctor
-              )} · ${scheduleDeleteConfirm.dayLabel}`
+              )} · ${scheduleDeleteConfirm.dayLabel} · ${scheduleDeleteConfirm.slotLabel}`
             : undefined
         }
-        confirmLabel="Remove day"
-        onConfirm={handleRemoveDaySlots}
+        confirmLabel="Remove slot"
+        onConfirm={handleRemoveScheduleSlot}
         onCancel={() => setScheduleDeleteConfirm(null)}
       />
 

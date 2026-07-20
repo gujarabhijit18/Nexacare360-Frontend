@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -19,15 +19,16 @@ import {
   ArrowUpRight,
   Trash2,
   Edit,
+  Eye,
   RefreshCw,
   FileSpreadsheet,
   AlertCircle,
   Calendar,
-  MapPin,
   Activity,
   Phone,
   Mail,
-  DollarSign
+  DollarSign,
+  ChevronDown
 } from 'lucide-react';
 import {
   Sheet,
@@ -138,10 +139,41 @@ const VENDOR_SERVICE_TYPES = [
   'Ambulance Services',
 ];
 
+const INVENTORY_CATEGORY_FILTERS = [
+  'All',
+  'Pharmaceuticals',
+  'Surgical Supplies',
+  'Lab Reagents',
+  'PPE & Safety',
+  'General Equipment'
+] as const;
+
+const LIST_PAGE_SIZE = 20;
+
+const SEARCH_INPUT_CLASS =
+  'h-11 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 shadow-xs outline-none transition-all placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10';
+
+function getListSerialNumber(index: number, currentPage: number, pageSize = LIST_PAGE_SIZE): number {
+  return (currentPage - 1) * pageSize + index + 1;
+}
+
+function formatConsumptionQuantity(value: unknown): string {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? num.toLocaleString('en-IN') : '0';
+}
+
+function formatConsumptionCurrency(value: unknown): string {
+  const num = Number(value ?? 0);
+  return `₹${(Number.isFinite(num) ? num : 0).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 type VendorFormField = 'vendorName' | 'vendorContact' | 'vendorEmail' | 'vendorPhone' | 'vendorGst';
 type VendorFormErrors = Partial<Record<VendorFormField, string>>;
 
-const VENDOR_NAME_REGEX = /^[a-zA-Z0-9\s&.,\-'()]+$/;
+const VENDOR_NAME_REGEX = /^[a-zA-Z\s]+$/;
 const VENDOR_CONTACT_REGEX = /^[a-zA-Z\s\-']+$/;
 const VENDOR_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const VENDOR_PHONE_REGEX = /^[6-9]\d{9}$/;
@@ -149,15 +181,11 @@ const VENDOR_GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{
 
 function getVendorNameError(value: string): string | undefined {
   const trimmed = value.trim();
-  if (!trimmed) return 'Vendor/Company name is required.';
-  if (
-    trimmed.length < 3 ||
-    trimmed.length > 100 ||
-    !VENDOR_NAME_REGEX.test(trimmed) ||
-    /\s{2,}/.test(trimmed)
-  ) {
-    return 'Enter a valid vendor/company name.';
-  }
+  if (!trimmed) return 'Vendor name is required.';
+  if (trimmed.length < 3) return 'Vendor name must be at least 3 characters.';
+  if (trimmed.length > 100) return 'Vendor name cannot exceed 100 characters.';
+  if (!VENDOR_NAME_REGEX.test(trimmed)) return 'Vendor name must contain only letters.';
+  if (/\s{2,}/.test(trimmed)) return 'Vendor name cannot contain consecutive spaces.';
   return undefined;
 }
 
@@ -214,6 +242,190 @@ function collectVendorFormErrors(values: {
   return errors;
 }
 
+type WarehouseFormField = 'whName' | 'whCode' | 'whLocation' | 'whCapacity';
+type WarehouseFormErrors = Partial<Record<WarehouseFormField, string>>;
+
+const WAREHOUSE_NAME_MAX = 50;
+const WAREHOUSE_CODE_MAX = 15;
+const WAREHOUSE_LOCATION_MAX = 150;
+const WAREHOUSE_CAPACITY_MAX = 1000000;
+const WAREHOUSE_NAME_REGEX = /^[a-zA-Z0-9\s&.,\-'()/]+$/;
+const WAREHOUSE_CODE_REGEX = /^[A-Z0-9-]+$/;
+const WAREHOUSE_LOCATION_REGEX = /^[a-zA-Z0-9\s,.\-#/()]+$/;
+
+function getWarehouseNameError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Warehouse name is required.';
+  if (trimmed.length < 3) return 'Warehouse name must be at least 3 characters.';
+  if (trimmed.length > WAREHOUSE_NAME_MAX) return `Warehouse name cannot exceed ${WAREHOUSE_NAME_MAX} characters.`;
+  if (!WAREHOUSE_NAME_REGEX.test(trimmed) || /\s{2,}/.test(trimmed)) {
+    return 'Enter a valid warehouse name using letters, numbers, and basic punctuation.';
+  }
+  return undefined;
+}
+
+function getWarehouseCodeError(value: string): string | undefined {
+  const trimmed = value.trim().toUpperCase();
+  if (!trimmed) return 'Warehouse code is required.';
+  if (trimmed.length < 2) return 'Warehouse code must be at least 2 characters.';
+  if (trimmed.length > WAREHOUSE_CODE_MAX) return `Warehouse code cannot exceed ${WAREHOUSE_CODE_MAX} characters.`;
+  if (!WAREHOUSE_CODE_REGEX.test(trimmed)) {
+    return 'Warehouse code may contain only letters, numbers, and hyphens (e.g. WH-04).';
+  }
+  return undefined;
+}
+
+function getWarehouseLocationError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return 'Physical location is required.';
+  if (trimmed.length < 3) return 'Physical location must be at least 3 characters.';
+  if (trimmed.length > WAREHOUSE_LOCATION_MAX) return `Physical location cannot exceed ${WAREHOUSE_LOCATION_MAX} characters.`;
+  if (!WAREHOUSE_LOCATION_REGEX.test(trimmed) || /\s{2,}/.test(trimmed)) {
+    return 'Enter a valid physical location.';
+  }
+  return undefined;
+}
+
+function getWarehouseCapacityError(value: number | ''): string | undefined {
+  if (value === '' || Number.isNaN(Number(value))) return 'Max capacity slots is required.';
+  if (!Number.isInteger(Number(value))) return 'Capacity must be a whole number.';
+  if (Number(value) <= 0) return 'Capacity must be greater than zero.';
+  if (Number(value) > WAREHOUSE_CAPACITY_MAX) {
+    return `Capacity cannot exceed ${WAREHOUSE_CAPACITY_MAX.toLocaleString('en-IN')} slots.`;
+  }
+  return undefined;
+}
+
+function collectWarehouseFormErrors(values: {
+  whName: string;
+  whCode: string;
+  whLocation: string;
+  whCapacity: number | '';
+}): WarehouseFormErrors {
+  const errors: WarehouseFormErrors = {};
+  const nameErr = getWarehouseNameError(values.whName);
+  if (nameErr) errors.whName = nameErr;
+  const codeErr = getWarehouseCodeError(values.whCode);
+  if (codeErr) errors.whCode = codeErr;
+  const locationErr = getWarehouseLocationError(values.whLocation);
+  if (locationErr) errors.whLocation = locationErr;
+  const capacityErr = getWarehouseCapacityError(values.whCapacity);
+  if (capacityErr) errors.whCapacity = capacityErr;
+  return errors;
+}
+
+type ItemFormField =
+  | 'itemName'
+  | 'itemSku'
+  | 'itemBarcode'
+  | 'itemCategory'
+  | 'itemQuantity'
+  | 'itemMinRequired'
+  | 'itemUnit'
+  | 'itemPricePerUnit'
+  | 'itemWarehouseId'
+  | 'itemVendorId'
+  | 'itemDescription';
+
+type ItemFormErrors = Partial<Record<ItemFormField, string>>;
+
+function getItemNameError(value: string): string | undefined {
+  if (!value.trim()) return 'Item name is required.';
+  return undefined;
+}
+
+function getItemSkuError(value: string): string | undefined {
+  if (!value.trim()) return 'SKU code is required.';
+  return undefined;
+}
+
+function getItemBarcodeError(value: string): string | undefined {
+  if (!value.trim()) return 'Barcode is required.';
+  return undefined;
+}
+
+function getItemCategoryError(value: string): string | undefined {
+  if (!value.trim()) return 'Category is required.';
+  return undefined;
+}
+
+function getItemQuantityError(value: number | ''): string | undefined {
+  if (value === '' || Number.isNaN(Number(value))) return 'In Stock Quantity is required.';
+  if (Number(value) < 0) return 'Quantity cannot be negative.';
+  return undefined;
+}
+
+function getItemMinRequiredError(value: number | ''): string | undefined {
+  if (value === '' || Number.isNaN(Number(value))) return 'Min Target (Reorder Level) is required.';
+  if (Number(value) < 0) return 'Min Target cannot be negative.';
+  return undefined;
+}
+
+function getItemUnitError(value: string): string | undefined {
+  if (!value.trim()) return 'Measurement unit is required.';
+  return undefined;
+}
+
+function getItemPriceError(value: number | ''): string | undefined {
+  if (value === '' || Number.isNaN(Number(value))) return 'Unit Cost is required.';
+  if (Number(value) <= 0) return 'Unit Cost must be greater than 0.';
+  return undefined;
+}
+
+function getItemWarehouseError(value: number | ''): string | undefined {
+  if (value === '' || value === null || value === undefined) return 'Warehouse depot is required.';
+  return undefined;
+}
+
+function getItemVendorError(value: number | ''): string | undefined {
+  if (value === '' || value === null || value === undefined) return 'Supplier vendor is required.';
+  return undefined;
+}
+
+function getItemDescriptionError(value: string): string | undefined {
+  if (!value.trim()) return 'Description is required.';
+  return undefined;
+}
+
+function collectItemFormErrors(values: {
+  itemName: string;
+  itemSku: string;
+  itemBarcode: string;
+  itemCategory: string;
+  itemQuantity: number | '';
+  itemMinRequired: number | '';
+  itemUnit: string;
+  itemPricePerUnit: number | '';
+  itemWarehouseId: number | '';
+  itemVendorId: number | '';
+  itemDescription: string;
+}): ItemFormErrors {
+  const errors: ItemFormErrors = {};
+  const nameErr = getItemNameError(values.itemName);
+  if (nameErr) errors.itemName = nameErr;
+  const skuErr = getItemSkuError(values.itemSku);
+  if (skuErr) errors.itemSku = skuErr;
+  const barcodeErr = getItemBarcodeError(values.itemBarcode);
+  if (barcodeErr) errors.itemBarcode = barcodeErr;
+  const categoryErr = getItemCategoryError(values.itemCategory);
+  if (categoryErr) errors.itemCategory = categoryErr;
+  const quantityErr = getItemQuantityError(values.itemQuantity);
+  if (quantityErr) errors.itemQuantity = quantityErr;
+  const minErr = getItemMinRequiredError(values.itemMinRequired);
+  if (minErr) errors.itemMinRequired = minErr;
+  const unitErr = getItemUnitError(values.itemUnit);
+  if (unitErr) errors.itemUnit = unitErr;
+  const priceErr = getItemPriceError(values.itemPricePerUnit);
+  if (priceErr) errors.itemPricePerUnit = priceErr;
+  const warehouseErr = getItemWarehouseError(values.itemWarehouseId);
+  if (warehouseErr) errors.itemWarehouseId = warehouseErr;
+  const vendorErr = getItemVendorError(values.itemVendorId);
+  if (vendorErr) errors.itemVendorId = vendorErr;
+  const descErr = getItemDescriptionError(values.itemDescription);
+  if (descErr) errors.itemDescription = descErr;
+  return errors;
+}
+
 export const InventoryPage: React.FC = () => {
   const { theme, currentUser } = useApp();
 
@@ -230,8 +442,13 @@ export const InventoryPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'items' | 'warehouses' | 'vendors' | 'reports'>('items');
   const [reportsSubTab, setReportsSubTab] = useState<'transactions' | 'alerts' | 'consumption'>('transactions');
   const [search, setSearch] = useState('');
-  const [catFilter, setCatFilter] = useState<'All' | 'Pharmaceuticals' | 'Surgical Supplies' | 'Lab Reagents' | 'PPE & Safety' | 'General Equipment'>('All');
+  const [whSearch, setWhSearch] = useState('');
+  const [vendSearch, setVendSearch] = useState('');
+  const [reportsSearch, setReportsSearch] = useState('');
+  const [catFilter, setCatFilter] = useState<(typeof INVENTORY_CATEGORY_FILTERS)[number]>('All');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('All');
+  const [warehouseDropdownOpen, setWarehouseDropdownOpen] = useState(false);
+  const warehouseDropdownRef = useRef<HTMLDivElement>(null);
 
   // Sorting & Pagination States (Items)
   const [page, setPage] = useState(1);
@@ -280,6 +497,8 @@ export const InventoryPage: React.FC = () => {
   const [showItemModal, setShowItemModal] = useState(false);
   const [itemModalMode, setItemModalMode] = useState<'add' | 'edit'>('add');
   const [selectedItem, setSelectedItem] = useState<InventoryItem | null>(null);
+  const [showViewItemModal, setShowViewItemModal] = useState(false);
+  const [viewItemData, setViewItemData] = useState<any | null>(null);
 
   const [showTxModal, setShowTxModal] = useState(false);
   const [showWarehouseModal, setShowWarehouseModal] = useState(false);
@@ -292,11 +511,12 @@ export const InventoryPage: React.FC = () => {
   const [itemName, setItemName] = useState('');
   const [itemSku, setItemSku] = useState('');
   const [itemBarcode, setItemBarcode] = useState('');
-  const [itemCategory, setItemCategory] = useState<string>('Pharmaceuticals');
-  const [itemQuantity, setItemQuantity] = useState(0);
-  const [itemUnit, setItemUnit] = useState('Units');
-  const [itemPricePerUnit, setItemPricePerUnit] = useState(0.0);
-  const [itemMinRequired, setItemMinRequired] = useState(10);
+  const [itemCategory, setItemCategory] = useState<string>('');
+  const [itemQuantity, setItemQuantity] = useState<number | ''>('');
+  const [itemUnit, setItemUnit] = useState('');
+  const [itemPricePerUnit, setItemPricePerUnit] = useState<number | ''>('');
+  const [itemMinRequired, setItemMinRequired] = useState<number | ''>('');
+  const [itemFormErrors, setItemFormErrors] = useState<ItemFormErrors>({});
   const [itemExpiryDate, setItemExpiryDate] = useState('');
   const [itemWarehouseId, setItemWarehouseId] = useState<number | ''>('');
   const [itemVendorId, setItemVendorId] = useState<number | ''>('');
@@ -318,7 +538,8 @@ export const InventoryPage: React.FC = () => {
   const [whName, setWhName] = useState('');
   const [whCode, setWhCode] = useState('');
   const [whLocation, setWhLocation] = useState('');
-  const [whCapacity, setWhCapacity] = useState(1000);
+  const [whCapacity, setWhCapacity] = useState<number | ''>(1000);
+  const [warehouseFormErrors, setWarehouseFormErrors] = useState<WarehouseFormErrors>({});
 
   // Form Fields - Vendor
   const [vendorName, setVendorName] = useState('');
@@ -357,6 +578,31 @@ export const InventoryPage: React.FC = () => {
     const found = lookupItems.find(i => String(i.id) === String(itemId));
     return found ? found.name : `Item #${itemId}`;
   }, [lookupItems]);
+
+  const filteredReorderAlerts = useMemo(() => {
+    const q = reportsSearch.trim().toLowerCase();
+    if (!q) return reorderAlerts;
+    return reorderAlerts.filter((alert) => {
+      const itemName = (alert.item_name || getItemNameFromLookup(alert.item_id)).toLowerCase();
+      const sku = String(alert.sku ?? '').toLowerCase();
+      return itemName.includes(q) || sku.includes(q) || String(alert.item_id ?? '').includes(q);
+    });
+  }, [reorderAlerts, reportsSearch, getItemNameFromLookup]);
+
+  const filteredConsumptionReport = useMemo(() => {
+    const q = reportsSearch.trim().toLowerCase();
+    if (!q) return consumptionReport;
+    return consumptionReport.filter((rep) => {
+      const itemName = (rep.item_name || getItemNameFromLookup(rep.item_id)).toLowerCase();
+      const sku = String(rep.sku ?? '').toLowerCase();
+      return (
+        itemName.includes(q) ||
+        sku.includes(q) ||
+        String(rep.item_id ?? '').includes(q) ||
+        String(rep.period ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [consumptionReport, reportsSearch, getItemNameFromLookup]);
 
   // Load Inventory Items list
   const loadItemsOnly = useCallback(async () => {
@@ -411,10 +657,13 @@ export const InventoryPage: React.FC = () => {
   const loadWarehousesOnly = useCallback(async () => {
     setLoading(true);
     try {
-      const params = {
+      const params: any = {
         page: whPage,
         size: 20
       };
+      if (whSearch.trim()) {
+        params.q = whSearch.trim();
+      }
       const whRes = await listWarehousesApi(params);
       if (whRes?.success && whRes.data) {
         const whItems = Array.isArray(whRes.data.items) ? whRes.data.items : [];
@@ -430,7 +679,7 @@ export const InventoryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [whPage]);
+  }, [whPage, whSearch]);
 
   // Load Vendors table list (paginated)
   const loadVendorsOnly = useCallback(async () => {
@@ -440,10 +689,13 @@ export const InventoryPage: React.FC = () => {
     }
     setLoading(true);
     try {
-      const params = {
+      const params: any = {
         page: vendPage,
         size: 10
       };
+      if (vendSearch.trim()) {
+        params.q = vendSearch.trim();
+      }
       const vendorsRes = await listVendorsApi(params);
       if (vendorsRes?.success && vendorsRes.data) {
         const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
@@ -459,7 +711,7 @@ export const InventoryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [vendPage, hasVendorPermission]);
+  }, [vendPage, vendSearch, hasVendorPermission]);
 
   // Load transactions list (paginated)
   const loadTransactionsOnly = useCallback(async () => {
@@ -475,6 +727,9 @@ export const InventoryPage: React.FC = () => {
       if (txFilterType !== 'All') {
         params.transaction_type = txFilterType;
       }
+      if (reportsSearch.trim()) {
+        params.q = reportsSearch.trim();
+      }
       const res = await listStockTransactionsApi(params);
       if (res?.success && res.data) {
         setTransactions(Array.isArray(res.data.items) ? res.data.items : []);
@@ -489,7 +744,7 @@ export const InventoryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [txPage, txFilterItem, txFilterType]);
+  }, [txPage, txFilterItem, txFilterType, reportsSearch]);
 
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
@@ -583,6 +838,19 @@ export const InventoryPage: React.FC = () => {
     loadConsumptionReportsOnly();
   }, [loadStaticLookups, loadStockSummaryOnly, loadReorderAlertsOnly, loadConsumptionReportsOnly]);
 
+  // Close warehouse dropdown on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (warehouseDropdownRef.current && !warehouseDropdownRef.current.contains(e.target as Node)) {
+        setWarehouseDropdownOpen(false);
+      }
+    }
+    if (warehouseDropdownOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [warehouseDropdownOpen]);
+
   // Sync Items on dependencies change
   useEffect(() => {
     loadItemsOnly();
@@ -656,21 +924,39 @@ export const InventoryPage: React.FC = () => {
   // Handle Item Create/Update
   const handleItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!itemName.trim() || itemQuantity < 0) return;
+
+    const fieldErrors = collectItemFormErrors({
+      itemName,
+      itemSku,
+      itemBarcode,
+      itemCategory,
+      itemQuantity,
+      itemMinRequired,
+      itemUnit,
+      itemPricePerUnit,
+      itemWarehouseId,
+      itemVendorId,
+      itemDescription,
+    });
+    if (Object.keys(fieldErrors).length > 0) {
+      setItemFormErrors(fieldErrors);
+      triggerToast('Please fix the highlighted fields before saving.', 'error');
+      return;
+    }
 
     const payload = {
-      name: itemName,
-      sku: itemSku,
-      barcode: itemBarcode || undefined,
+      name: itemName.trim(),
+      sku: itemSku.trim(),
+      barcode: itemBarcode.trim(),
       category: itemCategory,
       quantity: Number(itemQuantity),
-      unit: itemUnit,
+      unit: itemUnit.trim(),
       unit_cost: Number(itemPricePerUnit),
       reorder_level: Number(itemMinRequired),
       expiry_date: itemExpiryDate || undefined,
-      warehouse_id: itemWarehouseId ? Number(itemWarehouseId) : undefined,
-      vendor_id: itemVendorId ? Number(itemVendorId) : undefined,
-      description: itemDescription || undefined,
+      warehouse_id: Number(itemWarehouseId),
+      vendor_id: Number(itemVendorId),
+      description: itemDescription.trim(),
       is_active: itemIsActive
     };
 
@@ -701,6 +987,24 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
+  // View item details from single item GET API
+  const openViewItem = async (item: InventoryItem) => {
+    setLoading(true);
+    try {
+      const res = await getInventoryItemByIdApi(item.id);
+      if (res?.success && res.data) {
+        setViewItemData(res.data);
+        setShowViewItemModal(true);
+      } else {
+        throw new Error("Failed to load item details from server.");
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Pre-fill Edit Modal from single item GET API
   const openEditItem = async (item: InventoryItem) => {
     setLoading(true);
@@ -723,6 +1027,7 @@ export const InventoryPage: React.FC = () => {
         setItemVendorId(d.vendor_id ?? '');
         setItemDescription(d.description || '');
         setItemIsActive(d.is_active ?? true);
+        setItemFormErrors({});
         setShowItemModal(true);
       } else {
         throw new Error("Failed to load item details from server.");
@@ -740,16 +1045,17 @@ export const InventoryPage: React.FC = () => {
     setItemName('');
     setItemSku('');
     setItemBarcode('');
-    setItemCategory('Pharmaceuticals');
-    setItemQuantity(0);
-    setItemUnit('Units');
-    setItemPricePerUnit(0.0);
-    setItemMinRequired(10);
+    setItemCategory('');
+    setItemQuantity('');
+    setItemUnit('');
+    setItemPricePerUnit('');
+    setItemMinRequired('');
     setItemExpiryDate('');
-    setItemWarehouseId(lookupWarehouses[0]?.id ? Number(lookupWarehouses[0].id) : '');
-    setItemVendorId(lookupVendors[0]?.id ? Number(lookupVendors[0].id) : '');
+    setItemWarehouseId('');
+    setItemVendorId('');
     setItemDescription('');
     setItemIsActive(true);
+    setItemFormErrors({});
     setShowItemModal(true);
   };
 
@@ -844,26 +1150,21 @@ export const InventoryPage: React.FC = () => {
   const handleWarehouseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!whName.trim()) {
-      triggerToast("Warehouse Name is required", "error");
-      return;
-    }
-    if (!whCode.trim()) {
-      triggerToast("Depot Code is required", "error");
-      return;
-    }
-    if (!whLocation.trim()) {
-      triggerToast("Physical Location is required", "error");
-      return;
-    }
-    if (isNaN(Number(whCapacity)) || Number(whCapacity) <= 0) {
-      triggerToast("Capacity must be a numeric value greater than zero", "error");
+    const errors = collectWarehouseFormErrors({
+      whName,
+      whCode,
+      whLocation,
+      whCapacity,
+    });
+    setWarehouseFormErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      triggerToast(Object.values(errors)[0] || 'Please fix the highlighted fields.', 'error');
       return;
     }
 
     const payload = {
       name: whName.trim(),
-      code: whCode.trim(),
+      code: whCode.trim().toUpperCase(),
       location: whLocation.trim(),
       capacity: Number(whCapacity),
     };
@@ -874,6 +1175,11 @@ export const InventoryPage: React.FC = () => {
       if (res?.success) {
         triggerToast("Warehouse unit created successfully.", "success");
         setShowWarehouseModal(false);
+        setWhName('');
+        setWhCode('');
+        setWhLocation('');
+        setWhCapacity(1000);
+        setWarehouseFormErrors({});
 
         // Update static lookup and table grid
         loadStaticLookups();
@@ -888,6 +1194,18 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
+  const setWarehouseFieldError = useCallback((field: WarehouseFormField, error?: string) => {
+    setWarehouseFormErrors((prev) => {
+      const next = { ...prev };
+      if (error) next[field] = error;
+      else delete next[field];
+      return next;
+    });
+  }, []);
+
+  const warehouseFieldClass = (field: WarehouseFormField, extra = '') =>
+    `w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${extra} ${warehouseFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`;
+
   const setVendorFieldError = useCallback((field: VendorFormField, error?: string) => {
     setVendorFormErrors((prev) => {
       const next = { ...prev };
@@ -896,6 +1214,18 @@ export const InventoryPage: React.FC = () => {
       return next;
     });
   }, []);
+
+  const setItemFieldError = useCallback((field: ItemFormField, error?: string) => {
+    setItemFormErrors((prev) => {
+      const next = { ...prev };
+      if (error) next[field] = error;
+      else delete next[field];
+      return next;
+    });
+  }, []);
+
+  const itemFieldClass = (field: ItemFormField, extra = '') =>
+    `w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${extra} ${itemFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`;
 
   // Open Add Vendor form
   const openAddVendor = () => {
@@ -1088,6 +1418,7 @@ export const InventoryPage: React.FC = () => {
       setWhCode('');
       setWhLocation('');
       setWhCapacity(1000);
+      setWarehouseFormErrors({});
       setShowWarehouseModal(true);
     } else if (activeTab === 'vendors') {
       openAddVendor();
@@ -1315,56 +1646,93 @@ export const InventoryPage: React.FC = () => {
           <div className="space-y-4">
 
             {/* Search and category filters */}
-            <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-              <div className="relative w-full sm:w-80 group">
-                <Search size={14} className="absolute left-3.5 top-3.5 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
-                <input
-                  type="text"
-                  placeholder="Search item name... "
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 outline-none rounded-xl focus:border-indigo-500 text-xs text-slate-800 placeholder-slate-400"
-                />
-              </div>
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
+              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                <div className="relative w-full xl:max-w-xs group">
+                  <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                  <input
+                    type="text"
+                    placeholder="Search item name..."
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(1);
+                    }}
+                    className={SEARCH_INPUT_CLASS}
+                  />
+                </div>
 
-              <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto justify-end">
-                {/* Warehouse Filter */}
-                <select
-                  value={warehouseFilter}
-                  onChange={(e) => {
-                    setWarehouseFilter(e.target.value);
-                    setPage(1);
-                  }}
-                  className="px-3 py-2 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 focus:border-indigo-500 cursor-pointer"
-                >
-                  <option value="All">All Warehouses</option>
-                  {lookupWarehouses.map((w) => (
-                    <option key={w.id} value={w.id}>{w.name}</option>
-                  ))}
-                </select>
+                <div className="flex w-full flex-col gap-3 xl:w-auto xl:items-end">
+                  {/* Custom warehouse dropdown — max 5 visible, rest scrollable */}
+                  <div className="relative w-full xl:w-56" ref={warehouseDropdownRef}>
+                    <button
+                      type="button"
+                      onClick={() => setWarehouseDropdownOpen((o) => !o)}
+                      className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white pl-4 pr-3 text-sm font-medium text-slate-700 shadow-xs outline-none transition-all focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 cursor-pointer hover:border-slate-300"
+                    >
+                      <Building size={15} className="shrink-0 text-slate-400" />
+                      <span className="flex-1 truncate text-left">
+                        {warehouseFilter === 'All'
+                          ? 'All Warehouses'
+                          : lookupWarehouses.find((w) => String(w.id) === String(warehouseFilter))?.name ?? 'All Warehouses'}
+                      </span>
+                      <ChevronDown
+                        size={16}
+                        className={`shrink-0 text-slate-400 transition-transform duration-200 ${warehouseDropdownOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
 
-                <div className="flex gap-1.5 overflow-x-auto p-1 rounded-xl bg-slate-100 border border-slate-200">
-                  {(['All', 'Pharmaceuticals', 'Surgical Supplies', 'Lab Reagents', 'PPE & Safety', 'General Equipment'] as const).map((tab) => {
-                    const isActive = catFilter === tab;
-                    return (
-                      <button
-                        key={tab}
-                        onClick={() => {
-                          setCatFilter(tab as any);
-                          setPage(1);
-                        }}
-                        className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold whitespace-nowrap transition-colors cursor-pointer
-                          ${isActive
-                            ? 'bg-indigo-600 text-white font-bold'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'}`}
-                      >
-                        {tab}
-                      </button>
-                    );
-                  })}
+                    {warehouseDropdownOpen && (
+                      <div className="absolute left-0 right-0 z-50 mt-1.5 rounded-xl border border-slate-200 bg-white shadow-lg" style={{ overflow: 'hidden' }}>
+                        <ul className="py-1 text-sm" style={{ maxHeight: '220px', overflowY: 'auto' }}>
+                          {[{ id: 'All', name: 'All Warehouses' }, ...lookupWarehouses].map((w) => {
+                            const isSelected = String(warehouseFilter) === String(w.id);
+                            return (
+                              <li key={w.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setWarehouseFilter(String(w.id));
+                                    setPage(1);
+                                    setWarehouseDropdownOpen(false);
+                                  }}
+                                  className={`flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors cursor-pointer
+                                    ${isSelected
+                                      ? 'bg-indigo-50 font-semibold text-indigo-700'
+                                      : 'text-slate-700 hover:bg-slate-50'}`}
+                                >
+                                  <Building size={13} className={isSelected ? 'text-indigo-500' : 'text-slate-400'} />
+                                  <span className="truncate">{w.name}</span>
+                                  {isSelected && <Check size={13} className="ml-auto shrink-0 text-indigo-600" />}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex w-full gap-2 overflow-x-auto rounded-2xl border border-slate-200 bg-slate-50 p-1.5 xl:w-auto">
+                    {INVENTORY_CATEGORY_FILTERS.map((tab) => {
+                      const isActive = catFilter === tab;
+                      return (
+                        <button
+                          key={tab}
+                          onClick={() => {
+                            setCatFilter(tab);
+                            setPage(1);
+                          }}
+                          className={`rounded-xl px-3.5 py-2 text-[11px] font-semibold whitespace-nowrap transition-all cursor-pointer
+                            ${isActive
+                              ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
+                              : 'text-slate-600 hover:bg-white hover:text-slate-900'}`}
+                        >
+                          {tab}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1375,8 +1743,9 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold select-none">
+                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
                       <th onClick={() => handleSort('name')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
-                        Item SKU / Name {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                        Item Name {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
                       <th onClick={() => handleSort('category')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
                         Category {sortBy === 'category' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
@@ -1398,18 +1767,18 @@ export const InventoryPage: React.FC = () => {
                   <tbody className="divide-y divide-slate-100">
                     {items.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
                           No matching records found. Register a batch or change filters.
                         </td>
                       </tr>
                     ) : (
-                      items.map((item) => (
+                      items.map((item, idx) => (
                         <tr key={item.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                            {getListSerialNumber(idx, page)}
+                          </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
-                            <div>
-                              {item.name}
-                              <span className="text-[9px] text-slate-400 block font-mono">ID: {item.id}</span>
-                            </div>
+                            {item.name}
                           </td>
                           <td className="py-3.5 px-4 text-slate-600">{item.category}</td>
                           <td className="py-3.5 px-4 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
@@ -1426,6 +1795,13 @@ export const InventoryPage: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
+                              <button
+                                onClick={() => openViewItem(item)}
+                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-indigo-600 transition-all cursor-pointer"
+                                title="View Item Details"
+                              >
+                                <Eye size={12} />
+                              </button>
                               <button
                                 onClick={() => openEditItem(item)}
                                 className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
@@ -1472,52 +1848,99 @@ export const InventoryPage: React.FC = () => {
               <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">Warehousing & Storage Units</h4>
             </div>
 
-            {/* Grid of Warehouses */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {warehouses.length === 0 ? (
-                <div className="p-6 col-span-3 text-center text-slate-400 font-semibold bg-white border border-slate-200 rounded-2xl">
-                  No warehouse storage units registered.
-                </div>
-              ) : (
-                warehouses.map((wh) => (
-                  <div key={wh.id} className="p-5 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between space-y-4 text-left shadow-sm">
-                    <div>
-                      <div className="flex items-start justify-between">
-                        <h5 className="font-bold text-sm text-slate-800">{wh.name}</h5>
-                        <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-[9px] font-mono text-slate-500 uppercase">
-                          {wh.code}
-                        </span>
-                      </div>
-
-                      <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-                        <MapPin size={12} className="text-indigo-500 shrink-0" />
-                        <span>{wh.location}</span>
-                      </div>
-
-                      <p className="mt-2 text-xs text-slate-500 leading-relaxed line-clamp-2">
-                        {wh.description || 'No description provided.'}
-                      </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                      <span>Capacity Threshold:</span>
-                      <span className="font-mono font-bold text-slate-800">{wh.capacity || 1000} SKU Slots</span>
-                    </div>
-                  </div>
-                ))
-              )}
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
+              <div className="relative w-full xl:max-w-xs group">
+                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <input
+                  type="text"
+                  placeholder="Search warehouse name, code, location..."
+                  value={whSearch}
+                  onChange={(e) => {
+                    setWhSearch(e.target.value);
+                    setWhPage(1);
+                  }}
+                  className={SEARCH_INPUT_CLASS}
+                />
+              </div>
             </div>
 
-            {whTotal > 0 && (
-              <Pagination
-                page={whPage}
-                totalPages={whPages}
-                totalItems={whTotal}
-                pageSize={20}
-                onPageChange={setWhPage}
-                className="pt-4 mt-4 border-t border-slate-100"
-              />
-            )}
+            {/* Warehouse Table list */}
+            <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-600">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
+                      <th className="py-3 px-4">Warehouse Name</th>
+                      <th className="py-3 px-4">Warehouse Code</th>
+                      <th className="py-3 px-4">Location</th>
+                      <th className="py-3 px-4">Description</th>
+                      <th className="py-3 px-4">Capacity</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-right">Created Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {warehouses.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="text-center py-8 text-slate-400 font-semibold">
+                          {whSearch.trim()
+                            ? 'No warehouses matched your search.'
+                            : 'No warehouse storage units registered.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      warehouses.map((wh, idx) => (
+                        <tr key={wh.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                            {getListSerialNumber(idx, whPage)}
+                          </td>
+                          <td className="py-3.5 px-4 font-bold text-slate-800">
+                            <div>
+                              {wh.name}
+                              <span className="text-[9px] text-slate-400 block font-mono">ID: {wh.id}</span>
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-slate-600 uppercase">
+                            {wh.code || 'N/A'}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            {wh.location || 'N/A'}
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-500 max-w-[220px] truncate" title={wh.description || ''}>
+                            {wh.description || 'No description provided.'}
+                          </td>
+                          <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
+                            {(wh.capacity ?? 1000).toLocaleString('en-IN')} SKU Slots
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
+                              ${wh.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
+                                'bg-rose-50 border-rose-100 text-rose-600'}`}>
+                              {wh.is_active !== false ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-right text-slate-400 font-mono text-[10px]">
+                            {wh.created_at ? new Date(wh.created_at).toLocaleDateString() : 'N/A'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {whTotal > 0 && (
+                <Pagination
+                  page={whPage}
+                  totalPages={whPages}
+                  totalItems={whTotal}
+                  pageSize={20}
+                  onPageChange={setWhPage}
+                  className="pt-4 mt-4 border-t border-slate-100"
+                />
+              )}
+            </div>
 
           </div>
         )}
@@ -1530,12 +1953,29 @@ export const InventoryPage: React.FC = () => {
               <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">Supply Chain & Vendors Registry</h4>
             </div>
 
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
+              <div className="relative w-full xl:max-w-xs group">
+                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <input
+                  type="text"
+                  placeholder="Search vendor name, contact, email..."
+                  value={vendSearch}
+                  onChange={(e) => {
+                    setVendSearch(e.target.value);
+                    setVendPage(1);
+                  }}
+                  className={SEARCH_INPUT_CLASS}
+                />
+              </div>
+            </div>
+
             {/* Vendor Table list */}
             <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
                       <th className="py-3 px-4">Vendor Partner</th>
                       <th className="py-3 px-4">Type & Service</th>
                       <th className="py-3 px-4">Key Contact</th>
@@ -1552,13 +1992,18 @@ export const InventoryPage: React.FC = () => {
                   <tbody className="divide-y divide-slate-100">
                     {vendors.length === 0 ? (
                       <tr>
-                        <td colSpan={hasVendorPermission('update') || hasVendorPermission('delete') ? 9 : 8} className="text-center py-8 text-slate-400 font-semibold">
-                          No supply partners registered.
+                        <td colSpan={hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-slate-400 font-semibold">
+                          {vendSearch.trim()
+                            ? 'No vendors matched your search.'
+                            : 'No supply partners registered.'}
                         </td>
                       </tr>
                     ) : (
-                      vendors.map((vendor) => (
+                      vendors.map((vendor, idx) => (
                         <tr key={vendor.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                            {getListSerialNumber(idx, vendPage)}
+                          </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
                             <div>
                               {vendor.name}
@@ -1657,6 +2102,22 @@ export const InventoryPage: React.FC = () => {
         {activeTab === 'reports' && (
           <div className="space-y-4">
 
+            <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-slate-50 to-white p-3.5 shadow-sm">
+              <div className="relative w-full xl:max-w-xs group">
+                <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
+                <input
+                  type="text"
+                  placeholder="Search item name, SKU, transaction..."
+                  value={reportsSearch}
+                  onChange={(e) => {
+                    setReportsSearch(e.target.value);
+                    setTxPage(1);
+                  }}
+                  className={SEARCH_INPUT_CLASS}
+                />
+              </div>
+            </div>
+
             {/* Reports Nested Sub-tabs navigation */}
             <div className="flex border-b border-slate-200 pb-1 mb-4 gap-2">
               {[
@@ -1723,6 +2184,7 @@ export const InventoryPage: React.FC = () => {
                     <table className="w-full text-left text-xs text-slate-600">
                       <thead>
                         <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                          <th className="py-3 px-4 w-14 text-center">Sr No</th>
                           <th className="py-3 px-4">TX Code</th>
                           <th className="py-3 px-4">Item Target</th>
                           <th className="py-3 px-4">Warehouse Depot</th>
@@ -1737,13 +2199,18 @@ export const InventoryPage: React.FC = () => {
                       <tbody className="divide-y divide-slate-100">
                         {transactions.length === 0 ? (
                           <tr>
-                            <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
-                              No stock transactions matched selected filters.
+                            <td colSpan={10} className="text-center py-8 text-slate-400 font-semibold">
+                              {reportsSearch.trim()
+                                ? 'No transactions matched your search.'
+                                : 'No stock transactions matched selected filters.'}
                             </td>
                           </tr>
                         ) : (
-                          transactions.map((tx) => (
+                          transactions.map((tx, idx) => (
                             <tr key={tx.id} className="hover:bg-slate-50 transition-colors">
+                              <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                                {getListSerialNumber(idx, txPage)}
+                              </td>
                               <td className="py-3.5 px-4 font-mono font-bold text-slate-800">
                                 {tx.transaction_number || `TX-${tx.id}`}
                               </td>
@@ -1811,7 +2278,7 @@ export const InventoryPage: React.FC = () => {
                 <div className="border-b border-slate-200 pb-2 flex items-center justify-between">
                   <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700">Safety Threshold alerts</h5>
                   <span className="text-[10px] text-slate-500 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-amber-700">
-                    {reorderAlerts.length} Warnings Active
+                    {filteredReorderAlerts.length} Warnings Active
                   </span>
                 </div>
 
@@ -1820,6 +2287,7 @@ export const InventoryPage: React.FC = () => {
                     <table className="w-full text-left text-xs text-slate-600">
                       <thead>
                         <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                          <th className="py-3 px-4 w-14 text-center">Sr No</th>
                           <th className="py-3 px-4">Item Name</th>
                           <th className="py-3 px-4">SKU Code</th>
                           <th className="py-3 px-4">Current Stock</th>
@@ -1829,15 +2297,20 @@ export const InventoryPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {reorderAlerts.length === 0 ? (
+                        {filteredReorderAlerts.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="text-center py-8 text-slate-400 font-semibold">
-                              All products have safe inventory quantities. No safety alerts triggered.
+                            <td colSpan={7} className="text-center py-8 text-slate-400 font-semibold">
+                              {reportsSearch.trim()
+                                ? 'No reorder alerts matched your search.'
+                                : 'All products have safe inventory quantities. No safety alerts triggered.'}
                             </td>
                           </tr>
                         ) : (
-                          reorderAlerts.map((alert, idx) => (
+                          filteredReorderAlerts.map((alert, idx) => (
                             <tr key={alert.id || idx} className="hover:bg-slate-50 transition-colors">
+                              <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                                {idx + 1}
+                              </td>
                               <td className="py-3.5 px-4 font-bold text-slate-800">
                                 {alert.item_name || getItemNameFromLookup(alert.item_id)}
                               </td>
@@ -1874,21 +2347,25 @@ export const InventoryPage: React.FC = () => {
             {reportsSubTab === 'consumption' && (
               <div className="space-y-4">
 
-                {/* Dropdown filters */}
-                <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                  <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700">Period Consumption Statistics</h5>
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div>
+                    <h5 className="font-bold text-xs uppercase tracking-wider text-slate-700">Consumption Statistics</h5>
+                    <p className="text-[10px] text-slate-500 mt-0.5">
+                      Track item usage and total value by selected period.
+                    </p>
+                  </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500 font-bold">Timeframe Period:</span>
+                    <span className="text-xs text-slate-500 font-bold">Period</span>
                     <select
                       value={consumptionPeriod}
                       onChange={(e) => setConsumptionPeriod(e.target.value as any)}
                       className="px-3.5 py-1.5 bg-white border border-slate-200 outline-none rounded-xl text-xs text-slate-600 font-bold focus:border-indigo-500 cursor-pointer"
                     >
-                      <option value="daily">Daily Analysis</option>
-                      <option value="weekly">Weekly Analysis</option>
-                      <option value="monthly">Monthly Analysis</option>
-                      <option value="yearly">Yearly Analysis</option>
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
                     </select>
                   </div>
                 </div>
@@ -1898,25 +2375,35 @@ export const InventoryPage: React.FC = () => {
                     <table className="w-full text-left text-xs text-slate-600">
                       <thead>
                         <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
-                          <th className="py-3 px-4">Analysis Period</th>
+                          <th className="py-3 px-4 w-14 text-center">Sr No</th>
+                          <th className="py-3 px-4">Period</th>
+                          <th className="py-3 px-4">Item ID</th>
                           <th className="py-3 px-4">Item Name</th>
                           <th className="py-3 px-4">SKU Code</th>
-                          <th className="py-3 px-4">Total Consumed</th>
-                          <th className="py-3 px-4 text-right">Aggregate Valuation</th>
+                          <th className="py-3 px-4 text-right">Quantity Used</th>
+                          <th className="py-3 px-4 text-right">Total Value (₹)</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {consumptionReport.length === 0 ? (
+                        {filteredConsumptionReport.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="text-center py-8 text-slate-400 font-semibold">
-                              No consumption reports registered for this period.
+                            <td colSpan={7} className="text-center py-8 text-slate-400 font-semibold">
+                              {reportsSearch.trim()
+                                ? 'No consumption records matched your search.'
+                                : 'No consumption reports registered for this period.'}
                             </td>
                           </tr>
                         ) : (
-                          consumptionReport.map((rep, idx) => (
-                            <tr key={rep.item_id || idx} className="hover:bg-slate-50 transition-colors">
+                          filteredConsumptionReport.map((rep, idx) => (
+                            <tr key={`${rep.item_id ?? 'item'}-${idx}`} className="hover:bg-slate-50 transition-colors">
+                              <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                                {idx + 1}
+                              </td>
                               <td className="py-3.5 px-4 font-semibold text-slate-800 capitalize">
                                 {rep.period || consumptionPeriod}
+                              </td>
+                              <td className="py-3.5 px-4 font-mono text-slate-600">
+                                {rep.item_id ?? '—'}
                               </td>
                               <td className="py-3.5 px-4 font-bold text-slate-700">
                                 {rep.item_name || getItemNameFromLookup(rep.item_id)}
@@ -1924,11 +2411,11 @@ export const InventoryPage: React.FC = () => {
                               <td className="py-3.5 px-4 font-mono text-slate-500">
                                 {rep.sku || 'N/A'}
                               </td>
-                              <td className="py-3.5 px-4 font-mono font-bold text-indigo-600">
-                                {rep.total_consumed ?? 0}
+                              <td className="py-3.5 px-4 text-right font-mono font-bold text-indigo-600">
+                                {formatConsumptionQuantity(rep.total_consumed)}
                               </td>
                               <td className="py-3.5 px-4 text-right font-mono font-bold text-slate-800">
-                                ${Number(rep.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                {formatConsumptionCurrency(rep.total_value)}
                               </td>
                             </tr>
                           ))
@@ -1947,6 +2434,111 @@ export const InventoryPage: React.FC = () => {
 
       {/* MODALS SECTION */}
 
+      {/* Sheet: View Item Details */}
+      <Sheet open={showViewItemModal && !!viewItemData} onOpenChange={(open) => { if (!open) { setShowViewItemModal(false); setViewItemData(null); } }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Eye className="text-indigo-600 inline mr-2" size={18} />
+              Inventory Item Details
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {viewItemData && (
+              <div className="space-y-4 text-xs text-slate-700">
+                <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-150">
+                  <div className="col-span-2">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Item Name</span>
+                    <span className="text-sm font-semibold text-slate-900">{viewItemData.name || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">SKU</span>
+                    <span className="text-sm font-mono font-semibold text-indigo-600">{viewItemData.sku || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Barcode</span>
+                    <span className="text-sm font-mono text-slate-800">{viewItemData.barcode || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</span>
+                    <span className="text-sm font-semibold text-slate-900">{viewItemData.category || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Quantity</span>
+                    <span className="text-sm font-mono font-semibold text-indigo-600">
+                      {viewItemData.quantity ?? 0} {viewItemData.unit || ''}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit</span>
+                    <span className="text-sm text-slate-800">{viewItemData.unit || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit Cost</span>
+                    <span className="text-sm font-mono text-slate-800">
+                      ${Number(viewItemData.unit_cost ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reorder Level</span>
+                    <span className="text-sm font-mono text-slate-800">{viewItemData.reorder_level ?? '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Expiry Date</span>
+                    <span className="text-sm font-mono text-slate-800">{viewItemData.expiry_date || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Warehouse ID</span>
+                    <span className="text-sm font-mono text-slate-800">{viewItemData.warehouse_id ?? '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Vendor ID</span>
+                    <span className="text-sm font-mono text-slate-800">{viewItemData.vendor_id ?? '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department ID</span>
+                    <span className="text-sm font-mono text-slate-800">{viewItemData.department_id ?? '—'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
+                    <span className={`inline-flex mt-0.5 items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                      viewItemData.is_active
+                        ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
+                        : 'bg-rose-50 border-rose-100 text-rose-600'
+                    }`}>
+                      {viewItemData.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Created At</span>
+                    <span className="text-sm text-slate-800">
+                      {viewItemData.created_at ? new Date(viewItemData.created_at).toLocaleString() : '—'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Updated At</span>
+                    <span className="text-sm text-slate-800">
+                      {viewItemData.updated_at ? new Date(viewItemData.updated_at).toLocaleString() : '—'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={() => { setShowViewItemModal(false); setViewItemData(null); }}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
       {/* Sheet: Add/Edit Item */}
       <Sheet open={showItemModal} onOpenChange={(open) => { if (!open) setShowItemModal(false); }}>
         <SheetContent>
@@ -1958,105 +2550,196 @@ export const InventoryPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <form onSubmit={handleItemSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleItemSubmit} className="space-y-4 text-xs" noValidate>
+              {Object.keys(itemFormErrors).length > 0 && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-700 font-medium">
+                  Please correct {Object.keys(itemFormErrors).length} field(s) below before saving.
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1 col-span-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Item Name</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Item Name <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
-                    required
                     placeholder="e.g. Paracetamol 500mg Tablet"
                     value={itemName}
-                    onChange={(e) => setItemName(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    onChange={(e) => {
+                      setItemName(e.target.value);
+                      if (itemFormErrors.itemName && !getItemNameError(e.target.value)) {
+                        setItemFieldError('itemName');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemName', getItemNameError(itemName))}
+                    className={itemFieldClass('itemName')}
                   />
+                  {itemFormErrors.itemName && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemName}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">SKU Code</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    SKU Code <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
-                    required
                     placeholder="e.g. MED-PARA-500"
                     value={itemSku}
-                    onChange={(e) => setItemSku(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      setItemSku(e.target.value);
+                      if (itemFormErrors.itemSku && !getItemSkuError(e.target.value)) {
+                        setItemFieldError('itemSku');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemSku', getItemSkuError(itemSku))}
+                    className={`${itemFieldClass('itemSku')} font-mono`}
                   />
+                  {itemFormErrors.itemSku && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemSku}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Barcode</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Barcode <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
                     placeholder="e.g. 8901234567890"
                     value={itemBarcode}
-                    onChange={(e) => setItemBarcode(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      setItemBarcode(e.target.value);
+                      if (itemFormErrors.itemBarcode && !getItemBarcodeError(e.target.value)) {
+                        setItemFieldError('itemBarcode');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemBarcode', getItemBarcodeError(itemBarcode))}
+                    className={`${itemFieldClass('itemBarcode')} font-mono`}
                   />
+                  {itemFormErrors.itemBarcode && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemBarcode}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Category</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Category <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={itemCategory}
-                    onChange={(e) => setItemCategory(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    onChange={(e) => {
+                      setItemCategory(e.target.value);
+                      if (itemFormErrors.itemCategory && !getItemCategoryError(e.target.value)) {
+                        setItemFieldError('itemCategory');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemCategory', getItemCategoryError(itemCategory))}
+                    className={itemFieldClass('itemCategory')}
                   >
+                    <option value="">Select Category</option>
                     <option value="Pharmaceuticals">Pharmaceuticals</option>
                     <option value="Surgical Supplies">Surgical Supplies</option>
                     <option value="Lab Reagents">Lab Reagents</option>
                     <option value="PPE & Safety">PPE & Safety</option>
                     <option value="General Equipment">General Equipment</option>
                   </select>
+                  {itemFormErrors.itemCategory && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemCategory}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">In Stock Quantity</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    In Stock Quantity <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
-                    required
                     min={0}
                     value={itemQuantity}
-                    onChange={(e) => setItemQuantity(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? '' : Number(e.target.value);
+                      setItemQuantity(val);
+                      if (itemFormErrors.itemQuantity && !getItemQuantityError(val)) {
+                        setItemFieldError('itemQuantity');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemQuantity', getItemQuantityError(itemQuantity))}
+                    className={`${itemFieldClass('itemQuantity')} font-mono`}
                   />
+                  {itemFormErrors.itemQuantity && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemQuantity}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Min Target (Reorder Level)</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Min Target (Reorder Level) <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
-                    required
                     min={0}
                     value={itemMinRequired}
-                    onChange={(e) => setItemMinRequired(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? '' : Number(e.target.value);
+                      setItemMinRequired(val);
+                      if (itemFormErrors.itemMinRequired && !getItemMinRequiredError(val)) {
+                        setItemFieldError('itemMinRequired');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemMinRequired', getItemMinRequiredError(itemMinRequired))}
+                    className={`${itemFieldClass('itemMinRequired')} font-mono`}
                   />
+                  {itemFormErrors.itemMinRequired && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemMinRequired}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Measurement Unit</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Measurement Unit <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
-                    required
                     placeholder="e.g. Tablets, Box, Vials"
                     value={itemUnit}
-                    onChange={(e) => setItemUnit(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    onChange={(e) => {
+                      setItemUnit(e.target.value);
+                      if (itemFormErrors.itemUnit && !getItemUnitError(e.target.value)) {
+                        setItemFieldError('itemUnit');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemUnit', getItemUnitError(itemUnit))}
+                    className={itemFieldClass('itemUnit')}
                   />
+                  {itemFormErrors.itemUnit && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemUnit}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Unit Cost ($)</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Unit Cost ($) <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
-                    required
                     step="0.01"
                     min={0}
                     value={itemPricePerUnit}
-                    onChange={(e) => setItemPricePerUnit(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? '' : Number(e.target.value);
+                      setItemPricePerUnit(val);
+                      if (itemFormErrors.itemPricePerUnit && !getItemPriceError(val)) {
+                        setItemFieldError('itemPricePerUnit');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemPricePerUnit', getItemPriceError(itemPricePerUnit))}
+                    className={`${itemFieldClass('itemPricePerUnit')} font-mono`}
                   />
+                  {itemFormErrors.itemPricePerUnit && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemPricePerUnit}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -2071,33 +2754,55 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Warehouse Depot</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Warehouse Depot <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={itemWarehouseId}
-                    required
-                    onChange={(e) => setItemWarehouseId(e.target.value ? Number(e.target.value) : '')}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    onChange={(e) => {
+                      const val = e.target.value ? Number(e.target.value) : '';
+                      setItemWarehouseId(val);
+                      if (itemFormErrors.itemWarehouseId && !getItemWarehouseError(val)) {
+                        setItemFieldError('itemWarehouseId');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemWarehouseId', getItemWarehouseError(itemWarehouseId))}
+                    className={itemFieldClass('itemWarehouseId')}
                   >
                     <option value="">Select Warehouse</option>
                     {lookupWarehouses.map(w => (
                       <option key={w.id} value={w.id}>{w.name}</option>
                     ))}
                   </select>
+                  {itemFormErrors.itemWarehouseId && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemWarehouseId}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Supplier Vendor</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Supplier Vendor <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={itemVendorId}
-                    required
-                    onChange={(e) => setItemVendorId(e.target.value ? Number(e.target.value) : '')}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    onChange={(e) => {
+                      const val = e.target.value ? Number(e.target.value) : '';
+                      setItemVendorId(val);
+                      if (itemFormErrors.itemVendorId && !getItemVendorError(val)) {
+                        setItemFieldError('itemVendorId');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemVendorId', getItemVendorError(itemVendorId))}
+                    className={itemFieldClass('itemVendorId')}
                   >
                     <option value="">Select Vendor</option>
                     {lookupVendors.map(v => (
                       <option key={v.id} value={v.id}>{v.name}</option>
                     ))}
                   </select>
+                  {itemFormErrors.itemVendorId && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemVendorId}</p>
+                  )}
                 </div>
 
                 {itemModalMode === 'edit' && (
@@ -2116,13 +2821,24 @@ export const InventoryPage: React.FC = () => {
                 )}
 
                 <div className="space-y-1 col-span-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Description</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Description <span className="text-red-500">*</span>
+                  </label>
                   <textarea
                     value={itemDescription}
-                    onChange={(e) => setItemDescription(e.target.value)}
+                    onChange={(e) => {
+                      setItemDescription(e.target.value);
+                      if (itemFormErrors.itemDescription && !getItemDescriptionError(e.target.value)) {
+                        setItemFieldError('itemDescription');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemDescription', getItemDescriptionError(itemDescription))}
                     rows={2}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    className={itemFieldClass('itemDescription')}
                   />
+                  {itemFormErrors.itemDescription && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemDescription}</p>
+                  )}
                 </div>
               </div>
 
@@ -2307,7 +3023,12 @@ export const InventoryPage: React.FC = () => {
       </Sheet>
 
       {/* Sheet: Add Warehouse */}
-      <Sheet open={showWarehouseModal} onOpenChange={(open) => { if (!open) setShowWarehouseModal(false); }}>
+      <Sheet open={showWarehouseModal} onOpenChange={(open) => {
+        if (!open) {
+          setShowWarehouseModal(false);
+          setWarehouseFormErrors({});
+        }
+      }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
@@ -2317,61 +3038,112 @@ export const InventoryPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            <form onSubmit={handleWarehouseSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleWarehouseSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Warehouse Name</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Warehouse Name <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. North wing Cold chain"
                   value={whName}
-                  onChange={(e) => setWhName(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  maxLength={WAREHOUSE_NAME_MAX}
+                  onChange={(e) => {
+                    setWhName(e.target.value);
+                    if (warehouseFormErrors.whName && !getWarehouseNameError(e.target.value)) {
+                      setWarehouseFieldError('whName');
+                    }
+                  }}
+                  onBlur={() => setWarehouseFieldError('whName', getWarehouseNameError(whName))}
+                  className={warehouseFieldClass('whName')}
                 />
+                {warehouseFormErrors.whName && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{warehouseFormErrors.whName}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Depot Code</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Warehouse Code <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="text"
-                    required
-                    placeholder="e.g. DEPOT-04"
+                    placeholder="e.g. WH-04"
                     value={whCode}
-                    onChange={(e) => setWhCode(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    maxLength={WAREHOUSE_CODE_MAX}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase();
+                      setWhCode(val);
+                      if (warehouseFormErrors.whCode && !getWarehouseCodeError(val)) {
+                        setWarehouseFieldError('whCode');
+                      }
+                    }}
+                    onBlur={() => setWarehouseFieldError('whCode', getWarehouseCodeError(whCode))}
+                    className={`${warehouseFieldClass('whCode')} font-mono uppercase`}
                   />
+                  {warehouseFormErrors.whCode && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{warehouseFormErrors.whCode}</p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Max Capacity Slots</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Max Capacity Slots <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
-                    required
                     min={1}
+                    max={WAREHOUSE_CAPACITY_MAX}
+                    step={1}
                     value={whCapacity}
-                    onChange={(e) => setWhCapacity(Number(e.target.value))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const next = val === '' ? '' : Number(val);
+                      setWhCapacity(next);
+                      if (warehouseFormErrors.whCapacity && !getWarehouseCapacityError(next)) {
+                        setWarehouseFieldError('whCapacity');
+                      }
+                    }}
+                    onBlur={() => setWarehouseFieldError('whCapacity', getWarehouseCapacityError(whCapacity))}
+                    className={`${warehouseFieldClass('whCapacity')} font-mono`}
                   />
+                  {warehouseFormErrors.whCapacity && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{warehouseFormErrors.whCapacity}</p>
+                  )}
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Physical Location</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Physical Location <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
-                  required
                   placeholder="e.g. Basement 2, Area A"
                   value={whLocation}
-                  onChange={(e) => setWhLocation(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  maxLength={WAREHOUSE_LOCATION_MAX}
+                  onChange={(e) => {
+                    setWhLocation(e.target.value);
+                    if (warehouseFormErrors.whLocation && !getWarehouseLocationError(e.target.value)) {
+                      setWarehouseFieldError('whLocation');
+                    }
+                  }}
+                  onBlur={() => setWarehouseFieldError('whLocation', getWarehouseLocationError(whLocation))}
+                  className={warehouseFieldClass('whLocation')}
                 />
+                {warehouseFormErrors.whLocation && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{warehouseFormErrors.whLocation}</p>
+                )}
               </div>
 
               <div className="flex gap-3 justify-end pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowWarehouseModal(false)}
+                  onClick={() => {
+                    setShowWarehouseModal(false);
+                    setWarehouseFormErrors({});
+                  }}
                   disabled={loading}
                   className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 transition-all font-bold text-xs text-slate-700 cursor-pointer disabled:opacity-50"
                 >
@@ -2403,15 +3175,16 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Vendor / Company Name</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">Vendor Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Novartis Global Logistics"
                   value={vendorName}
                   maxLength={100}
                   onChange={(e) => {
-                    setVendorName(e.target.value);
-                    if (vendorFormErrors.vendorName && !getVendorNameError(e.target.value)) {
+                    const val = e.target.value.replace(/[^a-zA-Z\s]/g, '');
+                    setVendorName(val);
+                    if (vendorFormErrors.vendorName && !getVendorNameError(val)) {
                       setVendorFieldError('vendorName');
                     }
                   }}

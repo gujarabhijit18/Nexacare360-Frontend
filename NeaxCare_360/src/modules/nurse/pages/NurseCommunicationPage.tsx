@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
 import { type ChatMessage } from '../data';
 import { StatusBadge } from '@/modules/pharmacy/components';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function NurseCommunicationPage() {
   const {
@@ -36,7 +37,11 @@ export function NurseCommunicationPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <PageHeader title="Communication" subtitle="Chat with doctors, send patient updates, and trigger emergency alerts" />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -103,6 +108,6 @@ export function NurseCommunicationPage() {
           </GlassCard>
         </div>
       </div>
-    </div>
+    </ResponsiveLayout>
   );
 }

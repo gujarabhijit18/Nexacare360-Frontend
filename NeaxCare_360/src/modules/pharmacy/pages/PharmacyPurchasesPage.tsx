@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -544,7 +545,11 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               render: (row) => {
                 const isToggling = fetchingPurchaseId === row.id;
                 return (
-                  <div className="flex items-center gap-1.5">
+                  <ResponsiveLayout
+                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex items-center gap-1.5"
+                    fullWidth
+                    padding="none"
+                  >
                     {row.deliveryStatus !== 'Delivered' ? (
                       <button
                         type="button"
@@ -586,7 +591,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     >
                       <Trash2 size={12} />
                     </button>
-                  </div>
+                  </ResponsiveLayout>
                 );
               },
             },

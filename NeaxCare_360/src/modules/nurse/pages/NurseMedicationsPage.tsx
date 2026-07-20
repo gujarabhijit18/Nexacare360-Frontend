@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/Pagination';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import axios from 'axios';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const localApi = axios.create({
   baseURL: 'https://api-testing.nexacare360.com/api/v1',
@@ -1035,7 +1036,11 @@ export function NurseMedicationsPage() {
                       {['Morning', 'Afternoon', 'Evening', 'Night', 'Bedtime'].map(time => {
                         const isChecked = prescriptionForm.timeOfDay.includes(time);
                         return (
-                          <div key={time} className="flex flex-col gap-1">
+                          <ResponsiveLayout
+                            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex flex-col gap-1"
+                            fullWidth
+                            padding="none"
+                          >
                             <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
                               <input
                                 type="checkbox"
@@ -1067,7 +1072,7 @@ export function NurseMedicationsPage() {
                                 />
                               </div>
                             )}
-                          </div>
+                          </ResponsiveLayout>
                         );
                       })}
                     </div>

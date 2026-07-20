@@ -39,6 +39,14 @@ import type {
   Patient as ApiPatient,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
 import { AddDeviceModal } from '@/components/bed-allocation/AddDeviceModal';
 import { BedDeviceInfo } from '@/components/bed-allocation/BedDeviceInfo';
 import { useIcuDeviceMap } from '@/hooks/useIcuDevices';
@@ -93,6 +101,12 @@ interface FloorRoomDraft {
   description: string;
   bedCount: number;
 }
+
+type FloorFormErrors = {
+  floorName?: string;
+  floorNum?: string;
+  rooms?: Partial<Record<number, { number?: string; name?: string; bedCount?: string }>>;
+};
 
 const EMPTY_ROOM_DRAFT = (): FloorRoomDraft => ({
   number: '',
@@ -464,6 +478,7 @@ export function BedAllocationPage() {
   const [floorDesc, setFloorDesc] = useState('');
   const [floorRoomCount, setFloorRoomCount] = useState(0);
   const [floorRoomsDraft, setFloorRoomsDraft] = useState<FloorRoomDraft[]>([]);
+  const [floorFormErrors, setFloorFormErrors] = useState<FloorFormErrors>({});
 
   // Room Fields
   const [roomName, setRoomName] = useState('');
@@ -506,7 +521,56 @@ export function BedAllocationPage() {
   // Floor Submit
   const handleFloorSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!floorName.trim()) return addToast('Floor name is required', 'error');
+
+    const errors: FloorFormErrors = {};
+    if (!floorName.trim()) errors.floorName = 'Floor name is required.';
+
+    const excludeFloorId = floorModal?.mode === 'edit' ? floorModal.floorId : undefined;
+    const duplicateByNumber = floors.some(
+      (f) => Number(f.number) === Number(floorNum) && String(f.id) !== String(excludeFloorId ?? '')
+    );
+    if (duplicateByNumber) {
+      errors.floorNum = 'Floor number already exists.';
+    }
+
+    const duplicateByName = floors.some(
+      (f) =>
+        f.name.trim().toLowerCase() === floorName.trim().toLowerCase() &&
+        String(f.id) !== String(excludeFloorId ?? '')
+    );
+    if (duplicateByName) {
+      errors.floorName = 'Floor name already exists.';
+    }
+
+    if (floorModal?.mode === 'add') {
+      const roomErrors: NonNullable<FloorFormErrors['rooms']> = {};
+      for (let i = 0; i < floorRoomsDraft.length; i++) {
+        const draft = floorRoomsDraft[i];
+        const re: { number?: string; name?: string; bedCount?: string } = {};
+        if (!draft.number.trim()) re.number = 'Room number is required.';
+        if (!draft.name.trim()) re.name = 'Room name is required.';
+        if (draft.bedCount < 1) re.bedCount = 'At least 1 bed is required.';
+        if (Object.keys(re).length > 0) roomErrors[i] = re;
+      }
+      if (Object.keys(roomErrors).length > 0) errors.rooms = roomErrors;
+    }
+
+    const hasErrors =
+      Boolean(errors.floorName || errors.floorNum) ||
+      Boolean(errors.rooms && Object.keys(errors.rooms).length > 0);
+    if (hasErrors) {
+      setFloorFormErrors(errors);
+      addToast(
+        errors.floorNum
+          ? 'Floor number already exists. Use a different floor number.'
+          : errors.floorName === 'Floor name already exists.'
+            ? 'Floor name already exists. Use a different floor name.'
+            : 'Please fix the highlighted fields before saving.',
+        'error'
+      );
+      return;
+    }
+    setFloorFormErrors({});
 
     const payload = {
       number: Number(floorNum),
@@ -517,23 +581,15 @@ export function BedAllocationPage() {
     console.log('[BedAllocation - FloorSubmit] Request payload:', payload);
 
     setSubmitting(true);
+    let createdFloorId: string | null = null;
     try {
       if (floorModal?.mode === 'add') {
-        for (let i = 0; i < floorRoomsDraft.length; i++) {
-          const draft = floorRoomsDraft[i];
-          if (!draft.number.trim() || !draft.name.trim()) {
-            return addToast(`Room ${i + 1}: number and name are required`, 'error');
-          }
-          if (draft.bedCount < 1) {
-            return addToast(`Room ${i + 1}: at least 1 bed is required`, 'error');
-          }
-        }
-
         const floorRes = checkResponse(await createFloorApi(payload));
         console.log('[BedAllocation - CreateFloor] API response:', floorRes);
         const createdFloor = unwrapObject<BedApiFloor>(floorRes);
         const floorId = createdFloor?.id;
         if (!floorId) throw new Error('Floor created but ID missing');
+        createdFloorId = String(floorId);
 
         const roomType = floorTypeToRoomType(floorType);
         let totalBeds = 0;
@@ -550,8 +606,20 @@ export function BedAllocationPage() {
           console.log('[BedAllocation - CreateRoomInFloor] API response:', roomRes);
           const createdRoom = unwrapObject<BedApiRoom>(roomRes);
           const roomId = createdRoom?.id;
-          if (!roomId) continue;
-          totalBeds += createdRoom?.beds?.length ?? draft.bedCount;
+          if (!roomId) throw new Error(`Room "${draft.name}" created but ID missing`);
+
+          const existingBeds = createdRoom?.beds?.length ?? 0;
+          totalBeds += existingBeds;
+          for (let b = existingBeds; b < draft.bedCount; b++) {
+            await checkResponse(
+              await createBedApi(roomId, {
+                name: `Bed ${String.fromCharCode(65 + b)}${b + 1}`,
+                type: roomType === 'ICU' ? 'ICU' : 'General',
+                status: 'Available',
+              })
+            );
+            totalBeds++;
+          }
         }
 
         if (floorRoomsDraft.length > 0) {
@@ -569,6 +637,9 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - FloorSubmit] Error response:', err);
+      if (createdFloorId) {
+        await deleteFloorApi(createdFloorId).catch(() => {});
+      }
       addToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -577,9 +648,11 @@ export function BedAllocationPage() {
 
   // Open Floor Modal
   const openFloorModal = (mode: 'add' | 'edit', floorId?: string) => {
+    setFloorFormErrors({});
     if (mode === 'add') {
       setFloorName('');
-      setFloorNum(floors.length + 1);
+      const nextNum = floors.length > 0 ? Math.max(...floors.map((f) => f.number)) + 1 : 1;
+      setFloorNum(nextNum);
       setFloorType('General');
       setFloorDesc('');
       setFloorRoomCount(0);
@@ -1886,21 +1959,22 @@ export function BedAllocationPage() {
         onRefresh={refreshAfterMutation}
       />
 
-      {/* 1. Floor Add/Edit Modal */}
-      {floorModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className={`w-full bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4 text-left ${floorModal.mode === 'add' ? 'max-w-lg max-h-[90vh] flex flex-col' : 'max-w-md'}`}>
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
-              <h3 className="text-lg font-black text-slate-900">
-                {floorModal.mode === 'add' ? 'Add Hospital Floor' : 'Edit Floor Details'}
-              </h3>
-              <button type="button" onClick={() => setFloorModal(null)} className="text-slate-400 hover:text-slate-600">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleFloorSubmit} className={`space-y-4 ${floorModal.mode === 'add' ? 'overflow-y-auto flex-1 pr-1' : ''}`}>
+      {/* 1. Floor Add/Edit Sheet */}
+      <Sheet open={!!floorModal} onOpenChange={(open) => { if (!open) setFloorModal(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Layers className="text-[#5B2D6E] inline mr-2" size={18} />
+              {floorModal?.mode === 'add' ? 'Add Hospital Floor' : 'Edit Floor Details'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleFloorSubmit} className="space-y-4 text-xs" noValidate>
               <div>
-                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Floor Name</label>
+                <label className="text-xs uppercase font-bold text-slate-400 block mb-1">
+                  Floor Name <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. General Ward, Intensive Care Unit"
@@ -1908,26 +1982,50 @@ export function BedAllocationPage() {
                   onChange={(e) => {
                     const val = e.target.value;
                     setFloorName(val.startsWith(' ') ? val.trimStart() : val);
+                    if (floorFormErrors.floorName) {
+                      setFloorFormErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.floorName;
+                        return next;
+                      });
+                    }
                   }}
                   onKeyDown={(e) => {
                     if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
                       e.preventDefault();
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#5B2D6E]"
+                  className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${floorFormErrors.floorName ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-[#5B2D6E]'}`}
                 />
+                {floorFormErrors.floorName && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.floorName}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Floor Number</label>
+                  <label className="text-xs uppercase font-bold text-slate-400 block mb-1">
+                    Floor Number <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
                     value={floorNum}
-                    onChange={(e) => setFloorNum(Number(e.target.value.replace(/\s/g, '')))}
+                    onChange={(e) => {
+                      setFloorNum(Number(e.target.value.replace(/\s/g, '')));
+                      if (floorFormErrors.floorNum) {
+                        setFloorFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.floorNum;
+                          return next;
+                        });
+                      }
+                    }}
                     onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none"
+                    className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-sm focus:outline-none ${floorFormErrors.floorNum ? 'border-red-500 focus:border-red-500' : 'border-slate-200'}`}
                   />
+                  {floorFormErrors.floorNum && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.floorNum}</p>
+                  )}
                 </div>
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Floor Type</label>
@@ -1963,7 +2061,7 @@ export function BedAllocationPage() {
                 />
               </div>
 
-              {floorModal.mode === 'add' && (
+              {floorModal?.mode === 'add' && (
                 <>
                   <div>
                     <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Number of Rooms</label>
@@ -1985,7 +2083,9 @@ export function BedAllocationPage() {
                           <p className="text-xs font-black text-slate-700">Room {idx + 1}</p>
                           <div className="grid grid-cols-2 gap-3">
                             <div>
-                              <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Room Number</label>
+                              <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                                Room Number <span className="text-red-500">*</span>
+                              </label>
                               <input
                                 type="text"
                                 placeholder="e.g. 101"
@@ -1993,17 +2093,34 @@ export function BedAllocationPage() {
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   updateFloorRoomDraft(idx, 'number', val.startsWith(' ') ? val.trimStart() : val);
+                                  if (floorFormErrors.rooms?.[idx]?.number) {
+                                    setFloorFormErrors((prev) => {
+                                      const next = { ...prev, rooms: { ...prev.rooms } };
+                                      if (next.rooms?.[idx]) {
+                                        const roomErr = { ...next.rooms[idx] };
+                                        delete roomErr.number;
+                                        if (Object.keys(roomErr).length === 0) delete next.rooms![idx];
+                                        else next.rooms![idx] = roomErr;
+                                      }
+                                      return next;
+                                    });
+                                  }
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
                                     e.preventDefault();
                                   }
                                 }}
-                                className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-[#5B2D6E]"
+                                className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.number ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-[#5B2D6E]'}`}
                               />
+                              {floorFormErrors.rooms?.[idx]?.number && (
+                                <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.number}</p>
+                              )}
                             </div>
                             <div>
-                              <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Room Name</label>
+                              <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                                Room Name <span className="text-red-500">*</span>
+                              </label>
                               <input
                                 type="text"
                                 placeholder="e.g. Isolation Ward A"
@@ -2011,14 +2128,29 @@ export function BedAllocationPage() {
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   updateFloorRoomDraft(idx, 'name', val.startsWith(' ') ? val.trimStart() : val);
+                                  if (floorFormErrors.rooms?.[idx]?.name) {
+                                    setFloorFormErrors((prev) => {
+                                      const next = { ...prev, rooms: { ...prev.rooms } };
+                                      if (next.rooms?.[idx]) {
+                                        const roomErr = { ...next.rooms[idx] };
+                                        delete roomErr.name;
+                                        if (Object.keys(roomErr).length === 0) delete next.rooms![idx];
+                                        else next.rooms![idx] = roomErr;
+                                      }
+                                      return next;
+                                    });
+                                  }
                                 }}
                                 onKeyDown={(e) => {
                                   if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
                                     e.preventDefault();
                                   }
                                 }}
-                                className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:border-[#5B2D6E]"
+                                className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.name ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-[#5B2D6E]'}`}
                               />
+                              {floorFormErrors.rooms?.[idx]?.name && (
+                                <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.name}</p>
+                              )}
                             </div>
                           </div>
                           <div>
@@ -2039,15 +2171,34 @@ export function BedAllocationPage() {
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Number of Beds</label>
+                            <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                              Number of Beds <span className="text-red-500">*</span>
+                            </label>
                             <input
                               type="number"
                               min={1}
                               value={draft.bedCount}
-                              onChange={(e) => updateFloorRoomDraft(idx, 'bedCount', Number(e.target.value.replace(/\s/g, '')))}
+                              onChange={(e) => {
+                                updateFloorRoomDraft(idx, 'bedCount', Number(e.target.value.replace(/\s/g, '')));
+                                if (floorFormErrors.rooms?.[idx]?.bedCount) {
+                                  setFloorFormErrors((prev) => {
+                                    const next = { ...prev, rooms: { ...prev.rooms } };
+                                    if (next.rooms?.[idx]) {
+                                      const roomErr = { ...next.rooms[idx] };
+                                      delete roomErr.bedCount;
+                                      if (Object.keys(roomErr).length === 0) delete next.rooms![idx];
+                                      else next.rooms![idx] = roomErr;
+                                    }
+                                    return next;
+                                  });
+                                }
+                              }}
                               onKeyDown={(e) => { if (e.key === ' ' || e.code === 'Space') e.preventDefault(); }}
-                              className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm focus:outline-none"
+                              className={`w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none ${floorFormErrors.rooms?.[idx]?.bedCount ? 'border-red-500 focus:border-red-500' : 'border-slate-200'}`}
                             />
+                            {floorFormErrors.rooms?.[idx]?.bedCount && (
+                              <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.rooms[idx]?.bedCount}</p>
+                            )}
                             <span className="text-[10px] text-slate-400 font-semibold block mt-1">Beds will be auto-generated for this room</span>
                           </div>
                         </div>
@@ -2076,23 +2227,22 @@ export function BedAllocationPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* 2. Room Add/Edit Modal */}
-      {roomModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4 text-left">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900">
-                {roomModal.mode === 'add' ? 'Create New Ward Room' : 'Edit Room Settings'}
-              </h3>
-              <button onClick={() => setRoomModal(null)} className="text-slate-400 hover:text-slate-650">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleRoomSubmit} className="space-y-4">
+      {/* 2. Room Add/Edit Sheet */}
+      <Sheet open={!!roomModal} onOpenChange={(open) => { if (!open) setRoomModal(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Home className="text-[#5B2D6E] inline mr-2" size={18} />
+              {roomModal?.mode === 'add' ? 'Create New Ward Room' : 'Edit Room Settings'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleRoomSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Room Number</label>
@@ -2132,7 +2282,7 @@ export function BedAllocationPage() {
                 />
               </div>
 
-              {roomModal.mode === 'add' && (
+              {roomModal?.mode === 'add' && (
                 <div>
                   <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Capacity (Auto Bed Count)</label>
                   <input
@@ -2175,23 +2325,22 @@ export function BedAllocationPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* 3. Bed Add/Edit Modal */}
-      {bedModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4 text-left">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900">
-                {bedModal.mode === 'add' ? 'Register New Bed' : 'Edit Bed details'}
-              </h3>
-              <button onClick={() => setBedModal(null)} className="text-slate-400 hover:text-slate-650">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleBedSubmit} className="space-y-4">
+      {/* 3. Bed Add/Edit Sheet */}
+      <Sheet open={!!bedModal} onOpenChange={(open) => { if (!open) setBedModal(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Bed className="text-[#5B2D6E] inline mr-2" size={18} />
+              {bedModal?.mode === 'add' ? 'Register New Bed' : 'Edit Bed Details'}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleBedSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Bed Label/Number</label>
                 <input
@@ -2258,31 +2407,30 @@ export function BedAllocationPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* 4. Bed Allocation Modal */}
-      {allocationModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4 text-left">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900">
-                Allocate Patient to Bed
-              </h3>
-              <button onClick={() => setAllocationModal(null)} className="text-slate-400 hover:text-slate-650">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleAllocationSubmit} className="space-y-4">
+      {/* 4. Bed Allocation Sheet */}
+      <Sheet open={!!allocationModal} onOpenChange={(open) => { if (!open) setAllocationModal(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <UserPlus className="text-emerald-600 inline mr-2" size={18} />
+              Allocate Patient to Bed
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleAllocationSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Target Location</label>
                 <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-bold text-slate-600">
                   {(() => {
-                    const fl = floors.find(f => f.rooms.some(r => r.beds.some(b => b.id === allocationModal.bedId)));
-                    const rm = fl?.rooms.find(r => r.id === allocationModal.roomId);
-                    const bd = rm?.beds.find(b => b.id === allocationModal.bedId);
-                    return <span>{bd?.name ?? `Bed #${allocationModal.bedId}`} &mdash; Room {rm?.number} {rm?.name ?? allocationModal.roomId}</span>;
+                    const fl = floors.find(f => f.rooms.some(r => r.beds.some(b => b.id === allocationModal?.bedId)));
+                    const rm = fl?.rooms.find(r => r.id === allocationModal?.roomId);
+                    const bd = rm?.beds.find(b => b.id === allocationModal?.bedId);
+                    return <span>{bd?.name ?? `Bed #${allocationModal?.bedId}`} &mdash; Room {rm?.number} {rm?.name ?? allocationModal?.roomId}</span>;
                   })()}
                 </div>
               </div>
@@ -2342,27 +2490,26 @@ export function BedAllocationPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
-      {/* 5. Patient Transfer Modal */}
-      {transferModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md bg-white rounded-3xl border border-slate-200 p-6 shadow-2xl space-y-4 text-left">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-black text-slate-900">
-                Transfer Patient to Another Bed
-              </h3>
-              <button onClick={() => setTransferModal(null)} className="text-slate-400 hover:text-slate-650">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <form onSubmit={handleTransferSubmit} className="space-y-4">
+      {/* 5. Patient Transfer Sheet */}
+      <Sheet open={!!transferModal} onOpenChange={(open) => { if (!open) setTransferModal(null); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Move className="text-indigo-600 inline mr-2" size={18} />
+              Transfer Patient to Another Bed
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            <form onSubmit={handleTransferSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Current Placement</label>
                 <div className="p-3 bg-rose-50/50 border border-rose-100 text-xs font-bold text-rose-700 rounded-xl">
-                  Transferring patient from: {transferModal.sourceBedId}
+                  Transferring patient from: {transferModal?.sourceBedId}
                 </div>
               </div>
 
@@ -2443,9 +2590,9 @@ export function BedAllocationPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
 
       {/* 6. Release Confirmation Modal */}
       {releaseConfirm && (
