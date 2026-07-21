@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { listLabTestsApi, listDoctorsApi, hasApiAccessToken } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import type { LabTest } from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const getStatusBadgeClass = (status: string) => {
   switch (status) {
@@ -254,7 +255,11 @@ export function LabPatientTestManagementPage() {
   }, [testOrders, selectedHistoryPatient]);
 
   return (
-    <div className="space-y-6 text-slate-100">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-slate-100"
+      fullWidth
+      padding="none"
+    >
       <div>
         <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Patient Test Registration</h1>
         <p className="text-slate-400 text-sm mt-0.5">Register new patients for laboratory diagnostics or select existing ones.</p>
@@ -705,6 +710,6 @@ export function LabPatientTestManagementPage() {
           {toast.message}
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

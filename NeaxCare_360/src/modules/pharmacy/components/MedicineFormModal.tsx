@@ -152,12 +152,12 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
 
   return (
     <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <SheetContent className="bg-[#0b0f19] border-white/10">
-        <SheetHeader className="border-white/10">
-          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-white">
+      <SheetContent className="bg-white border-slate-200">
+        <SheetHeader className="border-slate-100 pb-3">
+          <SheetTitle className="text-sm font-bold uppercase tracking-wider text-slate-900">
             {initialValue ? 'Edit Medicine' : 'Add Medicine'}
           </SheetTitle>
-          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
+          <SheetCloseButton className="text-slate-400 hover:bg-slate-100" />
         </SheetHeader>
         <SheetBody>
           <form
@@ -199,13 +199,13 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               setLocalError(getApiErrorMessage(err));
             }
           }}
-          className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
         >
           {fields.map((field) => {
             const warning = getFieldWarning(field.key, form[field.key as keyof Medicine]);
             return (
               <div key={field.key} className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold uppercase text-slate-400">
+                <label className="text-[10px] font-bold uppercase text-slate-500">
                   {field.label}
                   <input
                     required
@@ -236,10 +236,10 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                         }
                       }
                     }}
-                    className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none ${
+                    className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none transition-all ${
                       warning
-                        ? 'border-rose-500/50 focus:border-rose-500'
-                        : 'border-white/10 focus:border-indigo-500'
+                        ? 'border-rose-500 focus:border-rose-600'
+                        : 'border-slate-200 focus:border-indigo-500 shadow-xs'
                     }`}
                     {...(field.type === 'number' ? { min: field.min, step: field.step, placeholder: field.placeholder } : {})}
                     {...(field.type === 'date' ? { min: field.min } : {})}
@@ -247,7 +247,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                   />
                 </label>
                 {warning && (
-                  <span className="text-[9px] text-rose-400 font-semibold lowercase first-letter:uppercase">
+                  <span className="text-[9px] text-rose-600 font-semibold lowercase first-letter:uppercase">
                     {warning}
                   </span>
                 )}
@@ -255,14 +255,14 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             );
           })}
           {localError && (
-            <div className="sm:col-span-2 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-lg p-2.5 flex items-center justify-between gap-2">
+            <div className="sm:col-span-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center justify-between gap-2">
               <span>{localError}</span>
               <button
                 type="button"
                 onClick={() => setLocalError(null)}
-                className="p-0.5 hover:bg-white/5 rounded text-rose-300 shrink-0"
+                className="p-1 hover:bg-rose-100 rounded-lg text-rose-500 shrink-0 cursor-pointer"
               >
-                <X size={13} />
+                <X size={14} />
               </button>
             </div>
           )}
@@ -270,9 +270,9 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
           <button
             type="submit"
             disabled={saving}
-            className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 py-2.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+            className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-all mt-2"
           >
-            {saving ? 'Saving Medicine' : 'Save Medicine'}
+            {saving ? 'Saving Medicine...' : 'Save Medicine'}
           </button>
         </form>
       </SheetBody>

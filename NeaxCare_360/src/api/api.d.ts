@@ -960,6 +960,10 @@ export declare const listInvoicesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyInvoices>>;
 
+export declare const downloadPharmacyInvoiceApi: (
+  id: number | string
+) => Promise<Blob>;
+
 export declare const getLowStockAlertsApi: () => Promise<ApiResponse<PharmacyMedicine[]>>;
 
 export declare const getExpiryAlertsApi: (params?: {
@@ -1957,19 +1961,6 @@ export declare const listVendorPaymentsApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedVendorPayments>>;
 
-export declare const getVendorPaymentByIdApi: (
-  id: number | string
-) => Promise<ApiResponse<VendorPaymentBackend>>;
-
-export declare const updateVendorPaymentApi: (
-  id: number | string,
-  payload: any
-) => Promise<ApiResponse<VendorPaymentBackend>>;
-
-export declare const deleteVendorPaymentApi: (
-  id: number | string
-) => Promise<ApiResponse<{ message: string; success: boolean }>>;
-
 export interface CreateExpenseCategoryPayload {
   name: string;
   description: string;
@@ -1981,15 +1972,33 @@ export declare const createExpenseCategoryApi: (
 ) => Promise<ApiResponse<ExpenseCategoryBackend>>;
 
 export interface CreateVendorPaymentPayload {
-  vendor_id: number;
-  expense_id: number;
-  amount: number;
-  payment_method: string;
+  vendor_id?: number;
+  expense_id?: number;
+  amount?: number;
+  payment_method?: string;
+  payment_date?: string;
+  reference_number?: string;
+  notes?: string;
+  status?: string;
+  [key: string]: any;
 }
 
 export declare const createVendorPaymentApi: (
   payload: CreateVendorPaymentPayload
 ) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const getVendorPaymentByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const updateVendorPaymentApi: (
+  id: number | string,
+  payload: Partial<CreateVendorPaymentPayload>
+) => Promise<ApiResponse<VendorPaymentBackend>>;
+
+export declare const deleteVendorPaymentApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string }>>;
 
 export interface CreateExpenseVendorPayload {
   name: string;
@@ -2045,8 +2054,3 @@ export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<
 
 declare const api: import('axios').AxiosInstance;
 export default api;
-
-
-
-
-

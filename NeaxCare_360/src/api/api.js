@@ -374,8 +374,8 @@ export const createDoctorApi = async (payload) => {
     availability_status: payload.availability_status || "available",
     profile_image:
       typeof payload.profile_image === "string" &&
-      (payload.profile_image.startsWith("http://") ||
-        payload.profile_image.startsWith("https://"))
+        (payload.profile_image.startsWith("http://") ||
+          payload.profile_image.startsWith("https://"))
         ? payload.profile_image
         : "",
     bio: payload.bio || "",
@@ -892,6 +892,20 @@ export const createInvoiceApi = async (payload) =>
 export const listInvoicesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/invoices", { params }));
 
+export const downloadPharmacyInvoiceApi = async (id) => {
+  try {
+    const response = await api.get(`/pharmacy/invoices/${id}/download`, {
+      responseType: "blob",
+    });
+    return response.data;
+  } catch (error) {
+    const data = error.response?.data;
+    throw data
+      ? { ...data, status: error.response?.status }
+      : { message: getApiErrorMessage(error) };
+  }
+};
+
 // PHARMACY - ALERTS & REPORTS
 export const getLowStockAlertsApi = async () =>
   handleApiRequest(() => api.get("/pharmacy/low-stock"));
@@ -1166,15 +1180,6 @@ export const listExpensesApi = async (params = {}) =>
 export const listVendorPaymentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/expenses/vendor-payments", { params }));
 
-export const getVendorPaymentByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/expenses/vendor-payments/${id}`));
-
-export const updateVendorPaymentApi = async (id, payload) =>
-  handleApiRequest(() => api.patch(`/expenses/vendor-payments/${id}`, payload));
-
-export const deleteVendorPaymentApi = async (id) =>
-  handleApiRequest(() => api.delete(`/expenses/vendor-payments/${id}`));
-
 export const createExpenseCategoryApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses/categories", payload));
 
@@ -1198,6 +1203,15 @@ export const deleteExpenseCategoryApi = async (id) =>
 
 export const createVendorPaymentApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses/vendor-payments", payload));
+
+export const getVendorPaymentByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/expenses/vendor-payments/${id}`));
+
+export const updateVendorPaymentApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/expenses/vendor-payments/${id}`, payload));
+
+export const deleteVendorPaymentApi = async (id) =>
+  handleApiRequest(() => api.delete(`/expenses/vendor-payments/${id}`));
 
 export const createExpenseVendorApi = async (payload) =>
   handleApiRequest(() => api.post("/vendors", payload));
@@ -1268,7 +1282,3 @@ export const listNurseMedicationSchedulesApi = async () =>
   handleApiRequest(() => api.get("/nurses/medication-schedules"));
 
 export default api;
-
-
-
-

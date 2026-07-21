@@ -31,8 +31,30 @@ import {
 } from '@/components/ui/sheet';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
-import { createExpenseApi, getApiErrorMessage, listExpenseCategoriesApi, listExpenseVendorsApi, listExpensesApi, listVendorPaymentsApi, createExpenseCategoryApi, getExpenseByIdApi, updateExpenseApi, deleteExpenseApi, getExpenseCategoryByIdApi, updateExpenseCategoryApi, deleteExpenseCategoryApi, createVendorPaymentApi, createExpenseVendorApi, getVendorPaymentByIdApi, updateVendorPaymentApi, deleteVendorPaymentApi, getVendorByIdApi, updateVendorApi, deleteVendorApi } from '@/api/api';
-
+import {
+    createExpenseApi,
+    getApiErrorMessage,
+    listExpenseCategoriesApi,
+    listExpenseVendorsApi,
+    listExpensesApi,
+    listVendorPaymentsApi,
+    createExpenseCategoryApi,
+    getExpenseByIdApi,
+    updateExpenseApi,
+    deleteExpenseApi,
+    getExpenseCategoryByIdApi,
+    updateExpenseCategoryApi,
+    deleteExpenseCategoryApi,
+    createVendorPaymentApi,
+    getVendorPaymentByIdApi,
+    updateVendorPaymentApi,
+    deleteVendorPaymentApi,
+    createExpenseVendorApi,
+    getVendorByIdApi,
+    updateVendorApi,
+    deleteVendorApi,
+} from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface Expense {
     id: string;
@@ -1171,7 +1193,11 @@ export const ExpensesPage: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
+        <ResponsiveLayout
+          className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
+          fullWidth
+          padding="none"
+        >
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
                 <PageHeader
                     title="Expense Management"
@@ -2169,7 +2195,7 @@ export const ExpensesPage: React.FC = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
-        </div>
+        </ResponsiveLayout>
     );
 };
 export default ExpensesPage;

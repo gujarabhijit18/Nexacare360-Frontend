@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { demoLabReports, type TestOrder } from '@/data/labReports';
 import { DataTable, SearchFilterBar, StatusBadge } from '@/modules/pharmacy/components';
 import { useApp } from '@/context/AppContext';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function NurseLabPage() {
   const { labOrders: orders, toggleLabSample: toggleSample } = useApp();
@@ -20,7 +21,11 @@ export function NurseLabPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <PageHeader title="Lab & Reports" subtitle="View lab test requests, update sample collection status, and access lab reports" />
 
       <div className="flex gap-2">
@@ -81,6 +86,6 @@ export function NurseLabPage() {
           ]}
         />
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

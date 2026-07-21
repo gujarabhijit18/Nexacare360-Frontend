@@ -18,6 +18,7 @@ import {
   Check
 } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
@@ -670,13 +671,10 @@ export function AIWhatsAppAutoReplyPage() {
                         // Outgoing vs incoming visual test: simulate outgoing for bot/api messages
                         const isOutgoing = true;
                         return (
-                          <div
-                            key={msg.id || idx}
-                            className={`max-w-[80%] rounded-xl p-3 shadow-xs text-xs ${
-                              isOutgoing
-                                ? 'ml-auto bg-[#dcf8c6] text-slate-800'
-                                : 'mr-auto bg-white text-slate-800'
-                            }`}
+                          <ResponsiveLayout
+                            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 max-w-[80%] rounded-xl p-3 shadow-xs text-xs ${ isOutgoing ? 'ml-auto bg-[#dcf8c6] text-slate-800' : 'mr-auto bg-white }"
+                            fullWidth
+                            padding="none"
                           >
                             {msg.message_type === 'Media' && msg.media_url && (
                               <div className="mb-2 rounded border border-slate-250/20 bg-black/5 p-1 flex items-center gap-1">
@@ -697,7 +695,7 @@ export function AIWhatsAppAutoReplyPage() {
                                 <Check size={10} className="text-emerald-500" />
                               )}
                             </div>
-                          </div>
+                          </ResponsiveLayout>
                         );
                       })
                     ) : (

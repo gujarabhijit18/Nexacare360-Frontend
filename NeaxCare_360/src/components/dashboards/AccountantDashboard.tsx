@@ -12,6 +12,7 @@ import { getInsightsForRole, getRecommendationsForRole } from '@/utils/dataSelec
 import { revenueForecast } from '@/data/forecast';
 import { getAccountantDashboardApi } from '@/api/api';
 import type { AccountantDashboardData } from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const formatCurrency = (amount: number, showDecimals = false) =>
   new Intl.NumberFormat('en-IN', {
@@ -87,7 +88,11 @@ export function AccountantDashboard() {
     : 'Total paid payments';
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <div className="flex justify-between items-center">
         <h1 className="text-2xl md:text-3xl font-bold text-white">Financial Command</h1>
         {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
@@ -144,7 +149,7 @@ export function AccountantDashboard() {
         </BentoCell>
         <BentoCell span={2}><AIRecommendationPanel recommendations={recs} /></BentoCell>
       </BentoGrid>
-    </div>
+    </ResponsiveLayout>
   );
 }
 

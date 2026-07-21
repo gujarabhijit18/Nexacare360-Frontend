@@ -19,6 +19,7 @@ import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi,
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Pagination } from '@/components/ui/Pagination';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface TestOrder {
   id: number;
@@ -1319,7 +1320,11 @@ export function LabReportsPage() {
                     const canEdit = statusLower === 'ordered' || statusLower === 'pending';
                     const canDownload = statusLower === 'completed' || statusLower === 'report ready';
                     return (
-                      <div className="flex items-center gap-2">
+                      <ResponsiveLayout
+                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex items-center gap-2"
+                        fullWidth
+                        padding="none"
+                      >
                         <button
                           onClick={() => handleViewOrder(row)}
                           className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
@@ -1360,7 +1365,7 @@ export function LabReportsPage() {
                             <Download size={14} />
                           )}
                         </button>
-                      </div>
+                      </ResponsiveLayout>
                     );
                   }
                 }

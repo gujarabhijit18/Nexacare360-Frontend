@@ -222,16 +222,16 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             header: 'Medicine',
             render: (row) => (
               <div>
-                <p className="font-semibold text-white">{row.name}</p>
-                <p className="text-[10px] text-slate-500">{row.category}</p>
+                <p className="font-semibold text-slate-900">{row.name}</p>
+                <p className="text-[10px] text-slate-500 font-medium">{row.category}</p>
               </div>
             ),
           },
-          { key: 'batch', header: 'Batch', render: (row) => row.batchNumber },
-          { key: 'expiry', header: 'Expiry', render: (row) => row.expiryDate },
-          { key: 'price', header: 'Price', render: (row) => `Rs. ${row.price}` },
-          { key: 'qty', header: 'Qty', render: (row) => row.quantity },
-          { key: 'supplier', header: 'Supplier', render: (row) => row.supplier },
+          { key: 'batch', header: 'Batch', render: (row) => <span className="font-mono text-slate-700">{row.batchNumber}</span> },
+          { key: 'expiry', header: 'Expiry', render: (row) => <span className="font-mono text-slate-700">{row.expiryDate}</span> },
+          { key: 'price', header: 'Price', render: (row) => <span className="font-mono font-bold text-emerald-600">Rs. {row.price}</span> },
+          { key: 'qty', header: 'Qty', render: (row) => <span className="font-mono font-semibold text-slate-800">{row.quantity}</span> },
+          { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-slate-700">{row.supplier}</span> },
 
           {
             key: 'actions',
@@ -241,26 +241,26 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <button
                   type="button"
                   onClick={() => setViewing(row)}
-                  className="p-1 rounded bg-teal-500/10 text-teal-300 border border-teal-500/20"
+                  className="p-1.5 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-all cursor-pointer"
                   title="View Details"
                 >
-                  <Eye size={12} />
+                  <Eye size={13} />
                 </button>
                 <button
                   type="button"
                   disabled={togglingId === row.id}
                   onClick={() => handleToggleMedicineActive(row)}
-                  className={`p-1 rounded border disabled:cursor-not-allowed disabled:opacity-60 transition-colors ${
+                  className={`p-1.5 rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 transition-all ${
                     row.isActive !== false
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 hover:bg-emerald-500/20'
-                      : 'bg-rose-500/10 text-rose-400 border-rose-500/20 hover:bg-rose-500/20'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                      : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
                   }`}
                   title={row.isActive !== false ? 'Deactivate Medicine' : 'Activate Medicine'}
                 >
                   {togglingId === row.id ? (
-                    <Loader2 size={12} className="animate-spin" />
+                    <Loader2 size={13} className="animate-spin" />
                   ) : (
-                    <Power size={12} />
+                    <Power size={13} />
                   )}
                 </button>
                 <button
@@ -269,18 +269,18 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                     setEditing(row);
                     setModalOpen(true);
                   }}
-                  className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20"
+                  className="p-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-all cursor-pointer"
                   title="Edit Medicine"
                 >
-                  <Pencil size={12} />
+                  <Pencil size={13} />
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(row)}
-                  className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20"
+                  className="p-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-all cursor-pointer"
                   title="Delete Medicine"
                 >
-                  <Trash2 size={12} />
+                  <Trash2 size={13} />
                 </button>
               </div>
             ),
@@ -298,17 +298,17 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       {deleteTarget && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setDeleteTarget(null)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-            <h3 className="text-sm font-bold text-white">Delete Medicine</h3>
-            <p className="text-xs text-slate-400 mt-2">
-              Are you sure you want to delete <span className="text-white">{deleteTarget.name}</span>?
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setDeleteTarget(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[400px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <h3 className="text-sm font-bold text-slate-900">Delete Medicine</h3>
+            <p className="text-xs text-slate-600 mt-2">
+              Are you sure you want to delete <span className="font-bold text-slate-900">{deleteTarget.name}</span>?
             </p>
-            <div className="flex justify-end gap-2 mt-4">
+            <div className="flex justify-end gap-2 mt-5">
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 text-xs"
+                className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -316,10 +316,10 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 type="button"
                 disabled={deleting}
                 onClick={handleDeleteMedicine}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
               >
-                {deleting && <Loader2 size={12} className="animate-spin" />}
-                {deleting ? 'Deleting' : 'Delete'}
+                {deleting && <Loader2 size={13} className="animate-spin" />}
+                {deleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>
@@ -328,73 +328,73 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
       {viewing && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setViewing(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[85vh] overflow-y-auto w-[92%] sm:w-[500px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5 shadow-2xl">
-            <div className="flex items-center justify-between mb-4 pb-2 border-b border-white/5">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewing(null)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[85vh] overflow-y-auto w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 Medicine Details
               </h3>
-              <button type="button" onClick={() => setViewing(null)} className="p-1 rounded hover:bg-white/5 text-slate-300">
-                <X size={15} />
+              <button type="button" onClick={() => setViewing(null)} className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X size={16} />
               </button>
             </div>
             
             <div className="space-y-4 text-xs">
               {/* Medicine Basic Info Card */}
-              <div className="flex gap-4 items-start bg-white/5 p-3 rounded-xl border border-white/5">
+              <div className="flex gap-4 items-start bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                 <div className="space-y-1 min-w-0">
-                  <h4 className="font-bold text-sm text-white truncate">{viewing.name}</h4>
-                  <p className="text-slate-400 truncate">Generic: <span className="text-slate-200">{viewing.genericName || '—'}</span></p>
-                  <p className="text-slate-400 truncate">Category: <span className="text-slate-200">{viewing.category}</span></p>
+                  <h4 className="font-bold text-sm text-slate-900 truncate">{viewing.name}</h4>
+                  <p className="text-slate-500 truncate">Generic: <span className="text-slate-800 font-semibold">{viewing.genericName || '—'}</span></p>
+                  <p className="text-slate-500 truncate">Category: <span className="text-slate-800 font-semibold">{viewing.category}</span></p>
                 </div>
               </div>
 
               {/* Grid properties */}
-              <div className="grid grid-cols-2 gap-3 bg-white/5 p-3 rounded-xl border border-white/5">
+              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Barcode/SKU</span>
-                  <span className="text-white font-semibold font-mono">{viewing.barcode || '—'}</span>
+                  <span className="text-slate-900 font-semibold font-mono">{viewing.barcode || '—'}</span>
                 </div>
 
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Quantity</span>
-                  <span className="text-white font-semibold">{viewing.quantity} {viewing.unit}s</span>
+                  <span className="text-slate-900 font-semibold">{viewing.quantity} {viewing.unit || 'Unit'}s</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Unit Price</span>
-                  <span className="text-white font-semibold">Rs. {viewing.price}</span>
+                  <span className="text-emerald-600 font-bold font-mono">Rs. {viewing.price}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Batch Number</span>
-                  <span className="text-white font-semibold font-mono">{viewing.batchNumber}</span>
+                  <span className="text-slate-900 font-semibold font-mono">{viewing.batchNumber}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Expiry Date</span>
-                  <span className="text-white font-semibold">{viewing.expiryDate}</span>
+                  <span className="text-slate-900 font-semibold font-mono">{viewing.expiryDate}</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Reorder Level</span>
-                  <span className="text-white font-semibold">{viewing.reorderLevel} {viewing.unit}s</span>
+                  <span className="text-slate-900 font-semibold">{viewing.reorderLevel} {viewing.unit || 'Unit'}s</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Manufacturer/Supplier</span>
-                  <span className="text-white font-semibold truncate block">{viewing.supplier}</span>
+                  <span className="text-slate-900 font-semibold truncate block">{viewing.supplier}</span>
                 </div>
               </div>
 
               {/* Description */}
               <div className="space-y-1">
                 <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Description</span>
-                <p className="text-slate-300 leading-relaxed bg-white/5 p-2.5 rounded-lg border border-white/5">
+                <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                   {viewing.description || 'No description provided.'}
                 </p>
               </div>
 
-              <div className="flex justify-end pt-2 border-t border-white/5">
+              <div className="flex justify-end pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setViewing(null)}
-                  className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200"
+                  className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
                 >
                   Close
                 </button>

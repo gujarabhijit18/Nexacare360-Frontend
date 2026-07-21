@@ -19,6 +19,9 @@ import {
 } from '@/api/api';
 
 type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked' | 'not_available';
+type ConsultationType = 'In-Person' | 'Video' | 'Phone';
+
+const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Phone'];
 type Gender = 'Male' | 'Female' | 'Other';
 
 interface BookAppointmentModalProps {
@@ -148,6 +151,7 @@ const initialForm = () => ({
   date: '',
   slot: '',
   type: 'Consultation' as Appointment['type'],
+  consultationType: 'In-Person' as ConsultationType,
   priority: 'Normal' as 'Normal' | 'Urgent',
   patientNotes: '',
 });
@@ -509,20 +513,27 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       }
 
       const appointmentTime = convertTimeTo24h(form.slot);
+      const notes = buildNotes();
       const createApptRes = await createAppointmentApi({
         patient_id: patientId,
         doctor_id: parseInt(form.doctorId, 10),
+        ...(selectedDoctor?.department_id != null
+          ? { department_id: Number(selectedDoctor.department_id) }
+          : {}),
         appointment_date: form.date,
         appointment_time: appointmentTime,
-      });
+        appointment_type: form.type,
+        symptoms: form.symptoms.trim(),
+        notes: notes || undefined,
+        consultation_type: form.consultationType,
+      } as any);
 
       if (!createApptRes?.success) {
         throw new Error(createApptRes?.message || 'Failed to book appointment.');
       }
 
       const appointmentId = createApptRes?.data?.id;
-      const notes = buildNotes();
-      if (appointmentId && notes) {
+      if (appointmentId && notes && !createApptRes?.data?.notes) {
         await updateAppointmentApi(appointmentId, {
           appointment_date: form.date,
           appointment_time: appointmentTime,
@@ -886,6 +897,27 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       <option value="Emergency">Emergency</option>
                     </select>
                   </div>
+                  <div className="space-y-1">
+                    <label className="text-[9px] uppercase font-bold text-slate-400">
+                      Consultation Type
+                    </label>
+                    <select
+                      value={form.consultationType}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        setField('consultationType', e.target.value as ConsultationType)
+                      }
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
+                    >
+                      {CONSULTATION_TYPES.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <label className="text-[9px] uppercase font-bold text-slate-400">
                       Priority

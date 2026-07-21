@@ -53,6 +53,7 @@ export interface InvoiceItem {
 
 export interface Invoice {
   id: string;
+  dbId?: number;
   patientName: string;
   medicines: string;
   totalAmount: number;
@@ -60,6 +61,8 @@ export interface Invoice {
   paymentStatus: InvoiceStatus;
   date: string;
   discount?: number;
+  taxPercent?: number;
+  items?: InvoiceItem[];
 }
 
 export interface Supplier {

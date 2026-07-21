@@ -25,6 +25,7 @@ import {
 import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
   listAppointmentsApi,
   listPatientsApi,
@@ -805,7 +806,11 @@ export const ConfirmVisitListPage: React.FC = () => {
               const appt = selectedReportAppointment;
               const pat = dbPatients.find(p => String(p.id) === String(appt.patientId));
               return (
-                <div className="space-y-6 text-slate-700 text-xs">
+                <ResponsiveLayout
+                  className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-slate-700 text-xs"
+                  fullWidth
+                  padding="none"
+                >
                   {/* Hospital Branding */}
                   <div className="text-center pb-4 border-b border-slate-100 space-y-1">
                     <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">NEXACARE 360 AI HEALTHCARE</h2>
@@ -902,7 +907,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                       <span className="block text-[9px] text-slate-400 font-bold uppercase tracking-wider">Authorized Signature</span>
                     </div>
                   </div>
-                </div>
+                </ResponsiveLayout>
               );
             })()}
           </SheetBody>

@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/sheet';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface InsuranceClaim {
     id: string;
@@ -190,7 +191,11 @@ export const InsurancePage: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
+        <ResponsiveLayout
+          className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
+          fullWidth
+          padding="none"
+        >
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
                 <PageHeader
                     title="Insurance Management"
@@ -546,7 +551,7 @@ export const InsurancePage: React.FC = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
-        </div>
+        </ResponsiveLayout>
     );
 };
 export default InsurancePage;

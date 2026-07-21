@@ -10,6 +10,7 @@ import { type VitalsReading } from '@/data/vitals';
 import { checkVitalsAbnormal } from '../data';
 import { DataTable } from '@/modules/pharmacy/components/DataTable';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function NurseVitalsPage() {
   const { patients, triggerEmergencyAlert, vitalsReadings, addVitalsReading } = useApp();
@@ -61,7 +62,11 @@ export function NurseVitalsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6"
+      fullWidth
+      padding="none"
+    >
       <PageHeader title="Vitals Monitoring" subtitle="Record vitals, view historical trends, and receive auto-alerts for abnormal values" />
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -171,6 +176,6 @@ export function NurseVitalsPage() {
           {toast.message}
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

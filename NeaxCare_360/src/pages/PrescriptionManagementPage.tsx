@@ -16,6 +16,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { Badge } from '@/components/ui/badge';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useApp } from '@/context/AppContext';
 import {
   createPrescriptionApi,
@@ -716,7 +717,11 @@ export function PrescriptionManagementPage() {
               render: (row: Prescription) => {
                 const isSent = row.status === 'Sent to Pharmacy';
                 return (
-                  <div className="flex items-center gap-2">
+                  <ResponsiveLayout
+                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex items-center gap-2"
+                    fullWidth
+                    padding="none"
+                  >
                     {!isSent && (
                       <button
                         onClick={() => handleSendToPharmacy(row.id)}
@@ -748,7 +753,7 @@ export function PrescriptionManagementPage() {
                     >
                       <Trash2 size={14} />
                     </button>
-                  </div>
+                  </ResponsiveLayout>
                 );
               }
             }

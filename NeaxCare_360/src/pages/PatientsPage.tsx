@@ -49,6 +49,7 @@ import type {
   PatientStatus,
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'] as const;
 const GENDERS = ['Male', 'Female', 'Other'] as const;
@@ -1520,9 +1521,10 @@ export function PatientsPage() {
                         const isViewing = viewingDocId === docId;
 
                         return (
-                          <div
-                            key={docId}
-                            className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100"
+                          <ResponsiveLayout
+                            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
+                            fullWidth
+                            padding="none"
                           >
                             <div className="min-w-0 flex-1 pr-2">
                               <p className="font-semibold text-slate-800 truncate" title={name}>{name}</p>
@@ -1530,35 +1532,7 @@ export function PatientsPage() {
                                 {formatDate(doc.created_at ?? doc.uploaded_at)}
                               </p>
                             </div>
-                            {url && (
-                              <div className="flex gap-1 shrink-0">
-                                <button
-                                  onClick={() => handleViewDocument(docId, url)}
-                                  disabled={isViewing || isDownloading}
-                                  className="p-1 text-cyan-600 hover:bg-cyan-50 rounded disabled:opacity-50"
-                                  title="View Document"
-                                >
-                                  {isViewing ? (
-                                    <Loader2 size={12} className="animate-spin" />
-                                  ) : (
-                                    <Eye size={12} />
-                                  )}
-                                </button>
-                                <button
-                                  onClick={() => handleDownloadDocument(docId, url, name)}
-                                  disabled={isViewing || isDownloading}
-                                  className="p-1 text-slate-600 hover:bg-slate-100 rounded disabled:opacity-50"
-                                  title="Download Document"
-                                >
-                                  {isDownloading ? (
-                                    <Loader2 size={12} className="animate-spin" />
-                                  ) : (
-                                    <Download size={12} />
-                                  )}
-                                </button>
-                              </div>
-                            )}
-                          </div>
+                          </ResponsiveLayout>
                         );
                       })}
                     </div>
