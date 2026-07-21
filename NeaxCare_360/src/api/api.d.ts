@@ -1973,6 +1973,7 @@ export declare const deleteVendorPaymentApi: (
 export interface CreateExpenseCategoryPayload {
   name: string;
   description: string;
+  is_active?: boolean;
 }
 
 export declare const createExpenseCategoryApi: (

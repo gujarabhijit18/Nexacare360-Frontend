@@ -186,7 +186,6 @@ export const BillingPage: React.FC = () => {
   const [newBillGstRate, setNewBillGstRate] = useState(0);
   const [newBillDiscount, setNewBillDiscount] = useState(0);
   const [newBillDiscountType, setNewBillDiscountType] = useState<'percentage' | 'amount'>('percentage');
-  const [newBillInsurance, setNewBillInsurance] = useState('');
   const [newBillItems, setNewBillItems] = useState<BillItem[]>([
     { description: '', quantity: 1, unit_price: 0, gst_rate: 0, item_type: 'Consultation' },
   ]);
@@ -201,6 +200,7 @@ export const BillingPage: React.FC = () => {
   const [editStatus, setEditStatus] = useState('Pending');
   const [editDueDate, setEditDueDate] = useState('');
   const [editGstRate, setEditGstRate] = useState(0);
+  const [editItems, setEditItems] = useState<BillItem[]>([]);
   const [submittingEdit, setSubmittingEdit] = useState(false);
 
   // COLLECT PAYMENT FORM STATES
@@ -423,6 +423,14 @@ export const BillingPage: React.FC = () => {
       const items = selectedBillDetail.items ?? [];
       const gst = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? 18) : 18);
       setEditGstRate(gst);
+      
+      setEditItems(items.length > 0 ? items.map((item: any) => ({
+        description: item.description || '',
+        quantity: item.quantity || 1,
+        unit_price: item.unit_price || item.unitPrice || item.rate || 0,
+        gst_rate: item.gst_rate || item.gstRate || gst,
+        item_type: item.item_type || item.itemType || 'Consultation'
+      })) : []);
     }
   }, [selectedBillDetail]);
 
@@ -487,7 +495,7 @@ export const BillingPage: React.FC = () => {
   // Calculations for edit bill
   const editBillCalculations = useMemo(() => {
     if (!selectedBillDetail) return null;
-    const items = selectedBillDetail.items ?? [];
+    const items = editItems;
     const estSubtotal = items.reduce((sum: any, item: any) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
     const total = Number(selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0);
     
@@ -509,7 +517,7 @@ export const BillingPage: React.FC = () => {
     const balanceAmount = Math.max(0, grandTotal - paidAmount);
     
     return { subtotal: baseSubtotal, discountAmount, gstAmount: computedGstAmount, grandTotal, paidAmount, balanceAmount };
-  }, [selectedBillDetail, editDiscount, editGstRate]);
+  }, [selectedBillDetail, editDiscount, editGstRate, editItems]);
 
   // Handle adding new items in billing form
   const handleAddItem = () => {
@@ -522,6 +530,29 @@ export const BillingPage: React.FC = () => {
   const handleRemoveItem = (index: number) => {
     if (newBillItems.length === 1) return;
     setNewBillItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleEditAddItem = () => {
+    setEditItems((prev) => [
+      ...prev,
+      { description: '', quantity: 1, unit_price: 0, gst_rate: editGstRate, item_type: 'Consultation' },
+    ]);
+  };
+
+  const handleEditRemoveItem = (index: number) => {
+    if (editItems.length === 1) return;
+    setEditItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleEditItemChange = (index: number, field: keyof BillItem, value: any) => {
+    setEditItems((prev) =>
+      prev.map((item, i) => {
+        if (i === index) {
+          return { ...item, [field]: value };
+        }
+        return item;
+      })
+    );
   };
 
   const handleItemChange = (index: number, field: keyof BillItem, value: any) => {
@@ -612,7 +643,7 @@ export const BillingPage: React.FC = () => {
         discountPercent: discountPercent,
         discount_amount: discountAmount,
         discountAmount: discountAmount,
-        insurance: newBillInsurance,
+        insurance: '',
         items: newBillItems.map((item) => ({
           description: item.description,
           quantity: Number(item.quantity),
@@ -637,7 +668,6 @@ export const BillingPage: React.FC = () => {
       setNewBillNotes('');
       setNewBillGstRate(0);
       setNewBillDiscount(0);
-      setNewBillInsurance('');
       setNewBillAppointmentId('');
       setAppointmentsList([]);
       setNewBillItems([{ description: '', quantity: 1, unit_price: 0, gst_rate: 0, item_type: 'Consultation' }]);
@@ -667,7 +697,7 @@ export const BillingPage: React.FC = () => {
 
     setSubmittingEdit(true);
     try {
-      const items = selectedBillDetail?.items ?? [];
+      const items = editItems;
       const subtotal = items.reduce((sum: any, item: any) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
       const discountPercent = Number(editDiscount);
       const discountAmount = subtotal * (discountPercent / 100);
@@ -682,10 +712,16 @@ export const BillingPage: React.FC = () => {
         discountAmount: discountAmount,
         notes: editNotes,
         status: editStatus,
-        due_date: editDueDate,
         dueDate: editDueDate,
         gst_rate: editGstRate,
         gstRate: editGstRate,
+        items: items.map((item) => ({
+          description: item.description,
+          quantity: Number(item.quantity),
+          unit_price: Number(item.unit_price),
+          gst_rate: Number(item.gst_rate),
+          item_type: item.item_type
+        })),
       };
 
       await updateBillApi(selectedBillId, payload);
@@ -847,10 +883,35 @@ export const BillingPage: React.FC = () => {
   };
 
   const visibleBills = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    if (!query) return bills;
+    let filtered = bills;
 
-    return bills.filter((bill) => {
+    if (statusFilter !== 'All') {
+      filtered = filtered.filter(bill => {
+        const status = bill.status ?? bill.payment_status ?? bill.paymentStatus ?? 'Pending';
+        return status.toLowerCase() === statusFilter.toLowerCase();
+      });
+    }
+
+    if (startDate || endDate) {
+      filtered = filtered.filter(bill => {
+        const dateValue = dateFilterType === 'due_date' 
+          ? (bill.due_date ?? bill.dueDate)
+          : (bill.created_at ?? bill.createdAt);
+        
+        if (!dateValue) return false;
+        
+        const billDate = dateValue.split('T')[0];
+        if (startDate && billDate < startDate) return false;
+        if (endDate && billDate > endDate) return false;
+        
+        return true;
+      });
+    }
+
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return filtered;
+
+    return filtered.filter((bill) => {
       const billIdStr = String(bill.id ?? '');
       const billNum = String(
         bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr
@@ -866,7 +927,7 @@ export const BillingPage: React.FC = () => {
         patientDisplay.includes(query)
       );
     });
-  }, [bills, searchQuery, patientsList]);
+  }, [bills, searchQuery, patientsList, statusFilter, startDate, endDate, dateFilterType]);
 
   const getStatusBadgeStyle = (statusStr: string | undefined) => {
     const s = (statusStr || 'Pending').toLowerCase().replace(/\s+/g, '');
@@ -2124,17 +2185,6 @@ export const BillingPage: React.FC = () => {
                     />
                   </div>
                 </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Insurance Link (Optional)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Apollo Corporate Policy"
-                    value={newBillInsurance}
-                    onChange={(e) => setNewBillInsurance(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  />
-                </div>
               </div>
 
               {/* Remarks */}
@@ -2404,6 +2454,127 @@ export const BillingPage: React.FC = () => {
                   onChange={(e) => setEditNotes(e.target.value)}
                   className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                 />
+              </div>
+
+              {/* Edit Items Section */}
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between mb-3">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Billing Items</label>
+                  <button
+                    type="button"
+                    onClick={handleEditAddItem}
+                    className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                  >
+                    <Plus size={12} /> Add Item
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                  {editItems.length > 0 && (
+                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                      <div className="w-7 shrink-0"></div>
+                      <div className="flex-1 min-w-[120px]">Description</div>
+                      <div className="w-28 shrink-0">Item Type</div>
+                      <div className="w-16 shrink-0">Quantity</div>
+                      <div className="w-24 shrink-0">Rate (₹)</div>
+                      <div className="w-16 shrink-0">Tax (%)</div>
+                    </div>
+                  )}
+                  {editItems.map((item, idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                      <div className="w-7 shrink-0 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleEditRemoveItem(idx);
+                          }}
+                          disabled={editItems.length === 1}
+                          className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                      <div className="flex-1 min-w-[120px]">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Description..."
+                          value={item.description}
+                          onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
+                        />
+                      </div>
+                      <div className="w-28 shrink-0 flex flex-col gap-1">
+                        <select
+                          value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === 'Other') {
+                              handleEditItemChange(idx, 'item_type', 'Other');
+                            } else {
+                              handleEditItemChange(idx, 'item_type', val);
+                            }
+                          }}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+                        >
+                          <option value="Consultation">Consultation</option>
+                          <option value="Laboratory">Laboratory</option>
+                          <option value="Pharmacy">Pharmacy</option>
+                          <option value="Room Rent">Room Rent</option>
+                          <option value="Surgery">Surgery</option>
+                          <option value="Other">Other</option>
+                        </select>
+                        {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                          <input
+                            type="text"
+                            required
+                            placeholder="Specify type..."
+                            value={item.item_type === 'Other' ? '' : item.item_type}
+                            onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                          />
+                        )}
+                      </div>
+                      <div className="w-16 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="1"
+                          placeholder="Qty"
+                          value={item.quantity}
+                          onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+                      <div className="w-24 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          step="0.01"
+                          placeholder="Price"
+                          value={item.unit_price}
+                          onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+                      <div className="w-16 shrink-0">
+                        <input
+                          type="number"
+                          required
+                          min="0"
+                          max="100"
+                          placeholder="GST %"
+                          value={item.gst_rate}
+                          onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Financial Summary Preview */}

@@ -59,7 +59,7 @@ interface AuditLogEntry {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
+    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(
         isNaN(amount) ? 0 : amount
     );
 
