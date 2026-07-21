@@ -801,7 +801,7 @@ export const InventoryPage: React.FC = () => {
 
       const vendorsRes = await listVendorsApi(params);
       if (vendorsRes?.success && vendorsRes.data) {
-        let vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
+        let vItems: Vendor[] = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
 
         if (searchQuery) {
           const filtered = vItems.filter((vendor) => matchesVendorSearch(vendor, searchQuery));
