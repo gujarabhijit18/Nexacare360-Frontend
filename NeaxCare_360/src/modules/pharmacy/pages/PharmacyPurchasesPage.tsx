@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List, Eye, Edit2, Trash2, AlertCircle } from 'lucide-react';
+import { Plus, LayoutGrid, List, Eye, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
@@ -27,6 +27,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [quantity, setQuantity] = useState<number | ''>(50);
   const [customPrice, setCustomPrice] = useState<number | ''>('');
   const [expiryDate, setExpiryDate] = useState<string>('');
+  const [orderStatus, setOrderStatus] = useState<string>('Pending');
   const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
@@ -161,16 +162,21 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
     setPageError(null);
     try {
-      await createPurchaseOrder(selectedSupplier.name, currentItems.map(item => ({
-        medicineId: item.medicineId,
-        quantity: item.quantity,
-        price: item.price,
-        expiryDate: item.expiryDate
-      })));
+      await createPurchaseOrder(
+        selectedSupplier.name,
+        currentItems.map(item => ({
+          medicineId: item.medicineId,
+          quantity: item.quantity,
+          price: item.price,
+          expiryDate: item.expiryDate
+        })),
+        orderStatus
+      );
       setOrderItems([]);
       setCustomPrice('');
       setSelectedMedicineId('');
       setExpiryDate('');
+      setOrderStatus('Pending');
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -344,94 +350,129 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
         </div>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-3">
-          <h3 className="text-sm font-bold text-white">Create Purchase Order</h3>
-          
-          {suppliers.length === 0 || medicines.length === 0 ? (
-            <p className="text-xs text-slate-400">Please configure medicines and suppliers first.</p>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
-                  Supplier
-                  <select
-                    value={supplierIndex}
-                    disabled={orderItems.length > 0}
-                    onChange={(e) => setSupplierIndex(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {suppliers.map((item, idx) => (
-                      <option key={item.id} value={idx}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+      {/* Purchase Analytics Stat Bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-center justify-between shadow-sm">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider font-bold text-amber-400">Pending Orders</p>
+            <p className="text-xl font-bold text-amber-200 mt-1">{pending}</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center justify-between shadow-sm">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider font-bold text-emerald-400">Completed Orders</p>
+            <p className="text-xl font-bold text-emerald-200 mt-1">{completed}</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/10 p-4 flex items-center justify-between shadow-sm">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider font-bold text-indigo-400">Total Spend</p>
+            <p className="text-xl font-bold text-indigo-200 mt-1 font-mono">Rs. {totalSpend.toLocaleString()}</p>
+          </div>
+        </div>
+      </div>
 
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
-                  Medicine
-                  <select
-                    value={selectedMedicineId}
-                    onChange={(e) => setSelectedMedicineId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
-                  >
-                    <option value="">Select medicine...</option>
-                    {medicinesToOrder.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+      {/* Extended Full-Width Create Purchase Order Box */}
+      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-5 space-y-4">
+        <h3 className="text-sm font-bold text-white">Create Purchase Order</h3>
+        
+        {suppliers.length === 0 || medicines.length === 0 ? (
+          <p className="text-xs text-slate-400">Please configure medicines and suppliers first.</p>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Supplier
+                <select
+                  value={supplierIndex}
+                  disabled={orderItems.length > 0}
+                  onChange={(e) => setSupplierIndex(Number(e.target.value))}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {suppliers.map((item, idx) => (
+                    <option key={item.id} value={idx}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Medicine
+                <select
+                  value={selectedMedicineId}
+                  onChange={(e) => setSelectedMedicineId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                >
+                  <option value="">Select medicine...</option>
+                  {medicinesToOrder.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Medicine Price (Rs.)
+                <input
+                  type="number"
+                  min={0}
+                  value={customPrice}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomPrice(val === '' ? '' : Number(val));
+                  }}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-col">
                 <label className="text-[10px] text-slate-400 uppercase font-bold block">
-                  Medicine Price (Rs.)
+                  Quantity
                   <input
                     type="number"
-                    min={0}
-                    value={customPrice}
+                    min={1}
+                    value={quantity}
                     onChange={(e) => {
                       const val = e.target.value;
-                      setCustomPrice(val === '' ? '' : Number(val));
+                      setQuantity(val === '' ? '' : Number(val));
                     }}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                    className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none ${
+                      quantityWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
+                    }`}
                   />
                 </label>
-
-                <div className="flex flex-col">
-                  <label className="text-[10px] text-slate-400 uppercase font-bold block">
-                    Quantity
-                    <input
-                      type="number"
-                      min={1}
-                      value={quantity}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setQuantity(val === '' ? '' : Number(val));
-                      }}
-                      className={`mt-1 w-full rounded-lg border bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none ${
-                        quantityWarning ? 'border-rose-500/50 focus:border-rose-500' : 'border-white/10 focus:border-indigo-500'
-                      }`}
-                    />
-                  </label>
-                  {quantityWarning && (
-                    <span className="text-[9px] text-rose-400 font-semibold mt-1">
-                      {quantityWarning}
-                    </span>
-                  )}
-                </div>
-
-                <label className="text-[10px] text-slate-400 uppercase font-bold block">
-                  Expiry Date
-                  <input
-                    type="date"
-                    value={expiryDate}
-                    onChange={(e) => setExpiryDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
-                  />
-                </label>
+                {quantityWarning && (
+                  <span className="text-[9px] text-rose-400 font-semibold mt-1">
+                    {quantityWarning}
+                  </span>
+                )}
               </div>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Expiry Date
+                <input
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none"
+                />
+              </label>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Status
+                <select
+                  value={orderStatus}
+                  onChange={(e) => setOrderStatus(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="Pending">Pending</option>
+                  <option value="In Transit">In Transit</option>
+                  <option value="Delivered">Delivered</option>
+                </select>
+              </label>
+            </div>
 
               <div className="flex items-center justify-between bg-black/20 p-2.5 rounded-xl border border-white/5 text-xs text-slate-350">
                 <span>Standard Med Price: <strong>Rs. {selectedMed?.price ?? 0}</strong></span>
@@ -515,76 +556,77 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           )}
         </div>
 
-        <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4">
-          <p className="text-[11px] text-slate-400 uppercase tracking-wider font-bold">Purchase Analytics</p>
-          <div className="mt-3 space-y-2 text-xs">
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-300">Pending Orders: {pending}</div>
-            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-emerald-300">Completed Orders: {completed}</div>
-            <div className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-indigo-300">
-              Total Spend: Rs. {totalSpend.toLocaleString()}
-            </div>
-          </div>
-        </div>
-      </div>
-
       {viewType === 'list' ? (
         <DataTable
           rows={purchases}
           columns={[
-            { key: 'id', header: 'Purchase ID', render: (row) => <span className="font-semibold text-indigo-300">{row.purchaseNumber || row.id}</span> },
-            { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-white">{row.supplier}</span> },
-            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
-            { key: 'amount', header: 'Total Amount', render: (row) => `Rs. ${row.totalAmount.toLocaleString()}` },
-            { key: 'date', header: 'Order Date', render: (row) => row.orderDate },
-            { key: 'expiry', header: 'Expiry Date', render: (row) => row.expiryDate || '—' },
+            {
+              key: 'id',
+              header: 'Purchase ID',
+              render: (row) => (
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 shadow-sm">
+                  {row.purchaseNumber || row.id}
+                </span>
+              ),
+            },
+            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-slate-200">{row.supplier}</span> },
+            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[240px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
+            { key: 'amount', header: 'Total Amount', render: (row) => <span className="font-mono font-bold text-emerald-400">Rs. {row.totalAmount.toLocaleString()}</span> },
+            { key: 'date', header: 'Order Date', render: (row) => <span className="font-mono text-slate-350">{row.orderDate}</span> },
+            { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-slate-350">{row.expiryDate || '—'}</span> },
             { key: 'status', header: 'Delivery Status', render: (row) => <StatusBadge status={row.deliveryStatus} /> },
             {
               key: 'actions',
               header: 'Actions',
+              className: 'text-right',
               render: (row) => {
                 const isToggling = fetchingPurchaseId === row.id;
                 return (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center justify-end gap-1.5">
                     {row.deliveryStatus !== 'Delivered' ? (
                       <button
                         type="button"
                         onClick={() => receivePurchaseOrder(row.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[10px] font-bold hover:bg-emerald-500/20"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
                       >
+                        <CheckCircle size={13} />
                         Receive Stock
                       </button>
                     ) : (
-                      <span className="text-[10px] text-slate-500 font-semibold italic px-2">Stock Received</span>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium whitespace-nowrap">
+                        <CheckCircle size={13} />
+                        Received
+                      </span>
                     )}
 
                     <button
                       type="button"
                       disabled={isToggling}
                       onClick={() => handleViewPurchase(row.id)}
-                      className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20 disabled:opacity-50"
+                      className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 hover:text-indigo-300 transition-all disabled:opacity-50 cursor-pointer"
                       title="View Details"
                     >
-                      <Eye size={12} />
+                      <Eye size={14} />
                     </button>
 
                     <button
                       type="button"
                       disabled={isToggling}
                       onClick={() => handleStartEdit(row.id)}
-                      className="p-1 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 hover:bg-amber-500/20 disabled:opacity-50"
+                      className="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 hover:text-amber-300 transition-all disabled:opacity-50 cursor-pointer"
                       title="Edit Purchase"
                     >
-                      <Edit2 size={12} />
+                      <Edit2 size={14} />
                     </button>
 
                     <button
                       type="button"
                       disabled={isToggling}
                       onClick={() => handleDeletePurchase(row.id)}
-                      className="p-1 rounded bg-rose-500/10 text-rose-300 border border-rose-500/20 hover:bg-rose-500/20 disabled:opacity-50"
+                      className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 border border-rose-500/20 hover:bg-rose-500/20 hover:text-rose-300 transition-all disabled:opacity-50 cursor-pointer"
                       title="Delete Purchase"
                     >
-                      <Trash2 size={12} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 );

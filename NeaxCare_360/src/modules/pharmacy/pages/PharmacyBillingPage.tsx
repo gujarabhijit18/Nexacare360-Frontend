@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, X, Download, Loader2, Receipt } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, X, Download, Loader2, Receipt, Edit2 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
@@ -9,7 +9,7 @@ import { getApiErrorMessage, downloadPharmacyInvoiceApi, hasApiAccessToken } fro
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 export function PharmacyBillingPage() {
-  const { medicines, invoices, addInvoice, completePrescription, patients, prescriptions } = usePharmacy();
+  const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, completePrescription, patients, prescriptions } = usePharmacy();
   const location = useLocation();
 
   const [downloadingId, setDownloadingId] = useState<string | number | null>(null);
@@ -17,9 +17,38 @@ export function PharmacyBillingPage() {
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadInvoiceId, setDownloadInvoiceId] = useState('');
 
+  // Edit Invoice state
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null);
+  const [editPatientName, setEditPatientName] = useState('');
+  const [editTotalAmount, setEditTotalAmount] = useState<number | ''>('');
+  const [editDiscount, setEditDiscount] = useState<number | ''>('');
+  const [editPaymentStatus, setEditPaymentStatus] = useState<'Paid' | 'Pending' | 'Cancelled'>('Paid');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<'Cash' | 'Card' | 'UPI'>('Cash');
+
   const showToast = (message: string, type: 'success' | 'error') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleStartEdit = (invoice: Invoice) => {
+    setEditingInvoice(invoice);
+    setEditPatientName(invoice.patientName);
+    setEditTotalAmount(invoice.totalAmount);
+    setEditDiscount(invoice.discount ?? 0);
+    setEditPaymentStatus(invoice.paymentStatus || 'Paid');
+    setEditPaymentMethod(invoice.paymentMethod || 'Cash');
+  };
+
+  const handleDeleteInvoice = async (invoice: Invoice) => {
+    if (!window.confirm(`Are you sure you want to delete invoice ${invoice.id}?`)) {
+      return;
+    }
+    try {
+      await deleteInvoice(invoice.id);
+      showToast(`Invoice ${invoice.id} deleted successfully`, 'success');
+    } catch (err) {
+      showToast(getApiErrorMessage(err) || 'Failed to delete invoice', 'error');
+    }
   };
 
   const resolveInvoiceDbId = (invoice: Invoice): number | undefined => {
@@ -759,35 +788,187 @@ export function PharmacyBillingPage() {
         rows={invoices}
         pageSize={5}
         columns={[
-          { key: 'id', header: 'Invoice', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
-          { key: 'patient', header: 'Patient', render: (row) => <span className="text-white">{row.patientName}</span> },
-          { key: 'medicines', header: 'Medicines', render: (row) => row.medicines },
-          { key: 'amount', header: 'Amount', render: (row) => `Rs. ${row.totalAmount}` },
-          { key: 'discount', header: 'Discount', render: (row) => row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0' },
-          { key: 'method', header: 'Method', render: (row) => row.paymentMethod },
+          {
+            key: 'id',
+            header: 'Invoice',
+            render: (row) => (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 shadow-xs">
+                {row.id}
+              </span>
+            ),
+          },
+          { key: 'patient', header: 'Patient', render: (row) => <span className="font-semibold text-slate-800 dark:text-slate-200">{row.patientName}</span> },
+          { key: 'medicines', header: 'Medicines', render: (row) => <span className="text-slate-600 dark:text-slate-350 max-w-[220px] truncate block" title={row.medicines}>{row.medicines}</span> },
+          { key: 'amount', header: 'Amount', render: (row) => <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">Rs. {row.totalAmount}</span> },
+          { key: 'discount', header: 'Discount', render: (row) => <span className="font-mono text-slate-500 dark:text-slate-400">{row.discount !== undefined ? `Rs. ${row.discount}` : 'Rs. 0'}</span> },
+          { key: 'method', header: 'Method', render: (row) => <span className="text-slate-600 dark:text-slate-300 font-medium">{row.paymentMethod}</span> },
           { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
-          { key: 'date', header: 'Date', render: (row) => row.date },
+          { key: 'date', header: 'Date', render: (row) => <span className="font-mono text-slate-500 dark:text-slate-400">{row.date}</span> },
           {
             key: 'actions',
             header: 'Actions',
+            className: 'text-right',
             render: (row) => (
-              <button
-                type="button"
-                onClick={() => handleDownloadInvoice(row)}
-                disabled={downloadingId === row.id}
-                className="p-1.5 rounded-lg border border-indigo-500/20 bg-indigo-500/5 text-indigo-300 hover:bg-indigo-500/20 hover:text-indigo-200 disabled:opacity-40 transition-all flex items-center justify-center gap-1 cursor-pointer"
-                title="Download Invoice"
-              >
-                {downloadingId === row.id ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Download size={13} />
-                )}
-              </button>
+              <div className="flex items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadInvoice(row)}
+                  disabled={downloadingId === row.id}
+                  className="p-1.5 rounded-lg border border-indigo-200 dark:border-indigo-500/20 bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 disabled:opacity-40 transition-all flex items-center justify-center cursor-pointer"
+                  title="Download Invoice PDF"
+                >
+                  {downloadingId === row.id ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Download size={13} />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleStartEdit(row)}
+                  className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-500/20 bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-500/20 transition-all flex items-center justify-center cursor-pointer"
+                  title="Edit Invoice"
+                >
+                  <Edit2 size={13} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDeleteInvoice(row)}
+                  className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-500/20 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 transition-all flex items-center justify-center cursor-pointer"
+                  title="Delete Invoice"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </div>
             ),
           },
         ]}
       />
+
+      {/* Edit Invoice Modal */}
+      {editingInvoice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0b0f19] p-6 space-y-4 shadow-xl text-slate-800 dark:text-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">Edit Pharmacy Invoice</h3>
+              <button
+                type="button"
+                onClick={() => setEditingInvoice(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 rounded-lg"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Invoice ID</label>
+                <input
+                  type="text"
+                  disabled
+                  value={editingInvoice.id}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-black/30 px-3 py-2 text-slate-600 dark:text-slate-300 font-mono font-bold"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Patient Name</label>
+                <input
+                  type="text"
+                  value={editPatientName}
+                  onChange={(e) => setEditPatientName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-black/30 px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Total Amount (Rs.)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editTotalAmount}
+                    onChange={(e) => setEditTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-black/30 px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-mono font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Discount (Rs.)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editDiscount}
+                    onChange={(e) => setEditDiscount(e.target.value === '' ? '' : Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-black/30 px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Payment Status</label>
+                  <select
+                    value={editPaymentStatus}
+                    onChange={(e) => setEditPaymentStatus(e.target.value as any)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-black/30 px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Paid">Paid</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-1">Payment Method</label>
+                  <select
+                    value={editPaymentMethod}
+                    onChange={(e) => setEditPaymentMethod(e.target.value as any)}
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-black/30 px-3 py-2 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Cash">Cash</option>
+                    <option value="Card">Card</option>
+                    <option value="UPI">UPI</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setEditingInvoice(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 text-xs font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await updateInvoice(editingInvoice.id, {
+                      patientName: editPatientName,
+                      totalAmount: Number(editTotalAmount || 0),
+                      discount: Number(editDiscount || 0),
+                      paymentStatus: editPaymentStatus as any,
+                      paymentMethod: editPaymentMethod as any,
+                    });
+                    showToast(`Invoice ${editingInvoice.id} updated successfully`, 'success');
+                    setEditingInvoice(null);
+                  } catch (err) {
+                    showToast(getApiErrorMessage(err) || 'Failed to update invoice', 'error');
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <InvoiceModal
         open={showPreview}
