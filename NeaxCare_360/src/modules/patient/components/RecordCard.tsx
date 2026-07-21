@@ -1,0 +1,47 @@
+import { useState } from 'react';
+import { Eye, Download } from 'lucide-react';
+import type { MedicalRecord } from '../types';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { usePatientPortal } from '../context/PatientPortalContext';
+import { patientCardHover } from '../styles';
+
+export function RecordCard({ record }: { record: MedicalRecord }) {
+  const { showToast } = usePatientPortal();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <div className={`p-5 ${patientCardHover}`}>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <span className="text-[10px] font-mono text-slate-400">{record.id}</span>
+            <h4 className="font-bold text-slate-900 mt-1">{record.diagnosis}</h4>
+            <p className="text-xs text-slate-500 mt-1">Dr. {record.doctor} · {record.visitDate}</p>
+            <p className="text-xs text-slate-500 mt-2 line-clamp-2">{record.treatment}</p>
+          </div>
+          <div className="flex gap-2 shrink-0">
+            <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => setOpen(true)}><Eye size={12} /> View</Button>
+            <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => showToast('Record downloaded (demo)')}>
+              <Download size={12} /> Download
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="bg-white border-slate-200 text-slate-900">
+          <DialogHeader><DialogTitle className="text-slate-900">{record.id} — Medical Record</DialogTitle></DialogHeader>
+          <div className="space-y-2 text-sm text-slate-700">
+            <p><strong>Visit Date:</strong> {record.visitDate}</p>
+            <p><strong>Doctor:</strong> {record.doctor}</p>
+            <p><strong>Diagnosis:</strong> {record.diagnosis}</p>
+            <p><strong>Treatment:</strong> {record.treatment}</p>
+            <p><strong>Prescription:</strong> {record.prescription}</p>
+            <p><strong>Notes:</strong> {record.notes}</p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

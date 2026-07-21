@@ -1,0 +1,10 @@
+export { PatientLoginPage } from './PatientLoginPage';
+export { PatientDashboardPage } from './PatientDashboardPage';
+export { PatientProfilePage } from './PatientProfilePage';
+export { PatientAppointmentsPage } from './PatientAppointmentsPage';
+export { PatientBookAppointmentPage } from './PatientBookAppointmentPage';
+export { PatientRecordsPage } from './PatientRecordsPage';
+export { PatientLabReportsPage } from './PatientLabReportsPage';
+export { PatientPrescriptionsPage } from './PatientPrescriptionsPage';
+export { PatientNotificationsPage } from './PatientNotificationsPage';
+export { PatientSettingsPage } from './PatientSettingsPage';

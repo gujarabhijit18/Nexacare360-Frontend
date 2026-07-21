@@ -1,0 +1,57 @@
+import { Calendar, FlaskConical, Pill, Receipt, Bell, Info, Trash2, Check } from 'lucide-react';
+import type { NotificationItem } from '../types';
+import { Button } from '@/components/ui/button';
+import { usePatientPortal } from '../context/PatientPortalContext';
+
+const iconMap: Record<string, typeof Bell> = {
+  calendar: Calendar,
+  flask: FlaskConical,
+  pill: Pill,
+  receipt: Receipt,
+  bell: Bell,
+  info: Info,
+};
+
+export function NotificationCard({ notification }: { notification: NotificationItem }) {
+  const { markNotificationRead, deleteNotification } = usePatientPortal();
+  const Icon = iconMap[notification.icon] ?? Bell;
+
+  return (
+    <div className={`p-4 rounded-2xl border transition-shadow ${
+      notification.read
+        ? 'border-slate-200 bg-white'
+        : 'border-indigo-100 bg-indigo-50/60 shadow-sm'
+    }`}>
+      <div className="flex gap-3">
+        <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 ${
+          notification.read ? 'bg-slate-50 border border-slate-100' : 'bg-white border border-indigo-100'
+        }`}>
+          <Icon size={18} className={notification.read ? 'text-slate-400' : 'text-indigo-600'} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold text-slate-900">{notification.title}</p>
+              <span className="text-[10px] text-indigo-600 font-medium">{notification.category}</span>
+            </div>
+            {!notification.read && <span className="h-2 w-2 rounded-full bg-indigo-500 shrink-0 mt-1.5" />}
+          </div>
+          <p className="text-xs text-slate-500 mt-1">{notification.description}</p>
+          <p className="text-[10px] text-slate-400 mt-2">
+            {new Date(notification.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+          </p>
+          <div className="flex gap-2 mt-3">
+            {!notification.read && (
+              <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => markNotificationRead(notification.id)}>
+                <Check size={12} /> Mark Read
+              </Button>
+            )}
+            <Button variant="outline" size="sm" className="border-slate-200 bg-white" onClick={() => deleteNotification(notification.id)}>
+              <Trash2 size={12} /> Delete
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
