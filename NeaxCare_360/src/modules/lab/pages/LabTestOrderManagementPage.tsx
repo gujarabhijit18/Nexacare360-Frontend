@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, ClipboardList, Printer, Trash2, Calendar, FileText, ArrowRight, X, User, CheckCircle, RefreshCw, AlertTriangle, Eye } from 'lucide-react';
+import { Search, ClipboardList, Printer, Trash2, Calendar, FileText, ArrowRight, X, User, CheckCircle, RefreshCw, AlertTriangle } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +12,12 @@ import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi,
 import type { LabTest } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+  formatDetailDate,
+} from '@/components/ui/detail-view';
 
 export function LabTestOrderManagementPage() {
   const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
@@ -454,13 +461,12 @@ export function LabTestOrderManagementPage() {
                 label: 'Actions',
                 render: (row) => (
                   <div className="flex gap-2">
-                    <button
+                    <ViewActionButton
                       onClick={() => handleViewDetail(row)}
-                      className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
                       title="View Details"
-                    >
-                      <Eye size={12} />
-                    </button>
+                      size={12}
+                      variant="dark"
+                    />
                     <button
                       onClick={() => {
                         setSelectedOrder(row);
@@ -778,123 +784,92 @@ export function LabTestOrderManagementPage() {
                 </button>
               </div>
 
-              <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto text-xs">
+              <div className="p-6 max-h-[75vh] overflow-y-auto">
                 {loadingDetail ? (
                   <div className="flex flex-col items-center justify-center py-12 space-y-3">
                     <RefreshCw className="h-8 w-8 text-cyan-400 animate-spin" />
                     <span className="text-slate-400 font-medium text-xs">Retrieving database order records...</span>
                   </div>
                 ) : detailedOrder ? (
-                  <div className="space-y-6">
-                    {/* Header info row */}
-                    <div className="flex justify-between items-center bg-white/5 border border-white/5 p-4 rounded-xl">
-                      <div className="space-y-1">
-                        <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase">Order Number</span>
-                        <div className="text-sm font-bold text-white font-mono">{detailedOrder.order_number || detailedOrder.id}</div>
-                      </div>
-                      <div className="flex gap-2">
-                        <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase ${getPriorityBadgeClass(detailedOrder.priority || selectedOrder.priority)}`}>
-                          {detailedOrder.priority || selectedOrder.priority}
-                        </span>
-                        <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-md uppercase ${getStatusBadgeClass(detailedOrder.status || selectedOrder.status)}`}>
-                          {detailedOrder.status || selectedOrder.status}
-                        </span>
-                      </div>
-                    </div>
+                  <DetailViewBody showClose={false}>
+                    <DetailViewGrid>
+                      <DetailViewField
+                        label="Order Number"
+                        value={detailedOrder.order_number || detailedOrder.id}
+                        variant="highlight"
+                      />
+                      <DetailViewField label="Priority" value={detailedOrder.priority || selectedOrder.priority} />
+                      <DetailViewField label="Status" value={detailedOrder.status || selectedOrder.status} />
+                    </DetailViewGrid>
 
-                    {/* Detailed grids */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {/* Left: Patient & Request info */}
-                      <div className="space-y-4">
-                        <h4 className="text-[11px] font-bold text-cyan-400 border-b border-white/5 pb-1 uppercase tracking-wider">Order & Request Info</h4>
-                        
-                        <div className="space-y-3 text-slate-300">
-                          <div>
-                            <span className="text-[9px] font-semibold text-slate-500 block">Patient Name</span>
-                            <span className="font-semibold text-white">{selectedOrder.patientName}</span>
-                          </div>
-                          <div>
-                            <span className="text-[9px] font-semibold text-slate-500 block">Ordering Physician</span>
-                            <span className="font-semibold text-white">
-                              {detailedOrder?.doctor 
-                                ? `Dr. ${detailedOrder.doctor.first_name || ''} ${detailedOrder.doctor.last_name || ''}`.trim() || detailedOrder.doctor.name 
-                                : selectedOrder?.doctorName || (detailedOrder?.doctor_id ? `Doctor #${detailedOrder.doctor_id}` : 'N/A')}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-[9px] font-semibold text-slate-500 block">Order Placed At</span>
-                            <span className="font-semibold text-white">
-                              {detailedOrder.ordered_at ? new Date(detailedOrder.ordered_at).toLocaleString() : selectedOrder.orderDate}
-                            </span>
-                          </div>
-                          {detailedOrder.completed_at && (
-                            <div>
-                              <span className="text-[9px] font-semibold text-slate-500 block">Completed At</span>
-                              <span className="font-semibold text-white">{new Date(detailedOrder.completed_at).toLocaleString()}</span>
-                            </div>
-                          )}
-                          <div>
-                            <span className="text-[9px] font-semibold text-slate-500 block">Clinical Notes / Notes</span>
-                            <span className="font-semibold text-white italic">{detailedOrder.notes || 'None provided'}</span>
-                          </div>
-                        </div>
-                      </div>
+                    <DetailViewGrid>
+                      <DetailViewField label="Patient Name" value={selectedOrder.patientName} fullWidth />
+                      <DetailViewField
+                        label="Ordering Physician"
+                        value={
+                          detailedOrder?.doctor
+                            ? `Dr. ${detailedOrder.doctor.first_name || ''} ${detailedOrder.doctor.last_name || ''}`.trim() || detailedOrder.doctor.name
+                            : selectedOrder?.doctorName || (detailedOrder?.doctor_id ? `Doctor #${detailedOrder.doctor_id}` : 'N/A')
+                        }
+                        fullWidth
+                      />
+                      <DetailViewField
+                        label="Order Placed At"
+                        value={
+                          detailedOrder.ordered_at
+                            ? formatDetailDate(detailedOrder.ordered_at)
+                            : selectedOrder.orderDate
+                        }
+                        variant="mono"
+                      />
+                      {detailedOrder.completed_at && (
+                        <DetailViewField
+                          label="Completed At"
+                          value={formatDetailDate(detailedOrder.completed_at)}
+                          variant="mono"
+                        />
+                      )}
+                      <DetailViewField
+                        label="Clinical Notes / Notes"
+                        value={detailedOrder.notes || 'None provided'}
+                        fullWidth
+                      />
+                    </DetailViewGrid>
 
-                      {/* Right: Lab Test Specifications */}
-                      <div className="space-y-4">
-                        <h4 className="text-[11px] font-bold text-cyan-400 border-b border-white/5 pb-1 uppercase tracking-wider">Lab Test Specifications</h4>
-                        
-                        {detailedOrder.lab_test ? (
-                          <div className="space-y-3 text-slate-300">
-                            <div>
-                              <span className="text-[9px] font-semibold text-slate-500 block">Test Name</span>
-                              <span className="font-bold text-white text-xs">{detailedOrder.lab_test.test_name}</span>
-                            </div>
-                            <div>
-                              <span className="text-[9px] font-semibold text-slate-500 block">Test Code</span>
-                              <span className="font-semibold text-white font-mono text-[10px]">{detailedOrder.lab_test.test_code}</span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <span className="text-[9px] font-semibold text-slate-500 block">Category</span>
-                                <span className="font-semibold text-white">{detailedOrder.lab_test.category}</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] font-semibold text-slate-500 block">Sample Type</span>
-                                <span className="font-semibold text-white uppercase">{detailedOrder.lab_test.sample_type}</span>
-                              </div>
-                            </div>
-                            <div className="grid grid-cols-2 gap-2">
-                              <div>
-                                <span className="text-[9px] font-semibold text-slate-500 block">Price</span>
-                                <span className="font-semibold text-emerald-400 font-mono">₹{detailedOrder.lab_test.price}</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] font-semibold text-slate-500 block">Turnaround Time</span>
-                                <span className="font-semibold text-white">{detailedOrder.lab_test.turnaround_hours} hours</span>
-                              </div>
-                            </div>
-                            <div>
-                              <span className="text-[9px] font-semibold text-slate-500 block">Normal Reference Range</span>
-                              <span className="font-semibold text-white font-mono text-[10px]">{detailedOrder.lab_test.normal_range || 'N/A'}</span>
-                            </div>
-                            <div>
-                              <span className="text-[9px] font-semibold text-slate-500 block">Description</span>
-                              <p className="text-slate-400 text-[10px] leading-relaxed mt-0.5">{detailedOrder.lab_test.description || 'No description available.'}</p>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="space-y-3 text-slate-300">
-                            <div>
-                              <span className="text-[9px] font-semibold text-slate-500 block">Test Name</span>
-                              <span className="font-bold text-white text-xs">{selectedOrder.testType}</span>
-                            </div>
-                            <p className="text-slate-500 italic text-[10px]">Test specifications were not returned by the backend database. Using offline fallbacks.</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                    {detailedOrder.lab_test ? (
+                      <DetailViewGrid>
+                        <DetailViewField label="Test Name" value={detailedOrder.lab_test.test_name} fullWidth />
+                        <DetailViewField label="Test Code" value={detailedOrder.lab_test.test_code} variant="mono" />
+                        <DetailViewField label="Category" value={detailedOrder.lab_test.category} />
+                        <DetailViewField label="Sample Type" value={detailedOrder.lab_test.sample_type} />
+                        <DetailViewField label="Price" value={`₹${detailedOrder.lab_test.price}`} variant="mono" />
+                        <DetailViewField
+                          label="Turnaround Time"
+                          value={`${detailedOrder.lab_test.turnaround_hours} hours`}
+                        />
+                        <DetailViewField
+                          label="Normal Reference Range"
+                          value={detailedOrder.lab_test.normal_range || 'N/A'}
+                          variant="mono"
+                          fullWidth
+                        />
+                        <DetailViewField
+                          label="Description"
+                          value={detailedOrder.lab_test.description || 'No description available.'}
+                          fullWidth
+                        />
+                      </DetailViewGrid>
+                    ) : (
+                      <DetailViewGrid>
+                        <DetailViewField label="Test Name" value={selectedOrder.testType} fullWidth />
+                        <DetailViewField
+                          label="Note"
+                          value="Test specifications were not returned by the backend database. Using offline fallbacks."
+                          fullWidth
+                        />
+                      </DetailViewGrid>
+                    )}
+                  </DetailViewBody>
                 ) : (
                   <div className="text-center py-6 text-slate-400">
                     Order details could not be parsed.

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Eye, X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
@@ -97,14 +98,11 @@ export function PharmacyPrescriptionsPage() {
             key: 'actions',
             header: 'Actions',
             render: (row) => (
-              <button
-                type="button"
+              <ViewActionButton
                 onClick={() => setSelected(row)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-[10px] font-bold"
-              >
-                <Eye size={12} />
-                Details
-              </button>
+                title="View Details"
+                size={12}
+              />
             ),
           },
         ]}

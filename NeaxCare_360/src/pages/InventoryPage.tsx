@@ -39,6 +39,13 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+  formatDetailDate,
+} from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -2119,13 +2126,11 @@ export const InventoryPage: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
-                              <button
+                              <ViewActionButton
                                 onClick={() => openViewItem(item)}
-                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-indigo-600 transition-all cursor-pointer"
                                 title="View Item Details"
-                              >
-                                <Eye size={12} />
-                              </button>
+                                size={12}
+                              />
                               <button
                                 onClick={() => openEditItem(item)}
                                 className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
@@ -2238,13 +2243,11 @@ export const InventoryPage: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-3 text-right">
                             <div className="flex justify-end gap-1.5">
-                              <button
+                              <ViewActionButton
                                 onClick={() => openViewWarehouse(wh.id!)}
-                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
                                 title="View Warehouse"
-                              >
-                                <Eye size={12} />
-                              </button>
+                                size={12}
+                              />
                               <button
                                 onClick={() => openEditWarehouse(wh.id!)}
                                 className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
@@ -2395,13 +2398,11 @@ export const InventoryPage: React.FC = () => {
                             <td className="py-3.5 px-4 text-right">
                               <div className="flex justify-end gap-1.5">
                                 {hasVendorPermission('read') && (
-                                  <button
+                                  <ViewActionButton
                                     onClick={() => openViewVendor(vendor.id!)}
-                                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
                                     title="View Vendor Details"
-                                  >
-                                    <Eye size={12} />
-                                  </button>
+                                    size={12}
+                                  />
                                 )}
                                 {hasVendorPermission('update') && (
                                   <button
@@ -2591,13 +2592,11 @@ export const InventoryPage: React.FC = () => {
                               </td>
                               <td className="py-3.5 px-4 text-right">
                                 <div className="flex justify-end gap-1.5">
-                                  <button
+                                  <ViewActionButton
                                     onClick={() => openViewTransaction(tx.id!)}
-                                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
                                     title="View Transaction"
-                                  >
-                                    <Eye size={12} />
-                                  </button>
+                                    size={12}
+                                  />
                                   <button
                                     onClick={() => openEditTransaction(tx.id!)}
                                     className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
@@ -2811,94 +2810,34 @@ export const InventoryPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewItemData && (
-              <div className="space-y-4 text-xs text-slate-700">
-                <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-150">
-                  <div className="col-span-2">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Item Name</span>
-                    <span className="text-sm font-semibold text-slate-900">{viewItemData.name || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">SKU</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-600">{viewItemData.sku || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Barcode</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.barcode || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</span>
-                    <span className="text-sm font-semibold text-slate-900">{viewItemData.category || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Quantity</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-600">
-                      {viewItemData.quantity ?? 0} {viewItemData.unit || ''}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit</span>
-                    <span className="text-sm text-slate-800">{viewItemData.unit || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit Cost</span>
-                    <span className="text-sm font-mono text-slate-800">
-                      ${Number(viewItemData.unit_cost ?? 0).toFixed(2)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reorder Level</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.reorder_level ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Expiry Date</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.expiry_date || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Warehouse ID</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.warehouse_id ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Vendor ID</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.vendor_id ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department ID</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.department_id ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-                    <span className={`inline-flex mt-0.5 items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${
-                      viewItemData.is_active
-                        ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
-                        : 'bg-rose-50 border-rose-100 text-rose-600'
-                    }`}>
-                      {viewItemData.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Created At</span>
-                    <span className="text-sm text-slate-800">
-                      {viewItemData.created_at ? new Date(viewItemData.created_at).toLocaleString() : '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Updated At</span>
-                    <span className="text-sm text-slate-800">
-                      {viewItemData.updated_at ? new Date(viewItemData.updated_at).toLocaleString() : '—'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => { setShowViewItemModal(false); setViewItemData(null); }}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-all cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
+              <DetailViewBody onClose={() => { setShowViewItemModal(false); setViewItemData(null); }}>
+                <DetailViewGrid>
+                  <DetailViewField label="Item Name" value={viewItemData.name} fullWidth />
+                  <DetailViewField label="SKU" value={viewItemData.sku} variant="highlight" />
+                  <DetailViewField label="Barcode" value={viewItemData.barcode} variant="mono" />
+                  <DetailViewField label="Category" value={viewItemData.category} />
+                  <DetailViewField
+                    label="Quantity"
+                    value={`${viewItemData.quantity ?? 0} ${viewItemData.unit || ''}`.trim()}
+                    variant="highlight"
+                  />
+                  <DetailViewField label="Unit" value={viewItemData.unit} variant="mono" />
+                  <DetailViewField label="Unit Cost" value={`$${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label="Reorder Level" value={viewItemData.reorder_level} variant="mono" />
+                  <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
+                  <DetailViewField label="Warehouse ID" value={viewItemData.warehouse_id} variant="mono" />
+                  <DetailViewField label="Vendor ID" value={viewItemData.vendor_id} variant="mono" />
+                  <DetailViewField label="Department ID" value={viewItemData.department_id} variant="mono" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewItemData.is_active ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={!!viewItemData.is_active}
+                  />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewItemData.created_at)} variant="mono" />
+                  <DetailViewField label="Updated At" value={formatDetailDate(viewItemData.updated_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>
@@ -3409,79 +3348,37 @@ export const InventoryPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewTxData ? (
-              <div className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Transaction ID</p>
-                    <p className="font-mono text-slate-800">{viewTxData.id ?? 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">TX Code</p>
-                    <p className="font-mono text-slate-800">{viewTxData.transaction_number || `TX-${viewTxData.id}`}</p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Item</p>
-                    <p className="text-slate-800">{viewTxData.item_name || getItemNameFromLookup(viewTxData.item_id)}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Transaction Type</p>
-                    <p className="uppercase font-semibold text-slate-800">{viewTxData.transaction_type || 'N/A'}</p>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Warehouse</p>
-                  <p className="text-slate-800">{viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)}</p>
-                  {viewTxData.transaction_type === 'TRANSFER' && viewTxData.target_warehouse_id && (
-                    <p className="text-indigo-600 text-[10px] font-semibold">
-                      → {getWarehouseName(viewTxData.target_warehouse_id)}
-                    </p>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Quantity</p>
-                    <p className="font-mono text-slate-800">{viewTxData.quantity ?? 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Unit Cost</p>
-                    <p className="font-mono text-slate-800">${Number(viewTxData.unit_cost ?? 0).toFixed(2)}</p>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Reference Type</p>
-                    <p className="text-slate-800">{viewTxData.reference_type || 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Reference ID</p>
-                    <p className="font-mono text-slate-800">{viewTxData.reference_id ?? 'N/A'}</p>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Notes</p>
-                  <p className="text-slate-800">{viewTxData.notes || 'N/A'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Transaction Date</p>
-                    <p className="font-mono text-slate-800">
-                      {viewTxData.transaction_date
-                        ? new Date(viewTxData.transaction_date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-                        : 'N/A'}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Created At</p>
-                    <p className="font-mono text-slate-800">
-                      {viewTxData.created_at
-                        ? new Date(viewTxData.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-                        : 'N/A'}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <DetailViewBody onClose={() => setShowViewTxModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Item"
+                    value={viewTxData.item_name || getItemNameFromLookup(viewTxData.item_id)}
+                    fullWidth
+                  />
+                  <DetailViewField label="Transaction ID" value={viewTxData.id} variant="highlight" />
+                  <DetailViewField
+                    label="TX Code"
+                    value={viewTxData.transaction_number || `TX-${viewTxData.id}`}
+                    variant="mono"
+                  />
+                  <DetailViewField label="Transaction Type" value={viewTxData.transaction_type} />
+                  <DetailViewField
+                    label="Warehouse"
+                    value={
+                      viewTxData.transaction_type === 'TRANSFER' && viewTxData.target_warehouse_id
+                        ? `${viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)} → ${getWarehouseName(viewTxData.target_warehouse_id)}`
+                        : viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)
+                    }
+                  />
+                  <DetailViewField label="Quantity" value={viewTxData.quantity} variant="highlight" />
+                  <DetailViewField label="Unit Cost" value={`$${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label="Reference Type" value={viewTxData.reference_type} variant="mono" />
+                  <DetailViewField label="Reference ID" value={viewTxData.reference_id} variant="mono" />
+                  <DetailViewField label="Notes" value={viewTxData.notes} fullWidth />
+                  <DetailViewField label="Transaction Date" value={formatDetailDate(viewTxData.transaction_date)} variant="mono" />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewTxData.created_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
             ) : (
               <p className="text-xs text-slate-500">No transaction details available.</p>
             )}
@@ -3658,43 +3555,26 @@ export const InventoryPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewWarehouseData ? (
-              <div className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Warehouse ID</p>
-                    <p className="font-mono text-slate-800">{viewWarehouseData.id ?? 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Status</p>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[9px] font-bold border uppercase
-                      ${viewWarehouseData.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                      {viewWarehouseData.is_active !== false ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Warehouse Name</p>
-                  <p className="font-semibold text-slate-800">{viewWarehouseData.name || 'N/A'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Warehouse Code</p>
-                    <p className="font-mono text-slate-800 uppercase">{viewWarehouseData.code || 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Capacity</p>
-                    <p className="font-mono text-slate-800">{Number(viewWarehouseData.capacity ?? 0).toLocaleString('en-IN')} slots</p>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Location</p>
-                  <p className="text-slate-800">{viewWarehouseData.location || 'N/A'}</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Created At</p>
-                  <p className="font-mono text-slate-800">{viewWarehouseData.created_at ? new Date(viewWarehouseData.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : 'N/A'}</p>
-                </div>
-              </div>
+              <DetailViewBody onClose={() => setShowViewWarehouseModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Warehouse Name" value={viewWarehouseData.name} fullWidth />
+                  <DetailViewField label="Warehouse ID" value={viewWarehouseData.id} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewWarehouseData.is_active !== false ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={viewWarehouseData.is_active !== false}
+                  />
+                  <DetailViewField label="Warehouse Code" value={viewWarehouseData.code} variant="mono" />
+                  <DetailViewField
+                    label="Capacity"
+                    value={`${Number(viewWarehouseData.capacity ?? 0).toLocaleString('en-IN')} slots`}
+                    variant="mono"
+                  />
+                  <DetailViewField label="Location" value={viewWarehouseData.location} fullWidth />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewWarehouseData.created_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
             ) : (
               <p className="text-xs text-slate-500">No warehouse details available.</p>
             )}
@@ -3714,75 +3594,27 @@ export const InventoryPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewVendorData ? (
-              <div className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Vendor ID</p>
-                    <p className="font-mono text-slate-800">{viewVendorData.id ?? 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Status</p>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[9px] font-bold border uppercase
-                      ${viewVendorData.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                      {viewVendorData.is_active !== false ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Vendor Name</p>
-                  <p className="font-semibold text-slate-800">{viewVendorData.name || 'N/A'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Vendor Type</p>
-                    <p className="text-slate-800 uppercase">{viewVendorData.vendor_type || 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Service Type</p>
-                    <p className="text-slate-800">{viewVendorData.service_type || 'N/A'}</p>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Person Name</p>
-                  <p className="text-slate-800">{viewVendorData.contact_person || 'N/A'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Email</p>
-                    <p className="font-mono text-indigo-600">{viewVendorData.email || 'N/A'}</p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Phone</p>
-                    <p className="font-mono text-slate-800">{viewVendorData.phone || 'N/A'}</p>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">GST Number</p>
-                  <p className="font-mono text-slate-800 uppercase">{viewVendorData.gst_number || 'N/A'}</p>
-                </div>
-                <div className="space-y-1">
-                  <p className="text-[10px] uppercase font-bold text-slate-500">Address</p>
-                  <p className="text-slate-800">{viewVendorData.address || 'N/A'}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Created At</p>
-                    <p className="font-mono text-slate-800">
-                      {viewVendorData.created_at
-                        ? new Date(viewVendorData.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-                        : 'N/A'}
-                    </p>
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-[10px] uppercase font-bold text-slate-500">Updated At</p>
-                    <p className="font-mono text-slate-800">
-                      {viewVendorData.updated_at
-                        ? new Date(viewVendorData.updated_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-                        : 'N/A'}
-                    </p>
-                  </div>
-                </div>
-              </div>
+              <DetailViewBody onClose={() => setShowViewVendorModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Vendor Name" value={viewVendorData.name} fullWidth />
+                  <DetailViewField label="Vendor ID" value={viewVendorData.id} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewVendorData.is_active !== false ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={viewVendorData.is_active !== false}
+                  />
+                  <DetailViewField label="Vendor Type" value={viewVendorData.vendor_type} variant="mono" />
+                  <DetailViewField label="Service Type" value={viewVendorData.service_type} variant="mono" />
+                  <DetailViewField label="Person Name" value={viewVendorData.contact_person} />
+                  <DetailViewField label="Email" value={viewVendorData.email} variant="highlight" />
+                  <DetailViewField label="Phone" value={viewVendorData.phone} variant="mono" />
+                  <DetailViewField label="GST Number" value={viewVendorData.gst_number} variant="mono" fullWidth />
+                  <DetailViewField label="Address" value={viewVendorData.address} fullWidth />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewVendorData.created_at)} variant="mono" />
+                  <DetailViewField label="Updated At" value={formatDetailDate(viewVendorData.updated_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
             ) : (
               <p className="text-xs text-slate-500">No vendor details available.</p>
             )}

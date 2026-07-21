@@ -24,6 +24,8 @@ import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { listPatientsApi, listAppointmentsApi } from '@/api/api';
 import {
   sendTemplateApi,
@@ -671,10 +673,9 @@ export function AIWhatsAppAutoReplyPage() {
                         // Outgoing vs incoming visual test: simulate outgoing for bot/api messages
                         const isOutgoing = true;
                         return (
-                          <ResponsiveLayout
-                            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 max-w-[80%] rounded-xl p-3 shadow-xs text-xs ${ isOutgoing ? 'ml-auto bg-[#dcf8c6] text-slate-800' : 'mr-auto bg-white }"
-                            fullWidth
-                            padding="none"
+                          <div
+                            key={idx}
+                            className={`max-w-[80%] rounded-xl p-3 shadow-xs text-xs ml-auto bg-[#dcf8c6] text-slate-800`}
                           >
                             {msg.message_type === 'Media' && msg.media_url && (
                               <div className="mb-2 rounded border border-slate-250/20 bg-black/5 p-1 flex items-center gap-1">
@@ -695,7 +696,7 @@ export function AIWhatsAppAutoReplyPage() {
                                 <Check size={10} className="text-emerald-500" />
                               )}
                             </div>
-                          </ResponsiveLayout>
+                          </div>
                         );
                       })
                     ) : (
@@ -1229,12 +1230,10 @@ export function AIWhatsAppAutoReplyPage() {
                               {formatDateTime(item.sent_at || item.created_at)}
                             </td>
                             <td className="py-3 text-right">
-                              <button
+                              <ViewActionButton
                                 onClick={() => handleViewStatusDetail(item.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 transition font-bold"
-                              >
-                                Track Status
-                              </button>
+                                title="Track Status"
+                              />
                             </td>
                           </tr>
                         ))}
@@ -1337,32 +1336,20 @@ export function AIWhatsAppAutoReplyPage() {
                 <span className="text-xs font-semibold">Resolving status...</span>
               </div>
             ) : (
-              <div className="space-y-4 text-xs">
-                {/* Meta details */}
-                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">STATUS</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                        statusDetail?.delivery_status === 'Delivered'
-                          ? 'bg-green-50 text-green-700'
-                          : statusDetail?.delivery_status === 'Sent'
-                          ? 'bg-blue-50 text-blue-700'
-                          : statusDetail?.delivery_status === 'Read'
-                          ? 'bg-purple-50 text-purple-700'
-                          : statusDetail?.delivery_status === 'Failed'
-                          ? 'bg-red-50 text-red-700'
-                          : 'bg-orange-50 text-orange-700'
-                      }`}
-                    >
-                      {statusDetail?.delivery_status || 'Pending'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-bold">MESSAGE ID</span>
-                    <span className="font-mono font-bold text-slate-800">#{statusDetail?.message_id}</span>
-                  </div>
-                </div>
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Status"
+                    value={statusDetail?.delivery_status || 'Pending'}
+                    variant="badge"
+                    badgeActive={
+                      statusDetail?.delivery_status === 'Delivered' ||
+                      statusDetail?.delivery_status === 'Read' ||
+                      statusDetail?.delivery_status === 'Sent'
+                    }
+                  />
+                  <DetailViewField label="Message ID" value={statusDetail?.message_id ? `#${statusDetail.message_id}` : undefined} variant="highlight" />
+                </DetailViewGrid>
 
                 {/* Event Timeline */}
                 <div>
@@ -1453,7 +1440,7 @@ export function AIWhatsAppAutoReplyPage() {
                     Close Tracker
                   </button>
                 </div>
-              </div>
+              </DetailViewBody>
             )}
           </div>
         </div>

@@ -9,6 +9,7 @@ import { useApp } from '@/context/AppContext';
 import { getApiErrorMessage } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill } from '../types';
 import { BillSummaryModal } from '../components';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   fetchBillSummary,
   fetchBillingStats,
@@ -352,14 +353,10 @@ export function ReceptionBillingPage() {
                 header: 'Actions',
                 render: (row) => (
                   <div className="flex flex-wrap gap-1">
-                    <button
-                      type="button"
+                    <ViewActionButton
                       onClick={() => handleViewSummary(row.billId)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 active:scale-95 transition-all duration-150 cursor-pointer"
-                    >
-                      <FileText size={12} />
-                      View Summary
-                    </button>
+                      title="View Summary"
+                    />
                   </div>
                 ),
               },

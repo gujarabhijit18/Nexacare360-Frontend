@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Printer, Eye, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, Sparkles } from 'lucide-react';
+import { Search, Plus, Printer, ClipboardList, User, Calendar, ShieldAlert, ArrowRight, Sparkles } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +10,11 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { listLabTestsApi, listDoctorsApi, hasApiAccessToken } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import type { LabTest } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -551,13 +557,12 @@ export function LabPatientTestManagementPage() {
                         >
                           <Printer size={12} />
                         </button>
-                        <button
+                        <ViewActionButton
                           onClick={() => viewHistory(row.patientName)}
-                          className="p-1 hover:bg-white/10 rounded-lg text-indigo-400"
                           title="View History"
-                        >
-                          <Eye size={12} />
-                        </button>
+                          size={12}
+                          variant="dark"
+                        />
                       </div>
                     )
                   }
@@ -581,7 +586,25 @@ export function LabPatientTestManagementPage() {
           </SheetHeader>
           <SheetBody>
             {selectedOrder && (
-              <>
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField label="Lab Test ID" value={selectedOrder.labTestId} variant="highlight" />
+                  <DetailViewField label="Order ID" value={selectedOrder.id} variant="mono" />
+                  <DetailViewField label="Date" value={selectedOrder.registrationDate} variant="mono" />
+                  <DetailViewField label="Priority" value={selectedOrder.priority} />
+                  <DetailViewField label="Patient Name" value={selectedOrder.patientName} fullWidth />
+                  <DetailViewField
+                    label="Age / Gender"
+                    value={`${selectedOrder.patientAge} Y / ${selectedOrder.patientGender}`}
+                  />
+                  <DetailViewField label="Contact" value={selectedOrder.patientContact} />
+                  <DetailViewField label="Test Type" value={selectedOrder.testType} fullWidth />
+                  <DetailViewField label="Ref Doctor" value={selectedOrder.referredDoctor} />
+                  {selectedOrder.remarks && (
+                    <DetailViewField label="Remarks" value={selectedOrder.remarks} fullWidth />
+                  )}
+                </DetailViewGrid>
+
                 {/* Slip content printable area */}
                 <div className="p-5 space-y-4 bg-white text-slate-800 text-[10px] leading-relaxed font-mono select-none rounded-lg border border-slate-200" id="printable-slip">
                   <div className="text-center pb-2 border-b border-dashed border-slate-300">
@@ -619,8 +642,8 @@ export function LabPatientTestManagementPage() {
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-4 text-xs">
-                  <Button variant="outline" size="sm" onClick={() => setShowSlipModal(false)} className="text-slate-300 border-white/10 hover:bg-white/5">
+                <div className="flex justify-end gap-2 text-xs">
+                  <Button variant="outline" size="sm" onClick={() => setShowSlipModal(false)} className="text-slate-700 border-slate-200 hover:bg-slate-50">
                     Close
                   </Button>
                   <Button size="sm" onClick={() => {
@@ -629,7 +652,7 @@ export function LabPatientTestManagementPage() {
                     Print Slip
                   </Button>
                 </div>
-              </>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>
@@ -647,25 +670,21 @@ export function LabPatientTestManagementPage() {
           </SheetHeader>
           <SheetBody>
             {selectedHistoryPatient && (
-              <>
-                <div className="flex gap-4 p-3 bg-slate-50 border border-slate-100 rounded-xl text-xs mb-4">
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-semibold">Patient Name</span>
-                    <span className="font-bold text-slate-900 text-sm">{selectedHistoryPatient.name}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-semibold">Age / Gender</span>
-                    <span className="text-slate-800">{selectedHistoryPatient.age} Y / {selectedHistoryPatient.gender}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 block font-semibold">Contact</span>
-                    <span className="text-slate-800">{selectedHistoryPatient.contact}</span>
-                  </div>
-                </div>
+              <DetailViewBody onClose={() => setShowHistoryModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Patient Name" value={selectedHistoryPatient.name} fullWidth />
+                  <DetailViewField
+                    label="Age / Gender"
+                    value={`${selectedHistoryPatient.age} Y / ${selectedHistoryPatient.gender}`}
+                  />
+                  <DetailViewField label="Contact" value={selectedHistoryPatient.contact} />
+                </DetailViewGrid>
 
                 <div className="space-y-3.5">
-                  <p className="text-[11px] font-bold text-cyan-600 uppercase tracking-wider">Historical Registrations ({patientHistoryOrders.length})</p>
-                  
+                  <p className="text-[11px] font-bold text-cyan-600 uppercase tracking-wider">
+                    Historical Registrations ({patientHistoryOrders.length})
+                  </p>
+
                   {patientHistoryOrders.length === 0 ? (
                     <p className="text-xs text-slate-400 py-6 text-center">No past diagnostic registrations found.</p>
                   ) : (
@@ -688,13 +707,7 @@ export function LabPatientTestManagementPage() {
                     </div>
                   )}
                 </div>
-
-                <div className="flex justify-end pt-4 text-xs">
-                  <Button size="sm" onClick={() => setShowHistoryModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                    Close
-                  </Button>
-                </div>
-              </>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>

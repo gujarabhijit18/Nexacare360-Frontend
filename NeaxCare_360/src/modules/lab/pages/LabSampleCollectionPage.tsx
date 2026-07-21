@@ -1,11 +1,17 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers, Trash2, Eye } from 'lucide-react';
+import { Search, FlaskConical, Printer, Check, Info, Calendar, Clock, User, RefreshCw, Layers, Trash2 } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import { hasApiAccessToken } from '@/api/api';
 
 const isScanOrRay = (type: string) => {
@@ -232,13 +238,12 @@ export function LabSampleCollectionPage() {
                 label: 'Actions',
                 render: (row) => (
                   <div className="flex gap-2 items-center">
-                    <button
+                    <ViewActionButton
                       onClick={() => handleViewDetails(row.id)}
-                      className="p-1 hover:bg-white/10 rounded-lg text-slate-300"
                       title="View Details"
-                    >
-                      <Eye size={12} />
-                    </button>
+                      size={12}
+                      variant="dark"
+                    />
                     {row.status === 'Pending Collection' ? (
                       <Button
                         size="sm"
@@ -390,45 +395,28 @@ export function LabSampleCollectionPage() {
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
-          <SheetBody className="text-xs space-y-4">
+          <SheetBody>
             {fetchedSampleDetails && (
-              <div className="space-y-3">
-                <div className="p-3 bg-white/5 rounded-xl border border-white/5 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-[10px] text-cyan-400 font-bold uppercase">Sample Code: {fetchedSampleDetails.id}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${getStatusBadgeClass(fetchedSampleDetails.status)}`}>
-                      {fetchedSampleDetails.status}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block font-semibold">PATIENT</span>
-                    <span className="font-bold text-white text-xs">{fetchedSampleDetails.patientName}</span>
-                  </div>
-                  <div>
-                    <span className="text-[9px] text-slate-400 block font-semibold">LAB ORDER ID</span>
-                    <span className="text-white font-mono text-xs">{fetchedSampleDetails.orderId}</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 p-3 bg-white/5 rounded-xl border border-white/5 text-[10px] text-slate-300">
-                  <div><span className="font-bold text-slate-400">Specimen Type:</span> {fetchedSampleDetails.sampleType}</div>
-                  <div><span className="font-bold text-slate-400">Quantity:</span> {fetchedSampleDetails.quantity || '—'}</div>
-                  <div><span className="font-bold text-slate-400">Condition:</span> {fetchedSampleDetails.condition || 'Good'}</div>
-                  <div><span className="font-bold text-slate-400">Collected By:</span> {fetchedSampleDetails.collectedBy || '—'}</div>
-                </div>
-
-                {(fetchedSampleDetails.collectionDate) && (
-                  <div className="p-3 bg-white/5 rounded-xl border border-white/5 text-[10px] text-slate-300">
-                    <div><span className="font-bold text-slate-400">Collected On:</span> {fetchedSampleDetails.collectionDate} {fetchedSampleDetails.collectionTime}</div>
-                  </div>
-                )}
-                
-                <div className="flex justify-end pt-2">
-                  <Button size="sm" onClick={() => setShowDetailModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                    Close
-                  </Button>
-                </div>
-              </div>
+              <DetailViewBody onClose={() => setShowDetailModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Sample Code" value={fetchedSampleDetails.id} variant="highlight" />
+                  <DetailViewField label="Status" value={fetchedSampleDetails.status} />
+                  <DetailViewField label="Patient" value={fetchedSampleDetails.patientName} fullWidth />
+                  <DetailViewField label="Lab Order ID" value={fetchedSampleDetails.orderId} variant="mono" />
+                  <DetailViewField label="Specimen Type" value={fetchedSampleDetails.sampleType} />
+                  <DetailViewField label="Quantity" value={fetchedSampleDetails.quantity} />
+                  <DetailViewField label="Condition" value={fetchedSampleDetails.condition || 'Good'} />
+                  <DetailViewField label="Collected By" value={fetchedSampleDetails.collectedBy} />
+                  {fetchedSampleDetails.collectionDate && (
+                    <DetailViewField
+                      label="Collected On"
+                      value={`${fetchedSampleDetails.collectionDate} ${fetchedSampleDetails.collectionTime || ''}`.trim()}
+                      variant="mono"
+                      fullWidth
+                    />
+                  )}
+                </DetailViewGrid>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>

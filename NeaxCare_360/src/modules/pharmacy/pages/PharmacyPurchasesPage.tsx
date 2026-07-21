@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List, Eye, Edit2, Trash2, AlertCircle } from 'lucide-react';
+import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -562,15 +564,12 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                       <span className="text-[10px] text-slate-500 font-semibold italic px-2">Stock Received</span>
                     )}
 
-                    <button
-                      type="button"
-                      disabled={isToggling}
+                    <ViewActionButton
                       onClick={() => handleViewPurchase(row.id)}
-                      className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20 disabled:opacity-50"
                       title="View Details"
-                    >
-                      <Eye size={12} />
-                    </button>
+                      size={12}
+                      disabled={isToggling}
+                    />
 
                     <button
                       type="button"
@@ -623,70 +622,69 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               <StatusBadge status={viewingPurchase.deliveryStatus} />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-white/5 p-4 rounded-xl border border-white/10 text-xs text-slate-200">
-              <div>
-                <p className="text-[10px] text-slate-400 uppercase font-bold">Supplier</p>
-                <p className="mt-1 font-semibold text-white">{viewingPurchase.supplier}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-slate-400 uppercase font-bold">Order Date</p>
-                <p className="mt-1 font-semibold text-white">{viewingPurchase.orderDate}</p>
-              </div>
-              <div>
-                <p className="text-[10px] text-slate-400 uppercase font-bold">Total Amount</p>
-                <p className="mt-1 font-semibold text-emerald-400 font-mono">Rs. {viewingPurchase.totalAmount.toLocaleString()}</p>
-              </div>
-            </div>
+            <DetailViewBody onClose={() => setViewingPurchase(null)}>
+              <DetailViewGrid>
+                <DetailViewField label="Supplier" value={viewingPurchase.supplier} fullWidth />
+                <DetailViewField
+                  label="Purchase ID"
+                  value={viewingPurchase.purchaseNumber || viewingPurchase.id}
+                  variant="highlight"
+                />
+                <DetailViewField
+                  label="Order Date"
+                  value={formatDetailDate(viewingPurchase.orderDate)}
+                  variant="mono"
+                />
+                <DetailViewField
+                  label="Total Amount"
+                  value={`Rs. ${viewingPurchase.totalAmount.toLocaleString()}`}
+                />
+                <DetailViewField
+                  label="Order Notes"
+                  value={viewingPurchase.notes || 'No notes provided for this order.'}
+                  fullWidth
+                />
+              </DetailViewGrid>
 
-            <div className="space-y-1.5 text-xs">
-              <p className="text-[10px] text-slate-400 uppercase font-bold">Order Notes</p>
-              <p className="p-3 bg-white/5 border border-white/10 rounded-xl text-slate-200 min-h-[50px] leading-relaxed">
-                {viewingPurchase.notes || 'No notes provided for this order.'}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <p className="text-[10px] text-slate-400 uppercase font-bold">Ordered Items ({viewingPurchase.items?.length || 0})</p>
-              <div className="border border-white/10 rounded-xl bg-white/5 overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-white/10 bg-white/5 text-[9px] uppercase text-slate-400 font-bold">
-                      <th className="p-2.5">Medicine Name</th>
-                      <th className="p-2.5 text-right">Unit Price</th>
-                      <th className="p-2.5 text-right">Quantity</th>
-                      <th className="p-2.5 text-right">Line Total</th>
-                      <th className="p-2.5 text-center">Expiry Date</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {viewingPurchase.items?.map((item: any, idx: number) => (
-                      <tr key={idx} className="border-b border-white/10 text-xs text-slate-200 hover:bg-white/5">
-                        <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
-                        <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
-                        <td className="p-2.5 text-right font-mono">{item.quantity}</td>
-                        <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
-                        <td className="p-2.5 text-center font-mono text-slate-400">{item.expiryDate || 'N/A'}</td>
+              <div className="space-y-1.5">
+                <p className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">
+                  Ordered Items ({viewingPurchase.items?.length || 0})
+                </p>
+                <div className="border border-slate-200 rounded-xl bg-slate-50 overflow-hidden">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-100 text-[9px] uppercase text-slate-500 font-bold">
+                        <th className="p-2.5">Medicine Name</th>
+                        <th className="p-2.5 text-right">Unit Price</th>
+                        <th className="p-2.5 text-right">Quantity</th>
+                        <th className="p-2.5 text-right">Line Total</th>
+                        <th className="p-2.5 text-center">Expiry Date</th>
                       </tr>
-                    ))}
-                    {viewingPurchase.items?.length === 0 && (
-                      <tr>
-                        <td colSpan={5} className="p-4 text-center text-xs text-slate-500">No items found in this order.</td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {viewingPurchase.items?.map((item: any, idx: number) => (
+                        <tr key={idx} className="border-b border-slate-200 text-xs text-slate-700 hover:bg-slate-100/50">
+                          <td className="p-2.5 font-semibold text-slate-900">{item.medicineName}</td>
+                          <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
+                          <td className="p-2.5 text-right font-mono">{item.quantity}</td>
+                          <td className="p-2.5 text-right font-mono text-indigo-600">
+                            Rs. {(item.price * item.quantity).toLocaleString()}
+                          </td>
+                          <td className="p-2.5 text-center font-mono text-slate-600">{item.expiryDate || 'N/A'}</td>
+                        </tr>
+                      ))}
+                      {viewingPurchase.items?.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="p-4 text-center text-xs text-slate-500">
+                            No items found in this order.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-
-            <div className="flex justify-end pt-3 border-t border-white/10">
-              <button
-                type="button"
-                onClick={() => setViewingPurchase(null)}
-                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10"
-              >
-                Close
-              </button>
-            </div>
+            </DetailViewBody>
           </div>
         </div>
       )}

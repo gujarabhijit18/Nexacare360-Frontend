@@ -9,7 +9,6 @@ import {
   RefreshCw,
   AlertTriangle,
   CheckCircle2,
-  Eye,
   Download,
   Printer,
   X
@@ -22,6 +21,8 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -754,14 +755,11 @@ export const ConfirmVisitListPage: React.FC = () => {
                     </td>
                     <td className="py-4 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <button
+                        <ViewActionButton
                           onClick={() => setSelectedReportAppointment(appt)}
-                          className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer inline-flex items-center gap-1 font-bold text-[10px]"
                           title="View Report"
-                        >
-                          <Eye size={12} />
-                          View
-                        </button>
+                          size={12}
+                        />
                         <button
                           onClick={() => handleDownloadReport(appt)}
                           className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer inline-flex items-center gap-1 font-bold text-[10px]"
@@ -806,11 +804,8 @@ export const ConfirmVisitListPage: React.FC = () => {
               const appt = selectedReportAppointment;
               const pat = dbPatients.find(p => String(p.id) === String(appt.patientId));
               return (
-                <ResponsiveLayout
-                  className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-slate-700 text-xs"
-                  fullWidth
-                  padding="none"
-                >
+                <DetailViewBody showClose={false}>
+                <div className="space-y-6 text-slate-800 text-xs">
                   {/* Hospital Branding */}
                   <div className="text-center pb-4 border-b border-slate-100 space-y-1">
                     <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">NEXACARE 360 AI HEALTHCARE</h2>
@@ -818,61 +813,21 @@ export const ConfirmVisitListPage: React.FC = () => {
                     <p className="text-[10px] text-slate-400">Report Reference ID: #NCR-${appt.id}</p>
                   </div>
 
-                  {/* Patient Info Grid */}
-                  <div>
-                    <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-3 border-b border-slate-100 pb-1">Patient Profile</h4>
-                    <div className="grid grid-cols-2 gap-y-3 gap-x-6">
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Patient Name</span>
-                        <span className="font-bold text-slate-800 text-xs">{appt.patientName}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Patient Code</span>
-                        <span className="font-bold text-slate-800 text-xs">{pat?.patient_code || `PT-${appt.patientId}`}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Age / Gender</span>
-                        <span className="font-semibold text-slate-700 text-xs">
-                          {ageFromDob(pat?.dob)} / {pat?.gender || 'N/A'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Contact Info</span>
-                        <span className="font-semibold text-slate-700 text-xs">
-                          {pat?.phone || 'N/A'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Appointment & Visit Details */}
-                  <div>
-                    <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-3 border-b border-slate-100 pb-1">Clinical Visit Details</h4>
-                    <div className="grid grid-cols-2 gap-y-3 gap-x-6">
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Consulting Doctor</span>
-                        <span className="font-bold text-slate-800 text-xs">{appt.doctorName}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Specialization</span>
-                        <span className="font-bold text-indigo-600 text-xs">{appt.specialty}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Scheduled Date & Time</span>
-                        <span className="font-semibold text-slate-700 text-xs">{appt.date} · {appt.time}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] text-slate-400 uppercase font-semibold">Visit Status</span>
-                        <span className={`inline-block px-2 py-0.5 rounded-full border text-[9px] uppercase tracking-wider font-bold mt-0.5 ${
-                          appt.status === 'Completed'
-                            ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
-                            : 'bg-indigo-50 border-indigo-100 text-indigo-600'
-                        }`}>
-                          {appt.status}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                  <DetailViewGrid>
+                    <DetailViewField label="Patient Name" value={appt.patientName} fullWidth />
+                    <DetailViewField label="Patient Code" value={pat?.patient_code || `PT-${appt.patientId}`} variant="highlight" />
+                    <DetailViewField label="Age / Gender" value={`${ageFromDob(pat?.dob)} / ${pat?.gender || 'N/A'}`} />
+                    <DetailViewField label="Contact Info" value={pat?.phone} variant="mono" />
+                    <DetailViewField label="Consulting Doctor" value={appt.doctorName} />
+                    <DetailViewField label="Specialization" value={appt.specialty} />
+                    <DetailViewField label="Scheduled Date & Time" value={`${appt.date} · ${appt.time}`} variant="mono" fullWidth />
+                    <DetailViewField
+                      label="Visit Status"
+                      value={appt.status}
+                      variant="badge"
+                      badgeActive={appt.status === 'Completed'}
+                    />
+                  </DetailViewGrid>
 
                   {/* Symptoms & Notes */}
                   <div className="space-y-4">
@@ -907,7 +862,8 @@ export const ConfirmVisitListPage: React.FC = () => {
                       <span className="block text-[9px] text-slate-400 font-bold uppercase tracking-wider">Authorized Signature</span>
                     </div>
                   </div>
-                </ResponsiveLayout>
+                </div>
+                </DetailViewBody>
               );
             })()}
           </SheetBody>

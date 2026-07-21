@@ -4,7 +4,6 @@ import {
     Wallet,
     Plus,
     Search,
-    Eye,
     Trash2,
     X,
     CreditCard,
@@ -29,6 +28,8 @@ import {
     SheetBody,
     SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import {
@@ -1325,13 +1326,11 @@ export const ExpensesPage: React.FC = () => {
                                                         </td>
                                                         <td className="py-3 px-3 text-right">
                                                             <div className="flex justify-end gap-1.5">
-                                                                <button
+                                                                <ViewActionButton
                                                                     onClick={() => handleViewExpenseDetail(exp)}
-                                                                    className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
                                                                     title="View Details"
-                                                                >
-                                                                    <Eye size={13} />
-                                                                </button>
+                                                                    size={13}
+                                                                />
                                                                 <button
                                                                     onClick={() => handleStartEditExpense(exp)}
                                                                     className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
@@ -1400,12 +1399,10 @@ export const ExpensesPage: React.FC = () => {
                                                 <p className="text-xs text-slate-500">{cat.description}</p>
                                             </div>
                                             <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
-                                                <button
+                                                <ViewActionButton
                                                     onClick={() => handleViewCategory(cat)}
-                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-all cursor-pointer"
-                                                >
-                                                    View
-                                                </button>
+                                                    title="View Category"
+                                                />
                                                 <button
                                                     onClick={() => handleStartEditCategory(cat)}
                                                     className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
@@ -1490,13 +1487,11 @@ export const ExpensesPage: React.FC = () => {
                                     </div>
                                     <div className="pt-3 border-t border-slate-100 flex justify-between items-center gap-2">
                                         <div className="flex gap-1">
-                                            <button
+                                            <ViewActionButton
                                                 onClick={() => handleViewVendor(vendor)}
-                                                className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex flex-shrink-0"
                                                 title="View Details"
-                                            >
-                                                <Eye size={13} />
-                                            </button>
+                                                size={13}
+                                            />
                                             <button
                                                 onClick={() => handleStartEditVendor(vendor)}
                                                 className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex flex-shrink-0"
@@ -1566,13 +1561,11 @@ export const ExpensesPage: React.FC = () => {
                                                             </td>
                                                             <td className="py-3 px-3 text-right">
                                                                 <div className="flex justify-end gap-1.5">
-                                                                    <button
+                                                                    <ViewActionButton
                                                                         onClick={() => handleViewPayment(pay)}
-                                                                        className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
                                                                         title="View Details"
-                                                                    >
-                                                                        <Eye size={13} />
-                                                                    </button>
+                                                                        size={13}
+                                                                    />
                                                                     {pay.status === 'Pending' || pay.status === 'Paid' ? (
                                                                         <button
                                                                             onClick={() => handleStartEditPayment(pay)}
@@ -1746,36 +1739,24 @@ export const ExpensesPage: React.FC = () => {
                                 <p className="text-xs text-slate-500 font-medium">Loading details...</p>
                             </div>
                         ) : selectedExpense ? (
-                            <div className="space-y-5">
-                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                                    <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
-                                    <p className="text-2xl font-bold font-mono text-slate-900">{formatCurrency(selectedExpense.amount)}</p>
-                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedExpense.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                        selectedExpense.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                            'bg-rose-50 text-rose-600 border-rose-200'
-                                        }`}>
-                                        {selectedExpense.status}
-                                    </span>
-                                </div>
-                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
-                                    <div className="flex justify-between">
-                                        <span className="text-xs font-bold text-slate-400">Date</span>
-                                        <span className="text-xs font-mono font-medium text-slate-900">{selectedExpense.date}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-xs font-bold text-slate-400">Category</span>
-                                        <span className="text-xs font-medium text-slate-900">{selectedExpense.category}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-xs font-bold text-slate-400">Vendor</span>
-                                        <span className="text-xs font-medium text-slate-900">{selectedExpense.vendor || 'N/A'}</span>
-                                    </div>
-                                </div>
+                            <DetailViewBody showClose={false}>
+                                <DetailViewGrid>
+                                    <DetailViewField label="Total Amount" value={formatCurrency(selectedExpense.amount)} variant="highlight" fullWidth />
+                                    <DetailViewField
+                                        label="Status"
+                                        value={selectedExpense.status}
+                                        variant="badge"
+                                        badgeActive={selectedExpense.status === 'Paid'}
+                                    />
+                                    <DetailViewField label="Date" value={selectedExpense.date} variant="mono" />
+                                    <DetailViewField label="Category" value={selectedExpense.category} />
+                                    <DetailViewField label="Vendor" value={selectedExpense.vendor || 'N/A'} />
+                                </DetailViewGrid>
                                 <div className="space-y-1">
-                                    <span className="text-xs font-bold text-slate-400">Description</span>
+                                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
                                     <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">{selectedExpense.description}</p>
                                 </div>
-                            </div>
+                            </DetailViewBody>
                         ) : null}
                     </SheetBody>
                 </SheetContent>
@@ -1867,28 +1848,22 @@ export const ExpensesPage: React.FC = () => {
                                 <p className="text-xs text-slate-500 font-medium">Loading details...</p>
                             </div>
                         ) : selectedViewCategory ? (
-                            <div className="space-y-5">
+                            <DetailViewBody showClose={false}>
                                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
                                     <h4 className="text-lg font-bold text-slate-900">{selectedViewCategory.name}</h4>
-                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedViewCategory.is_active ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                                        {selectedViewCategory.is_active ? 'Active' : 'Inactive'}
-                                    </span>
                                 </div>
-                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Description</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedViewCategory.description || '—'}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Created At</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedViewCategory.created_at ? new Date(selectedViewCategory.created_at).toLocaleString() : '—'}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Updated At</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedViewCategory.updated_at ? new Date(selectedViewCategory.updated_at).toLocaleString() : '—'}</span>
-                                    </div>
-                                </div>
-                            </div>
+                                <DetailViewGrid>
+                                    <DetailViewField
+                                        label="Status"
+                                        value={selectedViewCategory.is_active ? 'Active' : 'Inactive'}
+                                        variant="badge"
+                                        badgeActive={!!selectedViewCategory.is_active}
+                                    />
+                                    <DetailViewField label="Description" value={selectedViewCategory.description} fullWidth />
+                                    <DetailViewField label="Created At" value={formatDetailDate(selectedViewCategory.created_at)} variant="mono" />
+                                    <DetailViewField label="Updated At" value={formatDetailDate(selectedViewCategory.updated_at)} variant="mono" />
+                                </DetailViewGrid>
+                            </DetailViewBody>
                         ) : null}
                     </SheetBody>
                 </SheetContent>
@@ -1909,52 +1884,28 @@ export const ExpensesPage: React.FC = () => {
                                 <p className="text-xs text-slate-500 font-medium">Loading details...</p>
                             </div>
                         ) : selectedVendor ? (
-                            <div className="space-y-5">
+                            <DetailViewBody showClose={false}>
                                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
                                     <h4 className="text-lg font-bold text-slate-900">{selectedVendor.name}</h4>
-                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedVendor.is_active ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                                        {selectedVendor.is_active ? 'Active' : 'Inactive'}
-                                    </span>
                                 </div>
-                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Vendor Type</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right capitalize">{selectedVendor.vendor_type}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Contact Person</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.contact_person}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Phone</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.phone}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Email</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right break-all">{selectedVendor.email}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Address</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.address}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">GST Number</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.gst_number}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Service Type</span>
-                                        <span className="text-xs font-medium text-slate-900 text-right">{selectedVendor.service_type}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Created At</span>
-                                        <span className="text-xs font-mono font-medium text-slate-900 text-right">{selectedVendor.created_at}</span>
-                                    </div>
-                                    <div className="flex justify-between gap-4">
-                                        <span className="text-xs font-bold text-slate-400">Updated At</span>
-                                        <span className="text-xs font-mono font-medium text-slate-900 text-right">{selectedVendor.updated_at}</span>
-                                    </div>
-                                </div>
-                            </div>
+                                <DetailViewGrid>
+                                    <DetailViewField
+                                        label="Status"
+                                        value={selectedVendor.is_active ? 'Active' : 'Inactive'}
+                                        variant="badge"
+                                        badgeActive={!!selectedVendor.is_active}
+                                    />
+                                    <DetailViewField label="Vendor Type" value={selectedVendor.vendor_type} />
+                                    <DetailViewField label="Contact Person" value={selectedVendor.contact_person} />
+                                    <DetailViewField label="Phone" value={selectedVendor.phone} variant="mono" />
+                                    <DetailViewField label="Email" value={selectedVendor.email} fullWidth />
+                                    <DetailViewField label="Address" value={selectedVendor.address} fullWidth />
+                                    <DetailViewField label="GST Number" value={selectedVendor.gst_number} variant="highlight" />
+                                    <DetailViewField label="Service Type" value={selectedVendor.service_type} />
+                                    <DetailViewField label="Created At" value={formatDetailDate(selectedVendor.created_at)} variant="mono" />
+                                    <DetailViewField label="Updated At" value={formatDetailDate(selectedVendor.updated_at)} variant="mono" />
+                                </DetailViewGrid>
+                            </DetailViewBody>
                         ) : null}
                     </SheetBody>
                 </SheetContent>
@@ -2052,46 +2003,28 @@ export const ExpensesPage: React.FC = () => {
                                 <p className="text-xs text-slate-500 font-medium">Loading details...</p>
                             </div>
                         ) : selectedPayment ? (
-                            <div className="space-y-5">
-                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-1">
-                                    <span className="text-[10px] uppercase font-bold text-slate-400">Total Amount</span>
-                                    <p className="text-2xl font-bold font-mono text-slate-900">{formatCurrency(selectedPayment.amount)}</p>
-                                    <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedPayment.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                        selectedPayment.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                            'bg-rose-50 text-rose-600 border-rose-200'
-                                        }`}>
-                                        {selectedPayment.status}
-                                    </span>
-                                </div>
-                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white">
-                                    <div className="flex justify-between">
-                                        <span className="text-xs font-bold text-slate-400">Date</span>
-                                        <span className="text-xs font-mono font-medium text-slate-900">{selectedPayment.date}</span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-xs font-bold text-slate-400">Vendor</span>
-                                        <span className="text-xs font-medium text-slate-900">{selectedPayment.vendor}</span>
-                                    </div>
+                            <DetailViewBody showClose={false}>
+                                <DetailViewGrid>
+                                    <DetailViewField label="Total Amount" value={formatCurrency(selectedPayment.amount)} variant="highlight" fullWidth />
+                                    <DetailViewField
+                                        label="Status"
+                                        value={selectedPayment.status}
+                                        variant="badge"
+                                        badgeActive={selectedPayment.status === 'Paid'}
+                                    />
+                                    <DetailViewField label="Date" value={selectedPayment.date} variant="mono" />
+                                    <DetailViewField label="Vendor" value={selectedPayment.vendor} />
                                     {selectedPayment.paymentMethod && (
-                                        <div className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">Payment Method</span>
-                                            <span className="text-xs font-medium text-slate-900">{selectedPayment.paymentMethod}</span>
-                                        </div>
+                                        <DetailViewField label="Payment Method" value={selectedPayment.paymentMethod} />
                                     )}
                                     {selectedPayment.expenseRef && (
-                                        <div className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">Expense Ref</span>
-                                            <span className="text-xs font-mono font-medium text-slate-900">{selectedPayment.expenseRef}</span>
-                                        </div>
+                                        <DetailViewField label="Expense Ref" value={selectedPayment.expenseRef} variant="highlight" />
                                     )}
                                     {selectedPayment.createdAt && (
-                                        <div className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">Created At</span>
-                                            <span className="text-xs font-mono font-medium text-slate-900">{selectedPayment.createdAt}</span>
-                                        </div>
+                                        <DetailViewField label="Created At" value={formatDetailDate(selectedPayment.createdAt)} variant="mono" fullWidth />
                                     )}
-                                </div>
-                            </div>
+                                </DetailViewGrid>
+                            </DetailViewBody>
                         ) : null}
                     </SheetBody>
                 </SheetContent>
