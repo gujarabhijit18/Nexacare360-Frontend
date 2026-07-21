@@ -20,7 +20,7 @@ export function SearchFilterBar({
   onFilterChange,
 }: SearchFilterBarProps) {
   return (
-    <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
+    <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-start">
       <div className="relative w-full md:w-80">
         <Search size={14} className="absolute left-3 top-3 text-slate-500" />
         <input

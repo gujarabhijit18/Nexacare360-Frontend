@@ -960,6 +960,22 @@ export declare const listInvoicesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyInvoices>>;
 
+export declare const getInvoiceByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyInvoice>>;
+
+export declare const updateInvoiceApi: (
+  id: number | string,
+  payload: Partial<CreatePharmacyInvoicePayload>
+) => Promise<ApiResponse<PharmacyInvoice>>;
+
+export declare const deleteInvoiceApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export declare const updatePharmacyInvoiceApi: typeof updateInvoiceApi;
+export declare const deletePharmacyInvoiceApi: typeof deleteInvoiceApi;
+
 export declare const downloadPharmacyInvoiceApi: (
   id: number | string
 ) => Promise<Blob>;

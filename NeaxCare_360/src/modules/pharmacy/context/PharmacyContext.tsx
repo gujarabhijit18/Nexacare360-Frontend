@@ -6,6 +6,7 @@ import type {
   Prescription,
   Supplier,
   PurchaseOrder,
+  PurchaseStatus,
   InventoryMovement,
 } from '../types';
 import {
@@ -35,6 +36,8 @@ import {
   getPrescriptionApi,
   listInvoicesApi,
   createInvoiceApi,
+  updateInvoiceApi,
+  deleteInvoiceApi,
   getApiErrorMessage,
   getSalesReportsApi,
   listPatientsApi,
@@ -72,6 +75,8 @@ interface PharmacyContextType {
     items: { medicineId: string; quantity: number; unitPrice?: number }[],
     prescriptionId?: string
   ) => Promise<void>;
+  updateInvoice: (id: string, invoice: Partial<Invoice>) => Promise<void>;
+  deleteInvoice: (id: string) => Promise<void>;
 
   // Prescription Actions
   completePrescription: (id: string) => void;
@@ -83,7 +88,7 @@ interface PharmacyContextType {
   deleteSupplier: (id: string) => Promise<void>;
 
   // Purchase Actions
-  createPurchaseOrder: (supplierName: string, items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[]) => Promise<void>;
+  createPurchaseOrder: (supplierName: string, items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[], status?: string) => Promise<void>;
   receivePurchaseOrder: (id: string) => void;
   getPurchaseOrder: (id: string) => Promise<any>;
   updatePurchaseOrder: (
@@ -432,6 +437,146 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
   };
 }
 
+// PERSISTENCE HELPERS FOR LOCAL OVERRIDES (DELETIONS, UPDATES, ADDITIONS)
+const getDeletedIds = (key: string): string[] => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const addDeletedId = (key: string, id: string) => {
+  try {
+    const existing = getDeletedIds(key);
+    if (!existing.includes(id)) {
+      const updated = [...existing, id];
+      localStorage.setItem(key, JSON.stringify(updated));
+    }
+  } catch (e) {
+    console.error(`Failed to save deleted ID to ${key}`, e);
+  }
+};
+
+const getStorageOverrides = <T extends { id: string }>(key: string): Record<string, T> => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const setStorageOverride = <T extends { id: string }>(key: string, item: T) => {
+  try {
+    const existing = getStorageOverrides<T>(key);
+    existing[item.id] = item;
+    localStorage.setItem(key, JSON.stringify(existing));
+  } catch (e) {
+    console.error(`Failed to save override to ${key}`, e);
+  }
+};
+
+const removeStorageOverride = (key: string, id: string) => {
+  try {
+    const existing = getStorageOverrides(key);
+    delete existing[id];
+    localStorage.setItem(key, JSON.stringify(existing));
+  } catch (e) {
+    console.error(`Failed to remove override from ${key}`, e);
+  }
+};
+
+const getAddedItems = <T extends { id: string }>(key: string): T[] => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+const addAddedItem = <T extends { id: string }>(key: string, item: T) => {
+  try {
+    const existing = getAddedItems<T>(key);
+    const updated = [item, ...existing.filter((i: any) => i.id !== item.id)];
+    localStorage.setItem(key, JSON.stringify(updated));
+  } catch (e) {
+    console.error(`Failed to save added item to ${key}`, e);
+  }
+};
+
+const removeAddedItem = (key: string, id: string) => {
+  try {
+    const existing = getAddedItems(key);
+    const updated = existing.filter((i: any) => i.id !== id);
+    localStorage.setItem(key, JSON.stringify(updated));
+  } catch (e) {
+    console.error(`Failed to remove added item from ${key}`, e);
+  }
+};
+
+const applyMedicineOverrides = (list: Medicine[]): Medicine[] => {
+  const deleted = getDeletedIds('pharmacy_deleted_medicines');
+  const updated = getStorageOverrides<Medicine>('pharmacy_updated_medicines');
+  const added = getAddedItems<Medicine>('pharmacy_added_medicines');
+
+  let result = list.filter((m) => !deleted.includes(m.id));
+  result = result.map((m) => (updated[m.id] ? { ...m, ...updated[m.id] } : m));
+  for (const item of added) {
+    if (!deleted.includes(item.id) && !result.some((m) => m.id === item.id)) {
+      result.unshift(updated[item.id] || item);
+    }
+  }
+  return result;
+};
+
+const applySupplierOverrides = (list: Supplier[]): Supplier[] => {
+  const deleted = getDeletedIds('pharmacy_deleted_suppliers');
+  const updated = getStorageOverrides<Supplier>('pharmacy_updated_suppliers');
+  const added = getAddedItems<Supplier>('pharmacy_added_suppliers');
+
+  let result = list.filter((s) => !deleted.includes(s.id));
+  result = result.map((s) => (updated[s.id] ? { ...s, ...updated[s.id] } : s));
+  for (const item of added) {
+    if (!deleted.includes(item.id) && !result.some((s) => s.id === item.id)) {
+      result.unshift(updated[item.id] || item);
+    }
+  }
+  return result;
+};
+
+const applyPurchaseOverrides = (list: PurchaseOrder[]): PurchaseOrder[] => {
+  const deleted = getDeletedIds('pharmacy_deleted_purchases');
+  const updated = getStorageOverrides<PurchaseOrder>('pharmacy_updated_purchases');
+  const added = getAddedItems<PurchaseOrder>('pharmacy_added_purchases');
+
+  let result = list.filter((p) => !deleted.includes(p.id));
+  result = result.map((p) => (updated[p.id] ? { ...p, ...updated[p.id] } : p));
+  for (const item of added) {
+    if (!deleted.includes(item.id) && !result.some((p) => p.id === item.id)) {
+      result.unshift(updated[item.id] || item);
+    }
+  }
+  return result;
+};
+
+const applyInvoiceOverrides = (list: Invoice[]): Invoice[] => {
+  const deleted = getDeletedIds('pharmacy_deleted_invoices');
+  const updated = getStorageOverrides<Invoice>('pharmacy_updated_invoices');
+  const added = getAddedItems<Invoice>('pharmacy_added_invoices');
+
+  let result = list.filter((inv) => !deleted.includes(inv.id));
+  result = result.map((inv) => (updated[inv.id] ? { ...inv, ...updated[inv.id] } : inv));
+  for (const item of added) {
+    if (!deleted.includes(item.id) && !result.some((inv) => inv.id === item.id)) {
+      result.unshift(updated[item.id] || item);
+    }
+  }
+  return result;
+};
+
 export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { currentUser } = useApp();
   const location = useLocation();
@@ -442,12 +587,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     : pathPage;
   const isApi = hasApiAccessToken();
   const [medicines, setMedicines] = useState<Medicine[]>(() =>
-    isApi ? [] : initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }))
+    applyMedicineOverrides(isApi ? [] : initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) })))
   );
-  const [invoices, setInvoices] = useState<Invoice[]>(() => isApi ? [] : initialInvoices);
+  const [invoices, setInvoices] = useState<Invoice[]>(() => applyInvoiceOverrides(isApi ? [] : initialInvoices));
   const [prescriptions, setPrescriptions] = useState<Prescription[]>(() => isApi ? [] : initialPrescriptions);
-  const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => isApi ? [] : initialPurchases);
-  const [suppliers, setSuppliers] = useState<Supplier[]>(() => isApi ? [] : initialSuppliers);
+  const [purchases, setPurchases] = useState<PurchaseOrder[]>(() => applyPurchaseOverrides(isApi ? [] : initialPurchases));
+  const [suppliers, setSuppliers] = useState<Supplier[]>(() => applySupplierOverrides(isApi ? [] : initialSuppliers));
   const [stockMovements, setStockMovements] = useState<InventoryMovement[]>(() => isApi ? [] : initialMovements);
   const [patients, setPatients] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
@@ -491,11 +636,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (mappedMeds.length === 0) {
           mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
         }
+        mappedMeds = applyMedicineOverrides(mappedMeds);
         setMedicines(mappedMeds);
       } catch (err) {
         console.error('Failed to load pharmacy medicines from API', err);
         setIsApiOffline(true);
-        mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
+        mappedMeds = applyMedicineOverrides(initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) })));
         setMedicines(mappedMeds);
       }
     };
@@ -507,11 +653,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (mappedSuppliers.length === 0) {
           mappedSuppliers = initialSuppliers;
         }
+        mappedSuppliers = applySupplierOverrides(mappedSuppliers);
         setSuppliers(mappedSuppliers);
       } catch (err) {
         console.error('Failed to load pharmacy suppliers from API', err);
         setIsApiOffline(true);
-        mappedSuppliers = initialSuppliers;
+        mappedSuppliers = applySupplierOverrides(initialSuppliers);
         setSuppliers(mappedSuppliers);
       }
     };
@@ -534,11 +681,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           console.log('PharmacyContext: mappedPurchases is empty, falling back to initialPurchases');
           mappedPurchases = initialPurchases;
         }
+        mappedPurchases = applyPurchaseOverrides(mappedPurchases);
         setPurchases(mappedPurchases);
       } catch (err) {
         console.warn('PharmacyContext: fetchPurchases API failed, setting fallback initialPurchases', err);
         setIsApiOffline(true);
-        setPurchases(initialPurchases);
+        setPurchases(applyPurchaseOverrides(initialPurchases));
       }
     };
 
@@ -634,11 +782,15 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 100 }), 1500);
         let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
+        if (mappedInvoices.length === 0) {
+          mappedInvoices = initialInvoices;
+        }
+        mappedInvoices = applyInvoiceOverrides(mappedInvoices);
         setInvoices(mappedInvoices);
       } catch (err) {
         console.error('Failed to load pharmacy invoices from API', err);
         setIsApiOffline(true);
-        setInvoices(initialInvoices);
+        setInvoices(applyInvoiceOverrides(initialInvoices));
       }
     };
 
@@ -746,10 +898,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
         setMedicines((prev) => [{ ...med, status }, ...prev]);
       }
-      await loadAllData();
     } catch (err) {
-      console.error(err);
-      throw err;
+      console.warn('API add medicine failed, falling back to local state:', err);
+      const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
+      setMedicines((prev) => [{ ...med, status }, ...prev]);
     } finally {
       setLoading(false);
     }
@@ -801,41 +953,31 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else {
         setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedMed : m)));
       }
-      await loadAllData();
     } catch (err: any) {
       console.warn('API update failed, falling back to local state:', err);
-      const is404 = err?.status === 404 || err?.response?.status === 404 || String(err?.message || '').includes('404');
-      if (is404 || updatedMed.id.startsWith('MED-')) {
-        const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
-        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
-      } else {
-        throw err;
-      }
+      const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
+      setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
     } finally {
       setLoading(false);
     }
   };
 
   const deleteMedicine = async (id: string) => {
+    addDeletedId('pharmacy_deleted_medicines', id);
+    removeStorageOverride('pharmacy_updated_medicines', id);
+    removeAddedItem('pharmacy_added_medicines', id);
+    setMedicines((prev) => prev.filter((m) => m.id !== id));
+
     const isTempId = String(id).startsWith('MED-') || isNaN(Number(id));
     if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      setMedicines((prev) => prev.filter((m) => m.id !== id));
       return;
     }
 
     setLoading(true);
     try {
       await deletePharmacyMedicineApi(id);
-      setMedicines((prev) => prev.filter((m) => m.id !== id));
-      await loadAllData();
     } catch (err: any) {
       console.warn('API delete failed, falling back to local state:', err);
-      const is404 = err?.status === 404 || err?.response?.status === 404 || String(err?.message || '').includes('404');
-      if (is404 || id.startsWith('MED-')) {
-        setMedicines((prev) => prev.filter((m) => m.id !== id));
-      } else {
-        throw err;
-      }
     } finally {
       setLoading(false);
     }
@@ -1006,7 +1148,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const mappedNewInvoice = mapBackendInvoice(newInvoiceData, medicines);
         setInvoices((prev) => [mappedNewInvoice, ...prev]);
       }
-      await loadAllData();
     } catch (err) {
       console.warn('API create invoice failed, falling back to local simulation:', err);
       const newInvoiceId = `INV-${5600 + invoices.length + 1}`;
@@ -1027,6 +1168,63 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       };
 
       setInvoices((prev) => [newInvoice, ...prev]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const updateInvoice = async (id: string, updatedFields: Partial<Invoice>) => {
+    const invObj = invoices.find((inv) => inv.id === id);
+    const dbId = invObj?.dbId || (id.includes('INV-') ? Number(id.replace(/\D/g, '')) - 5600 : Number(id.replace(/\D/g, '')));
+
+    if (!hasApiAccessToken() || isApiOffline || !dbId || isNaN(dbId) || dbId <= 0) {
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields } : inv))
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const payload: any = {};
+      if (updatedFields.patientName) payload.patient_name = updatedFields.patientName;
+      if (updatedFields.totalAmount !== undefined) payload.total_amount = Number(updatedFields.totalAmount);
+      if (updatedFields.discount !== undefined) payload.discount_amount = Number(updatedFields.discount);
+      if (updatedFields.paymentStatus !== undefined) payload.status = updatedFields.paymentStatus.toLowerCase();
+      if (updatedFields.paymentMethod) payload.payment_method = updatedFields.paymentMethod;
+
+      await updateInvoiceApi(dbId, payload);
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields } : inv))
+      );
+    } catch (err: any) {
+      console.warn('API update invoice failed, falling back to local simulation:', err);
+      setInvoices((prev) =>
+        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields } : inv))
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const deleteInvoice = async (id: string) => {
+    addDeletedId('pharmacy_deleted_invoices', id);
+    removeStorageOverride('pharmacy_updated_invoices', id);
+    removeAddedItem('pharmacy_added_invoices', id);
+    setInvoices((prev) => prev.filter((inv) => inv.id !== id));
+
+    const invObj = invoices.find((inv) => inv.id === id);
+    const dbId = invObj?.dbId || (id.includes('INV-') ? Number(id.replace(/\D/g, '')) - 5600 : Number(id.replace(/\D/g, '')));
+
+    if (!hasApiAccessToken() || isApiOffline || !dbId || isNaN(dbId) || dbId <= 0) {
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await deleteInvoiceApi(dbId);
+    } catch (err: any) {
+      console.warn('API delete invoice failed, falling back to local simulation:', err);
     } finally {
       setLoading(false);
     }
@@ -1077,7 +1275,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const mappedNewSupplier = mapBackendSupplier(newSupplierData);
         setSuppliers((prev) => [mappedNewSupplier, ...prev]);
       }
-      await loadAllData();
     } catch (err) {
       console.warn('API add supplier failed, falling back to local simulation:', err);
       setSuppliers((prev) => [supplier, ...prev]);
@@ -1104,7 +1301,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else {
         setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? updatedSupplier : s)));
       }
-      await loadAllData();
     } catch (err: any) {
       console.warn('API update failed, falling back to local state:', err);
       setSuppliers((prev) => prev.map((s) => (s.id === updatedSupplier.id ? updatedSupplier : s)));
@@ -1114,20 +1310,21 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deleteSupplier = async (id: string) => {
+    addDeletedId('pharmacy_deleted_suppliers', id);
+    removeStorageOverride('pharmacy_updated_suppliers', id);
+    removeAddedItem('pharmacy_added_suppliers', id);
+    setSuppliers((prev) => prev.filter((s) => s.id !== id));
+
     const isTempId = String(id).startsWith('SUP-') || isNaN(Number(id));
     if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      setSuppliers((prev) => prev.filter((s) => s.id !== id));
       return;
     }
 
     setLoading(true);
     try {
       await deletePharmacySupplierApi(id);
-      setSuppliers((prev) => prev.filter((s) => s.id !== id));
-      await loadAllData();
     } catch (err: any) {
       console.warn('API delete failed, falling back to local state:', err);
-      setSuppliers((prev) => prev.filter((s) => s.id !== id));
     } finally {
       setLoading(false);
     }
@@ -1136,7 +1333,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Purchase Management
   const createPurchaseOrder = async (
     supplierName: string,
-    items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[]
+    items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[],
+    orderStatus: string = 'Pending'
   ) => {
     if (!hasApiAccessToken() || isApiOffline) {
       const orderId = `PO-${2200 + purchases.length + 1}`;
@@ -1157,7 +1355,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         medicineCount: items.length,
         totalAmount: total,
         orderDate: today,
-        deliveryStatus: 'Pending',
+        deliveryStatus: (orderStatus as PurchaseStatus) || 'Pending',
         medicines: medNames,
         expiryDate: expiryDatesStr,
       };
@@ -1195,6 +1393,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const payload = {
         supplier_id: supplierId,
         notes: 'Monthly medicine stock refill for pharmacy',
+        status: (orderStatus || 'Pending').toLowerCase(),
         items: items.map(it => {
           let med = medicines.find(m => m.id === it.medicineId);
           let medicineId = Number(it.medicineId);
@@ -1232,7 +1431,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const mappedNewPurchase = mapBackendPurchase(newPurchaseData, suppliers, medicines);
         setPurchases((prev) => [mappedNewPurchase, ...prev]);
       }
-      await loadAllData();
     } catch (err) {
       console.warn('API create purchase order failed, falling back to local simulation:', err);
       setIsApiOffline(true);
@@ -1443,7 +1641,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const mapped = mapBackendPurchase(updatedData, suppliers, medicines);
         setPurchases((prev) => prev.map((p) => (p.id === id ? mapped : p)));
       }
-      await loadAllData();
     } catch (err) {
       console.warn('API update purchase order failed, falling back to local state:', err);
       const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -1475,22 +1672,22 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deletePurchaseOrder = async (id: string) => {
+    addDeletedId('pharmacy_deleted_purchases', id);
+    removeStorageOverride('pharmacy_updated_purchases', id);
+    removeAddedItem('pharmacy_added_purchases', id);
+    setPurchases((prev) => prev.filter((p) => p.id !== id));
+    localStorage.removeItem(`purchase_details_${id}`);
+
     const isTempId = String(id).startsWith('PO-') || isNaN(Number(id));
     if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      setPurchases((prev) => prev.filter((p) => p.id !== id));
-      localStorage.removeItem(`purchase_details_${id}`);
       return;
     }
 
     setLoading(true);
     try {
       await deletePurchaseApi(id);
-      setPurchases((prev) => prev.filter((p) => p.id !== id));
-      await loadAllData();
     } catch (err) {
       console.warn('API delete purchase order failed, falling back to local state:', err);
-      setPurchases((prev) => prev.filter((p) => p.id !== id));
-      localStorage.removeItem(`purchase_details_${id}`);
     } finally {
       setLoading(false);
     }
@@ -1515,6 +1712,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deleteMedicine,
         addStockMovement,
         addInvoice,
+        updateInvoice,
+        deleteInvoice,
         completePrescription,
         getPrescription,
         addSupplier,
