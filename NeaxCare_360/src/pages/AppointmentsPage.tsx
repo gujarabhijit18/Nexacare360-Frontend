@@ -23,6 +23,8 @@ import { Pagination } from '@/components/ui/Pagination';
 import { BookAppointmentModal } from '@/components/appointments/BookAppointmentModal';
 import { ToastStack } from '@/components/ui/ToastStack';
 import { useToast } from '@/hooks/useToast';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import {
   listAppointmentsApi,
   createAppointmentApi,
@@ -111,7 +113,6 @@ export const AppointmentsPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
   const [selectedDateForPopup, setSelectedDateForPopup] = useState<Date | null>(null);
   const [selectedApptDetails, setSelectedApptDetails] = useState<Appointment | null>(null);
-  const [checkedInApptIds, setCheckedInApptIds] = useState<Set<string>>(new Set());
 
   // Form State for Booking
   const [selectedPatientId, setSelectedPatientId] = useState('');
@@ -528,7 +529,7 @@ export const AppointmentsPage: React.FC = () => {
         let s = 0, c = 0, cn = 0;
         for (const item of items) {
           const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
-          if (apiStatus === 'completed' || apiStatus === 'confirmed' || apiStatus === 'in-progress' || apiStatus === 'in_progress') {
+          if (apiStatus === 'completed' || apiStatus === 'confirmed') {
             c++;
           } else if (apiStatus === 'cancelled') {
             cn++;
@@ -653,22 +654,15 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
-  const handleCheckIn = (apptId: string) => {
-    if (!selectedApptDetails) return;
-    setCheckedInApptIds((prev) => new Set(prev).add(apptId));
-    setSelectedApptDetails({
-      ...selectedApptDetails,
-      status: 'In-Progress',
-    });
-    showStatus('Patient checked in successfully.', 'success');
-  };
-
-  const handleConfirm = async (apptId: string) => {
+  const handleCompleteVisit = async (apptId: string) => {
     try {
       setLoading(true);
       const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
       if (res?.success) {
-        showStatus('Appointment visit completed successfully!', 'success');
+        showStatus('Appointment marked as completed.', 'success');
+        setAppointmentsList((prev) =>
+          prev.map((appt) => (appt.id === apptId ? { ...appt, status: 'Completed' } : appt))
+        );
         if (selectedApptDetails && selectedApptDetails.id === apptId) {
           setSelectedApptDetails({
             ...selectedApptDetails,
@@ -679,10 +673,10 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to confirm appointment.', 'error');
+        showStatus(res?.message || 'Failed to complete appointment.', 'error');
       }
     } catch (err: any) {
-      showStatus(err?.message || 'Failed to confirm appointment.', 'error');
+      showStatus(err?.message || 'Failed to complete appointment.', 'error');
     } finally {
       setLoading(false);
     }
@@ -1237,7 +1231,7 @@ export const AppointmentsPage: React.FC = () => {
             <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
             <input
               type="text"
-              placeholder="Search patient, physician, code..."
+              placeholder="Search patient, physician..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
@@ -1620,8 +1614,7 @@ export const AppointmentsPage: React.FC = () => {
                               <div className="flex items-center justify-between mt-1 pt-1 border-t border-black/[0.03]">
                                 <span className="text-[7.5px] uppercase tracking-wider font-semibold text-slate-500 truncate">{appt.doctorName}</span>
                                 <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${appt.status === 'Completed' ? 'bg-emerald-500' :
-                                  appt.status === 'In-Progress' ? 'bg-amber-500 animate-pulse' :
-                                    appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
+                                  appt.status === 'Cancelled' ? 'bg-rose-500' : 'bg-indigo-500'
                                   }`} />
                               </div>
                             </div>
@@ -1779,9 +1772,8 @@ export const AppointmentsPage: React.FC = () => {
                       <td className="py-4 px-4">
                         <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
                           ${appt.status === 'Completed' ? 'bg-emerald-50/10 border-emerald-50/20 text-emerald-600' :
-                            appt.status === 'In-Progress' ? 'bg-amber-50/10 border-amber-50/20 text-amber-600 animate-pulse font-extrabold' :
-                              appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
-                                'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
+                            appt.status === 'Cancelled' ? 'bg-rose-50/10 border-rose-50/20 text-rose-600' :
+                              'bg-indigo-50/10 border-indigo-50/20 text-indigo-600'}`}>
                           {appt.status}
                         </span>
                       </td>
@@ -1862,13 +1854,17 @@ export const AppointmentsPage: React.FC = () => {
 
                   if (sortedAppts.length === 0) {
                     return (
-                      <div className="flex flex-col items-center justify-center py-10 px-4 text-center">
+                      <ResponsiveLayout
+                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex flex-col items-center justify-center py-10 px-4 text-center"
+                        fullWidth
+                        padding="none"
+                      >
                         <div className="h-12 w-12 rounded-full bg-slate-50 border border-slate-150 flex items-center justify-center text-slate-400 mb-3">
                           <Calendar size={20} />
                         </div>
                         <p className="text-xs font-bold text-slate-700">No Appointments Available</p>
                         <p className="text-[10px] text-slate-400 mt-1">There are no slots booked for this day.</p>
-                      </div>
+                      </ResponsiveLayout>
                     );
                   }
 
@@ -1887,9 +1883,8 @@ export const AppointmentsPage: React.FC = () => {
                             {appt.time}
                           </span>
                           <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${appt.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                            appt.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 font-bold' :
-                              appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                                'bg-indigo-50 border-indigo-100 text-indigo-600'
+                            appt.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                              'bg-indigo-50 border-indigo-100 text-indigo-600'
                             }`}>
                             {appt.status}
                           </span>
@@ -1958,9 +1953,8 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-[8.5px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border ${selectedApptDetails.status === 'Completed' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                    selectedApptDetails.status === 'In-Progress' ? 'bg-amber-50 border-amber-100 text-amber-600 animate-pulse' :
-                      selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
-                        'bg-indigo-50 border-indigo-100 text-indigo-600'
+                    selectedApptDetails.status === 'Cancelled' ? 'bg-rose-50 border-rose-100 text-rose-600' :
+                      'bg-indigo-50 border-indigo-100 text-indigo-600'
                     }`}>
                     {selectedApptDetails.status}
                   </span>
@@ -1973,86 +1967,68 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Visit Type</span>
-                  <span className="font-bold text-slate-800">{selectedApptDetails.type}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Physician</span>
-                  <span className="font-bold text-slate-800">{selectedApptDetails.doctorName}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Date</span>
-                  <span className="font-bold text-slate-800">
-                    {selectedApptDetails.date
-                      ? (() => {
-                          const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
-                          return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
-                            weekday: 'short',
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          });
-                        })()
-                      : 'N/A'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Timing</span>
-                  <span className="font-bold font-mono text-slate-800">{selectedApptDetails.time}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Room</span>
-                  <span className="font-bold font-mono text-slate-800">{selectedApptDetails.room}</span>
-                </div>
-              </div>
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField label="Visit Type" value={selectedApptDetails.type} />
+                  <DetailViewField label="Physician" value={selectedApptDetails.doctorName} />
+                  <DetailViewField
+                    label="Date"
+                    value={
+                      selectedApptDetails.date
+                        ? (() => {
+                            const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
+                            return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            });
+                          })()
+                        : 'N/A'
+                    }
+                  />
+                  <DetailViewField label="Timing" value={selectedApptDetails.time} variant="mono" />
+                  <DetailViewField label="Room" value={selectedApptDetails.room} variant="mono" />
+                  <DetailViewField
+                    label="Status"
+                    value={selectedApptDetails.status}
+                    variant="badge"
+                    badgeActive={selectedApptDetails.status === 'Completed'}
+                  />
+                </DetailViewGrid>
 
-              {/* Treatment Stage Progress Timeline */}
+              {/* Appointment Status */}
               <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-3">
                 <span className="text-[8px] uppercase tracking-wider font-bold text-slate-400 block">
-                  Clinical Visit Workflow
+                  Appointment Status
                 </span>
                 <div className="flex items-center justify-between relative mt-2 px-2">
-                  <div className="absolute top-[14px] left-[12%] right-[12%] h-[2px] bg-slate-200 z-0" />
+                  <div className="absolute top-[14px] left-[20%] right-[20%] h-[2px] bg-slate-200 z-0" />
                   <div
-                    className="absolute top-[14px] left-[12%] h-[2px] bg-indigo-600 transition-all duration-305 z-0"
+                    className="absolute top-[14px] left-[20%] h-[2px] bg-indigo-600 transition-all duration-300 z-0"
                     style={{
-                      width: selectedApptDetails.status === 'Completed' ? '76%' : selectedApptDetails.status === 'In-Progress' ? '38%' : '0%'
+                      width: selectedApptDetails.status === 'Completed' ? '60%' : '0%'
                     }}
                   />
 
-                  {/* Scheduled Step */}
                   <div className="flex flex-col items-center z-10">
                     <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Scheduled'
                       ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
-                      : 'bg-white border-slate-200 text-slate-500'
+                      : selectedApptDetails.status === 'Completed'
+                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                        : 'bg-white border-slate-200 text-slate-500'
                       }`}>
                       1
                     </div>
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Scheduled</span>
                   </div>
 
-                  {/* Checked In Step */}
-                  <div className="flex flex-col items-center z-10">
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-all ${selectedApptDetails.status === 'In-Progress'
-                      ? 'bg-amber-500 border-amber-500 text-white shadow-sm ring-2 ring-amber-100 animate-pulse'
-                      : selectedApptDetails.status === 'Completed'
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
-                        : 'bg-white border-slate-200 text-slate-500'
-                      }`}>
-                      2
-                    </div>
-                    <span className="text-[8px] font-bold mt-1 text-slate-500">Checked In</span>
-                  </div>
-
-                  {/* Completed Step */}
                   <div className="flex flex-col items-center z-10">
                     <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Completed'
                       ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
                       : 'bg-white border-slate-200 text-slate-500'
                       }`}>
-                      3
+                      {selectedApptDetails.status === 'Completed' ? <Check size={12} /> : '2'}
                     </div>
                     <span className="text-[8px] font-bold mt-1 text-slate-500">Completed</span>
                   </div>
@@ -2105,30 +2081,27 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               )}
 
+              </DetailViewBody>
+
               <div className="grid grid-cols-2 gap-2 pt-1">
                 {canConfirmVisit &&
                   selectedApptDetails.status === 'Scheduled' &&
-                  selectedApptDetails.date <= formatDateString(new Date()) &&
-                  !checkedInApptIds.has(selectedApptDetails.id) && (
+                  selectedApptDetails.date <= formatDateString(new Date()) && (
                     <button
-                      onClick={() => handleCheckIn(selectedApptDetails.id)}
-                      className="col-span-2 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      onClick={() => handleCompleteVisit(selectedApptDetails.id)}
+                      disabled={loading}
+                      className="col-span-2 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-[10px] cursor-pointer transition-colors"
                     >
-                      Check In
+                      {loading ? 'Completing...' : 'Mark Completed'}
                     </button>
                   )}
 
-                {canConfirmVisit &&
-                  selectedApptDetails.date <= formatDateString(new Date()) &&
-                  (selectedApptDetails.status === 'In-Progress' ||
-                    checkedInApptIds.has(selectedApptDetails.id)) && (
-                    <button
-                      onClick={() => handleConfirm(selectedApptDetails.id)}
-                      className="col-span-2 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] cursor-pointer transition-colors"
-                    >
-                      Confirm Visit
-                    </button>
-                  )}
+                {selectedApptDetails.status === 'Completed' && (
+                  <div className="col-span-2 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px] text-center flex items-center justify-center gap-1.5">
+                    <Check size={12} />
+                    Visit Completed
+                  </div>
+                )}
 
                 {selectedApptDetails.status !== 'Cancelled' && selectedApptDetails.status !== 'Completed' && (
                   <>
@@ -2803,7 +2776,6 @@ export const AppointmentsPage: React.FC = () => {
                     <option value="scheduled">Scheduled</option>
                     <option value="completed">Completed</option>
                     <option value="cancelled">Cancelled</option>
-                    <option value="in-progress">In-Progress</option>
                   </select>
                 </div>
 

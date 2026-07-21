@@ -8,10 +8,11 @@ import {
     SheetBody,
     SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
     ClipboardList,
     Search,
-    Eye,
     Check,
     AlertCircle,
     TrendingUp,
@@ -59,7 +60,7 @@ interface AuditLogEntry {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
+    new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(
         isNaN(amount) ? 0 : amount
     );
 
@@ -550,14 +551,11 @@ export const TransactionHistoryPage: React.FC = () => {
                                         </span>
                                     </td>
                                     <td className="py-3 px-3 text-right flex justify-end gap-2">
-                                        <button
-                                            id={`txn-detail-btn-${entry.id}`}
+                                        <ViewActionButton
                                             onClick={() => handleViewDetail(entry)}
-                                            className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
                                             title="View Detail"
-                                        >
-                                            <Eye size={13} />
-                                        </button>
+                                            size={13}
+                                        />
                                         {entry.eventType === 'Payment Received' && entry.sourceId && (
                                             <button
                                                 id={`txn-delete-btn-${entry.id}`}
@@ -608,47 +606,26 @@ export const TransactionHistoryPage: React.FC = () => {
                     </SheetHeader>
                     <SheetBody className="flex flex-col gap-5">
                         {selectedEntry && (
-                            <>
-                                {/* Amount block */}
-                                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2 mb-5">
-                                    <span className="text-[10px] uppercase font-bold text-slate-400">Amount</span>
-                                    <p className="text-2xl font-bold font-mono text-slate-900">
-                                        {formatCurrency(selectedEntry.amount)}
-                                    </p>
-                                    <div className="flex items-center justify-center gap-2">
-                                        <span
-                                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[9px] font-bold border uppercase tracking-wider ${EVENT_COLORS[selectedEntry.eventType]}`}
-                                        >
-                                            {EVENT_ICONS[selectedEntry.eventType]}
-                                            {selectedEntry.eventType}
-                                        </span>
-                                        <span
-                                            className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${STATUS_COLORS[selectedEntry.status]}`}
-                                        >
-                                            {selectedEntry.status}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                {/* Detail rows */}
-                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white mb-5">
-                                    {[
-                                        { label: 'Audit ID', value: selectedEntry.id },
-                                        { label: 'Reference', value: selectedEntry.reference },
-                                        { label: 'Related To', value: selectedEntry.relatedTo || '—' },
-                                        { label: 'Date', value: formatDate(selectedEntry.date) },
-                                        { label: 'Actor', value: selectedEntry.actor },
-                                    ].map((row) => (
-                                        <div key={row.label} className="flex justify-between">
-                                            <span className="text-xs font-bold text-slate-400">{row.label}</span>
-                                            <span className="text-xs font-mono font-medium text-slate-900">{row.value}</span>
-                                        </div>
-                                    ))}
-                                </div>
+                            <DetailViewBody showClose={false}>
+                                <DetailViewGrid>
+                                    <DetailViewField label="Amount" value={formatCurrency(selectedEntry.amount)} variant="highlight" fullWidth />
+                                    <DetailViewField label="Event Type" value={selectedEntry.eventType} />
+                                    <DetailViewField
+                                        label="Status"
+                                        value={selectedEntry.status}
+                                        variant="badge"
+                                        badgeActive={selectedEntry.status === 'Completed' || selectedEntry.status === 'Approved'}
+                                    />
+                                    <DetailViewField label="Audit ID" value={selectedEntry.id} variant="highlight" />
+                                    <DetailViewField label="Reference" value={selectedEntry.reference} variant="highlight" />
+                                    <DetailViewField label="Related To" value={selectedEntry.relatedTo} />
+                                    <DetailViewField label="Date" value={formatDate(selectedEntry.date)} variant="mono" />
+                                    <DetailViewField label="Actor" value={selectedEntry.actor} fullWidth />
+                                </DetailViewGrid>
 
                                 {/* Description */}
-                                <div className="space-y-1 mb-5">
-                                    <span className="text-xs font-bold text-slate-400">Description</span>
+                                <div className="space-y-1">
+                                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
                                     <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
                                         {selectedEntry.description}
                                     </p>
@@ -657,7 +634,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                 {/* Meta */}
                                 {selectedEntry.meta && (
                                     <div className="space-y-1">
-                                        <span className="text-xs font-bold text-slate-400">Additional Info</span>
+                                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Additional Info</span>
                                         <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
                                             {selectedEntry.meta}
                                         </p>
@@ -682,7 +659,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                         </button>
                                     </div>
                                 )}
-                            </>
+                            </DetailViewBody>
                         )}
                     </SheetBody>
                 </SheetContent>

@@ -1,4 +1,5 @@
-import { Eye, Edit2, Trash2 } from 'lucide-react';
+import { Edit2, Trash2 } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import type { PurchaseOrder } from '../types';
 import { StatusBadge } from './StatusBadge';
 
@@ -32,14 +33,7 @@ export function PurchaseCard({ purchase, onView, onEdit, onDelete }: PurchaseCar
 
       <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-white/5">
         {onView && (
-          <button
-            type="button"
-            onClick={onView}
-            className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 hover:bg-indigo-500/20"
-            title="View Details"
-          >
-            <Eye size={12} />
-          </button>
+          <ViewActionButton onClick={onView} title="View Details" size={12} />
         )}
         {onEdit && (
           <button

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
@@ -20,6 +21,7 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -741,13 +743,11 @@ export function StaffManagementPage() {
                       </td>
                       <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end gap-1.5">
-                          <button
+                          <ViewActionButton
                             onClick={() => handleSelectStaff(staff)}
-                            className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-slate-50 rounded-lg transition"
                             title="View Details"
-                          >
-                            <User size={14} />
-                          </button>
+                            size={14}
+                          />
                           {isAdmin && (
                             <>
                               <button
@@ -902,7 +902,7 @@ export function StaffManagementPage() {
 
           <SheetBody>
             {selectedStaff && (
-              <div className="flex flex-col gap-6 text-slate-800">
+              <DetailViewBody showClose={false}>
                 {/* Bio Details */}
                 <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <div className="h-16 w-16 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 text-white flex items-center justify-center font-bold text-lg border border-slate-200 shadow-xs">
@@ -921,57 +921,19 @@ export function StaffManagementPage() {
                   </div>
                 </div>
 
-                {/* Department Assignment */}
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Assignments</h4>
-                  <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl">
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500">Department:</span>
-                      <span className="font-semibold text-slate-800">
-                        {departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500">Department ID:</span>
-                      <span className="font-mono font-bold text-emerald-600">{selectedStaff.department_id}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="text-slate-500">Role:</span>
-                      <span className="font-semibold text-slate-800">{ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Contact Info */}
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Contact Records</h4>
-                  <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
-                    <p className="flex items-center gap-2.5">
-                      <Phone size={13} className="text-slate-400" />
-                      <span className="font-semibold">{stripCountryCode(selectedStaff.phone) || '—'}</span>
-                    </p>
-                    <p className="flex items-center gap-2.5">
-                      <Mail size={13} className="text-slate-400" />
-                      <span className="font-semibold truncate">{selectedStaff.email}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* System Audit */}
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Metadata</h4>
-                  <div className="space-y-2 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs text-slate-600">
-                    <p className="flex justify-between">
-                      <span>Registered On:</span>
-                      <span>{new Date(selectedStaff.created_at).toLocaleString()}</span>
-                    </p>
-                    <p className="flex justify-between">
-                      <span>Last Updated:</span>
-                      <span>{new Date(selectedStaff.updated_at).toLocaleString()}</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Department"
+                    value={departments.find((d) => d.department_id === selectedStaff.department_id)?.department_name || 'None Assigned'}
+                  />
+                  <DetailViewField label="Department ID" value={selectedStaff.department_id} variant="highlight" />
+                  <DetailViewField label="Role" value={ROLE_DISPLAY_NAMES[selectedStaff.role_name] || selectedStaff.role_name} />
+                  <DetailViewField label="Phone" value={stripCountryCode(selectedStaff.phone)} variant="mono" />
+                  <DetailViewField label="Email" value={selectedStaff.email} fullWidth />
+                  <DetailViewField label="Registered On" value={formatDetailDate(selectedStaff.created_at)} variant="mono" />
+                  <DetailViewField label="Last Updated" value={formatDetailDate(selectedStaff.updated_at)} variant="mono" fullWidth />
+                </DetailViewGrid>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>

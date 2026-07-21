@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, ShieldCheck, XCircle, Printer, Download, Eye, FileText, Check, ShieldAlert, FileSignature, Edit } from 'lucide-react';
+import { Search, ShieldCheck, XCircle, Printer, Download, FileText, Check, ShieldAlert, FileSignature, Edit } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +8,11 @@ import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import { hasApiAccessToken } from '@/api/api';
 
 export function LabReportApprovalPage() {
@@ -247,13 +253,12 @@ export function LabReportApprovalPage() {
                       </Button>
                     ) : (
                       <>
-                        <button
+                        <ViewActionButton
                           onClick={() => handleOpenReview(row)}
-                          className="p-1 hover:bg-white/10 rounded-lg text-slate-300"
                           title="View Details"
-                        >
-                          <Eye size={12} />
-                        </button>
+                          size={12}
+                          variant="dark"
+                        />
                         <button
                           onClick={() => handlePrint(row)}
                           className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
@@ -289,59 +294,59 @@ export function LabReportApprovalPage() {
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
-          <SheetBody className="text-xs">
-            {selectedReport && (<>
-              <div className="space-y-4">
-                {/* Clinical Header */}
-                <div className="p-3 bg-white/5 border border-white/5 rounded-xl space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-[10px] text-cyan-400 font-extrabold uppercase">REPORT ID: {selectedReport.id}</span>
-                    <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${
-                      selectedReport.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500' :
-                      selectedReport.status === 'Rejected' ? 'bg-rose-500/10 text-rose-500' :
-                      'bg-amber-500/10 text-amber-500'
-                    }`}>
-                      {selectedReport.status}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-300">
-                    <div><span className="font-bold text-slate-400">Patient:</span> {selectedReport.patientName} ({selectedReport.patientAge} Y / {selectedReport.patientGender})</div>
-                    <div><span className="font-bold text-slate-400">Contact:</span> {selectedReport.patientContact || '—'}</div>
-                    <div><span className="font-bold text-slate-400">Referred Doctor:</span> {selectedReport.doctorName}</div>
-                    <div><span className="font-bold text-slate-400">Diagnostic:</span> {selectedReport.testName}</div>
-                  </div>
-                </div>
+          <SheetBody>
+            {selectedReport && (
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField label="Report ID" value={selectedReport.id} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={selectedReport.status}
+                    variant="badge"
+                    badgeActive={selectedReport.status === 'Approved'}
+                  />
+                  <DetailViewField
+                    label="Patient"
+                    value={`${selectedReport.patientName} (${selectedReport.patientAge} Y / ${selectedReport.patientGender})`}
+                    fullWidth
+                  />
+                  <DetailViewField label="Contact" value={selectedReport.patientContact} />
+                  <DetailViewField label="Referred Doctor" value={selectedReport.doctorName} />
+                  <DetailViewField label="Diagnostic" value={selectedReport.testName} />
+                </DetailViewGrid>
 
-                {/* Test Results Detail */}
                 <div className="space-y-1">
-                  <label className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Diagnostic Result Summary</label>
-                  <div className="p-3 bg-white/5 border border-white/10 rounded-xl font-mono text-[11px] text-white whitespace-pre-wrap leading-relaxed">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Diagnostic Result Summary
+                  </span>
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed">
                     {selectedReport.resultSummary}
                   </div>
                 </div>
 
-                {/* Signee/Reviewer selection has been removed per requirements */}
-
-                {/* History timeline */}
                 {selectedReport.approvalHistory && (
-                  <div className="space-y-2 pt-2">
-                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Verification History / Audit Log</p>
+                  <div className="space-y-2">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Verification History / Audit Log
+                    </p>
                     <div className="space-y-2">
                       {selectedReport.approvalHistory.map((h: any, idx: number) => (
-                        <div key={idx} className="flex gap-2.5 items-start pl-2 border-l-2 border-slate-700">
-                          <div className="h-1.5 w-1.5 rounded-full bg-cyan-400 mt-1 shrink-0" />
+                        <div key={idx} className="flex gap-2.5 items-start pl-2 border-l-2 border-slate-200">
+                          <div className="h-1.5 w-1.5 rounded-full bg-cyan-500 mt-1 shrink-0" />
                           <div>
-                            <p className="text-slate-300 font-semibold">{h.status} by {h.actionBy}</p>
-                            <p className="text-[9px] text-slate-500">{h.actionDate}</p>
-                            {h.remarks && <p className="text-[9px] text-amber-300 italic mt-0.5">Remarks: {h.remarks}</p>}
+                            <p className="text-slate-800 font-semibold text-xs">{h.status} by {h.actionBy}</p>
+                            <p className="text-[10px] text-slate-500">{h.actionDate}</p>
+                            {h.remarks && (
+                              <p className="text-[10px] text-amber-700 italic mt-0.5">Remarks: {h.remarks}</p>
+                            )}
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
                 )}
-              </div>
-            </>)}
+              </DetailViewBody>
+            )}
           </SheetBody>
 
           {selectedReport && (

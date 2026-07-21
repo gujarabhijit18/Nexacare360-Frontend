@@ -1,5 +1,5 @@
-import { Eye } from 'lucide-react';
 import type { Supplier } from '../types';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 
 interface SupplierCardProps {
   supplier: Supplier;
@@ -35,14 +35,9 @@ export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: Sup
         <p className="text-xs text-indigo-300">{supplier.email}</p>
       </div>
       {onView && (
-        <button
-          type="button"
-          onClick={onView}
-          className="mt-2 w-full flex items-center justify-center gap-1.5 py-1.5 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 text-xs font-semibold hover:bg-indigo-500/20 transition-all cursor-pointer"
-        >
-          <Eye size={12} />
-          View Details
-        </button>
+        <div className="mt-2 flex justify-end">
+          <ViewActionButton onClick={onView} title="View Details" />
+        </div>
       )}
     </div>
   );

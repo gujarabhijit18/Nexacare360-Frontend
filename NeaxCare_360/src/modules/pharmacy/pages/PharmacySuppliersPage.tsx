@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X, Eye } from 'lucide-react';
+import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage, getPharmacySupplierByIdApi } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard } from '../components';
 import { pharmacySuppliers } from '../data';
 import type { Supplier, SupplierStatus } from '../types';
 import { usePharmacy } from '../context/PharmacyContext';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 
 const emptySupplier: Supplier = {
   id: '',
@@ -351,19 +353,11 @@ export function PharmacySuppliersPage() {
               header: 'Actions',
               render: (row) => (
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={fetchingSupplierId === row.id}
+                  <ViewActionButton
                     onClick={() => handleViewSupplier(row.id)}
-                    className="p-1 rounded bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                     title="View Supplier Details"
-                  >
-                    {fetchingSupplierId === row.id ? (
-                      <Loader2 size={12} className="animate-spin" />
-                    ) : (
-                      <Eye size={12} />
-                    )}
-                  </button>
+                    loading={fetchingSupplierId === row.id}
+                  />
                   <button
                     type="button"
                     onClick={() => {
@@ -489,53 +483,22 @@ export function PharmacySuppliersPage() {
               </button>
             </div>
             
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Supplier Name</p>
-                  <p className="text-slate-200 font-semibold">{viewingSupplier.name}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Contact Person</p>
-                  <p className="text-slate-200 font-semibold">{viewingSupplier.contactPerson}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Contact Phone</p>
-                  <p className="text-slate-200 font-semibold">{viewingSupplier.contact}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Email</p>
-                  <p className="text-indigo-300 font-semibold break-all">{viewingSupplier.email}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">GST Number</p>
-                  <p className="text-slate-200 font-mono font-semibold">{viewingSupplier.gstNumber}</p>
-                </div>
-
-              </div>
-              
-              <div className="border-t border-white/5 pt-3">
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Address</p>
-                <p className="text-slate-350 leading-relaxed bg-white/5 p-2 rounded-lg border border-white/5">{viewingSupplier.address}</p>
-              </div>
-
-              <div>
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mb-1">Status</p>
-                <span className={`inline-flex px-2.5 py-0.5 rounded text-[10px] font-bold ${viewingSupplier.status === 'Active' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-slate-500/20 text-slate-300 border border-white/10'}`}>
-                  {viewingSupplier.status}
-                </span>
-              </div>
-            </div>
-            
-            <div className="flex justify-end mt-5 pt-3 border-t border-white/5">
-              <button
-                type="button"
-                onClick={() => setViewingSupplier(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
+            <DetailViewBody onClose={() => setViewingSupplier(null)}>
+              <DetailViewGrid>
+                <DetailViewField label="Supplier Name" value={viewingSupplier.name} fullWidth />
+                <DetailViewField label="Contact Person" value={viewingSupplier.contactPerson} />
+                <DetailViewField label="Contact Phone" value={viewingSupplier.contact} />
+                <DetailViewField label="Email" value={viewingSupplier.email} />
+                <DetailViewField label="GST Number" value={viewingSupplier.gstNumber} variant="highlight" />
+                <DetailViewField label="Address" value={viewingSupplier.address} fullWidth />
+                <DetailViewField
+                  label="Status"
+                  value={viewingSupplier.status}
+                  variant="badge"
+                  badgeActive={viewingSupplier.status === 'Active'}
+                />
+              </DetailViewGrid>
+            </DetailViewBody>
           </div>
         </>
       )}

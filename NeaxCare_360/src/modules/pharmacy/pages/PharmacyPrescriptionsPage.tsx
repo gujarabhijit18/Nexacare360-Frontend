@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Eye, X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyPrescriptionsPage() {
   const { medicines, prescriptions, patients } = usePharmacy();
@@ -104,14 +106,19 @@ export function PharmacyPrescriptionsPage() {
             key: 'actions',
             header: 'Actions',
             render: (row) => (
-              <button
-                type="button"
+              <ViewActionButton
                 onClick={() => setSelected(row)}
+<<<<<<< HEAD
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-95 cursor-pointer"
               >
                 <Eye size={13} />
                 Details
               </button>
+=======
+                title="View Details"
+                size={12}
+              />
+>>>>>>> 9cfc62392314e03b91cd7fa44a19604f9efbe982
             ),
           },
         ]}
@@ -141,7 +148,11 @@ export function PharmacyPrescriptionsPage() {
                   {selected.medicines.map((medicineName) => {
                     const validation = getMedicineValidation(medicineName);
                     return (
-                      <div key={medicineName} className="flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5">
+                      <ResponsiveLayout
+                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center bg-black/30 p-2.5 rounded-lg border border-white/5"
+                        fullWidth
+                        padding="none"
+                      >
                         <div className="flex items-center gap-2">
                           {validation.valid ? (
                             <CheckCircle size={14} className="text-emerald-500 shrink-0" />
@@ -153,7 +164,7 @@ export function PharmacyPrescriptionsPage() {
                         <span className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold ${validation.color}`}>
                           {validation.text}
                         </span>
-                      </div>
+                      </ResponsiveLayout>
                     );
                   })}
                 </div>

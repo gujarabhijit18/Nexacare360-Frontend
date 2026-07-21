@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Search, BarChart3, Calendar, Clock, AlertTriangle, CheckCircle, TrendingUp, Info } from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useLab } from '../context/LabContext';
 import { hasApiAccessToken } from '@/api/api';
 import {
@@ -84,7 +85,11 @@ export function LabAnalyticsPage() {
   ];
 
   return (
-    <div className="space-y-6 text-slate-100">
+    <ResponsiveLayout
+      className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-slate-100"
+      fullWidth
+      padding="none"
+    >
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Reports & Analytics</h1>
@@ -273,6 +278,6 @@ export function LabAnalyticsPage() {
           </table>
         </div>
       </GlassCard>
-    </div>
+    </ResponsiveLayout>
   );
 }

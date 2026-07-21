@@ -4,7 +4,6 @@ import {
     ShieldCheck,
     Plus,
     Search,
-    Eye,
     X,
     FileCheck,
     Check,
@@ -22,8 +21,11 @@ import {
     SheetBody,
     SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface InsuranceClaim {
     id: string;
@@ -190,7 +192,11 @@ export const InsurancePage: React.FC = () => {
     };
 
     return (
-        <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
+        <ResponsiveLayout
+          className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
+          fullWidth
+          padding="none"
+        >
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
                 <PageHeader
                     title="Insurance Management"
@@ -307,16 +313,14 @@ export const InsurancePage: React.FC = () => {
                                             </td>
                                             <td className="py-3 px-3 text-right">
                                                 <div className="flex justify-end gap-1.5">
-                                                    <button
+                                                    <ViewActionButton
                                                         onClick={() => {
                                                             setSelectedClaim(claim);
                                                             triggerToast('Viewing claim details', 'success');
                                                         }}
-                                                        className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex"
                                                         title="View Details"
-                                                    >
-                                                        <Eye size={13} />
-                                                    </button>
+                                                        size={13}
+                                                    />
                                                     {claim.status === 'Pending' && (
                                                         <>
                                                             <button
@@ -426,50 +430,29 @@ export const InsurancePage: React.FC = () => {
                     </SheetHeader>
                     <SheetBody>
                         {selectedClaim && (
-                            <div className="space-y-6">
-                                {/* Header Card */}
+                            <DetailViewBody showClose={false}>
                                 <div className="p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-slate-100 border border-slate-200 shadow-sm relative overflow-hidden">
                                     <div className="absolute -right-4 -top-4 opacity-10 text-slate-900">
                                         <ShieldCheck size={100} />
                                     </div>
-                                    <div className="relative z-10 space-y-4">
-                                        <div className="flex justify-between items-start">
-                                            <div>
-                                                <span className="text-[10px] uppercase font-bold text-slate-400">Patient</span>
-                                                <p className="font-bold text-slate-900 text-base">{selectedClaim.patientName}</p>
-                                            </div>
-                                            <span className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${selectedClaim.status === 'Approved' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                    selectedClaim.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                        'bg-rose-50 text-rose-600 border-rose-200'
-                                                }`}>
-                                                {selectedClaim.status}
-                                            </span>
-                                        </div>
-                                        <div className="grid grid-cols-2 gap-4">
-                                            <div>
-                                                <span className="text-[10px] uppercase font-bold text-slate-400">Original Claim Amnt</span>
-                                                <p className="font-mono font-bold text-indigo-700">{formatCurrency(selectedClaim.amount)}</p>
-                                            </div>
-                                            <div>
-                                                <span className="text-[10px] uppercase font-bold text-slate-400">Filing Date</span>
-                                                <p className="font-mono text-sm text-slate-700">{selectedClaim.date}</p>
-                                            </div>
-                                        </div>
+                                    <div className="relative z-10">
+                                        <span className="text-[10px] uppercase font-bold text-slate-400">Patient</span>
+                                        <p className="font-bold text-slate-900 text-base">{selectedClaim.patientName}</p>
                                     </div>
                                 </div>
 
-                                {/* Insurance Policy info */}
-                                <div className="space-y-3 p-4 rounded-xl border border-slate-100 bg-white shadow-sm">
-                                    <h4 className="text-[10px] uppercase font-bold text-slate-400 border-b border-slate-100 pb-2">Policy Details</h4>
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-xs font-bold text-slate-500">Provider</span>
-                                        <span className="text-xs font-semibold text-slate-900 bg-slate-100 px-2 py-1 rounded">{selectedClaim.provider}</span>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-xs font-bold text-slate-500">Policy Number</span>
-                                        <span className="text-xs font-mono tracking-wider font-bold text-slate-900">{selectedClaim.policyNumber}</span>
-                                    </div>
-                                </div>
+                                <DetailViewGrid>
+                                    <DetailViewField
+                                        label="Status"
+                                        value={selectedClaim.status}
+                                        variant="badge"
+                                        badgeActive={selectedClaim.status === 'Approved'}
+                                    />
+                                    <DetailViewField label="Claim Amount" value={formatCurrency(selectedClaim.amount)} variant="highlight" />
+                                    <DetailViewField label="Filing Date" value={selectedClaim.date} variant="mono" />
+                                    <DetailViewField label="Provider" value={selectedClaim.provider} />
+                                    <DetailViewField label="Policy Number" value={selectedClaim.policyNumber} variant="highlight" fullWidth />
+                                </DetailViewGrid>
 
                                 {/* Settlement Tracking Info */}
                                 {selectedClaim.status !== 'Pending' && (
@@ -528,7 +511,7 @@ export const InsurancePage: React.FC = () => {
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </DetailViewBody>
                         )}
                     </SheetBody>
                 </SheetContent>
@@ -546,7 +529,7 @@ export const InsurancePage: React.FC = () => {
                     </motion.div>
                 )}
             </AnimatePresence>
-        </div>
+        </ResponsiveLayout>
     );
 };
 export default InsurancePage;

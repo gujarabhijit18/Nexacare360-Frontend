@@ -181,7 +181,7 @@ export function HospitalAdminDashboard() {
                       <thead className="sticky top-0 bg-[#0b0f19] z-10">
                         <tr className="border-b border-white/10 text-left text-slate-400">
                           <th className="py-2 pr-4 font-medium bg-[#0b0f19]">Department</th>
-                          <th className="py-2 font-medium bg-[#0b0f19]">Count</th>
+                          <th className="py-2 font-medium bg-[#0b0f19]">Appoitment Count</th>
                         </tr>
                       </thead>
                       <tbody>

@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Eye, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
   SheetContent,
@@ -14,6 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import { Badge } from '@/components/ui/badge';
 import { Pagination } from '@/components/ui/Pagination';
 import { useApp } from '@/context/AppContext';
@@ -611,13 +617,11 @@ export function MedicalRecordsPage() {
               label: 'Actions',
               render: (row: MedicalRecord) => (
                 <div className="flex items-center gap-2">
-                  <button
+                  <ViewActionButton
                     onClick={() => openViewModal(row)}
-                    className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
                     title="View Details"
-                  >
-                    <Eye size={14} />
-                  </button>
+                    size={14}
+                  />
                   <button
                     onClick={() => openEditModal(row)}
                     className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
@@ -996,71 +1000,44 @@ export function MedicalRecordsPage() {
           </SheetHeader>
           <SheetBody>
             {selectedRecord && (
-              <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
-                <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient Name</span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">{selectedRecord.patientName}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Record ID</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedRecord.id}</span>
-                  </div>
+              <DetailViewBody onClose={() => setShowViewModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Patient Name" value={selectedRecord.patientName} fullWidth />
+                  <DetailViewField label="Record ID" value={selectedRecord.id} variant="highlight" />
                   {selectedRecordDoctorName && (
-                    <div className="col-span-2">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
-                      <span className="text-sm font-semibold text-slate-900 dark:text-white">{selectedRecordDoctorName}</span>
-                    </div>
+                    <DetailViewField label="Doctor" value={selectedRecordDoctorName} fullWidth />
                   )}
-                  <div className="col-span-2">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Created Date</span>
-                    <span className="text-slate-800 dark:text-slate-200">{selectedRecord.createdDate}</span>
-                  </div>
+                  <DetailViewField label="Created Date" value={selectedRecord.createdDate} variant="mono" fullWidth />
                   {selectedRecord.reportTitle && (
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Report Title</span>
-                      <span className="text-slate-850 dark:text-slate-200 font-semibold">{selectedRecord.reportTitle}</span>
-                    </div>
+                    <DetailViewField label="Report Title" value={selectedRecord.reportTitle} />
                   )}
                   {selectedRecord.reportType && (
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Report Type</span>
-                      <span className="text-slate-850 dark:text-slate-200 font-semibold">{selectedRecord.reportType}</span>
-                    </div>
+                    <DetailViewField label="Report Type" value={selectedRecord.reportType} />
                   )}
-                </div>
+                </DetailViewGrid>
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Diagnosis</span>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{selectedRecord.diagnosis}</p>
+                  <p className="text-sm font-semibold text-slate-900">{selectedRecord.diagnosis}</p>
                 </div>
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Symptoms</span>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{selectedRecord.symptoms || '—'}</p>
+                  <p className="text-sm font-semibold text-slate-900">{selectedRecord.symptoms || '—'}</p>
                 </div>
 
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reports / Documents Reference</span>
-                  <p className="text-slate-800 dark:text-slate-200 font-medium">{selectedRecord.reportsRef || 'No associated documents reference.'}</p>
+                  <p className="text-slate-800 font-medium">{selectedRecord.reportsRef || 'No associated documents reference.'}</p>
                 </div>
 
-                <div className="space-y-1 border-t border-slate-100 dark:border-white/5 pt-3">
+                <div className="space-y-1 border-t border-slate-100 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Treatment Notes</span>
-                  <p className="text-xs leading-relaxed text-slate-655 dark:text-slate-350 whitespace-pre-line bg-slate-50 dark:bg-black/20 p-3 rounded-lg border border-slate-100 dark:border-white/5">
+                  <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100">
                     {selectedRecord.treatmentNotes}
                   </p>
                 </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    onClick={() => setShowViewModal(false)}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    Close
-                  </Button>
-                </div>
-              </div>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>

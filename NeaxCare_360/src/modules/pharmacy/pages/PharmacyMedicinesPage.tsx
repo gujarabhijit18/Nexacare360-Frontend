@@ -1,11 +1,13 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2, Pencil, Eye, X, Power } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -238,14 +240,11 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             header: 'Actions',
             render: (row) => (
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <ViewActionButton
                   onClick={() => setViewing(row)}
-                  className="p-1.5 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 transition-all cursor-pointer"
                   title="View Details"
-                >
-                  <Eye size={13} />
-                </button>
+                  size={13}
+                />
                 <button
                   type="button"
                   disabled={togglingId === row.id}
@@ -339,67 +338,35 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               </button>
             </div>
             
-            <div className="space-y-4 text-xs">
-              {/* Medicine Basic Info Card */}
-              <div className="flex gap-4 items-start bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
-                <div className="space-y-1 min-w-0">
-                  <h4 className="font-bold text-sm text-slate-900 truncate">{viewing.name}</h4>
-                  <p className="text-slate-500 truncate">Generic: <span className="text-slate-800 font-semibold">{viewing.genericName || '—'}</span></p>
-                  <p className="text-slate-500 truncate">Category: <span className="text-slate-800 font-semibold">{viewing.category}</span></p>
-                </div>
-              </div>
-
-              {/* Grid properties */}
-              <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Barcode/SKU</span>
-                  <span className="text-slate-900 font-semibold font-mono">{viewing.barcode || '—'}</span>
-                </div>
-
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Quantity</span>
-                  <span className="text-slate-900 font-semibold">{viewing.quantity} {viewing.unit || 'Unit'}s</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Unit Price</span>
-                  <span className="text-emerald-600 font-bold font-mono">Rs. {viewing.price}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Batch Number</span>
-                  <span className="text-slate-900 font-semibold font-mono">{viewing.batchNumber}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Expiry Date</span>
-                  <span className="text-slate-900 font-semibold font-mono">{viewing.expiryDate}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Reorder Level</span>
-                  <span className="text-slate-900 font-semibold">{viewing.reorderLevel} {viewing.unit || 'Unit'}s</span>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-500 block uppercase font-bold tracking-wider">Manufacturer/Supplier</span>
-                  <span className="text-slate-900 font-semibold truncate block">{viewing.supplier}</span>
-                </div>
-              </div>
-
-              {/* Description */}
-              <div className="space-y-1">
-                <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Description</span>
-                <p className="text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200/80">
-                  {viewing.description || 'No description provided.'}
-                </p>
-              </div>
-
-              <div className="flex justify-end pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setViewing(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
+            <DetailViewBody onClose={() => setViewing(null)}>
+              <DetailViewGrid>
+                <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />
+                <DetailViewField label="Generic Name" value={viewing.genericName} />
+                <DetailViewField label="Category" value={viewing.category} />
+                <DetailViewField label="Barcode/SKU" value={viewing.barcode} variant="highlight" />
+                <DetailViewField
+                  label="Quantity"
+                  value={`${viewing.quantity} ${viewing.unit || 'Unit'}s`}
+                />
+                <DetailViewField label="Unit Price" value={`Rs. ${viewing.price}`} />
+                <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
+                <DetailViewField
+                  label="Expiry Date"
+                  value={formatDetailDate(viewing.expiryDate)}
+                  variant="mono"
+                />
+                <DetailViewField
+                  label="Reorder Level"
+                  value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
+                />
+                <DetailViewField label="Manufacturer/Supplier" value={viewing.supplier} />
+                <DetailViewField
+                  label="Description"
+                  value={viewing.description || 'No description provided.'}
+                  fullWidth
+                />
+              </DetailViewGrid>
+            </DetailViewBody>
           </div>
         </>
       )}

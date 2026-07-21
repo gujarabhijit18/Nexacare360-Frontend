@@ -1980,6 +1980,7 @@ export declare const listVendorPaymentsApi: (params?: {
 export interface CreateExpenseCategoryPayload {
   name: string;
   description: string;
+  is_active?: boolean;
 }
 
 export declare const createExpenseCategoryApi: (

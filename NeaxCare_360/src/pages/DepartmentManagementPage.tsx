@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, Eye, RefreshCw
+  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, RefreshCw
 } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
 import {
   listDepartmentsApi,
@@ -487,16 +489,13 @@ export function DepartmentManagementPage() {
                       </td>
                       <td className="p-4 text-right">
                         <div className="flex justify-end gap-1.5">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openViewDept(dept);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-100 rounded-lg transition"
-                            title="View Department"
-                          >
-                            <Eye size={13} />
-                          </button>
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <ViewActionButton
+                              onClick={() => openViewDept(dept)}
+                              title="View Department"
+                              size={13}
+                            />
+                          </span>
                           <button
                             onClick={(e) => {
                               e.stopPropagation();
@@ -575,7 +574,7 @@ export function DepartmentManagementPage() {
                 <span className="text-sm">Loading department...</span>
               </div>
             ) : selectedDept ? (
-              <div className="flex flex-col gap-6 text-slate-800">
+              <DetailViewBody showClose={false}>
                 <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-[#5B2D6E] to-cyan-500 text-white flex items-center justify-center border border-slate-200 shadow-sm">
                     <Building size={24} />
@@ -590,50 +589,22 @@ export function DepartmentManagementPage() {
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Department Information
-                  </h4>
-                  <div className="space-y-3 bg-slate-50 border border-slate-100 p-4 rounded-2xl text-xs">
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500">Department Code:</span>
-                      <span className="font-mono font-bold text-cyan-600">
-                        {getDisplayDepartmentCode(selectedDept)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500">Department Name:</span>
-                      <span className="font-semibold text-slate-800">
-                        {selectedDept.department_name}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500">Created At:</span>
-                      <span className="font-semibold text-slate-800">
-                        {formatDateTime(selectedDept.created_at)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500">Updated At:</span>
-                      <span className="font-semibold text-slate-800">
-                        {formatDateTime(selectedDept.updated_at)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-slate-500">Linked Clinicians:</span>
-                      {getStaffCountForDepartment(selectedDept.department_id) === 0 ? (
-                        <span className="text-xs font-semibold text-slate-400 italic">
-                          No Staff Assigned
-                        </span>
-                      ) : (
-                        <Badge variant="secondary">
-                          {getStaffCountForDepartment(selectedDept.department_id)} staff
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
+                <DetailViewGrid>
+                  <DetailViewField label="Department Code" value={getDisplayDepartmentCode(selectedDept)} variant="highlight" />
+                  <DetailViewField label="Department Name" value={selectedDept.department_name} />
+                  <DetailViewField label="Created At" value={formatDetailDate(selectedDept.created_at)} variant="mono" />
+                  <DetailViewField label="Updated At" value={formatDetailDate(selectedDept.updated_at)} variant="mono" />
+                  <DetailViewField
+                    label="Linked Clinicians"
+                    value={
+                      getStaffCountForDepartment(selectedDept.department_id) === 0
+                        ? 'No Staff Assigned'
+                        : `${getStaffCountForDepartment(selectedDept.department_id)} staff`
+                    }
+                    fullWidth
+                  />
+                </DetailViewGrid>
+              </DetailViewBody>
             ) : null}
           </SheetBody>
         </SheetContent>

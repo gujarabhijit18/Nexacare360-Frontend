@@ -5,6 +5,7 @@ import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
 import { BarAnalyticsChart } from '@/components/charts/BarAnalyticsChart';
 import { cmsPatients, vitalHistoryDaily, vitalHistoryWeekly, vitalHistoryKpis } from '@/data/cms';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 type TrendRange = 'daily' | 'weekly' | 'monthly';
 
@@ -123,12 +124,16 @@ export function CmsVitalHistoryPage() {
               ].map((row) => {
                 const diff = row.current - row.prior;
                 return (
-                  <div key={row.label} className="flex justify-between items-center p-2 rounded-lg bg-slate-50">
+                  <ResponsiveLayout
+                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center p-2 rounded-lg bg-slate-50"
+                    fullWidth
+                    padding="none"
+                  >
                     <span className="font-semibold text-slate-700">{row.label}</span>
                     <span className={`font-bold ${diff > 0 ? 'text-rose-600' : diff < 0 ? 'text-emerald-600' : 'text-slate-600'}`}>
                       {diff > 0 ? '+' : ''}{diff} {row.unit}
                     </span>
-                  </div>
+                  </ResponsiveLayout>
                 );
               })}
             </div>

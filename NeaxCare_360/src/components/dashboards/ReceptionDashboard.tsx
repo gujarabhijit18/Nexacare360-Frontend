@@ -9,6 +9,7 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { listDoctorsApi } from '@/api/api';
 import type { Doctor } from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 // Queue item interface
 interface QueueItem {
@@ -170,7 +171,11 @@ export function ReceptionDashboard() {
                 const status = doc.availability_status;
 
                 return (
-                  <div key={doc.id} className="flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200">
+                  <ResponsiveLayout
+                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200"
+                    fullWidth
+                    padding="none"
+                  >
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 rounded-lg bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-xs">
                         {initials}
@@ -190,7 +195,7 @@ export function ReceptionDashboard() {
                         {status === 'available' ? 'Available' : status === 'on_leave' ? 'On Leave' : 'Unavailable'}
                       </span>
                     </div>
-                  </div>
+                  </ResponsiveLayout>
                 );
               })
             )}
