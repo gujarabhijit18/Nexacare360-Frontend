@@ -37,7 +37,8 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
                 <thead className="bg-black/20 text-[10px] uppercase text-slate-500">
                   <tr>
                     <th className="py-2 px-3">Medicine</th>
-                    <th className="py-2 px-3">Qty</th>
+                    <th className="py-2 px-3 text-right">Unit Price</th>
+                    <th className="py-2 px-3 text-center">Qty</th>
                     <th className="py-2 px-3 text-right">Amount</th>
                   </tr>
                 </thead>
@@ -45,7 +46,8 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
                   {items.map((item) => (
                     <tr key={item.medicineId} className="border-t border-white/10">
                       <td className="py-2 px-3">{item.medicineName}</td>
-                      <td className="py-2 px-3">{item.quantity}</td>
+                      <td className="py-2 px-3 text-right">Rs. {Number(item.unitPrice).toFixed(2)}</td>
+                      <td className="py-2 px-3 text-center">{item.quantity}</td>
                       <td className="py-2 px-3 text-right">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</td>
                     </tr>
                   ))}

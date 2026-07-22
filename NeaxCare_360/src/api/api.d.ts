@@ -985,15 +985,17 @@ export declare const downloadPharmacyInvoiceApi: (
   id: number | string
 ) => Promise<Blob>;
 
-export declare const getLowStockAlertsApi: () => Promise<ApiResponse<PharmacyMedicine[]>>;
+export declare const getLowStockAlertsApi: () => Promise<ApiResponse<any>>;
 
 export declare const getExpiryAlertsApi: (params?: {
   days?: number | string;
-}) => Promise<ApiResponse<PharmacyMedicine[]>>;
+}) => Promise<ApiResponse<any>>;
 
 export declare const getSalesReportsApi: (params?: {
   period?: string;
 }) => Promise<ApiResponse<any>>;
+
+export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;
