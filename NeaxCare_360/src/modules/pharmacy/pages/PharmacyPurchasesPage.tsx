@@ -632,7 +632,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     >
                       <Trash2 size={14} />
                     </button>
-                  </ResponsiveLayout>
+                  </div>
                 );
               },
             },
