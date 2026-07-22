@@ -1986,9 +1986,9 @@ export function PatientAIAssistantPage() {
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-slate-600 font-semibold font-mono text-base">{copy.header.dispatch}</span>
             </div>
-            <Button asChild size="sm" className="rounded-xl shadow-sm">
+            <Button asChild className="h-11 px-6 rounded-xl shadow-sm text-sm font-semibold">
               <Link to="/patient/login">
-                <LogIn size={16} />
+                <LogIn size={18} />
                 Login
               </Link>
             </Button>
