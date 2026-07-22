@@ -928,6 +928,9 @@ export const getExpiryAlertsApi = async (params = {}) =>
 export const getSalesReportsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/sales-reports", { params }));
 
+export const getInventoryOverviewApi = async () =>
+  handleApiRequest(() => api.get("/pharmacy/inventory/overview"));
+
 // INVENTORY - ITEMS
 export const listInventoryItemsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/inventory/items", { params }));

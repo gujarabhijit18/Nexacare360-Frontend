@@ -3,11 +3,16 @@ import { useLocation } from 'react-router-dom';
 import type {
   Medicine,
   Invoice,
+  InvoiceItem,
   Prescription,
   Supplier,
   PurchaseOrder,
   PurchaseStatus,
   InventoryMovement,
+  InventoryOverview,
+  LowStockAlertItem,
+  ExpiryAlertItem,
+  SalesReportData,
 } from '../types';
 import {
   pharmacyMedicines as initialMedicines,
@@ -40,6 +45,9 @@ import {
   deleteInvoiceApi,
   getApiErrorMessage,
   getSalesReportsApi,
+  getInventoryOverviewApi,
+  getLowStockAlertsApi,
+  getExpiryAlertsApi,
   listPatientsApi,
   listDoctorsApi,
   listPublicDoctorsApi,
@@ -55,11 +63,18 @@ interface PharmacyContextType {
   purchases: PurchaseOrder[];
   suppliers: Supplier[];
   stockMovements: InventoryMovement[];
+  inventoryOverview: InventoryOverview | null;
+  lowStockAlerts: LowStockAlertItem[];
+  expiryAlerts: ExpiryAlertItem[];
   patients: any[];
   doctors: any[];
   loading: boolean;
   error: string | null;
   loadAllData: (params?: any) => Promise<void>;
+  fetchInventoryOverview: () => Promise<InventoryOverview | null>;
+  fetchLowStockAlerts: () => Promise<LowStockAlertItem[]>;
+  fetchExpiryAlerts: (days?: number) => Promise<ExpiryAlertItem[]>;
+
 
   // Medicine Actions
   addMedicine: (med: Omit<Medicine, 'status'>) => Promise<void>;
@@ -75,7 +90,7 @@ interface PharmacyContextType {
     items: { medicineId: string; quantity: number; unitPrice?: number }[],
     prescriptionId?: string
   ) => Promise<void>;
-  updateInvoice: (id: string, invoice: Partial<Invoice>) => Promise<void>;
+  updateInvoice: (id: string, invoice: Partial<Invoice>, items?: InvoiceItem[]) => Promise<void>;
   deleteInvoice: (id: string) => Promise<void>;
 
   // Prescription Actions
@@ -98,7 +113,7 @@ interface PharmacyContextType {
     notes?: string
   ) => Promise<void>;
   deletePurchaseOrder: (id: string) => Promise<void>;
-  salesReport: any | null;
+  salesReport: SalesReportData | null;
   fetchSalesReport: (period?: string) => Promise<void>;
 }
 
@@ -432,8 +447,10 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     paymentStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Paid',
     date: String(item.created_at ?? '').split('T')[0],
     discount: Number(item.discount_amount ?? item.discount ?? 0),
+    discountPercent: Number(item.discount_percentage ?? item.discountPercent ?? 0),
     taxPercent: Number(item.tax_percent ?? item.taxPercent ?? 5),
     items: mappedItems,
+    prescriptionId: item.prescription_id ? String(item.prescription_id) : item.prescriptionId ? String(item.prescriptionId) : undefined,
   };
 }
 
@@ -599,8 +616,58 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [loading, setLoading] = useState(() => hasApiAccessToken());
   const [error, setError] = useState<string | null>(null);
-  const [salesReport, setSalesReport] = useState<any>(null);
+  const [salesReport, setSalesReport] = useState<SalesReportData | null>(null);
+  const [inventoryOverview, setInventoryOverview] = useState<InventoryOverview | null>(null);
+  const [lowStockAlerts, setLowStockAlerts] = useState<LowStockAlertItem[]>([]);
+  const [expiryAlerts, setExpiryAlerts] = useState<ExpiryAlertItem[]>([]);
   const [isApiOffline, setIsApiOffline] = useState(false);
+
+  const fetchInventoryOverview = async (): Promise<InventoryOverview | null> => {
+    if (!hasApiAccessToken()) return null;
+    try {
+      const res = await getInventoryOverviewApi();
+      const overview = res?.data ?? res;
+      if (overview) {
+        setInventoryOverview(overview);
+        return overview;
+      }
+    } catch (err) {
+      console.error('Failed to load inventory overview from API', err);
+    }
+    return null;
+  };
+
+  const fetchLowStockAlerts = async (): Promise<LowStockAlertItem[]> => {
+    if (!hasApiAccessToken()) return [];
+    try {
+      const res = await getLowStockAlertsApi();
+      const items = res?.data ?? (Array.isArray(res) ? res : []);
+      if (Array.isArray(items)) {
+        setLowStockAlerts(items);
+        return items;
+      }
+    } catch (err) {
+      console.error('Failed to load low stock alerts from API', err);
+    }
+    return [];
+  };
+
+  const fetchExpiryAlerts = async (days = 30): Promise<ExpiryAlertItem[]> => {
+    if (!hasApiAccessToken()) return [];
+    try {
+      const res = await getExpiryAlertsApi({ days });
+      const items = res?.data ?? (Array.isArray(res) ? res : []);
+      if (Array.isArray(items)) {
+        setExpiryAlerts(items);
+        return items;
+      }
+    } catch (err) {
+      console.error('Failed to load expiry alerts from API', err);
+    }
+    return [];
+  };
+
+
 
   const fetchSalesReport = async (period = 'monthly') => {
     if (!hasApiAccessToken()) return;
@@ -819,6 +886,9 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await fetchMedicines();
       await fetchSuppliers();
       await fetchPurchases();
+      await fetchInventoryOverview();
+      await fetchLowStockAlerts();
+      await fetchExpiryAlerts();
     } else if (currentPage === 'pharmacy-suppliers') {
       await fetchSuppliers();
     } else if (currentPage === 'pharmacy-purchases') {
@@ -1177,34 +1247,69 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const updateInvoice = async (id: string, updatedFields: Partial<Invoice>) => {
+  const updateInvoice = async (id: string, updatedFields: Partial<Invoice>, items?: InvoiceItem[]) => {
     const invObj = invoices.find((inv) => inv.id === id);
     const dbId = invObj?.dbId || (id.includes('INV-') ? Number(id.replace(/\D/g, '')) - 5600 : Number(id.replace(/\D/g, '')));
 
+    const targetPatientName = updatedFields.patientName || invObj?.patientName || '';
+    const matchPatient = targetPatientName.match(/#([A-Za-z0-9-]+)/);
+    const rawPatientId = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
+    let patientIdVal = 1;
+    const numId = Number(String(rawPatientId).replace(/\D/g, ''));
+    if (!isNaN(numId) && numId > 0) {
+      patientIdVal = numId >= 1000 ? numId - 1000 : numId;
+    }
+
+    const itemsSource = items && items.length > 0 ? items : (invObj?.items || []);
+    const itemsPayload = itemsSource
+      .map((it: any) => {
+        const med = medicines.find((m) => m.id === it.medicineId);
+        const rawMedId = med ? med.id : it.medicineId;
+        const medId = Number(String(rawMedId).replace(/\D/g, ''));
+        if (isNaN(medId) || medId <= 0) return null;
+        const price = Number(it.unitPrice ?? med?.price ?? 50);
+        return {
+          medicine_id: medId,
+          quantity: Math.max(1, Math.floor(it.quantity || 1)),
+          unit_price: isNaN(price) ? 50 : price,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const discountAmount = Number(updatedFields.discount ?? invObj?.discount ?? 0);
+    const taxPercentage = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 5);
+
     if (!hasApiAccessToken() || isApiOffline || !dbId || isNaN(dbId) || dbId <= 0) {
       setInvoices((prev) =>
-        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields } : inv))
+        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields, items: itemsSource } : inv))
       );
       return;
     }
 
     setLoading(true);
     try {
-      const payload: any = {};
-      if (updatedFields.patientName) payload.patient_name = updatedFields.patientName;
-      if (updatedFields.totalAmount !== undefined) payload.total_amount = Number(updatedFields.totalAmount);
-      if (updatedFields.discount !== undefined) payload.discount_amount = Number(updatedFields.discount);
-      if (updatedFields.paymentStatus !== undefined) payload.status = updatedFields.paymentStatus.toLowerCase();
-      if (updatedFields.paymentMethod) payload.payment_method = updatedFields.paymentMethod;
+      const payload: any = {
+        patient_id: patientIdVal,
+        prescription_id: invObj?.prescriptionId ? Number(String(invObj.prescriptionId).replace(/\D/g, '')) : undefined,
+        payment_mode: updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash',
+        payment_method: updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash',
+        discount_amount: discountAmount,
+        discount_percentage: Number(updatedFields.discountPercent ?? invObj?.discountPercent ?? 0),
+        tax_percentage: taxPercentage,
+        tax_amount: 0,
+        status: updatedFields.paymentStatus || invObj?.paymentStatus || 'Paid',
+        items: itemsPayload,
+      };
 
+      console.log('PUT /api/v1/pharmacy/invoices/' + dbId + ' payload:', payload);
       await updateInvoiceApi(dbId, payload);
       setInvoices((prev) =>
-        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields } : inv))
+        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields, items: itemsSource } : inv))
       );
     } catch (err: any) {
       console.warn('API update invoice failed, falling back to local simulation:', err);
       setInvoices((prev) =>
-        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields } : inv))
+        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields, items: itemsSource } : inv))
       );
     } finally {
       setLoading(false);
@@ -1706,11 +1811,18 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         purchases,
         suppliers,
         stockMovements,
+        inventoryOverview,
+        lowStockAlerts,
+        expiryAlerts,
         patients,
         doctors,
         loading,
         error,
         loadAllData,
+        fetchInventoryOverview,
+        fetchLowStockAlerts,
+        fetchExpiryAlerts,
+
         addMedicine,
         updateMedicine,
         deleteMedicine,
