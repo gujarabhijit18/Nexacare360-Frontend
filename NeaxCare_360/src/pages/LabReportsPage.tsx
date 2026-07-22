@@ -1157,12 +1157,14 @@ export function LabReportsPage() {
                   label: 'Actions',
                   render: (row: LabTest) => (
                     <div className="flex items-center gap-2">
+                      <button
                         onClick={() => {}}
                         className="p-1 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-md transition-colors"
                         title="Approve"
                       >
                         <CheckCircle size={14} />
                       </button>
+                      <button
                         onClick={() => {}}
                         className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-md transition-colors"
                         title="Reject"

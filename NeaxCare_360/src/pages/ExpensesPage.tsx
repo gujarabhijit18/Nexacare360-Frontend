@@ -20,7 +20,8 @@ import {
     ChevronLeft,
     ChevronRight,
     RefreshCw,
-    LayoutGrid
+    LayoutGrid,
+    Eye
 } from 'lucide-react';
 import {
     Sheet,
