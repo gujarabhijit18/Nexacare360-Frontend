@@ -1862,6 +1862,17 @@ export declare const createExpenseApi: (
   payload: CreateExpensePayload
 ) => Promise<ApiResponse<any>>;
 
+export interface ExpensesSummaryData {
+  total_amount: number;
+  total_count: number;
+  by_category: { category_id: number; name: string; total_amount: number; count: number }[];
+  by_vendor: { vendor_id: number | null; name: string; total_amount: number; count: number }[];
+  by_status: { status: string; total_amount: number; count: number }[];
+  monthly_summary: { month: number; year: number; total_amount: number; count: number }[];
+}
+
+export declare const getExpensesSummaryApi: () => Promise<ApiResponse<ExpensesSummaryData>>;
+
 export interface ExpenseCategoryBackend {
   id: number;
   name: string;
