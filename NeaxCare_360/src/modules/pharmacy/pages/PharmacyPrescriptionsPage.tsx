@@ -108,17 +108,9 @@ export function PharmacyPrescriptionsPage() {
             render: (row) => (
               <ViewActionButton
                 onClick={() => setSelected(row)}
-<<<<<<< HEAD
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm hover:shadow transition-all duration-150 active:scale-95 cursor-pointer"
-              >
-                <Eye size={13} />
-                Details
-              </button>
-=======
                 title="View Details"
                 size={12}
               />
->>>>>>> 9cfc62392314e03b91cd7fa44a19604f9efbe982
             ),
           },
         ]}

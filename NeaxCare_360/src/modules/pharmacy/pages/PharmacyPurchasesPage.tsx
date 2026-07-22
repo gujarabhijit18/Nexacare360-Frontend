@@ -1,10 +1,6 @@
 import { useState, useEffect } from 'react';
-<<<<<<< HEAD
-import { Plus, LayoutGrid, List, Eye, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
-=======
-import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle } from 'lucide-react';
+import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
->>>>>>> 9cfc62392314e03b91cd7fa44a19604f9efbe982
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
@@ -589,15 +585,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               render: (row) => {
                 const isToggling = fetchingPurchaseId === row.id;
                 return (
-<<<<<<< HEAD
                   <div className="flex items-center justify-end gap-1.5">
-=======
-                  <ResponsiveLayout
-                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex items-center gap-1.5"
-                    fullWidth
-                    padding="none"
-                  >
->>>>>>> 9cfc62392314e03b91cd7fa44a19604f9efbe982
                     {row.deliveryStatus !== 'Delivered' ? (
                       <button
                         type="button"
@@ -616,18 +604,10 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
                     <ViewActionButton
                       onClick={() => handleViewPurchase(row.id)}
-<<<<<<< HEAD
-                      className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20 hover:text-indigo-300 transition-all disabled:opacity-50 cursor-pointer"
-                      title="View Details"
-                    >
-                      <Eye size={14} />
-                    </button>
-=======
                       title="View Details"
                       size={12}
                       disabled={isToggling}
                     />
->>>>>>> 9cfc62392314e03b91cd7fa44a19604f9efbe982
 
                     <button
                       type="button"
@@ -648,7 +628,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     >
                       <Trash2 size={14} />
                     </button>
-                  </ResponsiveLayout>
+                  </div>
                 );
               },
             },
