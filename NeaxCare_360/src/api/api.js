@@ -1171,6 +1171,9 @@ export const createExpenseApi = async (payload) =>
 export const listExpenseCategoriesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/expenses/categories", { params }));
 
+export const getExpensesSummaryApi = async () =>
+  handleApiRequest(() => api.get("/expenses/reports/summary"));
+
 export const listExpenseVendorsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/vendors", { params }));
 
