@@ -91,6 +91,11 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
         const visits = unwrapAppointmentList(res.data);
         if (visits.length > 0) return visits;
       }
+      const listRes = await listAppointmentsApi({ page: 1, size: 1000 });
+      if (listRes?.success && listRes?.data) {
+        const visits = unwrapAppointmentList(listRes.data);
+        if (visits.length > 0) return visits;
+      }
       return getMockVisits();
     },
     () => getMockVisits()
@@ -98,15 +103,28 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
 }
 
 export async function searchVisits(query: string): Promise<VisitAppointment[]> {
-  const all = await fetchTodayVisits();
-  if (!query.trim()) return all;
-  const q = query.toLowerCase();
-  return all.filter(
-    (v) =>
-      v.patientName.toLowerCase().includes(q) ||
-      v.appointmentId.toLowerCase().includes(q) ||
-      v.doctorName.toLowerCase().includes(q)
-  );
+  const allToday = await fetchTodayVisits();
+  if (!query.trim()) return allToday;
+
+  let extraVisits: VisitAppointment[] = [];
+  try {
+    const res = await listAppointmentsApi({ search: query, page: 1, size: 1000 });
+    if (res?.success && res?.data) {
+      extraVisits = unwrapAppointmentList(res.data);
+    }
+  } catch {
+    // Fallback if listAppointmentsApi search fails
+  }
+
+  const map = new Map<string, VisitAppointment>();
+  allToday.forEach((v) => map.set(v.appointmentId, v));
+  extraVisits.forEach((v) => {
+    if (!map.has(v.appointmentId)) {
+      map.set(v.appointmentId, v);
+    }
+  });
+
+  return Array.from(map.values());
 }
 
 export async function fetchDoctors(): Promise<DoctorOption[]> {

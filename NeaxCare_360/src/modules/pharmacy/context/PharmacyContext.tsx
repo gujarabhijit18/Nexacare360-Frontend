@@ -59,7 +59,7 @@ interface PharmacyContextType {
   doctors: any[];
   loading: boolean;
   error: string | null;
-  loadAllData: () => Promise<void>;
+  loadAllData: (params?: any) => Promise<void>;
 
   // Medicine Actions
   addMedicine: (med: Omit<Medicine, 'status'>) => Promise<void>;
@@ -615,7 +615,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const loadAllData = async () => {
+  const loadAllData = async (filterParams: any = {}) => {
     console.log('PharmacyContext: loadAllData() initiated. hasToken:', hasApiAccessToken());
     if (!hasApiAccessToken()) {
       console.log('PharmacyContext: loadAllData returned early because hasApiAccessToken() is false');
@@ -631,7 +631,11 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Helper functions to fetch and map each resource safely
     const fetchMedicines = async () => {
       try {
-        const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 1500);
+        const apiParams: any = { page: 1, size: 100 };
+        if (filterParams?.category && filterParams.category !== 'All') {
+          apiParams.category = filterParams.category;
+        }
+        const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi(apiParams), 1500);
         mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
         if (mappedMeds.length === 0) {
           mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));

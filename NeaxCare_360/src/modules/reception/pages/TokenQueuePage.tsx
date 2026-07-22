@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -344,6 +344,17 @@ export function TokenQueuePage() {
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Completed
+                      </button>
+                    )}
+                    {row.status !== 'Completed' && row.status !== 'Cancelled' && (
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => handleStatusUpdate(row.tokenId, 'Cancelled')}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(244,63,94,0.3)] hover:shadow-[0_0_22px_rgba(244,63,94,0.65)] border border-rose-400/20 active:scale-95 transition-all duration-150"
+                      >
+                        <XCircle size={12} className="stroke-[2.5]" />
+                        Cancel
                       </button>
                     )}
                   </div>

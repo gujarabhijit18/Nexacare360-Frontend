@@ -16,7 +16,8 @@ export type VisitStatus =
   | 'Assigned'
   | 'In Consultation'
   | 'Completed'
-  | 'Checked Out';
+  | 'Checked Out'
+  | 'Cancelled';
 
 export interface VisitAppointment {
   appointmentId: string;

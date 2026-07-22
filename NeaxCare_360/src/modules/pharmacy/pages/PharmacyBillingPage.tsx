@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { InvoiceItem, Invoice } from '../types';
-import { getApiErrorMessage, downloadPharmacyInvoiceApi, hasApiAccessToken } from '@/api/api';
+import { getApiErrorMessage, downloadPharmacyInvoiceApi, getInvoiceByIdApi, hasApiAccessToken } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 export function PharmacyBillingPage() {
@@ -74,36 +74,42 @@ export function PharmacyBillingPage() {
     setDownloadingId(invoice.id);
     showToast(`Initiating invoice download for ${invoice.id}...`, 'success');
 
-    const dbId = resolveInvoiceDbId(invoice);
+    let targetInvoice = { ...invoice };
+    const matched = invoices.find((inv) => inv.id === invoice.id || String(inv.dbId) === String(invoice.dbId));
+    if (matched) {
+      targetInvoice = { ...matched, ...invoice };
+    }
 
-    try {
-      if (hasApiAccessToken() && dbId) {
-        const blob = await downloadPharmacyInvoiceApi(dbId);
-        const pdfBlob = blob instanceof Blob ? blob : new Blob([blob], { type: 'application/pdf' });
-        const url = window.URL.createObjectURL(pdfBlob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${invoice.id}_Invoice.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
-        showToast(`Invoice downloaded successfully for ${invoice.id}`, 'success');
-        setDownloadingId(null);
-        return;
-      }
-    } catch (err) {
-      console.error('API invoice download failed:', err);
-      if (hasApiAccessToken()) {
-        showToast(getApiErrorMessage(err) || 'Failed to download invoice from server', 'error');
-        setDownloadingId(null);
-        return;
+    const dbId = resolveInvoiceDbId(targetInvoice);
+
+    if (hasApiAccessToken() && dbId) {
+      try {
+        const apiRes = await getInvoiceByIdApi(dbId);
+        if (apiRes?.success && apiRes?.data) {
+          const item = apiRes.data;
+          const patient = patients.find((p) => String(p.id) === String(item.patient_id));
+          targetInvoice = {
+            id: targetInvoice.id || `PHR-${item.id}`,
+            dbId: item.id,
+            patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
+            date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
+            medicines: targetInvoice.medicines,
+            totalAmount: Number(item.total_amount) || targetInvoice.totalAmount,
+            paymentStatus: item.payment_status === 'Paid' ? 'Paid' : 'Pending',
+            paymentMethod: (item.payment_method || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
+          };
+        }
+      } catch {
+        // Fallback to local invoice object if API fetch fails
       }
     }
 
     try {
-      const itemsList = invoice.items && invoice.items.length > 0 ? invoice.items : (() => {
-        const parts = invoice.medicines.split(',').map(m => m.trim()).filter(Boolean);
+      const itemsList = targetInvoice.items && targetInvoice.items.length > 0 ? targetInvoice.items : (() => {
+        const parts = (targetInvoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);
+        if (parts.length === 0) {
+          return [{ medicineId: 'M-1', medicineName: 'Pharmacy Medicine Invoice', unitPrice: targetInvoice.totalAmount || 100, quantity: 1 }];
+        }
         return parts.map((part, idx) => {
           const match = part.match(/(.+?)\s*\((\d+)\)/);
           const medicineName = match ? match[1] : part;

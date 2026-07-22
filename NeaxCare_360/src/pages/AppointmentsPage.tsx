@@ -855,6 +855,11 @@ export const AppointmentsPage: React.FC = () => {
   const handleUpdateNotes = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedApptDetails) return;
+    if (selectedApptDetails.status === 'Cancelled') {
+      showStatus('Cannot update notes for a cancelled appointment.', 'error');
+      setShowUpdateModal(false);
+      return;
+    }
     const apptId = selectedApptDetails.id;
     try {
       setLoading(true);
@@ -1586,20 +1591,24 @@ export const AppointmentsPage: React.FC = () => {
                           const isLab = appt.type === 'Lab Test';
                           const isEmergency = appt.type === 'Emergency';
                           const isFollowUp = appt.type === 'Follow-up';
+                          const isCancelled = appt.status === 'Cancelled';
 
                           return (
                             <div
                               key={appt.id}
                               onClick={() => setSelectedApptDetails(appt)}
-                              className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''} ${isSurgery
-                                ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
-                                : isLab
+                              className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''} ${
+                                isCancelled
+                                  ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300 hover:bg-rose-50/70'
+                                  : isSurgery
+                                  ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
+                                  : isLab
                                   ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
                                   : isEmergency
-                                    ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
-                                    : isFollowUp
-                                      ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
-                                      : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
+                                  ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
+                                  : isFollowUp
+                                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
+                                  : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
                                 }`}
                             >
                               <div className="space-y-0.5">
@@ -1687,21 +1696,27 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
 
                   <div className="flex-1 flex flex-col gap-1 overflow-y-auto max-h-[60px] mt-1">
-                    {cellAppts.slice(0, 3).map((appt) => (
-                      <div
-                        key={appt.id}
-                        className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500' : ''} ${appt.type === 'Surgery'
-                          ? 'bg-rose-50 border-rose-200 text-rose-900'
-                          : appt.type === 'Lab Test'
-                            ? 'bg-purple-50 border-purple-200 text-purple-900'
-                            : appt.type === 'Follow-up'
+                    {cellAppts.slice(0, 3).map((appt) => {
+                      const isCancelled = appt.status === 'Cancelled';
+                      return (
+                        <div
+                          key={appt.id}
+                          className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500' : ''} ${
+                            isCancelled
+                              ? 'bg-rose-50 border-rose-200 text-slate-400 line-through decoration-rose-300'
+                              : appt.type === 'Surgery'
+                              ? 'bg-rose-50 border-rose-200 text-rose-900'
+                              : appt.type === 'Lab Test'
+                              ? 'bg-purple-50 border-purple-200 text-purple-900'
+                              : appt.type === 'Follow-up'
                               ? 'bg-amber-50 border-amber-200 text-amber-900'
                               : 'bg-indigo-50 border-indigo-200 text-indigo-900'
-                          }`}
-                      >
-                        {appt.time} - {appt.patientName}
-                      </div>
-                    ))}
+                            }`}
+                        >
+                          {appt.time} - {appt.patientName}
+                        </div>
+                      );
+                    })}
                     {cellAppts.length > 3 && (
                       <span className="text-[7.5px] text-indigo-600 font-bold block text-center mt-0.5 bg-indigo-50 rounded py-0.5">
                         + {cellAppts.length - 3} more
@@ -2131,15 +2146,17 @@ export const AppointmentsPage: React.FC = () => {
                   </>
                 )}
 
-                <button
-                  onClick={() => {
-                    setUpdateNotes(selectedApptDetails.notes);
-                    setShowUpdateModal(true);
-                  }}
-                  className="py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
-                >
-                  Update Notes
-                </button>
+                {selectedApptDetails.status !== 'Cancelled' && (
+                  <button
+                    onClick={() => {
+                      setUpdateNotes(selectedApptDetails.notes);
+                      setShowUpdateModal(true);
+                    }}
+                    className="py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                  >
+                    Update Notes
+                  </button>
+                )}
 
                 <button
                   onClick={() => {
@@ -2477,7 +2494,7 @@ export const AppointmentsPage: React.FC = () => {
 
       {/* Update Notes Modal */}
       <AnimatePresence>
-        {showUpdateModal && selectedApptDetails && (
+        {showUpdateModal && selectedApptDetails && selectedApptDetails.status !== 'Cancelled' && (
           <>
             <motion.div
               initial={{ opacity: 0 }}

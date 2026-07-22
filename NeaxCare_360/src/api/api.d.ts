@@ -620,6 +620,7 @@ export declare const createAppointmentApi: (payload: {
 export declare const listAppointmentsApi: (params?: {
   patient_id?: number | string;
   doctor_id?: number | string;
+  search?: string;
   page?: number;
   size?: number;
 }) => Promise<{
@@ -849,7 +850,11 @@ export interface PharmacyInvoiceItem {
 export interface PharmacyInvoice {
   id: number;
   patient_id: number;
+  patient_name?: string;
   prescription_id?: number;
+  total_amount?: number;
+  payment_status?: string;
+  payment_method?: string;
   discount_amount?: number;
   items: PharmacyInvoiceItem[];
   created_at?: string;
