@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, Users, Activity, Loader2, FileText, Eye, X } from 'lucide-react';
+import { Calendar, Users, Activity, Loader2, FileText, X } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
@@ -197,13 +198,11 @@ export function DoctorDashboard() {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
+                          <ViewActionButton
                             onClick={() => setSelectedAppointment(a)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/20 text-white font-medium transition-all text-[11px]"
-                          >
-                            <Eye size={12} />
-                            <span>View</span>
-                          </button>
+                            title="View Appointment"
+                            variant="dark"
+                          />
                         </td>
                       </tr>
                     ))}

@@ -9,7 +9,6 @@ import {
   X,
   Plus,
   Search,
-  Eye,
   Edit2,
   Trash2,
   Download,
@@ -36,6 +35,8 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Dialog,
   DialogContent,
@@ -1434,13 +1435,11 @@ export const BillingPage: React.FC = () => {
                               <td className="py-4 px-3 font-mono text-slate-500">{formatDate(createdAt)}</td>
                               <td className="py-4 px-3 text-right">
                                 <div className="flex justify-end gap-1.5">
-                                  <button
+                                  <ViewActionButton
                                     onClick={() => setSelectedBillId(billIdStr)}
-                                    className="p-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 border border-indigo-500/10 transition-all cursor-pointer"
                                     title="View Bill Details"
-                                  >
-                                    <Eye size={13} />
-                                  </button>
+                                    size={13}
+                                  />
                                   <button
                                     onClick={() => {
                                       setSelectedBillId(billIdStr);
@@ -1873,44 +1872,42 @@ export const BillingPage: React.FC = () => {
                 <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
               </div>
             ) : selectedBillDetail ? (
-              <div className="space-y-6">
-
-                {/* Status Box */}
-                <div className="flex justify-between items-center p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                  <div className="space-y-0.5">
-                    <span className="text-[9px] uppercase font-bold text-slate-400">Bill Status</span>
-                    <p className="text-xs font-bold text-slate-800">
-                      {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
-                    </p>
-                  </div>
-                  <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${getStatusBadgeStyle(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus)}`}>
-                    {selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
-                  </span>
-                </div>
-
-                {/* Patient & Dates */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400">Patient Detail</span>
-                    <p className="text-xs font-bold text-slate-900 truncate">{getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}</p>
-                    <p className="text-[8px] font-mono text-slate-500">ID: {selectedBillDetail.patient_id ?? selectedBillDetail.patientId}</p>
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400">Due Date</span>
-                    <p className="text-xs font-bold text-amber-600">{formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}</p>
-                    <p className="text-[8px] font-mono text-slate-500">Created: {formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}</p>
-                  </div>
-
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Bill Status"
+                    value={selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
+                    variant="badge"
+                    badgeActive={(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus) === 'Paid'}
+                  />
+                  <DetailViewField
+                    label="Patient"
+                    value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId)}
+                  />
+                  <DetailViewField
+                    label="Patient ID"
+                    value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
+                    variant="highlight"
+                  />
+                  <DetailViewField
+                    label="Due Date"
+                    value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
+                    variant="mono"
+                  />
+                  <DetailViewField
+                    label="Created"
+                    value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt)}
+                    variant="mono"
+                  />
                   {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 col-span-2 flex justify-between items-center text-xs">
-                      <span className="text-[9px] uppercase font-bold text-slate-400">Associated Appointment</span>
-                      <span className="font-bold text-slate-800 font-mono">
-                        #{selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}
-                      </span>
-                    </div>
+                    <DetailViewField
+                      label="Appointment"
+                      value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
+                      variant="highlight"
+                      fullWidth
+                    />
                   )}
-                </div>
+                </DetailViewGrid>
 
                 {/* Items table */}
                 <div className="space-y-2">
@@ -2024,7 +2021,7 @@ export const BillingPage: React.FC = () => {
                   </div>
                 )}
 
-              </div>
+              </DetailViewBody>
             ) : (
               <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
             )}

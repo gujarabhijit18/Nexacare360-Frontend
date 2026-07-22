@@ -13,6 +13,7 @@ interface DataTableProps<T> {
   rows: T[];
   emptyText?: string;
   pageSize?: number;
+  dense?: boolean;
 }
 
 export function DataTable<T>({
@@ -20,6 +21,7 @@ export function DataTable<T>({
   rows,
   emptyText = 'No records found.',
   pageSize = 20,
+  dense = true,
 }: DataTableProps<T>) {
   const [page, setPage] = useState(1);
 
@@ -41,6 +43,8 @@ export function DataTable<T>({
     return rows.slice(startIdx, startIdx + pageSize);
   }, [rows, clampedPage, pageSize]);
 
+  const cellPy = dense ? 'py-1.5' : 'py-2';
+
   return (
     <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 overflow-hidden">
       <div className="overflow-x-auto">
@@ -48,7 +52,7 @@ export function DataTable<T>({
           <thead className="sticky top-0 bg-[#0b0f19] z-10">
             <tr className="border-b border-white/5 text-[10px] uppercase text-slate-500 font-bold">
               {columns.map((column) => (
-                <th key={column.key} className={`py-3 px-3 ${column.className ?? ''}`}>
+                <th key={column.key} className={`${cellPy} px-3 ${column.className ?? ''}`}>
                   {column.header}
                 </th>
               ))}
@@ -57,7 +61,7 @@ export function DataTable<T>({
           <tbody className="divide-y divide-white/5">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-8 text-center text-slate-500 italic">
+                <td colSpan={columns.length} className="py-6 text-center text-slate-500 italic">
                   {emptyText}
                 </td>
               </tr>
@@ -65,7 +69,7 @@ export function DataTable<T>({
               pagedRows.map((row, index) => (
                 <tr key={index} className="hover:bg-white/[0.02] transition-colors">
                   {columns.map((column) => (
-                    <td key={column.key} className={`py-3 px-3 ${column.className ?? ''}`}>
+                    <td key={column.key} className={`${cellPy} px-3 ${column.className ?? ''}`}>
                       {column.render(row)}
                     </td>
                   ))}

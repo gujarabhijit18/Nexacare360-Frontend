@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, Eye, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
+import { Search, X, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
   SheetContent,
@@ -18,6 +19,11 @@ import { useApp } from '@/context/AppContext';
 import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -1151,27 +1157,23 @@ export function LabReportsPage() {
                   label: 'Actions',
                   render: (row: LabTest) => (
                     <div className="flex items-center gap-2">
-                      <button
                         onClick={() => {}}
                         className="p-1 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-md transition-colors"
                         title="Approve"
                       >
                         <CheckCircle size={14} />
                       </button>
-                      <button
                         onClick={() => {}}
                         className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-md transition-colors"
                         title="Reject"
                       >
                         <X size={14} />
                       </button>
-                      <button
+                      <ViewActionButton
                         onClick={() => openViewModal(row)}
-                        className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
                         title="View Details"
-                      >
-                        <Eye size={14} />
-                      </button>
+                        size={14}
+                      />
                       <button
                         onClick={() => openEditModal(row)}
                         className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
@@ -1339,13 +1341,11 @@ export function LabReportsPage() {
                         fullWidth
                         padding="none"
                       >
-                        <button
+                        <ViewActionButton
                           onClick={() => handleViewOrder(row)}
-                          className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
                           title="View Details"
-                        >
-                          <Eye size={14} />
-                        </button>
+                          size={14}
+                        />
                         <button
                           onClick={() => handleEditOrder(row)}
                           disabled={!canEdit}
@@ -1423,133 +1423,73 @@ export function LabReportsPage() {
           </SheetHeader>
           <SheetBody>
             {selectedOrder && (
-              <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
-                <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Order Number</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedOrder.order_number}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-                    <Badge variant={
-                      selectedOrder.status === 'completed' ? 'success' :
-                        selectedOrder.status === 'collected' ? 'warning' :
-                          selectedOrder.status === 'cancelled' ? 'destructive' : 'secondary'
-                    } className="capitalize font-semibold text-[10px]">
-                      {selectedOrder.status}
-                    </Badge>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient</span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                      {(() => {
-                        const pat = patientsList.find(p => p.id === selectedOrder.patient_id);
-                        return pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : selectedOrder.patient_name || `Patient #${selectedOrder.patient_id}`;
+              <DetailViewBody onClose={() => setShowViewOrderModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Patient"
+                    value={(() => {
+                      const pat = patientsList.find(p => p.id === selectedOrder.patient_id);
+                      return pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : selectedOrder.patient_name || `Patient #${selectedOrder.patient_id}`;
+                    })()}
+                    fullWidth
+                  />
+                  <DetailViewField label="Order Number" value={selectedOrder.order_number} variant="highlight" />
+                  <DetailViewField label="Status" value={selectedOrder.status} />
+                  <DetailViewField label="Lab Report" value={selectedOrder.lab_test_name} />
+                  <DetailViewField
+                    label="Referring Doctor"
+                    value={(() => {
+                      const doc = doctorsList.find(d => d.id === selectedOrder.doctor_id);
+                      return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : selectedOrder.doctor_name || (selectedOrder.doctor_id ? `Doctor #${selectedOrder.doctor_id}` : '—');
+                    })()}
+                  />
+                  <DetailViewField label="Priority" value={selectedOrder.priority} />
+                  <DetailViewField label="Ordered At" value={selectedOrder.ordered_at?.split('T')[0]} variant="mono" />
+                  {selectedOrder.appointment_id && (
+                    <DetailViewField
+                      label="Appointment Date"
+                      value={(() => {
+                        const appt = appointmentsList.find(a => String(a.id) === String(selectedOrder.appointment_id));
+                        return appt ? (appt.appointment_date || appt.date || `Appointment #${selectedOrder.appointment_id}`) : `Appointment #${selectedOrder.appointment_id}`;
                       })()}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-3 p-3.5 bg-slate-50/50 dark:bg-black/10 rounded-xl border border-slate-100 dark:border-white/5">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Lab Report</span>
-                      <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.lab_test_name}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Referring Doctor</span>
-                      <span className="text-slate-900 dark:text-white font-medium">
-                        {(() => {
-                          const doc = doctorsList.find(d => d.id === selectedOrder.doctor_id);
-                          return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : selectedOrder.doctor_name || (selectedOrder.doctor_id ? `Doctor #${selectedOrder.doctor_id}` : '—');
+                      variant="mono"
+                    />
+                  )}
+                  {selectedOrder.lab_test && (
+                    <>
+                      <DetailViewField label="Test Code" value={selectedOrder.lab_test.test_code} variant="mono" />
+                      <DetailViewField label="Category" value={selectedOrder.lab_test.category} />
+                      <DetailViewField label="Sample Type" value={selectedOrder.lab_test.sample_type} variant="mono" />
+                      <DetailViewField
+                        label="Price"
+                        value={selectedOrder.lab_test.price !== undefined ? `₹${selectedOrder.lab_test.price}` : undefined}
+                        variant="highlight"
+                      />
+                      <DetailViewField
+                        label="Turnaround Time"
+                        value={selectedOrder.lab_test.turnaround_hours ? `${selectedOrder.lab_test.turnaround_hours} hours` : undefined}
+                        variant="mono"
+                      />
+                      <DetailViewField
+                        label="Department"
+                        value={(() => {
+                          const deptId = selectedOrder.lab_test?.department_id ?? selectedOrder.department_id;
+                          const dept = departments.find(d => d.department_id === deptId);
+                          return dept ? dept.department_name : undefined;
                         })()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Priority</span>
-                      <Badge variant={
-                        selectedOrder.priority === 'high' ? 'warning' :
-                          selectedOrder.priority === 'urgent' ? 'destructive' : 'secondary'
-                      } className="capitalize font-semibold text-[10px]">
-                        {selectedOrder.priority}
-                      </Badge>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Ordered At</span>
-                      <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.ordered_at.split('T')[0]}</span>
-                    </div>
-                    {selectedOrder.appointment_id && (
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Appointment Date</span>
-                        <span className="text-slate-900 dark:text-white font-medium">
-                          {(() => {
-                            const appt = appointmentsList.find(a => String(a.id) === String(selectedOrder.appointment_id));
-                            return appt ? (appt.appointment_date || appt.date || `Appointment #${selectedOrder.appointment_id}`) : `Appointment #${selectedOrder.appointment_id}`;
-                          })()}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                      />
+                      <DetailViewField label="Normal Range" value={selectedOrder.lab_test.normal_range} fullWidth />
+                    </>
+                  )}
+                </DetailViewGrid>
 
-                {selectedOrder.lab_test && (
-                  <div className="space-y-2 border-t border-slate-100 dark:border-white/5 pt-3">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Lab Report Template Details</span>
-                    <div className="grid grid-cols-2 gap-3 bg-slate-50/50 dark:bg-black/10 p-3.5 rounded-xl border border-slate-100 dark:border-white/5">
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Test Code</span>
-                        <span className="text-slate-900 dark:text-white font-medium font-mono">{selectedOrder.lab_test.test_code || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</span>
-                        <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.lab_test.category || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Sample Type</span>
-                        <span className="text-slate-900 dark:text-white font-medium capitalize">{selectedOrder.lab_test.sample_type || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Price</span>
-                        <span className="text-slate-900 dark:text-white font-semibold">₹{selectedOrder.lab_test.price !== undefined ? selectedOrder.lab_test.price : '—'}</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Turnaround Time</span>
-                        <span className="text-slate-900 dark:text-white font-medium">{selectedOrder.lab_test.turnaround_hours || '—'} hours</span>
-                      </div>
-                      <div>
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department</span>
-                        <span className="text-slate-900 dark:text-white font-medium">
-                          {(() => {
-                            const deptId = selectedOrder.lab_test?.department_id ?? selectedOrder.department_id;
-                            const dept = departments.find(d => d.department_id === deptId);
-                            return dept ? dept.department_name : '—';
-                          })()}
-                        </span>
-                      </div>
-                      <div className="col-span-2">
-                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Normal Range</span>
-                        <span className="text-slate-900 dark:text-white font-semibold">{selectedOrder.lab_test.normal_range || '—'}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-1 border-t border-slate-100 dark:border-white/5 pt-3">
+                <div className="space-y-1 border-t border-slate-100 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Clinical Notes</span>
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-350 whitespace-pre-line bg-slate-50 dark:bg-black/20 p-3 rounded-lg border border-slate-100 dark:border-white/5">
+                  <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100">
                     {selectedOrder.notes || 'No notes provided.'}
                   </p>
                 </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    onClick={() => setShowViewOrderModal(false)}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    Close
-                  </Button>
-                </div>
-              </div>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>
@@ -1582,84 +1522,49 @@ export function LabReportsPage() {
           </SheetHeader>
           <SheetBody>
             {selectedTest && (
-              <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
-                <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Test Code</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedTest.test_code}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-                    <Badge variant={selectedTest.is_active ? 'success' : 'secondary'}>
-                      {selectedTest.is_active ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
-                  <div className="col-span-2">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Test Name</span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">{selectedTest.test_name}</span>
-                  </div>
-                </div>
+              <DetailViewBody onClose={() => setShowViewModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Test Name" value={selectedTest.test_name} fullWidth />
+                  <DetailViewField label="Test Code" value={selectedTest.test_code} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={selectedTest.is_active ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={!!selectedTest.is_active}
+                  />
+                  <DetailViewField label="Category" value={selectedTest.category} />
+                  <DetailViewField label="Sample Type" value={selectedTest.sample_type} variant="mono" />
+                  <DetailViewField
+                    label="Department"
+                    value={(() => {
+                      const dept = departments.find(d => d.department_id === selectedTest.department_id);
+                      return dept ? dept.department_name : (selectedTest.department || undefined);
+                    })()}
+                  />
+                  <DetailViewField
+                    label="Doctor"
+                    value={(() => {
+                      const doctorId = (selectedTest as any).doctor_id;
+                      const doc = doctorsList.find(d => d.id === doctorId);
+                      return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : (doctorId ? `Doctor #${doctorId}` : undefined);
+                    })()}
+                  />
+                  <DetailViewField label="Price" value={`₹${selectedTest.price}`} variant="highlight" />
+                  <DetailViewField
+                    label="Turnaround Time"
+                    value={selectedTest.turnaround_hours ? `${selectedTest.turnaround_hours} hours` : undefined}
+                    variant="mono"
+                  />
+                  <DetailViewField label="Normal Range" value={selectedTest.normal_range} fullWidth />
+                </DetailViewGrid>
 
-                <div className="space-y-3 p-3.5 bg-slate-50/50 dark:bg-black/10 rounded-xl border border-slate-100 dark:border-white/5">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</span>
-                      <span className="text-slate-900 dark:text-white font-medium">{selectedTest.category}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Sample Type</span>
-                      <span className="text-slate-900 dark:text-white font-medium capitalize">{selectedTest.sample_type}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department</span>
-                      <span className="text-slate-900 dark:text-white font-medium">
-                        {(() => {
-                          const dept = departments.find(d => d.department_id === selectedTest.department_id);
-                          return dept ? dept.department_name : (selectedTest.department || '—');
-                        })()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
-                      <span className="text-slate-900 dark:text-white font-medium">
-                        {(() => {
-                          const doctorId = (selectedTest as any).doctor_id;
-                          const doc = doctorsList.find(d => d.id === doctorId);
-                          return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : (doctorId ? `Doctor #${doctorId}` : '—');
-                        })()}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Price</span>
-                      <span className="text-slate-900 dark:text-white font-semibold">₹{selectedTest.price}</span>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Turnaround Time</span>
-                      <span className="text-slate-900 dark:text-white font-medium">{selectedTest.turnaround_hours} hours</span>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Normal Range</span>
-                      <span className="text-slate-900 dark:text-white font-semibold">{selectedTest.normal_range}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-1 border-t border-slate-100 dark:border-white/5 pt-3">
+                <div className="space-y-1 border-t border-slate-100 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Description</span>
-                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-350 whitespace-pre-line bg-slate-50 dark:bg-black/20 p-3 rounded-lg border border-slate-100 dark:border-white/5">
+                  <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100">
                     {selectedTest.description || 'No description available for this report.'}
                   </p>
                 </div>
-
-                <div className="flex justify-end">
-                  <Button
-                    onClick={() => setShowViewModal(false)}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                  >
-                    Close
-                  </Button>
-                </div>
-              </div>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>

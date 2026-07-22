@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import axios from 'axios';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -38,6 +39,13 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+  formatDetailDate,
+} from '@/components/ui/detail-view';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -179,6 +187,26 @@ const VENDOR_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const VENDOR_PHONE_REGEX = /^[6-9]\d{9}$/;
 const VENDOR_GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
+function normalizeVendorPhoneDigits(phone?: string): string {
+  return (phone || '').replace(/\D/g, '').slice(-10);
+}
+
+function matchesVendorSearch(vendor: Vendor, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+
+  const queryDigits = q.replace(/\D/g, '');
+  const vendorPhoneDigits = normalizeVendorPhoneDigits(vendor.phone);
+
+  return (
+    (vendor.name || '').toLowerCase().includes(q) ||
+    (vendor.contact_person || '').toLowerCase().includes(q) ||
+    (vendor.email || '').toLowerCase().includes(q) ||
+    (vendor.phone || '').toLowerCase().includes(q) ||
+    (queryDigits.length > 0 && vendorPhoneDigits.includes(queryDigits))
+  );
+}
+
 function getVendorNameError(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return 'Vendor name is required.';
@@ -191,7 +219,7 @@ function getVendorNameError(value: string): string | undefined {
 
 function getVendorContactError(value: string): string | undefined {
   const trimmed = value.trim();
-  if (!trimmed) return 'Primary contact person is required.';
+  if (!trimmed) return 'Person Name is required.';
   if (trimmed.length < 3 || trimmed.length > 50 || !VENDOR_CONTACT_REGEX.test(trimmed)) {
     return 'Enter a valid contact person name.';
   }
@@ -501,11 +529,22 @@ export const InventoryPage: React.FC = () => {
   const [viewItemData, setViewItemData] = useState<any | null>(null);
 
   const [showTxModal, setShowTxModal] = useState(false);
+  const [txModalMode, setTxModalMode] = useState<'add' | 'edit'>('add');
+  const [selectedTransactionId, setSelectedTransactionId] = useState<number | string | null>(null);
+  const [showViewTxModal, setShowViewTxModal] = useState(false);
+  const [viewTxData, setViewTxData] = useState<StockTransaction | null>(null);
   const [showWarehouseModal, setShowWarehouseModal] = useState(false);
+  const [warehouseModalMode, setWarehouseModalMode] = useState<'add' | 'edit'>('add');
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<number | string | null>(null);
+  const [warehouseIsActive, setWarehouseIsActive] = useState<boolean>(true);
+  const [showViewWarehouseModal, setShowViewWarehouseModal] = useState(false);
+  const [viewWarehouseData, setViewWarehouseData] = useState<Warehouse | null>(null);
   const [showVendorModal, setShowVendorModal] = useState(false);
   const [vendorModalMode, setVendorModalMode] = useState<'add' | 'edit'>('add');
   const [selectedVendorId, setSelectedVendorId] = useState<number | string | null>(null);
   const [vendorIsActive, setVendorIsActive] = useState<boolean>(true);
+  const [showViewVendorModal, setShowViewVendorModal] = useState(false);
+  const [viewVendorData, setViewVendorData] = useState<Vendor | null>(null);
 
   // Form Fields - Item
   const [itemName, setItemName] = useState('');
@@ -557,6 +596,70 @@ export const InventoryPage: React.FC = () => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
   };
+
+  const getWarehouseApiBaseUrl = useCallback(() => {
+    const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+    if (envBase) return envBase;
+    return import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1';
+  }, []);
+
+  const warehouseRequestConfig = useCallback(() => {
+    const token = localStorage.getItem('access_token');
+    return token
+      ? {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        }
+      }
+      : {
+        headers: {
+          'Content-Type': 'application/json',
+        }
+      };
+  }, []);
+
+  const getWarehouseByIdDirectApi = useCallback(async (id: number | string) => {
+    const baseUrl = getWarehouseApiBaseUrl();
+    const res = await axios.get(`${baseUrl}/inventory/warehouses/${id}`, warehouseRequestConfig());
+    return res.data;
+  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
+
+  const updateWarehouseDirectApi = useCallback(async (id: number | string, payload: any) => {
+    const baseUrl = getWarehouseApiBaseUrl();
+    const res = await axios.put(`${baseUrl}/inventory/warehouses/${id}`, payload, warehouseRequestConfig());
+    return res.data;
+  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
+
+  const deleteWarehouseDirectApi = useCallback(async (id: number | string) => {
+    const baseUrl = getWarehouseApiBaseUrl();
+    const res = await axios.delete(`${baseUrl}/inventory/warehouses/${id}`, {
+      ...warehouseRequestConfig(),
+      data: { warehouse_id: Number(id) }
+    });
+    return res.data;
+  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
+
+  const getStockTransactionByIdDirectApi = useCallback(async (id: number | string) => {
+    const baseUrl = getWarehouseApiBaseUrl();
+    const res = await axios.get(`${baseUrl}/inventory/stock-transactions/${id}`, warehouseRequestConfig());
+    return res.data;
+  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
+
+  const updateStockTransactionDirectApi = useCallback(async (id: number | string, payload: any) => {
+    const baseUrl = getWarehouseApiBaseUrl();
+    const res = await axios.put(`${baseUrl}/inventory/stock-transactions/${id}`, payload, warehouseRequestConfig());
+    return res.data;
+  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
+
+  const deleteStockTransactionDirectApi = useCallback(async (id: number | string) => {
+    const baseUrl = getWarehouseApiBaseUrl();
+    const res = await axios.delete(`${baseUrl}/inventory/stock-transactions/${id}`, {
+      ...warehouseRequestConfig(),
+      data: { transaction_id: Number(id) }
+    });
+    return res.data;
+  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
 
   // Helper mapping helper to locate name of vendor
   const getVendorName = useCallback((vendorId?: number | string) => {
@@ -689,19 +792,35 @@ export const InventoryPage: React.FC = () => {
     }
     setLoading(true);
     try {
+      const searchQuery = vendSearch.trim();
+      const pageSize = 10;
       const params: any = {
-        page: vendPage,
-        size: 10
+        page: searchQuery ? 1 : vendPage,
+        size: searchQuery ? 200 : pageSize,
       };
-      if (vendSearch.trim()) {
-        params.q = vendSearch.trim();
-      }
+
       const vendorsRes = await listVendorsApi(params);
       if (vendorsRes?.success && vendorsRes.data) {
-        const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
-        setVendors(vItems);
-        setVendTotal(Number(vendorsRes.data.total ?? 0));
-        setVendPages(Number(vendorsRes.data.pages ?? 1));
+        let vItems: Vendor[] = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
+
+        if (searchQuery) {
+          const filtered = vItems.filter((vendor) => matchesVendorSearch(vendor, searchQuery));
+          const total = filtered.length;
+          const pages = Math.max(1, Math.ceil(total / pageSize));
+          const safePage = Math.min(vendPage, pages);
+          const start = (safePage - 1) * pageSize;
+          vItems = filtered.slice(start, start + pageSize);
+          setVendors(vItems);
+          setVendTotal(total);
+          setVendPages(pages);
+          if (safePage !== vendPage) {
+            setVendPage(safePage);
+          }
+        } else {
+          setVendors(vItems);
+          setVendTotal(Number(vendorsRes.data.total ?? 0));
+          setVendPages(Number(vendorsRes.data.pages ?? 1));
+        }
       } else {
         throw new Error("Invalid vendor API response");
       }
@@ -1079,18 +1198,18 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  // Handle Transaction Create
+  // Handle Transaction Create / Update
   const handleTxSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!txItemId) {
+    if (txModalMode === 'add' && !txItemId) {
       triggerToast("Target item is required.", "error");
       return;
     }
-    if (!txWarehouseId) {
+    if (txModalMode === 'add' && !txWarehouseId) {
       triggerToast("Source warehouse is required.", "error");
       return;
     }
-    if (!txType) {
+    if (txModalMode === 'add' && !txType) {
       triggerToast("Transaction type is required.", "error");
       return;
     }
@@ -1102,42 +1221,66 @@ export const InventoryPage: React.FC = () => {
       triggerToast("Unit cost cannot be negative.", "error");
       return;
     }
-    if (txType === 'TRANSFER' && !txTargetWarehouseId) {
+    if (txModalMode === 'add' && txType === 'TRANSFER' && !txTargetWarehouseId) {
       triggerToast("Target warehouse is required for transfer transactions.", "error");
       return;
     }
-    if (txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
+    if (txModalMode === 'add' && txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
       triggerToast("Source and target warehouses cannot be the same.", "error");
       return;
     }
 
-    const payload = {
-      item_id: Number(txItemId),
-      warehouse_id: Number(txWarehouseId),
-      transaction_type: txType,
-      quantity: Number(txQty),
-      unit_cost: Number(txUnitCost),
-      reference_type: txRefType || 'MANUAL',
-      reference_id: txRefId ? Number(txRefId) : null,
-      notes: txNotes || null,
-      target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
-    };
-
     setLoading(true);
     try {
-      const res = await createStockTransactionApi(payload);
-      if (res?.success) {
-        triggerToast("Stock transaction recorded successfully.", "success");
-        setShowTxModal(false);
-
-        // Refresh all list and analytics summaries
-        loadItemsOnly();
-        loadTransactionsOnly();
-        loadStockSummaryOnly();
-        loadReorderAlertsOnly();
-        loadConsumptionReportsOnly();
+      if (txModalMode === 'edit') {
+        if (!selectedTransactionId) throw new Error('Invalid transaction ID');
+        const editPayload = {
+          quantity: Number(txQty),
+          unit_cost: Number(txUnitCost),
+          reference_type: txRefType || 'MANUAL',
+          reference_id: txRefId ? Number(txRefId) : null,
+          notes: txNotes || null,
+        };
+        const res = await updateStockTransactionDirectApi(selectedTransactionId, editPayload);
+        if (res?.success && res.data) {
+          triggerToast(res.message || 'Stock transaction updated successfully.', 'success');
+          setShowTxModal(false);
+          setTxModalMode('add');
+          setSelectedTransactionId(null);
+          loadItemsOnly();
+          loadTransactionsOnly();
+          loadStockSummaryOnly();
+          loadReorderAlertsOnly();
+          loadConsumptionReportsOnly();
+        } else {
+          throw new Error(res?.message || 'Server rejected transaction update');
+        }
       } else {
-        throw new Error("Server rejected transaction creation");
+        const payload = {
+          item_id: Number(txItemId),
+          warehouse_id: Number(txWarehouseId),
+          transaction_type: txType,
+          quantity: Number(txQty),
+          unit_cost: Number(txUnitCost),
+          reference_type: txRefType || 'MANUAL',
+          reference_id: txRefId ? Number(txRefId) : null,
+          notes: txNotes || null,
+          target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
+        };
+        const res = await createStockTransactionApi(payload);
+        if (res?.success) {
+          triggerToast("Stock transaction recorded successfully.", "success");
+          setShowTxModal(false);
+
+          // Refresh all list and analytics summaries
+          loadItemsOnly();
+          loadTransactionsOnly();
+          loadStockSummaryOnly();
+          loadReorderAlertsOnly();
+          loadConsumptionReportsOnly();
+        } else {
+          throw new Error("Server rejected transaction creation");
+        }
       }
     } catch (err) {
       triggerToast(getApiErrorMessage(err), "error");
@@ -1146,7 +1289,89 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  // Handle Warehouse Create
+  const openAddTransaction = () => {
+    setTxModalMode('add');
+    setSelectedTransactionId(null);
+    setTxItemId(lookupItems[0]?.id?.toString() || '');
+    setTxWarehouseId(lookupWarehouses[0]?.id?.toString() || '');
+    setTxType('INWARD');
+    setTxQty(10);
+    setTxUnitCost(0.0);
+    setTxRefType('MANUAL');
+    setTxRefId('');
+    setTxTargetWarehouseId('');
+    setTxNotes('');
+    setShowTxModal(true);
+  };
+
+  const openViewTransaction = async (transactionId: number | string) => {
+    setLoading(true);
+    try {
+      const res = await getStockTransactionByIdDirectApi(transactionId);
+      if (res?.success && res.data) {
+        setViewTxData(res.data);
+        setShowViewTxModal(true);
+      } else {
+        throw new Error(res?.message || 'Failed to fetch transaction details.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openEditTransaction = async (transactionId: number | string) => {
+    setLoading(true);
+    try {
+      const res = await getStockTransactionByIdDirectApi(transactionId);
+      if (res?.success && res.data) {
+        const tx = res.data;
+        setTxModalMode('edit');
+        setSelectedTransactionId(tx.id ?? transactionId);
+        setTxItemId(String(tx.item_id ?? ''));
+        setTxWarehouseId(String(tx.warehouse_id ?? ''));
+        setTxType(tx.transaction_type || 'INWARD');
+        setTxQty(Number(tx.quantity ?? 0));
+        setTxUnitCost(Number(tx.unit_cost ?? 0));
+        setTxRefType(tx.reference_type || 'MANUAL');
+        setTxRefId(tx.reference_id != null ? String(tx.reference_id) : '');
+        setTxTargetWarehouseId(tx.target_warehouse_id != null ? String(tx.target_warehouse_id) : '');
+        setTxNotes(tx.notes || '');
+        setShowTxModal(true);
+      } else {
+        throw new Error(res?.message || 'Failed to fetch transaction details.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleTransactionDelete = async (transactionId: number | string) => {
+    if (!window.confirm('Are you sure you want to delete this stock transaction?')) return;
+    setLoading(true);
+    try {
+      const res = await deleteStockTransactionDirectApi(transactionId);
+      if (res?.success) {
+        triggerToast(res.message || 'Stock transaction deleted successfully.', 'success');
+        loadItemsOnly();
+        loadTransactionsOnly();
+        loadStockSummaryOnly();
+        loadReorderAlertsOnly();
+        loadConsumptionReportsOnly();
+      } else {
+        throw new Error(res?.message || 'Failed to delete stock transaction.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle Warehouse Create / Update
   const handleWarehouseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -1171,21 +1396,43 @@ export const InventoryPage: React.FC = () => {
 
     setLoading(true);
     try {
-      const res = await createWarehouseApi(payload);
-      if (res?.success) {
+      if (warehouseModalMode === 'edit') {
+        if (!selectedWarehouseId) throw new Error('Invalid warehouse ID');
+        const editPayload = {
+          ...payload,
+          is_active: warehouseIsActive,
+        };
+        const res = await updateWarehouseDirectApi(selectedWarehouseId, editPayload);
+        if (res?.success && res.data) {
+          triggerToast(res.message || "Warehouse updated successfully.", "success");
+          setShowWarehouseModal(false);
+          setWarehouseModalMode('add');
+          setSelectedWarehouseId(null);
+          setWarehouseFormErrors({});
+          loadStaticLookups();
+          loadWarehousesOnly();
+        } else {
+          throw new Error(res?.message || "Server rejected warehouse update");
+        }
+      } else {
+        const res = await createWarehouseApi(payload);
+        if (!res?.success) {
+          throw new Error("Server rejected warehouse creation");
+        }
         triggerToast("Warehouse unit created successfully.", "success");
         setShowWarehouseModal(false);
+        setWarehouseModalMode('add');
+        setSelectedWarehouseId(null);
         setWhName('');
         setWhCode('');
         setWhLocation('');
         setWhCapacity(1000);
+        setWarehouseIsActive(true);
         setWarehouseFormErrors({});
 
         // Update static lookup and table grid
         loadStaticLookups();
         loadWarehousesOnly();
-      } else {
-        throw new Error("Server rejected warehouse creation");
       }
     } catch (err) {
       triggerToast(getApiErrorMessage(err), "error");
@@ -1205,6 +1452,79 @@ export const InventoryPage: React.FC = () => {
 
   const warehouseFieldClass = (field: WarehouseFormField, extra = '') =>
     `w-full bg-white border rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none ${extra} ${warehouseFormErrors[field] ? 'border-red-500 focus:border-red-500' : 'border-slate-200 focus:border-indigo-500'}`;
+
+  const openAddWarehouse = () => {
+    setWarehouseModalMode('add');
+    setSelectedWarehouseId(null);
+    setWarehouseIsActive(true);
+    setWhName('');
+    setWhCode('');
+    setWhLocation('');
+    setWhCapacity(1000);
+    setWarehouseFormErrors({});
+    setShowWarehouseModal(true);
+  };
+
+  const openViewWarehouse = async (warehouseId: number | string) => {
+    setLoading(true);
+    try {
+      const res = await getWarehouseByIdDirectApi(warehouseId);
+      if (res?.success && res.data) {
+        setViewWarehouseData(res.data);
+        setShowViewWarehouseModal(true);
+      } else {
+        throw new Error(res?.message || 'Failed to fetch warehouse details.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openEditWarehouse = async (warehouseId: number | string) => {
+    setLoading(true);
+    try {
+      const res = await getWarehouseByIdDirectApi(warehouseId);
+      if (res?.success && res.data) {
+        const wh = res.data;
+        setWarehouseModalMode('edit');
+        setSelectedWarehouseId(wh.id ?? warehouseId);
+        setWhName(wh.name || '');
+        setWhCode((wh.code || '').toUpperCase());
+        setWhLocation(wh.location || '');
+        setWhCapacity(Number.isFinite(Number(wh.capacity)) ? Number(wh.capacity) : 1000);
+        setWarehouseIsActive(wh.is_active !== false);
+        setWarehouseFormErrors({});
+        setShowWarehouseModal(true);
+      } else {
+        throw new Error(res?.message || 'Failed to fetch warehouse details.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleWarehouseDelete = async (warehouseId: number | string) => {
+    if (!window.confirm('Are you sure you want to delete this warehouse?')) return;
+    setLoading(true);
+    try {
+      const res = await deleteWarehouseDirectApi(warehouseId);
+      if (res?.success) {
+        triggerToast(res.message || 'Warehouse deleted successfully.', 'success');
+        loadWarehousesOnly();
+        loadStaticLookups();
+      } else {
+        throw new Error(res?.message || 'Failed to delete warehouse.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const setVendorFieldError = useCallback((field: VendorFormField, error?: string) => {
     setVendorFormErrors((prev) => {
@@ -1244,6 +1564,24 @@ export const InventoryPage: React.FC = () => {
     setShowVendorModal(true);
   };
 
+  // Open View Vendor details from single GET API
+  const openViewVendor = async (vendorId: number | string) => {
+    setLoading(true);
+    try {
+      const res = await getVendorByIdApi(vendorId);
+      if (res?.success && res.data) {
+        setViewVendorData(res.data);
+        setShowViewVendorModal(true);
+      } else {
+        throw new Error(res?.message || 'Failed to fetch vendor details.');
+      }
+    } catch (err) {
+      triggerToast(getApiErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Open Edit Vendor form and load details from single GET API
   const openEditVendor = async (vendorId: number | string) => {
     setLoading(true);
@@ -1251,14 +1589,16 @@ export const InventoryPage: React.FC = () => {
       const res = await getVendorByIdApi(vendorId);
       if (res?.success && res.data) {
         const v = res.data;
+        const normalizedVendorType =
+          v.vendor_type === 'expenses' ? 'expense' : (v.vendor_type || 'inventory');
         setVendorModalMode('edit');
-        setSelectedVendorId(vendorId);
+        setSelectedVendorId(v.id ?? vendorId);
         setVendorName(v.name || '');
         setVendorContact(v.contact_person || '');
         setVendorEmail(v.email || '');
         setVendorPhone((v.phone || '').replace(/\D/g, '').slice(-10));
         setVendorGst((v.gst_number || '').toUpperCase());
-        setVendorType(v.vendor_type || 'inventory');
+        setVendorType(normalizedVendorType);
         setVendorServiceType(v.service_type || '');
         setVendorIsActive(v.is_active !== false);
         setExistingVendorAddress(v.address || '');
@@ -1319,49 +1659,44 @@ export const InventoryPage: React.FC = () => {
     const sanitizedEmail = vendorEmail.trim().toLowerCase();
     const sanitizedPhone = vendorPhone.replace(/\s/g, '');
     const sanitizedGst = vendorGst.trim().toUpperCase();
+    const sanitizedAddress = existingVendorAddress.trim();
 
-    // Duplicate checks (excluding currently edited vendor)
-    const normalizedEmail = sanitizedEmail;
-    const normalizedPhone = sanitizedPhone;
-    const normalizedGst = sanitizedGst.toLowerCase();
+    // Duplicate checks only on create — edit relies on API validation
+    if (vendorModalMode === 'add') {
+      const isDuplicateEmail = lookupVendors.some(
+        (v) => v.email?.trim().toLowerCase() === sanitizedEmail
+      );
+      if (isDuplicateEmail) {
+        triggerToast("A vendor with this email address already exists.", "error");
+        return;
+      }
 
-    const isDuplicateEmail = lookupVendors.some(
-      (v) =>
-        v.email?.trim().toLowerCase() === normalizedEmail &&
-        String(v.id) !== String(selectedVendorId || '')
-    );
-    if (isDuplicateEmail) {
-      triggerToast("A vendor with this email address already exists.", "error");
-      return;
+      const isDuplicatePhone = lookupVendors.some(
+        (v) => normalizeVendorPhoneDigits(v.phone) === sanitizedPhone
+      );
+      if (isDuplicatePhone) {
+        triggerToast("A vendor with this mobile number already exists.", "error");
+        return;
+      }
+
+      const isDuplicateGst = lookupVendors.some(
+        (v) => v.gst_number?.trim().toLowerCase() === sanitizedGst.toLowerCase()
+      );
+      if (isDuplicateGst) {
+        triggerToast("A vendor with this GST number already exists.", "error");
+        return;
+      }
     }
 
-    const isDuplicatePhone = lookupVendors.some(
-      (v) =>
-        v.phone?.trim() === normalizedPhone &&
-        String(v.id) !== String(selectedVendorId || '')
-    );
-    if (isDuplicatePhone) {
-      triggerToast("A vendor with this mobile number already exists.", "error");
-      return;
-    }
-
-    const isDuplicateGst = lookupVendors.some(
-      (v) =>
-        v.gst_number?.trim().toLowerCase() === normalizedGst &&
-        String(v.id) !== String(selectedVendorId || '')
-    );
-    if (isDuplicateGst) {
-      triggerToast("A vendor with this GST number already exists.", "error");
-      return;
-    }
+    const normalizedVendorType = vendorType === 'expenses' ? 'expense' : vendorType;
 
     const payload: any = {
       name: sanitizedName,
-      vendor_type: vendorType,
+      vendor_type: normalizedVendorType,
       contact_person: sanitizedContact,
       phone: sanitizedPhone,
       email: sanitizedEmail,
-      address: vendorModalMode === 'edit' ? existingVendorAddress.trim() : '',
+      address: sanitizedAddress,
       gst_number: sanitizedGst,
       service_type: vendorServiceType.trim()
     };
@@ -1370,9 +1705,19 @@ export const InventoryPage: React.FC = () => {
     try {
       if (vendorModalMode === 'edit') {
         if (!selectedVendorId) throw new Error("Invalid vendor ID");
-        payload.is_active = vendorIsActive;
-        const res = await updateVendorApi(selectedVendorId, payload);
-        if (res?.success) {
+        const editPayload = {
+          name: sanitizedName,
+          vendor_type: normalizedVendorType,
+          contact_person: sanitizedContact,
+          phone: sanitizedPhone,
+          email: sanitizedEmail,
+          address: sanitizedAddress,
+          gst_number: sanitizedGst,
+          service_type: vendorServiceType.trim(),
+          is_active: vendorIsActive,
+        };
+        const res = await updateVendorApi(selectedVendorId, editPayload);
+        if (res?.success && res.data) {
           triggerToast(res.message || "Vendor updated successfully.", "success");
           setShowVendorModal(false);
           loadStaticLookups();
@@ -1414,25 +1759,11 @@ export const InventoryPage: React.FC = () => {
     if (activeTab === 'items') {
       openAddItem();
     } else if (activeTab === 'warehouses') {
-      setWhName('');
-      setWhCode('');
-      setWhLocation('');
-      setWhCapacity(1000);
-      setWarehouseFormErrors({});
-      setShowWarehouseModal(true);
+      openAddWarehouse();
     } else if (activeTab === 'vendors') {
       openAddVendor();
     } else if (activeTab === 'reports') {
-      setTxItemId(lookupItems[0]?.id?.toString() || '');
-      setTxWarehouseId(lookupWarehouses[0]?.id?.toString() || '');
-      setTxType('INWARD');
-      setTxQty(10);
-      setTxUnitCost(0.0);
-      setTxRefType('MANUAL');
-      setTxRefId('');
-      setTxTargetWarehouseId('');
-      setTxNotes('');
-      setShowTxModal(true);
+      openAddTransaction();
     }
   };
 
@@ -1795,13 +2126,11 @@ export const InventoryPage: React.FC = () => {
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
-                              <button
+                              <ViewActionButton
                                 onClick={() => openViewItem(item)}
-                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-indigo-600 transition-all cursor-pointer"
                                 title="View Item Details"
-                              >
-                                <Eye size={12} />
-                              </button>
+                                size={12}
+                              />
                               <button
                                 onClick={() => openEditItem(item)}
                                 className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
@@ -1870,20 +2199,18 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
-                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                      <th className="py-3 px-4">Warehouse Name</th>
-                      <th className="py-3 px-4">Warehouse Code</th>
-                      <th className="py-3 px-4">Location</th>
-                      <th className="py-3 px-4">Description</th>
-                      <th className="py-3 px-4">Capacity</th>
-                      <th className="py-3 px-4 text-center">Status</th>
-                      <th className="py-3 px-4 text-right">Created Date</th>
+                      <th className="py-3 px-3 w-10 text-center">Sr No</th>
+                      <th className="py-3 px-3">Warehouse Name</th>
+                      <th className="py-3 px-3">Location</th>
+                      <th className="py-3 px-3">Capacity</th>
+                      <th className="py-3 px-3 text-center">Status</th>
+                      <th className="py-3 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {warehouses.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={6} className="text-center py-8 text-slate-400 font-semibold">
                           {whSearch.trim()
                             ? 'No warehouses matched your search.'
                             : 'No warehouse storage units registered.'}
@@ -1892,36 +2219,50 @@ export const InventoryPage: React.FC = () => {
                     ) : (
                       warehouses.map((wh, idx) => (
                         <tr key={wh.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                          <td className="py-3.5 px-3 text-center font-mono text-slate-500">
                             {getListSerialNumber(idx, whPage)}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-800">
+                          <td className="py-3.5 px-3 font-bold text-slate-800">
                             <div>
                               {wh.name}
                               <span className="text-[9px] text-slate-400 block font-mono">ID: {wh.id}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-slate-600 uppercase">
-                            {wh.code || 'N/A'}
-                          </td>
-                          <td className="py-3.5 px-4 text-slate-600">
+                          <td className="py-3.5 px-3 text-slate-600">
                             {wh.location || 'N/A'}
                           </td>
-                          <td className="py-3.5 px-4 text-slate-500 max-w-[220px] truncate" title={wh.description || ''}>
-                            {wh.description || 'No description provided.'}
+                          <td className="py-3.5 px-3 font-mono font-semibold text-slate-800">
+                            {(wh.capacity ?? 1000).toLocaleString('en-IN')} slots
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
-                            {(wh.capacity ?? 1000).toLocaleString('en-IN')} SKU Slots
-                          </td>
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="py-3.5 px-3 text-center">
                             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
                               ${wh.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
                                 'bg-rose-50 border-rose-100 text-rose-600'}`}>
                               {wh.is_active !== false ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          <td className="py-3.5 px-4 text-right text-slate-400 font-mono text-[10px]">
-                            {wh.created_at ? new Date(wh.created_at).toLocaleDateString() : 'N/A'}
+                          <td className="py-3.5 px-3 text-right">
+                            <div className="flex justify-end gap-1.5">
+                              <ViewActionButton
+                                onClick={() => openViewWarehouse(wh.id!)}
+                                title="View Warehouse"
+                                size={12}
+                              />
+                              <button
+                                onClick={() => openEditWarehouse(wh.id!)}
+                                className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                title="Edit Warehouse"
+                              >
+                                <Edit size={12} />
+                              </button>
+                              <button
+                                onClick={() => handleWarehouseDelete(wh.id!)}
+                                className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
+                                title="Delete Warehouse"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1958,7 +2299,7 @@ export const InventoryPage: React.FC = () => {
                 <Search size={15} className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-indigo-500" />
                 <input
                   type="text"
-                  placeholder="Search vendor name, contact, email..."
+                  placeholder="Search vendor name, person name, email, or phone..."
                   value={vendSearch}
                   onChange={(e) => {
                     setVendSearch(e.target.value);
@@ -1978,13 +2319,13 @@ export const InventoryPage: React.FC = () => {
                       <th className="py-3 px-4 w-14 text-center">Sr No</th>
                       <th className="py-3 px-4">Vendor Partner</th>
                       <th className="py-3 px-4">Type & Service</th>
-                      <th className="py-3 px-4">Key Contact</th>
+                      <th className="py-3 px-4">Person Name</th>
                       <th className="py-3 px-4">Contact Info</th>
                       <th className="py-3 px-4">GST Number</th>
                       <th className="py-3 px-4">Logistics Depot</th>
                       <th className="py-3 px-4">Timeline</th>
                       <th className="py-3 px-4 text-center">Status</th>
-                      {(hasVendorPermission('update') || hasVendorPermission('delete')) && (
+                      {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
                         <th className="py-3 px-4 text-right">Actions</th>
                       )}
                     </tr>
@@ -1992,7 +2333,7 @@ export const InventoryPage: React.FC = () => {
                   <tbody className="divide-y divide-slate-100">
                     {vendors.length === 0 ? (
                       <tr>
-                        <td colSpan={hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete') ? 10 : 9} className="text-center py-8 text-slate-400 font-semibold">
                           {vendSearch.trim()
                             ? 'No vendors matched your search.'
                             : 'No supply partners registered.'}
@@ -2002,7 +2343,7 @@ export const InventoryPage: React.FC = () => {
                       vendors.map((vendor, idx) => (
                         <tr key={vendor.id} className="hover:bg-slate-50 transition-colors">
                           <td className="py-3.5 px-4 text-center font-mono text-slate-500">
-                            {getListSerialNumber(idx, vendPage)}
+                            {getListSerialNumber(idx, vendPage, 10)}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
                             <div>
@@ -2053,9 +2394,16 @@ export const InventoryPage: React.FC = () => {
                               {vendor.is_active !== false ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          {(hasVendorPermission('update') || hasVendorPermission('delete')) && (
+                          {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
                             <td className="py-3.5 px-4 text-right">
                               <div className="flex justify-end gap-1.5">
+                                {hasVendorPermission('read') && (
+                                  <ViewActionButton
+                                    onClick={() => openViewVendor(vendor.id!)}
+                                    title="View Vendor Details"
+                                    size={12}
+                                  />
+                                )}
                                 {hasVendorPermission('update') && (
                                   <button
                                     onClick={() => openEditVendor(vendor.id!)}
@@ -2089,7 +2437,7 @@ export const InventoryPage: React.FC = () => {
                   page={vendPage}
                   totalPages={vendPages}
                   totalItems={vendTotal}
-                  pageSize={20}
+                  pageSize={10}
                   onPageChange={setVendPage}
                   className="pt-4 mt-4 border-t border-slate-100"
                 />
@@ -2192,14 +2540,13 @@ export const InventoryPage: React.FC = () => {
                           <th className="py-3 px-4">Quantity</th>
                           <th className="py-3 px-4">Unit Cost</th>
                           <th className="py-3 px-4">Reference</th>
-                          <th className="py-3 px-4">Notes / Remarks</th>
-                          <th className="py-3 px-4 text-right">Created Date</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {transactions.length === 0 ? (
                           <tr>
-                            <td colSpan={10} className="text-center py-8 text-slate-400 font-semibold">
+                            <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
                               {reportsSearch.trim()
                                 ? 'No transactions matched your search.'
                                 : 'No stock transactions matched selected filters.'}
@@ -2243,11 +2590,28 @@ export const InventoryPage: React.FC = () => {
                               <td className="py-3.5 px-4 font-mono text-[10px] text-slate-500">
                                 {tx.reference_type || 'N/A'} {tx.reference_id ? `(#${tx.reference_id})` : ''}
                               </td>
-                              <td className="py-3.5 px-4 text-slate-500 leading-normal max-w-[200px] truncate" title={tx.notes || ''}>
-                                {tx.notes || '-'}
-                              </td>
-                              <td className="py-3.5 px-4 text-right text-slate-400 font-mono text-[10px]">
-                                {tx.created_at ? new Date(tx.created_at).toLocaleString() : (tx.transaction_date ? new Date(tx.transaction_date).toLocaleDateString() : 'N/A')}
+                              <td className="py-3.5 px-4 text-right">
+                                <div className="flex justify-end gap-1.5">
+                                  <ViewActionButton
+                                    onClick={() => openViewTransaction(tx.id!)}
+                                    title="View Transaction"
+                                    size={12}
+                                  />
+                                  <button
+                                    onClick={() => openEditTransaction(tx.id!)}
+                                    className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer"
+                                    title="Edit Transaction"
+                                  >
+                                    <Edit size={12} />
+                                  </button>
+                                  <button
+                                    onClick={() => handleTransactionDelete(tx.id!)}
+                                    className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
+                                    title="Delete Transaction"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))
@@ -2446,94 +2810,34 @@ export const InventoryPage: React.FC = () => {
           </SheetHeader>
           <SheetBody>
             {viewItemData && (
-              <div className="space-y-4 text-xs text-slate-700">
-                <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-150">
-                  <div className="col-span-2">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Item Name</span>
-                    <span className="text-sm font-semibold text-slate-900">{viewItemData.name || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">SKU</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-600">{viewItemData.sku || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Barcode</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.barcode || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Category</span>
-                    <span className="text-sm font-semibold text-slate-900">{viewItemData.category || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Quantity</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-600">
-                      {viewItemData.quantity ?? 0} {viewItemData.unit || ''}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit</span>
-                    <span className="text-sm text-slate-800">{viewItemData.unit || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Unit Cost</span>
-                    <span className="text-sm font-mono text-slate-800">
-                      ${Number(viewItemData.unit_cost ?? 0).toFixed(2)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Reorder Level</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.reorder_level ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Expiry Date</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.expiry_date || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Warehouse ID</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.warehouse_id ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Vendor ID</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.vendor_id ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Department ID</span>
-                    <span className="text-sm font-mono text-slate-800">{viewItemData.department_id ?? '—'}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-                    <span className={`inline-flex mt-0.5 items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${
-                      viewItemData.is_active
-                        ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
-                        : 'bg-rose-50 border-rose-100 text-rose-600'
-                    }`}>
-                      {viewItemData.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Created At</span>
-                    <span className="text-sm text-slate-800">
-                      {viewItemData.created_at ? new Date(viewItemData.created_at).toLocaleString() : '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Updated At</span>
-                    <span className="text-sm text-slate-800">
-                      {viewItemData.updated_at ? new Date(viewItemData.updated_at).toLocaleString() : '—'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex justify-end pt-2">
-                  <button
-                    type="button"
-                    onClick={() => { setShowViewItemModal(false); setViewItemData(null); }}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-all cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
+              <DetailViewBody onClose={() => { setShowViewItemModal(false); setViewItemData(null); }}>
+                <DetailViewGrid>
+                  <DetailViewField label="Item Name" value={viewItemData.name} fullWidth />
+                  <DetailViewField label="SKU" value={viewItemData.sku} variant="highlight" />
+                  <DetailViewField label="Barcode" value={viewItemData.barcode} variant="mono" />
+                  <DetailViewField label="Category" value={viewItemData.category} />
+                  <DetailViewField
+                    label="Quantity"
+                    value={`${viewItemData.quantity ?? 0} ${viewItemData.unit || ''}`.trim()}
+                    variant="highlight"
+                  />
+                  <DetailViewField label="Unit" value={viewItemData.unit} variant="mono" />
+                  <DetailViewField label="Unit Cost" value={`$${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label="Reorder Level" value={viewItemData.reorder_level} variant="mono" />
+                  <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
+                  <DetailViewField label="Warehouse ID" value={viewItemData.warehouse_id} variant="mono" />
+                  <DetailViewField label="Vendor ID" value={viewItemData.vendor_id} variant="mono" />
+                  <DetailViewField label="Department ID" value={viewItemData.department_id} variant="mono" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewItemData.is_active ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={!!viewItemData.is_active}
+                  />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewItemData.created_at)} variant="mono" />
+                  <DetailViewField label="Updated At" value={formatDetailDate(viewItemData.updated_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>
@@ -2865,12 +3169,18 @@ export const InventoryPage: React.FC = () => {
       </Sheet>
 
       {/* Sheet: Post Stock Transaction */}
-      <Sheet open={showTxModal} onOpenChange={(open) => { if (!open) setShowTxModal(false); }}>
+      <Sheet open={showTxModal} onOpenChange={(open) => {
+        if (!open) {
+          setShowTxModal(false);
+          setTxModalMode('add');
+          setSelectedTransactionId(null);
+        }
+      }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
               <Activity className="text-indigo-600 inline mr-2" size={18} />
-              Record Stock Transaction
+              {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Record Stock Transaction'}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -2881,8 +3191,9 @@ export const InventoryPage: React.FC = () => {
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
-                  required
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  required={txModalMode === 'add'}
+                  disabled={txModalMode === 'edit'}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
                 >
                   <option value="">Select Target Item</option>
                   {lookupItems.map(i => (
@@ -2897,8 +3208,9 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
-                    required
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                    required={txModalMode === 'add'}
+                    disabled={txModalMode === 'edit'}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
                   >
                     <option value="">Select Source Depot</option>
                     {lookupWarehouses.map(w => (
@@ -2912,7 +3224,8 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                    disabled={txModalMode === 'edit'}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold disabled:bg-slate-50 disabled:text-slate-500"
                   >
                     <option value="INWARD">INWARD</option>
                     <option value="OUTWARD">OUTWARD</option>
@@ -2980,8 +3293,9 @@ export const InventoryPage: React.FC = () => {
                 <select
                   value={txTargetWarehouseId}
                   onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                  required={txType === 'TRANSFER'}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  required={txModalMode === 'add' && txType === 'TRANSFER'}
+                  disabled={txModalMode === 'edit'}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
                 >
                   <option value="">Select Target Depot</option>
                   {lookupWarehouses.map(w => (
@@ -3014,7 +3328,7 @@ export const InventoryPage: React.FC = () => {
                   disabled={loading}
                   className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 >
-                  {loading ? 'Logging transaction...' : 'Commit Stock Ledger'}
+                  {loading ? (txModalMode === 'edit' ? 'Updating transaction...' : 'Logging transaction...') : (txModalMode === 'edit' ? 'Update Stock Ledger' : 'Commit Stock Ledger')}
                 </button>
               </div>
             </form>
@@ -3022,18 +3336,70 @@ export const InventoryPage: React.FC = () => {
         </SheetContent>
       </Sheet>
 
-      {/* Sheet: Add Warehouse */}
+      {/* Sheet: View Stock Transaction */}
+      <Sheet open={showViewTxModal} onOpenChange={(open) => { if (!open) setShowViewTxModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Eye className="text-indigo-600 inline mr-2" size={18} />
+              Stock Transaction Details
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {viewTxData ? (
+              <DetailViewBody onClose={() => setShowViewTxModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Item"
+                    value={viewTxData.item_name || getItemNameFromLookup(viewTxData.item_id)}
+                    fullWidth
+                  />
+                  <DetailViewField label="Transaction ID" value={viewTxData.id} variant="highlight" />
+                  <DetailViewField
+                    label="TX Code"
+                    value={viewTxData.transaction_number || `TX-${viewTxData.id}`}
+                    variant="mono"
+                  />
+                  <DetailViewField label="Transaction Type" value={viewTxData.transaction_type} />
+                  <DetailViewField
+                    label="Warehouse"
+                    value={
+                      viewTxData.transaction_type === 'TRANSFER' && viewTxData.target_warehouse_id
+                        ? `${viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)} → ${getWarehouseName(viewTxData.target_warehouse_id)}`
+                        : viewTxData.warehouse_name || getWarehouseName(viewTxData.warehouse_id)
+                    }
+                  />
+                  <DetailViewField label="Quantity" value={viewTxData.quantity} variant="highlight" />
+                  <DetailViewField label="Unit Cost" value={`$${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label="Reference Type" value={viewTxData.reference_type} variant="mono" />
+                  <DetailViewField label="Reference ID" value={viewTxData.reference_id} variant="mono" />
+                  <DetailViewField label="Notes" value={viewTxData.notes} fullWidth />
+                  <DetailViewField label="Transaction Date" value={formatDetailDate(viewTxData.transaction_date)} variant="mono" />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewTxData.created_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
+            ) : (
+              <p className="text-xs text-slate-500">No transaction details available.</p>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: Add/Edit Warehouse */}
       <Sheet open={showWarehouseModal} onOpenChange={(open) => {
         if (!open) {
           setShowWarehouseModal(false);
           setWarehouseFormErrors({});
+          setWarehouseModalMode('add');
+          setSelectedWarehouseId(null);
         }
       }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
               <Building className="text-indigo-600 inline mr-2" size={18} />
-              Add Storage Warehouse
+              {warehouseModalMode === 'edit' ? 'Edit Storage Warehouse' : 'Add Storage Warehouse'}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -3137,6 +3503,21 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
+              {warehouseModalMode === 'edit' && (
+                <div className="flex items-center gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    id="warehouseIsActive"
+                    checked={warehouseIsActive}
+                    onChange={(e) => setWarehouseIsActive(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                  />
+                  <label htmlFor="warehouseIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
+                    Active Warehouse Status
+                  </label>
+                </div>
+              )}
+
               <div className="flex gap-3 justify-end pt-4">
                 <button
                   type="button"
@@ -3154,10 +3535,89 @@ export const InventoryPage: React.FC = () => {
                   disabled={loading}
                   className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
                 >
-                  {loading ? 'Saving...' : 'Register Storage Depot'}
+                  {loading ? 'Saving...' : (warehouseModalMode === 'edit' ? 'Update Storage Depot' : 'Register Storage Depot')}
                 </button>
               </div>
             </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: View Warehouse */}
+      <Sheet open={showViewWarehouseModal} onOpenChange={(open) => { if (!open) setShowViewWarehouseModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Eye className="text-indigo-600 inline mr-2" size={18} />
+              Warehouse Details
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {viewWarehouseData ? (
+              <DetailViewBody onClose={() => setShowViewWarehouseModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Warehouse Name" value={viewWarehouseData.name} fullWidth />
+                  <DetailViewField label="Warehouse ID" value={viewWarehouseData.id} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewWarehouseData.is_active !== false ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={viewWarehouseData.is_active !== false}
+                  />
+                  <DetailViewField label="Warehouse Code" value={viewWarehouseData.code} variant="mono" />
+                  <DetailViewField
+                    label="Capacity"
+                    value={`${Number(viewWarehouseData.capacity ?? 0).toLocaleString('en-IN')} slots`}
+                    variant="mono"
+                  />
+                  <DetailViewField label="Location" value={viewWarehouseData.location} fullWidth />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewWarehouseData.created_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
+            ) : (
+              <p className="text-xs text-slate-500">No warehouse details available.</p>
+            )}
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: View Vendor */}
+      <Sheet open={showViewVendorModal} onOpenChange={(open) => { if (!open) setShowViewVendorModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>
+              <Eye className="text-indigo-600 inline mr-2" size={18} />
+              Vendor Details
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+          <SheetBody>
+            {viewVendorData ? (
+              <DetailViewBody onClose={() => setShowViewVendorModal(false)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Vendor Name" value={viewVendorData.name} fullWidth />
+                  <DetailViewField label="Vendor ID" value={viewVendorData.id} variant="highlight" />
+                  <DetailViewField
+                    label="Status"
+                    value={viewVendorData.is_active !== false ? 'Active' : 'Inactive'}
+                    variant="badge"
+                    badgeActive={viewVendorData.is_active !== false}
+                  />
+                  <DetailViewField label="Vendor Type" value={viewVendorData.vendor_type} variant="mono" />
+                  <DetailViewField label="Service Type" value={viewVendorData.service_type} variant="mono" />
+                  <DetailViewField label="Person Name" value={viewVendorData.contact_person} />
+                  <DetailViewField label="Email" value={viewVendorData.email} variant="highlight" />
+                  <DetailViewField label="Phone" value={viewVendorData.phone} variant="mono" />
+                  <DetailViewField label="GST Number" value={viewVendorData.gst_number} variant="mono" fullWidth />
+                  <DetailViewField label="Address" value={viewVendorData.address} fullWidth />
+                  <DetailViewField label="Created At" value={formatDetailDate(viewVendorData.created_at)} variant="mono" />
+                  <DetailViewField label="Updated At" value={formatDetailDate(viewVendorData.updated_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
+            ) : (
+              <p className="text-xs text-slate-500">No vendor details available.</p>
+            )}
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -3229,7 +3689,7 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Primary Contact Person</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">Person Name</label>
                 <input
                   type="text"
                   placeholder="e.g. John Doe"
@@ -3298,6 +3758,17 @@ export const InventoryPage: React.FC = () => {
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{vendorFormErrors.vendorPhone}</p>
                   )}
                 </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">Address</label>
+                <textarea
+                  placeholder="Vendor address"
+                  value={existingVendorAddress}
+                  onChange={(e) => setExistingVendorAddress(e.target.value)}
+                  rows={2}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 resize-none"
+                />
               </div>
 
               <div className="space-y-1">

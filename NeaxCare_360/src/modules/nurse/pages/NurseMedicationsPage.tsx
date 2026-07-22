@@ -14,13 +14,18 @@ import {
   ClipboardCheck,
   UserCheck,
   FileSpreadsheet,
-  Eye,
   Trash2
 } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/Pagination';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import axios from 'axios';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
@@ -697,13 +702,11 @@ export function NurseMedicationsPage() {
                       <td className="py-3.5 px-4 text-right">
                         {row.status === 'Administered' || row.status === 'Missed' ? (
                           <div className="flex gap-2 justify-end items-center">
-                            <button
+                            <ViewActionButton
                               onClick={() => setSelectedLogDetail(row)}
                               title="View Log Details"
-                              className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <Eye size={16} />
-                            </button>
+                              size={16}
+                            />
                             <button
                               onClick={() => handleDeleteLog(row.id)}
                               title="Delete Log"
@@ -796,13 +799,11 @@ export function NurseMedicationsPage() {
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex gap-2 justify-end items-center">
-                          <button
+                          <ViewActionButton
                             onClick={() => setSelectedMedDetail(row)}
                             title="View Details"
-                            className="p-1 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <Eye size={16} />
-                          </button>
+                            size={16}
+                          />
                           <button
                             onClick={() => handleDeletePrescription(row.id)}
                             title="Delete Prescription"
@@ -1141,90 +1142,46 @@ export function NurseMedicationsPage() {
           </SheetHeader>
           <SheetBody>
             {selectedMedDetail && (
-              <div className="p-5 space-y-4">
-                <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Medication ID (PK)</span>
-                    <span className="font-mono font-bold text-slate-800">{selectedMedDetail.medication_id}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Patient ID (FK)</span>
-                    <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.patient_id}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Doctor ID (FK)</span>
-                    <span className="font-mono font-semibold text-slate-800">{selectedMedDetail.doctor_id}</span>
-                  </div>
-                </div>
+              <DetailViewBody onClose={() => setSelectedMedDetail(null)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Medication ID (PK)" value={selectedMedDetail.medication_id} variant="highlight" />
+                  <DetailViewField label="Patient ID (FK)" value={selectedMedDetail.patient_id} variant="mono" />
+                  <DetailViewField label="Doctor ID (FK)" value={selectedMedDetail.doctor_id} variant="mono" fullWidth />
+                  <DetailViewField label="Medicine Name" value={selectedMedDetail.medicine_name} />
+                  <DetailViewField label="Dosage" value={selectedMedDetail.dosage} />
+                  <DetailViewField label="Frequency" value={selectedMedDetail.frequency} />
+                  <DetailViewField label="Prescribed By" value={selectedMedDetail.doctor_name} />
+                  <DetailViewField label="Start Date" value={selectedMedDetail.start_date} variant="mono" />
+                  <DetailViewField label="End Date" value={selectedMedDetail.end_date} variant="mono" />
+                  <DetailViewField
+                    label="Meal Timing"
+                    value={selectedMedDetail.meal_timing?.replace('_', ' ')}
+                  />
+                  <DetailViewField label="Duration" value={selectedMedDetail.duration} />
+                </DetailViewGrid>
 
-                <div className="grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Medicine Name</span>
-                    <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.medicine_name}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Dosage</span>
-                    <span className="font-bold text-slate-900 text-sm">{selectedMedDetail.dosage}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Frequency</span>
-                    <span className="font-bold text-slate-900">{selectedMedDetail.frequency}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Prescribed By</span>
-                    <span className="font-bold text-slate-900">{selectedMedDetail.doctor_name}</span>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Start Date</span>
-                    <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.start_date}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">End Date</span>
-                    <span className="font-semibold text-slate-800 font-mono">{selectedMedDetail.end_date}</span>
-                  </div>
-                </div>
-
-                {/* Sig instructions view */}
                 {(selectedMedDetail.meal_timing || selectedMedDetail.time_of_day) && (
-                  <div className="border-t border-slate-100 pt-3 text-xs">
-                    <span className="text-slate-400 block mb-1">Sig / Doctor Instructions</span>
-                    <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed">
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Sig / Doctor Instructions
+                    </span>
+                    <p className="text-cyan-800 bg-cyan-50/50 p-2.5 rounded-xl border border-cyan-100/50 font-medium leading-relaxed text-xs">
                       {getMedInstructionString(selectedMedDetail)}
                     </p>
                   </div>
                 )}
 
-                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Meal Timing</span>
-                    <span className="font-semibold text-slate-800 capitalize">
-                      {selectedMedDetail.meal_timing?.replace('_', ' ') || '—'}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Duration</span>
-                    <span className="font-semibold text-slate-800">{selectedMedDetail.duration || '—'}</span>
-                  </div>
-                </div>
-
                 {selectedMedDetail.special_instructions && (
-                  <div className="border-t border-slate-100 pt-3 text-xs">
-                    <span className="text-slate-400 block mb-1">Special Instructions</span>
-                    <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Special Instructions
+                    </span>
+                    <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic text-xs">
                       {selectedMedDetail.special_instructions}
                     </p>
                   </div>
                 )}
-
-                <div className="flex justify-end pt-4">
-                  <Button onClick={() => setSelectedMedDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                    Close Details
-                  </Button>
-                </div>
-              </div>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>
@@ -1241,71 +1198,31 @@ export function NurseMedicationsPage() {
           </SheetHeader>
           <SheetBody>
             {selectedLogDetail && (
-              <div className="space-y-4">
-                <div className="bg-slate-50 p-4 rounded-xl space-y-2 border border-slate-100">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Log ID</span>
-                    <span className="font-mono font-bold text-slate-800">{selectedLogDetail.admin_id}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Medication ID</span>
-                    <span className="font-mono font-semibold text-slate-800">{selectedLogDetail.medication_id}</span>
-                  </div>
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-500">Patient</span>
-                    <span className="font-semibold text-slate-800">{selectedLogDetail.patientName}</span>
-                  </div>
-                </div>
+              <DetailViewBody onClose={() => setSelectedLogDetail(null)}>
+                <DetailViewGrid>
+                  <DetailViewField label="Log ID" value={selectedLogDetail.admin_id} variant="highlight" />
+                  <DetailViewField label="Medication ID" value={selectedLogDetail.medication_id} variant="mono" />
+                  <DetailViewField label="Patient" value={selectedLogDetail.patientName} fullWidth />
+                  <DetailViewField label="Medicine Name" value={selectedLogDetail.medicine_name} />
+                  <DetailViewField label="Dosage" value={selectedLogDetail.dosage} />
+                  <DetailViewField label="Scheduled Time" value={selectedLogDetail.scheduledTime} />
+                  <DetailViewField
+                    label="Status"
+                    value={selectedLogDetail.status === 'Administered' ? 'Given' : 'Missed'}
+                    variant="badge"
+                    badgeActive={selectedLogDetail.status === 'Administered'}
+                  />
+                  <DetailViewField label="Given By" value={selectedLogDetail.nurse_name} />
+                  <DetailViewField label="Given Time" value={selectedLogDetail.administered_time} variant="mono" />
+                </DetailViewGrid>
 
-                <div className="grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Medicine Name</span>
-                    <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.medicine_name}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Dosage</span>
-                    <span className="font-bold text-slate-900 text-sm">{selectedLogDetail.dosage}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Scheduled Time</span>
-                    <span className="font-bold text-slate-900">{selectedLogDetail.scheduledTime}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Status</span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${selectedLogDetail.status === 'Administered'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                        : 'bg-rose-50 border-rose-200 text-rose-700'
-                      }`}>
-                      {selectedLogDetail.status === 'Administered' ? 'Given' : 'Missed'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-100 pt-3 grid grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Given By</span>
-                    <span className="font-semibold text-slate-800">{selectedLogDetail.nurse_name}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-0.5">Given Time</span>
-                    <span className="font-semibold text-slate-800 font-mono">{selectedLogDetail.administered_time}</span>
-                  </div>
-                </div>
-
-                {/* Show notes if any */}
-                <div className="border-t border-slate-100 pt-3 text-xs">
-                  <span className="text-slate-400 block mb-1">Notes</span>
-                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
+                <div className="space-y-1">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Notes</span>
+                  <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic text-xs">
                     {selectedLogDetail.notes || 'No notes recorded.'}
                   </p>
                 </div>
-
-                <div className="flex justify-end pt-4">
-                  <Button onClick={() => setSelectedLogDetail(null)} className="w-full bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs">
-                    Close Details
-                  </Button>
-                </div>
-              </div>
+              </DetailViewBody>
             )}
           </SheetBody>
         </SheetContent>

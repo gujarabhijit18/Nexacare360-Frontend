@@ -892,6 +892,18 @@ export const createInvoiceApi = async (payload) =>
 export const listInvoicesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/invoices", { params }));
 
+export const getInvoiceByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/pharmacy/invoices/${id}`));
+
+export const updateInvoiceApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/pharmacy/invoices/${id}`, payload));
+
+export const deleteInvoiceApi = async (id) =>
+  handleApiRequest(() => api.delete(`/pharmacy/invoices/${id}`));
+
+export const updatePharmacyInvoiceApi = updateInvoiceApi;
+export const deletePharmacyInvoiceApi = deleteInvoiceApi;
+
 export const downloadPharmacyInvoiceApi = async (id) => {
   try {
     const response = await api.get(`/pharmacy/invoices/${id}/download`, {

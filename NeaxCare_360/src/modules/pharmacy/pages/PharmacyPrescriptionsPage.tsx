@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Eye, X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
@@ -88,8 +89,16 @@ export function PharmacyPrescriptionsPage() {
       <DataTable
         rows={rows}
         columns={[
-          { key: 'id', header: 'Prescription', render: (row) => <span className="font-semibold text-indigo-300">{row.id}</span> },
-          { key: 'patient', header: 'Patient', render: (row) => <span className="text-white">{row.patientName}</span> },
+          {
+            key: 'id',
+            header: 'Prescription',
+            render: (row) => (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 shadow-sm">
+                {row.id}
+              </span>
+            ),
+          },
+          { key: 'patient', header: 'Patient', render: (row) => <span className="font-medium text-slate-200">{row.patientName}</span> },
           { key: 'doctor', header: 'Doctor', render: (row) => row.doctorName },
           { key: 'date', header: 'Date', render: (row) => row.date },
           { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
@@ -97,14 +106,11 @@ export function PharmacyPrescriptionsPage() {
             key: 'actions',
             header: 'Actions',
             render: (row) => (
-              <button
-                type="button"
+              <ViewActionButton
                 onClick={() => setSelected(row)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 text-[10px] font-bold"
-              >
-                <Eye size={12} />
-                Details
-              </button>
+                title="View Details"
+                size={12}
+              />
             ),
           },
         ]}
@@ -122,7 +128,7 @@ export function PharmacyPrescriptionsPage() {
             </div>
             <div className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3 text-slate-300 bg-white/5 p-3 rounded-xl border border-white/5">
-                <p>Prescription Number: <span className="text-white font-semibold">{selected.id}</span></p>
+                <p>Prescription Number: <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-bold text-indigo-400 bg-indigo-500/20 border border-indigo-500/30">{selected.id}</span></p>
                 <p>Date: <span className="text-white">{selected.date}</span></p>
                 <p>Patient: <span className="text-white font-semibold">{selected.patientName}</span></p>
                 <p>Doctor: <span className="text-white">{selected.doctorName}</span></p>

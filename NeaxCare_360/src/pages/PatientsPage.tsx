@@ -3,9 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, Activity, Phone, Mail, Clock,
   UserCheck, Users, Heart, ShieldAlert, Edit2, Trash2,
-  MapPin, User, FileText, Eye, LayoutList, Grid, LayoutGrid,
+  MapPin, User, FileText, LayoutList, Grid, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar,
 } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
   SheetContent,
@@ -14,6 +15,7 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
@@ -1077,13 +1079,11 @@ export function PatientsPage() {
                       const currentStatus = String(r.status);
                       return (
                         <div className="flex items-center gap-2">
-                          <button
+                          <ViewActionButton
                             onClick={() => openPatientDrawer(numericId)}
-                            className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 rounded-md"
                             title="View Details"
-                          >
-                            <Eye size={14} />
-                          </button>
+                            size={14}
+                          />
                           {activeRole !== 'nurse' && (
                             <>
                               <button
@@ -1177,13 +1177,11 @@ export function PatientsPage() {
                     </div>
                   </div>
                   <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end gap-1">
-                    <button
+                    <ViewActionButton
                       onClick={() => openPatientDrawer(patient.id)}
-                      className="p-1.5 text-slate-500 hover:text-cyan-600 hover:bg-slate-50 rounded-lg"
                       title="View Details"
-                    >
-                      <Eye size={13} />
-                    </button>
+                      size={13}
+                    />
                     {activeRole !== 'nurse' && (
                       <>
                         <button
@@ -1258,13 +1256,11 @@ export function PatientsPage() {
                       </p>
                     </div>
                     <div className="flex justify-end gap-1 mt-2">
-                      <button
+                      <ViewActionButton
                         onClick={() => openPatientDrawer(patient.id)}
-                        className="p-1 text-slate-500 hover:text-cyan-600"
                         title="View Details"
-                      >
-                        <Eye size={13} />
-                      </button>
+                        size={13}
+                      />
                       {activeRole !== 'nurse' && (
                         <>
                           <button
@@ -1368,7 +1364,7 @@ export function PatientsPage() {
             )}
 
             {!drawerLoading && selectedPatient && !showAppointmentsView && (
-              <>
+              <DetailViewBody showClose={false}>
                 <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   <img
                     src={`https://ui-avatars.com/api/?name=${encodeURIComponent(displayName(selectedPatient))}&background=e0f2fe&color=0369a1`}
@@ -1392,27 +1388,41 @@ export function PatientsPage() {
                   </div>
                 </div>
 
-                <div className="space-y-2 text-xs bg-slate-50 p-3 rounded-xl border border-slate-100">
-                  <p>
-                    <span className="text-slate-500">Allergies:</span>{' '}
-                    {selectedPatient.allergies || 'None recorded'}
-                  </p>
-                  <p>
-                    <span className="text-slate-500">Medical history:</span>{' '}
-                    {selectedPatient.medical_history || '—'}
-                  </p>
-                  <p>
-                    <span className="text-slate-500">Chronic disease:</span>{' '}
-                    {selectedPatient.chronic_disease || '—'}
-                  </p>
-                  <p>
-                    <span className="text-slate-500">Insurance:</span>{' '}
-                    {selectedPatient.insurance_provider
-                      ? `${selectedPatient.insurance_provider} (${selectedPatient.insurance_number})`
-                      : '—'}
-                  </p>
-                </div>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Status"
+                    value={selectedPatient.status}
+                    variant="badge"
+                    badgeActive={selectedPatient.status === 'Active'}
+                  />
+                  <DetailViewField label="Blood Group" value={selectedPatient.blood_group} />
+                  <DetailViewField label="Allergies" value={selectedPatient.allergies || 'None recorded'} fullWidth />
+                  <DetailViewField label="Medical History" value={selectedPatient.medical_history} fullWidth />
+                  <DetailViewField label="Chronic Disease" value={selectedPatient.chronic_disease} fullWidth />
+                  <DetailViewField
+                    label="Insurance"
+                    value={
+                      selectedPatient.insurance_provider
+                        ? `${selectedPatient.insurance_provider} (${selectedPatient.insurance_number})`
+                        : undefined
+                    }
+                    fullWidth
+                  />
+                  <DetailViewField label="Phone" value={selectedPatient.phone} variant="mono" />
+                  <DetailViewField label="Email" value={selectedPatient.email} />
+                  <DetailViewField
+                    label="Address"
+                    value={[selectedPatient.address, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ')}
+                    fullWidth
+                  />
+                  <DetailViewField label="Created" value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
+                  <DetailViewField label="Last Updated" value={formatDetailDate((selectedPatient as any).updated_at || selectedPatient.created_at)} variant="mono" />
+                </DetailViewGrid>
+              </DetailViewBody>
+            )}
 
+            {!drawerLoading && selectedPatient && !showAppointmentsView && (
+              <>
                 <div className="space-y-2">
                   <h4 className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
                     <Clock size={11} /> Visit History
@@ -1678,33 +1688,6 @@ export function PatientsPage() {
                       {familySubmitting ? 'Adding...' : 'Add member'}
                     </Button>
                   </form>
-                </div>
-
-                <div className="mt-auto pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1.5">
-                  <p className="flex items-center gap-1.5">
-                    <Phone size={12} /> {selectedPatient.phone}
-                  </p>
-                  {selectedPatient.email && (
-                    <p className="flex items-center gap-1.5">
-                      <Mail size={12} /> {selectedPatient.email}
-                    </p>
-                  )}
-                  <p className="flex items-center gap-1.5">
-                    <MapPin size={12} />{' '}
-                    {[selectedPatient.address, selectedPatient.city, selectedPatient.state]
-                      .filter(Boolean)
-                      .join(', ') || '—'}
-                  </p>
-                  <div className="pt-2 mt-2 border-t border-slate-100 text-[10px] text-slate-400 flex flex-col gap-1">
-                    <p>
-                      <span className="font-semibold text-slate-500">Created:</span>{' '}
-                      {formatDateTime(selectedPatient.created_at)}
-                    </p>
-                    <p>
-                      <span className="font-semibold text-slate-500">Last Updated:</span>{' '}
-                      {formatDateTime((selectedPatient as any).updated_at || selectedPatient.created_at)}
-                    </p>
-                  </div>
                 </div>
               </>
             )}

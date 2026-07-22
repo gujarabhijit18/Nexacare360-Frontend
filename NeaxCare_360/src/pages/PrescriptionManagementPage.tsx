@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw, Eye } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, AlertCircle, Send, Loader2, RefreshCw } from 'lucide-react';
+import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
   SheetContent,
@@ -14,6 +15,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  DetailViewBody,
+  DetailViewField,
+  DetailViewGrid,
+} from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
 import { Badge } from '@/components/ui/badge';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -718,13 +724,21 @@ export function PrescriptionManagementPage() {
                 const isSent = row.status === 'Sent to Pharmacy';
                 return (
                   <div className="flex items-center gap-2">
-                    <button
+                    {!isSent && (
+                      <button
+                        onClick={() => handleSendToPharmacy(row.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors shadow-xs"
+                        title="Send to Pharmacy"
+                      >
+                        <Send size={10} />
+                        Send
+                      </button>
+                    )}
+                    <ViewActionButton
                       onClick={() => openViewModal(row)}
-                      className="p-1 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
                       title="View Details"
-                    >
-                      <Eye size={14} />
-                    </button>
+                      size={14}
+                    />
                     <button
                       onClick={() => openEditModal(row)}
                       className="p-1 text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
@@ -1138,39 +1152,42 @@ export function PrescriptionManagementPage() {
               </div>
 
               <div className="space-y-4 text-xs text-slate-700 dark:text-slate-300">
-                <div className="grid grid-cols-2 gap-4 bg-slate-50 dark:bg-white/5 p-4 rounded-xl border border-slate-150 dark:border-white/5">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Patient Name</span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">{selectedPrescription.patientName}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Prescription Number</span>
-                    <span className="text-sm font-mono font-semibold text-indigo-500 dark:text-cyan-400">{selectedPrescription.prescription_number || selectedPrescription.id}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</span>
-                    <Badge variant={selectedPrescription.status === 'Sent to Pharmacy' || selectedPrescription.status === 'dispensed' || selectedPrescription.status === 'sent' ? 'success' : 'warning'}>
-                      {selectedPrescription.status === 'dispensed' ? 'Dispensed' : selectedPrescription.status === 'sent' || selectedPrescription.status === 'Sent to Pharmacy' ? 'Sent to Pharmacy' : 'Pending'}
-                    </Badge>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</span>
-                    <span className="text-slate-800 dark:text-slate-200">{selectedPrescription.date || (selectedPrescription.created_at ? selectedPrescription.created_at.split('T')[0] : '')}</span>
-                  </div>
-                  {selectedPrescription.doctor_id && (
-                    <div className="col-span-2">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Doctor</span>
-                      <span className="text-slate-850 dark:text-slate-200 font-semibold">
-                        {doctorsMap[String(selectedPrescription.doctor_id)] || `Doctor #${selectedPrescription.doctor_id}`}
-                      </span>
-                    </div>
-                  )}
-                </div>
+                <DetailViewBody onClose={() => setShowViewModal(false)}>
+                  <DetailViewGrid>
+                    <DetailViewField label="Patient Name" value={selectedPrescription.patientName} fullWidth />
+                    <DetailViewField
+                      label="Prescription Number"
+                      value={selectedPrescription.prescription_number || selectedPrescription.id}
+                      variant="highlight"
+                    />
+                    <DetailViewField
+                      label="Status"
+                      value={
+                        selectedPrescription.status === 'dispensed'
+                          ? 'Dispensed'
+                          : selectedPrescription.status === 'sent' || selectedPrescription.status === 'Sent to Pharmacy'
+                            ? 'Sent to Pharmacy'
+                            : 'Pending'
+                      }
+                    />
+                    <DetailViewField
+                      label="Date"
+                      value={selectedPrescription.date || (selectedPrescription.created_at ? selectedPrescription.created_at.split('T')[0] : '')}
+                      variant="mono"
+                    />
+                    {selectedPrescription.doctor_id && (
+                      <DetailViewField
+                        label="Doctor"
+                        value={doctorsMap[String(selectedPrescription.doctor_id)] || `Doctor #${selectedPrescription.doctor_id}`}
+                        fullWidth
+                      />
+                    )}
+                  </DetailViewGrid>
 
                 {selectedPrescription.instructions && (
                   <div className="space-y-1">
                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Instructions / Notes</span>
-                    <p className="text-xs text-slate-800 dark:text-white bg-slate-50 dark:bg-black/20 p-2.5 rounded-lg border border-slate-100 dark:border-white/5 leading-relaxed whitespace-pre-line">
+                    <p className="text-xs text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-line">
                       {selectedPrescription.instructions}
                     </p>
                   </div>
@@ -1178,10 +1195,10 @@ export function PrescriptionManagementPage() {
 
                 <div className="space-y-2">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Medicines / Items</span>
-                  <div className="border border-slate-150 dark:border-white/5 rounded-xl overflow-hidden">
+                  <div className="border border-slate-150 rounded-xl overflow-hidden">
                     <table className="w-full text-left border-collapse text-[11px]">
                       <thead>
-                        <tr className="bg-slate-50 dark:bg-white/5 border-b border-slate-150 dark:border-white/5 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
+                        <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
                           <th className="p-3">Medicine Name</th>
                           <th className="p-3">Dosage</th>
                           <th className="p-3">Frequency</th>
@@ -1189,11 +1206,11 @@ export function PrescriptionManagementPage() {
                           <th className="p-3 text-right">Qty</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-150 dark:divide-white/5">
+                      <tbody className="divide-y divide-slate-150">
                         {selectedPrescription.items && selectedPrescription.items.length > 0 ? (
                           selectedPrescription.items.map((item: any, idx: number) => (
-                            <tr key={idx} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.01]">
-                              <td className="p-3 font-semibold text-slate-900 dark:text-white">
+                            <tr key={idx} className="hover:bg-slate-50/50">
+                              <td className="p-3 font-semibold text-slate-900">
                                 {medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`}
                               </td>
                               <td className="p-3">{item.dosage}</td>
@@ -1211,15 +1228,7 @@ export function PrescriptionManagementPage() {
                     </table>
                   </div>
                 </div>
-
-                <div className="flex justify-end pt-4 border-t border-slate-100 dark:border-white/5">
-                  <Button
-                    onClick={() => setShowViewModal(false)}
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs"
-                  >
-                    Close
-                  </Button>
-                </div>
+                </DetailViewBody>
               </div>
             </GlassCard>
           </motion.div>

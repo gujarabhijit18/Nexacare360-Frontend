@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import type { BillSummaryDetail } from '../types';
-import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 
 interface BillSummaryModalProps {
   open: boolean;
@@ -33,70 +33,73 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
         </SheetHeader>
         <SheetBody>
           {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
-          </div>
-        ) : bill ? (
-          <div className="space-y-4 text-xs text-slate-300">
-            <div className="rounded-xl border border-white/10 p-3 space-y-2">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Patient Information</p>
-              <p>
-                Name: <span className="font-bold text-white">{cleanPatientName}</span>
-              </p>
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
             </div>
+          ) : bill ? (
+            <DetailViewBody onClose={onClose}>
+              <DetailViewGrid>
+                <DetailViewField label="Patient Name" value={cleanPatientName} fullWidth />
+                <DetailViewField
+                  label="Bill ID"
+                  value={bill.billNumber || bill.billId}
+                  variant="highlight"
+                />
+                <DetailViewField label="Appointment ID" value={bill.appointmentId} variant="mono" />
+                <DetailViewField
+                  label="Payment Status"
+                  value={bill.paymentStatus}
+                  variant="badge"
+                  badgeActive={bill.paymentStatus === 'Paid'}
+                />
+                {bill.createdAt && (
+                  <DetailViewField
+                    label="Created At"
+                    value={formatDetailDate(bill.createdAt)}
+                    variant="mono"
+                  />
+                )}
+              </DetailViewGrid>
 
-            <div className="rounded-xl border border-white/10 p-3 space-y-2">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Appointment Information</p>
-              <p>
-                Appointment ID:{' '}
-                <span className="text-white">{bill.appointmentId ?? 'N/A'}</span>
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-white/10 p-3 space-y-2">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Charges</p>
-              <div className="flex justify-between">
-                <span>Consultation Fee</span>
-                <span className="text-white font-semibold">Rs. {bill.consultationFee.toLocaleString()}</span>
-              </div>
-              {otherCharges.length > 0 && (
-                <div className="space-y-1 pt-1 border-t border-white/10">
-                  <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
-                  {otherCharges.map((charge, idx) => (
-                    <div key={idx} className="flex justify-between">
-                      <span>{charge.description}</span>
-                      <span className="text-white font-semibold">Rs. {charge.amount.toLocaleString()}</span>
-                    </div>
-                  ))}
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 text-xs text-slate-700">
+                <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Charges</p>
+                <div className="flex justify-between">
+                  <span>Consultation Fee</span>
+                  <span className="text-slate-900 font-semibold">Rs. {bill.consultationFee.toLocaleString()}</span>
                 </div>
+                {otherCharges.length > 0 && (
+                  <div className="space-y-1 pt-1 border-t border-slate-200">
+                    <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
+                    {otherCharges.map((charge, idx) => (
+                      <div key={idx} className="flex justify-between">
+                        <span>{charge.description}</span>
+                        <span className="text-slate-900 font-semibold">Rs. {charge.amount.toLocaleString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex justify-between pt-1 border-t border-slate-200">
+                  <span>GST ({gstRate}%)</span>
+                  <span className="text-slate-900 font-semibold">Rs. {gstAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between pt-1 border-t border-slate-200">
+                  <span>Discount</span>
+                  <span className="text-emerald-600 font-semibold">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-slate-200 font-bold text-slate-900">
+                  <span>Total Amount</span>
+                  <span>Rs. {bill.totalAmount.toLocaleString()}</span>
+                </div>
+              </div>
+
+              {bill.notes && (
+                <p className="text-slate-500 italic border-t border-slate-200 pt-2">{bill.notes}</p>
               )}
-              <div className="flex justify-between pt-1 border-t border-white/10">
-                <span>GST ({gstRate}%)</span>
-                <span className="text-white font-semibold">Rs. {gstAmount.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between pt-1 border-t border-white/10">
-                <span>Discount</span>
-                <span className="text-emerald-400 font-semibold">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-white/10 font-bold text-white">
-                <span>Total Amount</span>
-                <span>Rs. {bill.totalAmount.toLocaleString()}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span>Payment Status</span>
-              <StatusBadge status={bill.paymentStatus} />
-            </div>
-
-            {bill.notes && (
-              <p className="text-slate-400 italic border-t border-white/10 pt-2">{bill.notes}</p>
-            )}
-          </div>
-        ) : (
-          <p className="text-center text-slate-500 py-8">Bill details unavailable.</p>
-        )}
-      </SheetBody>
+            </DetailViewBody>
+          ) : (
+            <p className="text-center text-slate-500 py-8">Bill details unavailable.</p>
+          )}
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

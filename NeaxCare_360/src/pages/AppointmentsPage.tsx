@@ -24,6 +24,7 @@ import { BookAppointmentModal } from '@/components/appointments/BookAppointmentM
 import { ToastStack } from '@/components/ui/ToastStack';
 import { useToast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import {
   listAppointmentsApi,
   createAppointmentApi,
@@ -1966,40 +1967,35 @@ export const AppointmentsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4 text-xs">
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Visit Type</span>
-                  <span className="font-bold text-slate-800">{selectedApptDetails.type}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Physician</span>
-                  <span className="font-bold text-slate-800">{selectedApptDetails.doctorName}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Date</span>
-                  <span className="font-bold text-slate-800">
-                    {selectedApptDetails.date
-                      ? (() => {
-                          const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
-                          return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
-                            weekday: 'short',
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          });
-                        })()
-                      : 'N/A'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Timing</span>
-                  <span className="font-bold font-mono text-slate-800">{selectedApptDetails.time}</span>
-                </div>
-                <div>
-                  <span className="text-[9px] uppercase font-bold text-slate-400 block">Room</span>
-                  <span className="font-bold font-mono text-slate-800">{selectedApptDetails.room}</span>
-                </div>
-              </div>
+              <DetailViewBody showClose={false}>
+                <DetailViewGrid>
+                  <DetailViewField label="Visit Type" value={selectedApptDetails.type} />
+                  <DetailViewField label="Physician" value={selectedApptDetails.doctorName} />
+                  <DetailViewField
+                    label="Date"
+                    value={
+                      selectedApptDetails.date
+                        ? (() => {
+                            const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
+                            return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            });
+                          })()
+                        : 'N/A'
+                    }
+                  />
+                  <DetailViewField label="Timing" value={selectedApptDetails.time} variant="mono" />
+                  <DetailViewField label="Room" value={selectedApptDetails.room} variant="mono" />
+                  <DetailViewField
+                    label="Status"
+                    value={selectedApptDetails.status}
+                    variant="badge"
+                    badgeActive={selectedApptDetails.status === 'Completed'}
+                  />
+                </DetailViewGrid>
 
               {/* Appointment Status */}
               <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-3">
@@ -2084,6 +2080,8 @@ export const AppointmentsPage: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              </DetailViewBody>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
                 {canConfirmVisit &&

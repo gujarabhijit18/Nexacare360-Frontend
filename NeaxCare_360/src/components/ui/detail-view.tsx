@@ -1,0 +1,129 @@
+import * as React from 'react'
+import { cn } from '@/lib/utils'
+
+export type DetailViewFieldVariant = 'default' | 'highlight' | 'mono' | 'badge'
+
+export interface DetailViewFieldProps {
+  label: string
+  value?: React.ReactNode
+  fullWidth?: boolean
+  variant?: DetailViewFieldVariant
+  /** For badge variant: true = Active/green, false = Inactive/red */
+  badgeActive?: boolean
+  className?: string
+}
+
+function formatDisplayValue(value: React.ReactNode): React.ReactNode {
+  if (value === null || value === undefined || value === '') return '—'
+  return value
+}
+
+const valueVariantClasses: Record<Exclude<DetailViewFieldVariant, 'badge'>, string> = {
+  default: 'text-sm font-semibold text-slate-900',
+  highlight: 'text-sm font-mono font-semibold text-indigo-600',
+  mono: 'text-sm font-mono text-slate-800',
+}
+
+export function DetailViewField({
+  label,
+  value,
+  fullWidth = false,
+  variant = 'default',
+  badgeActive = true,
+  className,
+}: DetailViewFieldProps) {
+  const displayValue = formatDisplayValue(value)
+
+  return (
+    <div className={cn(fullWidth && 'col-span-2', className)}>
+      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        {label}
+      </span>
+      {variant === 'badge' ? (
+        <span
+          className={cn(
+            'inline-flex mt-0.5 items-center px-2 py-0.5 rounded-full text-[9px] font-bold border',
+            badgeActive
+              ? 'bg-emerald-50 border-emerald-100 text-emerald-600'
+              : 'bg-rose-50 border-rose-100 text-rose-600'
+          )}
+        >
+          {displayValue}
+        </span>
+      ) : (
+        <span className={valueVariantClasses[variant]}>{displayValue}</span>
+      )}
+    </div>
+  )
+}
+
+export interface DetailViewGridProps {
+  children: React.ReactNode
+  className?: string
+}
+
+export function DetailViewGrid({ children, className }: DetailViewGridProps) {
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-150',
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+export interface DetailViewCloseButtonProps {
+  onClick: () => void
+  className?: string
+}
+
+export function DetailViewCloseButton({ onClick, className }: DetailViewCloseButtonProps) {
+  return (
+    <div className="flex justify-end pt-2">
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          'px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-all cursor-pointer',
+          className
+        )}
+      >
+        Close
+      </button>
+    </div>
+  )
+}
+
+export interface DetailViewBodyProps {
+  children: React.ReactNode
+  onClose?: () => void
+  showClose?: boolean
+  className?: string
+}
+
+export function DetailViewBody({
+  children,
+  onClose,
+  showClose = true,
+  className,
+}: DetailViewBodyProps) {
+  return (
+    <div className={cn('space-y-4 text-xs text-slate-700', className)}>
+      {children}
+      {showClose && onClose && <DetailViewCloseButton onClick={onClose} />}
+    </div>
+  )
+}
+
+/** Format a date string for detail views (matches Inventory Item view). */
+export function formatDetailDate(value?: string | Date | null): string {
+  if (!value) return '—'
+  try {
+    return new Date(value).toLocaleString()
+  } catch {
+    return '—'
+  }
+}
