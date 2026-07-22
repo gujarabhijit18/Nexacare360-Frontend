@@ -146,6 +146,11 @@ export async function generateToken(appointmentId: string, patientName: string):
   // Check if token already exists
   const existing = storedTokens.find((t) => t.appointmentId === appointmentId);
   if (existing) {
+    if (existing.status === 'Cancelled') {
+      existing.status = 'Waiting';
+      existing.createdAt = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(storedTokens));
+    }
     return existing;
   }
 

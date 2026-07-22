@@ -313,9 +313,9 @@ export function ReceptionBillingPage() {
             <button
               type="button"
               onClick={() => setGenerateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <FileText size={14} />
+              <FileText size={14} className="text-white" />
               Generate Bill Summary
             </button>
           </div>

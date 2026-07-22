@@ -63,6 +63,8 @@ export function CheckInCheckOutPage() {
   const [checkOutOpen, setCheckOutOpen] = useState(false);
   const [checkOutVisit, setCheckOutVisit] = useState<VisitAppointment | null>(null);
 
+  const [statusFilter, setStatusFilter] = useState<'ALL' | VisitStatus>('ALL');
+
   const loadVisits = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -88,19 +90,28 @@ export function CheckInCheckOutPage() {
   const enrichedVisits = useMemo(() => {
     return visits.map((v) => {
       let pName = v.patientName;
-      if (!pName || pName === 'Unknown Patient' || pName.includes('#') || /^\d+$/.test(pName.trim())) {
-        const p = patients.find((p) => String(p.id) === String(v.patientId));
-        if (p) {
-          pName = p.name;
-        }
+      const p = patients.find(
+        (pat) =>
+          String(pat.id).toLowerCase() === String(v.patientId).toLowerCase() ||
+          (pat.dbId && String(pat.dbId) === String(v.patientId)) ||
+          String(pat.id).toLowerCase() === String(v.patientName).toLowerCase()
+      );
+      if (p) {
+        pName = p.name;
+      } else if (!pName || pName === 'Unknown Patient' || pName.includes('#') || /^\d+$/.test(pName.trim())) {
+        pName = `Patient #${v.patientId || v.appointmentId}`;
       }
 
       let dName = v.doctorName;
-      if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ' || dName.includes('#') || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
-        if (v.doctorId) {
-          const d = doctors.find((doc) => String(doc.id) === String(v.doctorId));
-          if (d) dName = d.name;
-        }
+      const d = doctors.find(
+        (doc) =>
+          String(doc.id).toLowerCase() === String(v.doctorId).toLowerCase() ||
+          String(doc.id).toLowerCase() === String(v.doctorName).toLowerCase()
+      );
+      if (d) {
+        dName = d.name;
+      } else if (!dName || dName === 'Unknown Doctor' || dName === 'Dr. ' || dName.includes('#') || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
+        dName = 'Unknown Doctor';
       }
 
       return {
@@ -110,6 +121,44 @@ export function CheckInCheckOutPage() {
       };
     });
   }, [visits, patients, doctors]);
+
+  const filteredVisits = useMemo(() => {
+    return enrichedVisits.filter((v) => {
+      if (statusFilter !== 'ALL' && v.visitStatus !== statusFilter) {
+        return false;
+      }
+
+      const q = search.trim().toLowerCase();
+      if (!q) return true;
+
+      const terms = q.split(/\s+/).filter(Boolean);
+
+      const p = patients.find(
+        (pat) =>
+          String(pat.id).toLowerCase() === String(v.patientId).toLowerCase() ||
+          (pat.dbId && String(pat.dbId) === String(v.patientId))
+      );
+
+      const searchableText = [
+        v.appointmentNumber,
+        v.appointmentId,
+        v.patientName,
+        v.patientId,
+        p?.phone,
+        p?.email,
+        v.doctorName,
+        v.doctorId,
+        v.appointmentDate,
+        v.appointmentTime,
+        v.visitStatus,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      return terms.every((term) => searchableText.includes(term));
+    });
+  }, [enrichedVisits, patients, search, statusFilter]);
 
   const stats = useMemo(
     () => ({
@@ -163,6 +212,42 @@ export function CheckInCheckOutPage() {
       const updated = await advanceVisitStatus(visit, next);
       updateVisitInList(updated);
       showSuccess(`${visit.patientName} — ${next}`);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleStatusChange = async (visit: VisitAppointment, targetStatus: VisitStatus) => {
+    if (targetStatus === visit.visitStatus) return;
+    if (targetStatus === 'Checked In') {
+      setCheckInVisit(visit);
+      setCheckInNotes('');
+      setCheckInOpen(true);
+      return;
+    }
+    if (targetStatus === 'Assigned') {
+      setAssignVisit(visit);
+      setSelectedDoctorId(visit.doctorId ?? '');
+      setAssignOpen(true);
+      setLoadingDoctors(true);
+      fetchDoctors()
+        .then(setDoctors)
+        .finally(() => setLoadingDoctors(false));
+      return;
+    }
+    if (targetStatus === 'Checked Out') {
+      setCheckOutVisit(visit);
+      setCheckOutOpen(true);
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      const updated = await advanceVisitStatus(visit, targetStatus);
+      updateVisitInList(updated);
+      showSuccess(`${visit.patientName} — Status set to ${targetStatus}`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -261,11 +346,33 @@ export function CheckInCheckOutPage() {
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <SearchFilterBar
-            searchValue={search}
-            onSearchChange={setSearch}
-            placeholder="Search patients, appointments, doctors..."
-          />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+            <div className="flex-1">
+              <SearchFilterBar
+                searchValue={search}
+                onSearchChange={setSearch}
+                placeholder="Search patients, appointments, doctors..."
+              />
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <label className="text-xs text-slate-400 font-medium">Status:</label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'ALL' | VisitStatus)}
+                className="rounded-xl border border-white/10 bg-[#0f172a] px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              >
+                <option value="ALL">All Status</option>
+                <option value="Scheduled">Scheduled</option>
+                <option value="Arrived">Arrived</option>
+                <option value="Checked In">Checked In</option>
+                <option value="Assigned">Assigned</option>
+                <option value="In Consultation">In Consultation</option>
+                <option value="Completed">Completed</option>
+                <option value="Checked Out">Checked Out</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+          </div>
           <button
             type="button"
             onClick={loadVisits}
@@ -283,8 +390,8 @@ export function CheckInCheckOutPage() {
           </div>
         ) : (
           <DataTable
-            rows={enrichedVisits}
-            emptyText="No appointments found for today."
+            rows={filteredVisits}
+            emptyText={search.trim() || statusFilter !== 'ALL' ? 'No matching appointments found.' : 'No appointments found for today.'}
             columns={[
               {
                 key: 'id',
@@ -300,20 +407,46 @@ export function CheckInCheckOutPage() {
                 header: 'Actions',
                 render: (row) => {
                   const next = getNextVisitStatus(row.visitStatus);
-                  if (!next) return <span className="text-slate-500">—</span>;
                   const label = ACTION_LABELS[row.visitStatus] ?? next;
+                  const allStatuses: VisitStatus[] = [
+                    'Scheduled',
+                    'Arrived',
+                    'Checked In',
+                    'Assigned',
+                    'In Consultation',
+                    'Completed',
+                    'Checked Out',
+                    'Cancelled',
+                  ];
+
                   return (
-                    <button
-                      type="button"
-                      disabled={actionLoading}
-                      onClick={() => handleSimpleAdvance(row)}
-                      className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[10px] font-semibold text-indigo-300 disabled:opacity-50"
-                    >
-                      <span className="inline-flex items-center gap-1">
-                        <UserCheck size={10} />
-                        {label}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {next && (
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleSimpleAdvance(row)}
+                          className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[10px] font-semibold text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-50 transition-colors"
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <UserCheck size={10} />
+                            {label}
+                          </span>
+                        </button>
+                      )}
+                      <select
+                        value={row.visitStatus}
+                        disabled={actionLoading}
+                        onChange={(e) => handleStatusChange(row, e.target.value as VisitStatus)}
+                        className="rounded-lg border border-white/10 bg-[#1e293b] px-2 py-1 text-[10px] font-semibold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer disabled:opacity-50"
+                      >
+                        {allStatuses.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   );
                 },
               },

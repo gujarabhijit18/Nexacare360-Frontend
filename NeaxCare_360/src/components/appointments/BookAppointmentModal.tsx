@@ -209,12 +209,16 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const [touchedFields, setTouchedFields] = useState<Record<string, boolean>>({});
 
   const [showDoctorDropdown, setShowDoctorDropdown] = useState(false);
+  const [highlightedDoctorIndex, setHighlightedDoctorIndex] = useState<number>(0);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotStatus, setSlotStatus] = useState<SlotStatus>('idle');
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [dateDoctorsMap, setDateDoctorsMap] = useState<Record<string, any>>({});
+  const [loadingDateDoctors, setLoadingDateDoctors] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
   const appointmentsListRef = useRef(appointmentsList);
   const doctorSearchRef = useRef<HTMLDivElement>(null);
+  const dropdownListRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     appointmentsListRef.current = appointmentsList;
@@ -271,13 +275,88 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const activeDoctors = useMemo(
-    () =>
-      dbDoctors.filter(
-        (d) => d.availability_status === 'available' && !d.is_deleted
-      ),
-    [dbDoctors]
-  );
+  // Fetch date-specific doctor availability when appointment date changes
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+
+    async function fetchDateDoctors() {
+      if (!form.date) {
+        setDateDoctorsMap({});
+        return;
+      }
+      setLoadingDateDoctors(true);
+      try {
+        const res = await listPublicDoctorsApi({ date: form.date });
+        if (res?.data && Array.isArray(res.data) && active) {
+          const map: Record<string, any> = {};
+          res.data.forEach((doc: any) => {
+            map[String(doc.id)] = doc;
+          });
+          setDateDoctorsMap(map);
+        }
+      } catch {
+        // Ignore
+      } finally {
+        if (active) setLoadingDateDoctors(false);
+      }
+    }
+
+    fetchDateDoctors();
+    return () => {
+      active = false;
+    };
+  }, [form.date, open]);
+
+  const activeDoctors = useMemo(() => {
+    return dbDoctors.filter((d) => {
+      if (d.is_deleted || d.availability_status === 'on_leave') return false;
+
+      // If a date is selected, filter out doctors with no available slots or on leave on that date
+      if (form.date) {
+        const dateDoc = dateDoctorsMap[String(d.id)];
+        if (dateDoc) {
+          if (dateDoc.availability_status === 'on_leave') return false;
+          if (Array.isArray(dateDoc.availability_slots) && dateDoc.availability_slots.length === 0) return false;
+
+          const doctorName = `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim();
+          const freeSlots = (dateDoc.availability_slots || []).filter((rawSlot: string) => {
+            const slot12h = convert24hTo12h(String(rawSlot).trim());
+            if (!slot12h) return false;
+            const isBooked = appointmentsListRef.current.some((appt) => {
+              const sameDoctor =
+                String(appt.doctorId) === String(d.id) ||
+                (doctorName && appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
+              return (
+                sameDoctor &&
+                appt.date === form.date &&
+                normalizeTime(appt.time) === normalizeTime(slot12h) &&
+                appt.status !== 'Cancelled'
+              );
+            });
+            return !isBooked;
+          });
+
+          if (freeSlots.length === 0) return false;
+        }
+      }
+
+      return true;
+    });
+  }, [dbDoctors, form.date, dateDoctorsMap]);
+
+  // If selected doctor is no longer in activeDoctors (e.g. date changed to date with 0 slots for this doctor), reset selection
+  useEffect(() => {
+    if (form.doctorId && form.date && !loadingDateDoctors) {
+      const isStillAvailable = activeDoctors.some((d) => String(d.id) === String(form.doctorId));
+      if (!isStillAvailable) {
+        setForm((prev) => ({ ...prev, doctorId: '', slot: '' }));
+        setDoctorSearch('');
+        setSlotStatus('idle');
+        setAvailableSlots([]);
+      }
+    }
+  }, [form.date, form.doctorId, activeDoctors, loadingDateDoctors]);
 
   const filteredDoctors = useMemo(() => {
     const q = doctorSearch.trim().toLowerCase();
@@ -442,7 +521,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   }, [form.doctorId, form.date, open]);
 
   const handleDoctorChange = (doctorId: string) => {
-    const next = { ...form, doctorId, date: '', slot: '' };
+    const next = { ...form, doctorId, slot: '' };
     setForm(next);
     setSlotStatus('idle');
     setAvailableSlots([]);
@@ -450,6 +529,39 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       setFormErrors(validate(next));
     }
   };
+
+  const selectDoctor = useCallback(
+    (d: any) => {
+      handleDoctorChange(String(d.id));
+      setDoctorSearch(formatDoctorLabel(d));
+      setShowDoctorDropdown(false);
+      setHighlightedDoctorIndex(0);
+    },
+    [handleDoctorChange]
+  );
+
+  useEffect(() => {
+    setHighlightedDoctorIndex(0);
+  }, [doctorSearch]);
+
+  useEffect(() => {
+    if (showDoctorDropdown && highlightedDoctorIndex >= 0 && dropdownListRef.current) {
+      const container = dropdownListRef.current;
+      const item = container.children[highlightedDoctorIndex] as HTMLElement;
+      if (item) {
+        const itemTop = item.offsetTop;
+        const itemBottom = itemTop + item.offsetHeight;
+        const containerTop = container.scrollTop;
+        const containerBottom = containerTop + container.clientHeight;
+
+        if (itemTop < containerTop) {
+          container.scrollTop = itemTop;
+        } else if (itemBottom > containerBottom) {
+          container.scrollTop = itemBottom - container.clientHeight;
+        }
+      }
+    }
+  }, [highlightedDoctorIndex, showDoctorDropdown]);
 
   const handleDateChange = (date: string) => {
     const next = { ...form, date, slot: '' };
@@ -725,9 +837,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
                     />
                   ) : activeDoctors.length === 0 ? (
-                    <div className="flex items-center gap-2 py-2 text-xs text-slate-500">
-                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                      Loading doctors...
+                    <div className="py-2 text-xs">
+                      {loadingDateDoctors ? (
+                        <div className="flex items-center gap-2 text-slate-500">
+                          <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                          Checking available doctors...
+                        </div>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
+                          No doctors have open slots on {form.date ? form.date : 'this date'}. Please choose another date.
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div ref={doctorSearchRef} className="relative">
@@ -753,31 +873,69 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                               setShowDoctorDropdown(true);
                             }
                           }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowDown') {
+                              e.preventDefault();
+                              if (!showDoctorDropdown) {
+                                setShowDoctorDropdown(true);
+                                setHighlightedDoctorIndex(0);
+                              } else if (filteredDoctors.length > 0) {
+                                setHighlightedDoctorIndex((prev) =>
+                                  prev < filteredDoctors.length - 1 ? prev + 1 : 0
+                                );
+                              }
+                            } else if (e.key === 'ArrowUp') {
+                              e.preventDefault();
+                              if (showDoctorDropdown && filteredDoctors.length > 0) {
+                                setHighlightedDoctorIndex((prev) =>
+                                  prev > 0 ? prev - 1 : filteredDoctors.length - 1
+                                );
+                              }
+                            } else if (e.key === 'Enter') {
+                              if (filteredDoctors.length > 0) {
+                                e.preventDefault();
+                                const targetIdx =
+                                  highlightedDoctorIndex >= 0 && highlightedDoctorIndex < filteredDoctors.length
+                                    ? highlightedDoctorIndex
+                                    : 0;
+                                const docToSelect = filteredDoctors[targetIdx];
+                                if (docToSelect) {
+                                  selectDoctor(docToSelect);
+                                }
+                              }
+                            } else if (e.key === 'Escape') {
+                              setShowDoctorDropdown(false);
+                            }
+                          }}
                           placeholder="Search doctors..."
                           className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
                         />
                       </div>
                       {showDoctorDropdown && filteredDoctors.length > 0 && (
-                        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto">
-                          {filteredDoctors.map((d) => (
-                            <button
-                              key={d.id}
-                              type="button"
-                              disabled={disabled}
-                              onClick={() => {
-                                handleDoctorChange(String(d.id));
-                                setDoctorSearch(formatDoctorLabel(d));
-                                setShowDoctorDropdown(false);
-                              }}
-                              className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors hover:bg-indigo-50 hover:text-indigo-700 ${
-                                String(d.id) === form.doctorId
-                                  ? 'bg-indigo-50 text-indigo-700'
-                                  : 'text-slate-700'
-                              }`}
-                            >
-                              {formatDoctorLabel(d)}
-                            </button>
-                          ))}
+                        <div
+                          ref={dropdownListRef}
+                          className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto"
+                        >
+                          {filteredDoctors.map((d, index) => {
+                            const isHighlighted = index === highlightedDoctorIndex;
+                            const isSelected = String(d.id) === form.doctorId;
+                            return (
+                              <button
+                                key={d.id}
+                                type="button"
+                                disabled={disabled}
+                                onMouseEnter={() => setHighlightedDoctorIndex(index)}
+                                onClick={() => selectDoctor(d)}
+                                className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors ${
+                                  isHighlighted || isSelected
+                                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                                    : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                }`}
+                              >
+                                {formatDoctorLabel(d)}
+                              </button>
+                            );
+                          })}
                         </div>
                       )}
                       <select
@@ -820,7 +978,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     type="date"
                     min={todayStr}
                     value={form.date}
-                    disabled={disabled || !form.doctorId}
+                    disabled={disabled}
                     onChange={(e) => handleDateChange(e.target.value)}
                     onBlur={() => handleFieldBlur('date')}
                     className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('date')}`}
