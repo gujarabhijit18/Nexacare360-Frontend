@@ -15,7 +15,6 @@ import {
     TrendingDown,
     Filter,
     Edit,
-    Ban,
     Loader2,
     ChevronLeft,
     ChevronRight,
@@ -90,13 +89,14 @@ interface Vendor {
 }
 
 const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(isNaN(amount) ? 0 : amount);
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(isNaN(amount) ? 0 : amount);
 };
 
 export const ExpensesPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'categories' | 'vendors'>('dashboard');
     const [vendorSubTab, setVendorSubTab] = useState<'vendors' | 'payments'>('vendors');
     const [vendorViewMode, setVendorViewMode] = useState<'grid' | 'list'>('grid');
+    const [vendorTypeFilter, setVendorTypeFilter] = useState<string>('All');
 
     // Core State
     const [expenses, setExpenses] = useState<Expense[]>([
@@ -188,6 +188,8 @@ export const ExpensesPage: React.FC = () => {
     const [newVenGst, setNewVenGst] = useState('');
     const [newVenServiceType, setNewVenServiceType] = useState('');
     const [submittingVendor, setSubmittingVendor] = useState(false);
+    const [venPhoneError, setVenPhoneError] = useState<string | null>(null);
+    const [venGstError, setVenGstError] = useState<string | null>(null);
 
     const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
     const [editingCategory, setEditingCategory] = useState<ExpenseCategory | null>(null);
@@ -450,6 +452,36 @@ export const ExpensesPage: React.FC = () => {
         fetchAllData();
     }, [fetchExpenses]);
 
+    const fetchVendors = useCallback(async (typeFilter?: string) => {
+        try {
+            const params: any = { page: 1, size: 100 };
+            if (typeFilter && typeFilter !== 'All') {
+                params.vendor_type = typeFilter;
+            }
+            const venRes = await listExpenseVendorsApi(params);
+            if (venRes?.success && venRes?.data) {
+                const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                const mapped = items.map((v: any) => ({
+                    id: `VND-${v.id}`,
+                    dbId: v.id,
+                    name: v.name,
+                    contact: v.email || v.phone || '—',
+                    status: v.is_active === false ? 'Inactive' as const : 'Active' as const,
+                    totalPaid: 0
+                }));
+                setVendors(mapped);
+            } else {
+                setVendors([]);
+            }
+        } catch (err) {
+            console.error('Failed to fetch vendors:', err);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchVendors(vendorTypeFilter);
+    }, [vendorTypeFilter, fetchVendors]);
+
     const handleManualRefresh = useCallback(async () => {
         setLoadingExpenses(true);
         setLoadingPayments(true);
@@ -538,6 +570,11 @@ export const ExpensesPage: React.FC = () => {
 
     const [paymentAmount, setPaymentAmount] = useState('');
     const [paymentVendor, setPaymentVendor] = useState('');
+
+    const vendorFilteredExpenses = useMemo(() => {
+        if (!paymentVendor) return [];
+        return expenses.filter(exp => exp.vendor === paymentVendor);
+    }, [paymentVendor, expenses]);
     const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split('T')[0]);
     const [paymentMethod, setPaymentMethod] = useState('Cash');
     const [paymentExpenseId, setPaymentExpenseId] = useState<string | number>('');
@@ -983,6 +1020,24 @@ export const ExpensesPage: React.FC = () => {
         e.preventDefault();
         if (!newVenName) return;
 
+        // Phone validation: exactly 10 digits, starts with 6-9
+        const phoneRegex = /^[6-9]\d{9}$/;
+        if (!phoneRegex.test(newVenPhone)) {
+            setVenPhoneError('Phone must be exactly 10 digits and start with 6, 7, 8, or 9');
+            return;
+        } else {
+            setVenPhoneError(null);
+        }
+
+        // GST validation: standard GSTIN format (15 alphanumeric chars)
+        const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+        if (!gstRegex.test(newVenGst)) {
+            setVenGstError('Enter a valid 15-character GSTIN (e.g. 22AAAAA0000A1Z5)');
+            return;
+        } else {
+            setVenGstError(null);
+        }
+
         setSubmittingVendor(true);
         try {
             const payload = {
@@ -1070,6 +1125,8 @@ export const ExpensesPage: React.FC = () => {
         setNewVenAddress('');
         setNewVenGst('');
         setNewVenServiceType('');
+        setVenPhoneError(null);
+        setVenGstError(null);
     };
 
     const handleSavePayment = async (e: React.FormEvent) => {
@@ -1574,17 +1631,6 @@ export const ExpensesPage: React.FC = () => {
                                                     <Edit size={15} />
                                                 </button>
                                                 <button
-                                                    onClick={() => handleToggleCategoryStatus(cat.id)}
-                                                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${
-                                                        cat.status === 'Inactive' 
-                                                            ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' 
-                                                            : 'bg-amber-50 text-amber-600 hover:bg-amber-100'
-                                                    }`}
-                                                    title={cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
-                                                >
-                                                    {cat.status === 'Inactive' ? <Check size={15} /> : <Ban size={15} />}
-                                                </button>
-                                                <button
                                                     onClick={() => handleDeleteCategory(cat.id)}
                                                     className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
                                                     title="Delete Category"
@@ -1638,6 +1684,18 @@ export const ExpensesPage: React.FC = () => {
                                 <div className="flex justify-between items-center mb-4">
                                     <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Vendor Management</h3>
                                     <div className="flex items-center gap-3">
+                                        <div className="flex items-center gap-1.5">
+                                            <Filter size={14} className="text-slate-400" />
+                                            <select
+                                                value={vendorTypeFilter}
+                                                onChange={e => setVendorTypeFilter(e.target.value)}
+                                                className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                                            >
+                                                <option value="All">All Types</option>
+                                                <option value="expenses">Expense</option>
+                                                <option value="inventory">Inventory</option>
+                                            </select>
+                                        </div>
                                         <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
                                             <button
                                                 onClick={() => setVendorViewMode('list')}
@@ -1654,7 +1712,7 @@ export const ExpensesPage: React.FC = () => {
                                         </div>
                                         <button
                                             onClick={() => setShowVendorModal(true)}
-                                            className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                            className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                                         >
                                             <Plus size={14} /> Add Vendor
                                         </button>
@@ -1699,7 +1757,7 @@ export const ExpensesPage: React.FC = () => {
                                                     </div>
                                                     <div className="flex flex-col items-end">
                                                         <span className="text-[10px] font-bold text-slate-500 uppercase leading-none mb-1">Total Paid</span>
-                                                        <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid).replace('$', '₹')}</span>
+                                                        <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid)}</span>
                                                     </div>
                                                 </div>
                                             </div>
@@ -1729,7 +1787,7 @@ export const ExpensesPage: React.FC = () => {
                                                                 </span>
                                                             </td>
                                                             <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                                                                {formatCurrency(vendor.totalPaid).replace('$', '₹')}
+                                                                {formatCurrency(vendor.totalPaid)}
                                                             </td>
                                                             <td className="py-3 px-3 text-right">
                                                                 <div className="flex justify-end gap-1.5">
@@ -2208,7 +2266,8 @@ export const ExpensesPage: React.FC = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">Phone</label>
-                                    <input type="text" required value={newVenPhone} onChange={e => setNewVenPhone(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                    <input type="text" required value={newVenPhone} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 10); setNewVenPhone(v); if (venPhoneError) setVenPhoneError(null); }} maxLength={10} placeholder="e.g. 9876543210" className={`w-full bg-white border rounded-xl px-3 py-2 text-xs focus:outline-none ${venPhoneError ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-indigo-500'}`} />
+                                    {venPhoneError && <p className="text-[10px] text-rose-500 font-medium mt-0.5">{venPhoneError}</p>}
                                 </div>
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">Email</label>
@@ -2218,7 +2277,8 @@ export const ExpensesPage: React.FC = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">GST Number</label>
-                                    <input type="text" required value={newVenGst} onChange={e => setNewVenGst(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                    <input type="text" required value={newVenGst} onChange={e => { const v = e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 15); setNewVenGst(v); if (venGstError) setVenGstError(null); }} maxLength={15} placeholder="e.g. 22AAAAA0000A1Z5" className={`w-full bg-white border rounded-xl px-3 py-2 text-xs focus:outline-none ${venGstError ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-indigo-500'}`} />
+                                    {venGstError && <p className="text-[10px] text-rose-500 font-medium mt-0.5">{venGstError}</p>}
                                 </div>
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">Address</label>
@@ -2312,7 +2372,7 @@ export const ExpensesPage: React.FC = () => {
                         <form onSubmit={handleSavePayment} className="space-y-4">
                             <div className="space-y-1">
                                 <label className="text-[9px] uppercase font-bold text-slate-400">Vendor</label>
-                                <select value={paymentVendor} onChange={e => setPaymentVendor(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                <select value={paymentVendor} onChange={e => { setPaymentVendor(e.target.value); setPaymentExpenseId(''); }} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
                                     <option value="">Select Vendor</option>
                                     {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                                 </select>
@@ -2330,9 +2390,13 @@ export const ExpensesPage: React.FC = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">Related Expense</label>
-                                    {expenses.length === 0 ? (
+                                    {!paymentVendor ? (
+                                        <div className="text-[10px] text-amber-600 bg-amber-50 border border-amber-100 rounded-xl p-2 font-semibold leading-tight">
+                                            Please select a vendor first.
+                                        </div>
+                                    ) : vendorFilteredExpenses.length === 0 ? (
                                         <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight">
-                                            No expenses found.
+                                            No expenses found for this vendor.
                                         </div>
                                     ) : (
                                         <select
@@ -2342,9 +2406,9 @@ export const ExpensesPage: React.FC = () => {
                                             required
                                         >
                                             <option value="">Select Expense</option>
-                                            {expenses.map(exp => (
+                                            {vendorFilteredExpenses.map(exp => (
                                                 <option key={exp.id} value={exp.id}>
-                                                    {exp.id} - {formatCurrency(exp.amount).replace('$', '₹')} ({exp.description})
+                                                    {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
                                                 </option>
                                             ))}
                                         </select>

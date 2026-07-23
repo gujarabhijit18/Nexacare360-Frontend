@@ -79,6 +79,7 @@ interface BillItem {
   unit_price: number;
   gst_rate: number;
   item_type: string;
+  medicine_id?: number;
 }
 
 interface Bill {
@@ -343,15 +344,33 @@ export const BillingPage: React.FC = () => {
   const fetchBillDetail = useCallback(async (billId: string) => {
     setLoadingDetail(true);
     try {
-      const res = await getBillByIdApi(billId);
-      setSelectedBillDetail(res?.data ?? res);
+      const localBill = bills.find(b => {
+        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
+        return String(bNum) === String(billId);
+      }) || pendingPayments.find(b => {
+        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
+        return String(bNum) === String(billId);
+      });
+
+      const internalId = localBill ? localBill.id : billId;
+
+      let res;
+      if (String(billId).startsWith('PHR-')) {
+        const { getInvoiceByIdApi } = await import('@/api/api');
+        res = await getInvoiceByIdApi(internalId);
+      } else {
+        res = await getBillByIdApi(internalId);
+      }
+      
+      const fetchedData = res?.data ?? res;
+      setSelectedBillDetail(localBill ? { ...localBill, ...fetchedData } : fetchedData);
     } catch (err) {
       triggerToast(`Error loading bill details: ${getApiErrorMessage(err)}`, 'error');
       setSelectedBillId(null);
     } finally {
       setLoadingDetail(false);
     }
-  }, []);
+  }, [bills, pendingPayments]);
 
   // Fetch Reports Data
   const fetchReports = useCallback(async () => {
@@ -430,7 +449,8 @@ export const BillingPage: React.FC = () => {
         quantity: item.quantity || 1,
         unit_price: item.unit_price || item.unitPrice || item.rate || 0,
         gst_rate: item.gst_rate || item.gstRate || gst,
-        item_type: item.item_type || item.itemType || 'Consultation'
+        item_type: item.item_type || item.itemType || 'Consultation',
+        medicine_id: item.medicine_id
       })) : []);
     }
   }, [selectedBillDetail]);
@@ -725,7 +745,23 @@ export const BillingPage: React.FC = () => {
         })),
       };
 
-      await updateBillApi(selectedBillId, payload);
+      const internalId = selectedBillDetail.id;
+
+      if (String(selectedBillId).startsWith('PHR-')) {
+        const { updatePharmacyInvoiceApi } = await import('@/api/api');
+        const pharmacyPayload = {
+          ...payload,
+          items: items.map((item: any) => ({
+            medicine_id: item.medicine_id || 0,
+            quantity: Number(item.quantity),
+            unit_price: Number(item.unit_price)
+          }))
+        };
+        await updatePharmacyInvoiceApi(internalId, pharmacyPayload);
+      } else {
+        await updateBillApi(internalId, payload);
+      }
+
       triggerToast('Bill updated successfully!', 'success');
       setShowEditModal(false);
 
@@ -767,7 +803,20 @@ export const BillingPage: React.FC = () => {
         transactionReference: collectReference,
       };
 
-      await collectPaymentApi(selectedBillId, payload);
+      const internalId = selectedBillDetail.id;
+
+      if (String(selectedBillId).startsWith('PHR-')) {
+        // Fallback to update invoice since there is no explicit payment endpoint for pharmacy in api.js
+        const { updatePharmacyInvoiceApi } = await import('@/api/api');
+        await updatePharmacyInvoiceApi(internalId, {
+          paid_amount: (Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0)) + amt,
+          payment_status: amt >= balance ? 'Paid' : 'Partially Paid',
+          status: amt >= balance ? 'Paid' : 'Partially Paid'
+        });
+      } else {
+        await collectPaymentApi(internalId, payload);
+      }
+      
       triggerToast('Payment collected successfully!', 'success');
       setShowPaymentModal(false);
 
@@ -810,7 +859,19 @@ export const BillingPage: React.FC = () => {
         reason: refundReason,
       };
 
-      await processRefundApi(selectedBillId, payload);
+      const internalId = selectedBillDetail.id;
+
+      if (String(selectedBillId).startsWith('PHR-')) {
+        const { updatePharmacyInvoiceApi } = await import('@/api/api');
+        await updatePharmacyInvoiceApi(internalId, {
+          paid_amount: (Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0)) - amt,
+          payment_status: ((Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0)) - amt) <= 0 ? 'Refunded' : 'Partially Paid',
+          status: ((Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0)) - amt) <= 0 ? 'Refunded' : 'Partially Paid'
+        });
+      } else {
+        await processRefundApi(internalId, payload);
+      }
+
       triggerToast('Refund processed successfully!', 'success');
       setShowRefundModal(false);
 
@@ -828,11 +889,19 @@ export const BillingPage: React.FC = () => {
 
   // Delete Bill Submit
   const handleDeleteBill = async () => {
-    if (!selectedBillId) return;
+    if (!selectedBillId || !selectedBillDetail) return;
 
     setSubmittingDelete(true);
     try {
-      await deleteBillApi(selectedBillId);
+      const internalId = selectedBillDetail.id;
+
+      if (String(selectedBillId).startsWith('PHR-')) {
+        const { deletePharmacyInvoiceApi } = await import('@/api/api');
+        await deletePharmacyInvoiceApi(internalId);
+      } else {
+        await deleteBillApi(internalId);
+      }
+
       triggerToast('Bill deleted successfully', 'success');
       setShowDeleteConfirm(false);
       setSelectedBillId(null);
@@ -852,8 +921,25 @@ export const BillingPage: React.FC = () => {
   const handleDownloadInvoice = async (billId: string) => {
     setDownloadingInvoiceId(billId);
     try {
-      const res = await getInvoicePdfApi(billId);
-      const blob = new Blob([res.data], { type: 'application/pdf' });
+      const localBill = bills.find(b => {
+        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
+        return String(bNum) === String(billId);
+      }) || pendingPayments.find(b => {
+        const bNum = b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? String(b.id);
+        return String(bNum) === String(billId);
+      });
+      const internalId = localBill ? localBill.id : billId;
+
+      let blob;
+      if (String(billId).startsWith('PHR-')) {
+        const { downloadPharmacyInvoiceApi } = await import('@/api/api');
+        const res = await downloadPharmacyInvoiceApi(internalId);
+        blob = new Blob([res], { type: 'application/pdf' });
+      } else {
+        const res = await getInvoicePdfApi(internalId);
+        blob = new Blob([res.data], { type: 'application/pdf' });
+      }
+      
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -1180,9 +1266,9 @@ export const BillingPage: React.FC = () => {
                       const totalAmt = bill.total_amount ?? bill.totalAmount ?? 0;
                       return (
                         <div
-                          key={bill.id}
+                          key={billNum}
                           onClick={() => {
-                            setSelectedBillId(String(bill.id));
+                            setSelectedBillId(billNum);
                           }}
                           className="p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-200 hover:bg-slate-100/50 transition-all flex items-center justify-between cursor-pointer"
                         >
@@ -1399,7 +1485,7 @@ export const BillingPage: React.FC = () => {
                           const createdAt = bill.created_at ?? bill.createdAt;
 
                           return (
-                            <tr key={billIdStr} className="hover:bg-slate-50/50 transition-colors group">
+                            <tr key={billNum} className="hover:bg-slate-50/50 transition-colors group">
                               <td className="py-4 px-3 font-mono font-bold text-indigo-600">
                                 {billNum}
                               </td>
@@ -1436,13 +1522,13 @@ export const BillingPage: React.FC = () => {
                               <td className="py-4 px-3 text-right">
                                 <div className="flex justify-end gap-1.5">
                                   <ViewActionButton
-                                    onClick={() => setSelectedBillId(billIdStr)}
+                                    onClick={() => setSelectedBillId(billNum)}
                                     title="View Bill Details"
                                     size={13}
                                   />
                                   <button
                                     onClick={() => {
-                                      setSelectedBillId(billIdStr);
+                                      setSelectedBillId(billNum);
                                       setShowEditModal(true);
                                     }}
                                     className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 border border-amber-500/10 transition-all cursor-pointer"
@@ -1451,12 +1537,12 @@ export const BillingPage: React.FC = () => {
                                     <Edit2 size={13} />
                                   </button>
                                   <button
-                                    onClick={() => handleDownloadInvoice(billIdStr)}
-                                    disabled={downloadingInvoiceId === billIdStr}
+                                    onClick={() => handleDownloadInvoice(billNum)}
+                                    disabled={downloadingInvoiceId === billNum}
                                     className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 border border-emerald-500/10 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                                     title="Download Invoice PDF"
                                   >
-                                    {downloadingInvoiceId === billIdStr ? (
+                                    {downloadingInvoiceId === billNum ? (
                                       <Loader2 size={13} className="animate-spin" />
                                     ) : (
                                       <Download size={13} />
@@ -1464,7 +1550,7 @@ export const BillingPage: React.FC = () => {
                                   </button>
                                   <button
                                     onClick={() => {
-                                      setSelectedBillId(billIdStr);
+                                      setSelectedBillId(billNum);
                                       setShowDeleteConfirm(true);
                                     }}
                                     className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 border border-rose-500/10 transition-all cursor-pointer"
@@ -2051,11 +2137,11 @@ export const BillingPage: React.FC = () => {
                   <Edit2 size={14} /> Modify Invoice
                 </button>
                 <button
-                  onClick={() => handleDownloadInvoice(String(selectedBillDetail.id))}
-                  disabled={downloadingInvoiceId === String(selectedBillDetail.id)}
+                  onClick={() => handleDownloadInvoice(selectedBillId!)}
+                  disabled={downloadingInvoiceId === selectedBillId}
                   className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
-                  {downloadingInvoiceId === String(selectedBillDetail.id) ? (
+                  {downloadingInvoiceId === selectedBillId ? (
                     <Loader2 size={14} className="animate-spin" />
                   ) : (
                     <Download size={14} />

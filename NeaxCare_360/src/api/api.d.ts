@@ -993,7 +993,7 @@ export declare const getInvoiceByIdApi: (
 
 export declare const updateInvoiceApi: (
   id: number | string,
-  payload: Partial<CreatePharmacyInvoicePayload>
+  payload: Partial<PharmacyInvoice>
 ) => Promise<ApiResponse<PharmacyInvoice>>;
 
 export declare const deleteInvoiceApi: (
