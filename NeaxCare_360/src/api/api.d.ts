@@ -1358,6 +1358,10 @@ export declare const updateLabOrderApi: (
   }
 ) => Promise<ApiResponse<LabOrder>>;
 
+export declare const deleteLabOrderApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export interface LabSample {
   id: number;
   test_order_id: number;

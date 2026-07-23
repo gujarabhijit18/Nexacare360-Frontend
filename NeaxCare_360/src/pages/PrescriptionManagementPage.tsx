@@ -721,19 +721,8 @@ export function PrescriptionManagementPage() {
               key: 'actions',
               label: 'Actions',
               render: (row: Prescription) => {
-                const isSent = row.status === 'Sent to Pharmacy';
                 return (
                   <div className="flex items-center gap-2">
-                    {!isSent && (
-                      <button
-                        onClick={() => handleSendToPharmacy(row.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold transition-colors shadow-xs"
-                        title="Send to Pharmacy"
-                      >
-                        <Send size={10} />
-                        Send
-                      </button>
-                    )}
                     <ViewActionButton
                       onClick={() => openViewModal(row)}
                       title="View Details"

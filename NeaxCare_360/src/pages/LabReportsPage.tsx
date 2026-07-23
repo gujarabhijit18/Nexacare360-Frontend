@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
@@ -63,7 +63,8 @@ interface TestOrder {
 
 export function LabReportsPage() {
   const { theme, currentUser } = useApp();
-  const [tests, setTests] = useState<LabTest[]>([]);
+  const [tests, setTests] = useState<any[]>([]);
+  const [dropdownTests, setDropdownTests] = useState<LabTest[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -109,6 +110,7 @@ export function LabReportsPage() {
   const [orderLabTestId, setOrderLabTestId] = useState('');
   const [orderAppointmentId, setOrderAppointmentId] = useState('');
   const [orderPriority, setOrderPriority] = useState<TestOrder['priority']>('normal');
+  const [orderStatus, setOrderStatus] = useState<TestOrder['status']>('ordered');
   const [orderNotes, setOrderNotes] = useState('');
   const [orderErrors, setOrderErrors] = useState<Record<string, string>>({});
 
@@ -134,7 +136,7 @@ export function LabReportsPage() {
 
   // Modals
   const [showViewModal, setShowViewModal] = useState(false);
-  const [selectedTest, setSelectedTest] = useState<LabTest | null>(null);
+  const [selectedTest, setSelectedTest] = useState<any>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   // Pagination state
@@ -161,10 +163,11 @@ export function LabReportsPage() {
   const loadOrderDropdownData = useCallback(async () => {
     setLoadingLists(true);
     try {
-      const [patientsRes, doctorsRes, appointmentsRes] = await Promise.allSettled([
+      const [patientsRes, doctorsRes, appointmentsRes, testsRes] = await Promise.allSettled([
         listPatientsApi({ page: 1, size: 100 }),
         listDoctorsApi({ page: 1, size: 100 }),
-        listAppointmentsApi({ page: 1, size: 100 })
+        listAppointmentsApi({ page: 1, size: 100 }),
+        listLabTestsApi({ page: 1, size: 100 })
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
@@ -175,6 +178,9 @@ export function LabReportsPage() {
       }
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
         setAppointmentsList(appointmentsRes.value.data?.items || []);
+      }
+      if (testsRes.status === 'fulfilled' && testsRes.value?.success) {
+        setDropdownTests(testsRes.value.data?.items || []);
       }
     } catch (err) {
       console.error('Failed to load patient/doctor/appointment options:', err);
@@ -329,7 +335,7 @@ export function LabReportsPage() {
           const item = res.data as any;
           const pat = patientsList.find(p => p.id === item.patient_id);
           const doc = doctorsList.find(d => d.id === item.doctor_id);
- 
+
           const freshOrder: TestOrder = {
             id: item.id,
             order_number: item.order_number || `ORD-${item.id}`,
@@ -373,11 +379,21 @@ export function LabReportsPage() {
     setDeleteOrderConfirm(order);
   };
 
-  const executeConfirmedDeleteOrder = () => {
+  const executeConfirmedDeleteOrder = async () => {
     if (!deleteOrderConfirm) return;
-    setOrders(prev => prev.filter(o => o.id !== deleteOrderConfirm.id));
-    showToast(`Order ${deleteOrderConfirm.order_number} deleted successfully`, 'success');
-    setDeleteOrderConfirm(null);
+    try {
+      const res = await deleteLabOrderApi(deleteOrderConfirm.id);
+      if (res?.success) {
+        showToast(res.message || `Order ${deleteOrderConfirm.order_number} deleted successfully`, 'success');
+        fetchLabOrders();
+      } else {
+        showToast(res?.message || 'Failed to delete order', 'error');
+      }
+    } catch (err) {
+      showToast(getApiErrorMessage(err) || 'Failed to delete order', 'error');
+    } finally {
+      setDeleteOrderConfirm(null);
+    }
   };
 
   const handleDownloadReport = async (order: TestOrder) => {
@@ -544,10 +560,14 @@ export function LabReportsPage() {
 <body>
     <div class="report-card">
         <div class="header">
-            <div class="logo">NexaCare AI 360</div>
-            <div class="title">
-                <h1>CLINICAL LAB REPORT</h1>
-                <p>Order Reference: ${order.order_number}</p>
+            <div class="logo">
+                <div class="logo-icon"></div>
+                <div class="logo-text">NexaCare 360</div>
+            </div>
+            <div style="text-align: right">
+                <h2 style="margin: 0; color: #0891b2; font-size: 24px">LAB REPORT</h2>
+                <p style="margin: 5px 0 0 0; color: #64748b">Order #: ${order.order_number}</p>
+                <p style="margin: 5px 0 0 0; color: #64748b">Date: ${new Date().toLocaleDateString()}</p>
             </div>
         </div>
         
@@ -750,9 +770,19 @@ export function LabReportsPage() {
       if (debouncedSearch.trim()) {
         params.q = debouncedSearch.trim();
       }
-      const res = await listLabTestsApi(params);
+      const res = await listLabOrdersApi(params);
       if (res?.success && res?.data) {
-        setTests(res.data.items || []);
+        const mappedData = (res.data.items || []).map((order: any) => {
+          if (!order.lab_test) return null;
+          return {
+            ...order.lab_test,
+            id: order.lab_test_id,
+            order_id: order.id,
+            status: order.status,
+            order_number: order.order_number
+          };
+        }).filter(Boolean);
+        setTests(mappedData);
         setPagination({
           page: res.data.page || 1,
           size: res.data.size || 20,
@@ -785,17 +815,18 @@ export function LabReportsPage() {
     fetchTests();
   }, [fetchTests]);
 
-  const openViewModal = async (t: LabTest) => {
+  const openViewModal = async (t: any) => {
     setSelectedTest(t);
     setShowViewModal(true);
     setLoadingDetail(true);
     try {
-      const res = await getLabTestByIdApi(t.id);
+      const orderId = t.order_id || t.id;
+      const res = await getLabOrderByIdApi(orderId);
       if (res?.success && res?.data) {
         setSelectedTest(res.data);
       }
     } catch (err) {
-      console.error('Failed to load lab test details:', err);
+      console.error('Failed to load test order details:', err);
       showToast(getApiErrorMessage(err), 'error');
     } finally {
       setLoadingDetail(false);
@@ -804,7 +835,7 @@ export function LabReportsPage() {
 
   // Edit State
   const [showEditModal, setShowEditModal] = useState(false);
-  const [editTest, setEditTest] = useState<LabTest | null>(null);
+  const [editTest, setEditTest] = useState<any>(null);
   const [testCode, setTestCode] = useState('');
   const [testName, setTestName] = useState('');
   const [category, setCategory] = useState('');
@@ -825,53 +856,26 @@ export function LabReportsPage() {
 
   const openCreateModal = () => {
     setEditTest(null);
-    setTestCode('Auto-generated');
-    setTestName('');
-    setCategory('');
-    setCustomCategory('');
-    setDepartment('');
-    setDescription('');
-    setPrice(0);
-    setSampleType('');
-    setCustomSampleType('');
-    setTurnaroundHours(24);
-    setNormalRange('');
-    setIsActive(true);
-    setFormErrors({});
+    setOrderPatientId('');
+    setOrderDoctorId((currentUser?.role === 'doctor' && loggedInDoctor) ? String(loggedInDoctor.id) : '');
+    setOrderLabTestId('');
+    setOrderAppointmentId('');
+    setOrderPriority('normal');
+    setOrderNotes('');
+    setOrderErrors({});
     setShowEditModal(true);
   };
 
-  const openEditModal = (t: LabTest) => {
+  const openEditModal = (t: any) => {
     setEditTest(t);
-    setTestCode(t.test_code || '');
-    setTestName(t.test_name || '');
-
-    const standardCategories = ["Hematology", "Biochemistry", "Microbiology", "Immunology", "Pathology"];
-    if (t.category && standardCategories.includes(t.category)) {
-      setCategory(t.category);
-      setCustomCategory('');
-    } else {
-      setCategory(t.category ? 'Other' : '');
-      setCustomCategory(t.category || '');
-    }
-
-    const standardSampleTypes = ["blood", "urine", "saliva", "swab", "sputum"];
-    const tSampleLower = (t.sample_type || '').toLowerCase();
-    if (tSampleLower && standardSampleTypes.includes(tSampleLower)) {
-      setSampleType(tSampleLower);
-      setCustomSampleType('');
-    } else {
-      setSampleType(t.sample_type ? 'other' : 'blood');
-      setCustomSampleType(t.sample_type || '');
-    }
-
-    setDepartment(t.department || '');
-    setDescription(t.description || '');
-    setPrice(t.price || 0);
-    setTurnaroundHours(t.turnaround_hours || 0);
-    setNormalRange(t.normal_range || '');
-    setIsActive(t.is_active);
-    setFormErrors({});
+    setOrderPatientId(t.patient_id ? String(t.patient_id) : '');
+    setOrderDoctorId(t.doctor_id ? String(t.doctor_id) : '');
+    setOrderLabTestId(t.lab_test_id ? String(t.lab_test_id) : '');
+    setOrderAppointmentId(t.appointment_id ? String(t.appointment_id) : '');
+    setOrderPriority(t.priority || 'normal');
+    setOrderStatus(t.status || 'ordered');
+    setOrderNotes(t.notes || '');
+    setOrderErrors({});
     setShowEditModal(true);
   };
 
@@ -901,92 +905,51 @@ export function LabReportsPage() {
   const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Simple Validation
     const errors: Record<string, string> = {};
-    if (!testName.trim()) errors.testName = 'Test name is required';
-
-    const finalCategory = category === 'Other' ? customCategory.trim() : category;
-    if (!finalCategory) errors.category = 'Category is required';
-
-    const finalSampleType = sampleType === 'other' ? customSampleType.trim() : sampleType;
-    if (!finalSampleType) {
-      errors.sampleType = 'Sample type is required';
-    }
-
-    if (price < 0) errors.price = 'Price must be non-negative';
-    if (turnaroundHours <= 0) errors.turnaroundHours = 'Turnaround hours must be greater than 0';
+    if (!orderPatientId) errors.patient = 'Patient is required';
+    if (!orderLabTestId) errors.labTest = 'Lab report is required';
+    if (!orderDoctorId) errors.doctor = 'Referring doctor is required';
+    if (!orderAppointmentId) errors.appointment = 'Appointment is required';
 
     if (Object.keys(errors).length > 0) {
-      setFormErrors(errors);
+      setOrderErrors(errors);
       return;
     }
 
     setSubmitting(true);
     try {
-      let departmentId: number | null = null;
-      if (departments.length > 0) {
-        const selectedDept = departments.find(
-          (d) => String(d.department_name).trim().toLowerCase() === String(department).trim().toLowerCase()
-        );
-        if (selectedDept) {
-          departmentId = selectedDept.department_id;
-        }
-      }
-
-      const payload = {
-        test_name: testName,
-        category: finalCategory,
-        department: department,
-        department_id: departmentId,
-        description: description,
-        price: price,
-        sample_type: finalSampleType.toUpperCase(),
-        turnaround_hours: turnaroundHours,
-        normal_range: normalRange,
-        is_active: isActive
+      const payload: any = {
+        patient_id: Number(orderPatientId),
+        lab_test_id: Number(orderLabTestId),
+        priority: orderPriority,
       };
+      if (editTest) {
+        payload.status = orderStatus;
+      }
+      if (orderDoctorId) payload.doctor_id = Number(orderDoctorId);
+      if (orderAppointmentId) payload.appointment_id = Number(orderAppointmentId);
+      if (orderNotes.trim()) payload.notes = orderNotes.trim();
 
       if (editTest) {
-        const res = await updateLabTestApi(editTest.id, payload);
+        const res = await updateLabOrderApi(editTest.order_id || editTest.id, payload);
         if (res?.success && res?.data) {
-          setTests((prev) => prev.map((t) => (t.id === editTest.id ? res.data! : t)));
           setShowEditModal(false);
-          showToast('Lab report updated successfully.', 'success');
+          fetchTests();
+          showToast(res.message || 'Test order updated successfully', 'success');
         } else {
-          // Fallback update local state if res success is not true
-          const updated: LabTest = {
-            ...editTest,
-            ...payload,
-            sample_type: sampleType,
-            updated_at: new Date().toISOString(),
-          };
-          setTests((prev) => prev.map((t) => (t.id === editTest.id ? updated : t)));
-          setShowEditModal(false);
-          showToast('Lab report updated locally.', 'success');
+          showToast(res?.message || 'Failed to update test order', 'error');
         }
       } else {
-        const res = await createLabTestApi(payload);
+        const res = await createLabOrderApi(payload);
         if (res?.success && res?.data) {
-          setTests((prev) => [res.data!, ...prev]);
           setShowEditModal(false);
-          showToast('Lab report created successfully.', 'success');
+          fetchTests();
+          showToast(res.message || 'Test order created successfully', 'success');
         } else {
-          // Fallback create local state if res success is not true
-          const newTest: LabTest = {
-            id: Date.now(),
-            test_code: `TST-${Date.now()}`,
-            ...payload,
-            sample_type: sampleType,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          };
-          setTests((prev) => [newTest, ...prev]);
-          setShowEditModal(false);
-          showToast('Lab report created locally.', 'success');
+          showToast(res?.message || 'Failed to create test order', 'error');
         }
       }
     } catch (err) {
-      console.error('Failed to save lab test:', err);
       showToast(getApiErrorMessage(err), 'error');
     } finally {
       setSubmitting(false);
@@ -996,16 +959,16 @@ export function LabReportsPage() {
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
     try {
-      const res = await deleteLabTestApi(deleteConfirm.id);
+      const res = await deleteLabOrderApi(deleteConfirm.id);
       if (res?.success) {
-        showToast('Report deleted successfully', 'success');
+        showToast('Test order deleted successfully', 'success');
         fetchTests();
       } else {
-        showToast('Failed to delete report. Please try again.', 'error');
+        showToast(res?.message || 'Failed to delete test order. Please try again.', 'error');
       }
     } catch (err) {
-      console.error('Failed to delete lab test:', err);
-      showToast('Failed to delete report. Please try again.', 'error');
+      console.error('Failed to delete test order:', err);
+      showToast(getApiErrorMessage(err) || 'Failed to delete test order', 'error');
     } finally {
       setDeleteConfirm(null);
     }
@@ -1023,21 +986,13 @@ export function LabReportsPage() {
             Manage test templates and process patient lab orders
           </p>
         </div>
-        {activeTab === 'templates' ? (
+        {activeTab === 'templates' && (
           <Button
             onClick={openCreateModal}
             className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
           >
             <Plus size={16} />
-            Create Lab Report
-          </Button>
-        ) : (
-          <Button
-            onClick={handleOpenOrderModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
-          >
-            <Plus size={16} />
-            Order Lab Report
+            Create Lab Test
           </Button>
         )}
       </div>
@@ -1051,7 +1006,7 @@ export function LabReportsPage() {
             : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
         >
-          Test Templates
+          Test Orders
         </button>
         <button
           onClick={() => setActiveTab('orders')}
@@ -1157,20 +1112,6 @@ export function LabReportsPage() {
                   label: 'Actions',
                   render: (row: LabTest) => (
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => {}}
-                        className="p-1 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-md transition-colors"
-                        title="Approve"
-                      >
-                        <CheckCircle size={14} />
-                      </button>
-                      <button
-                        onClick={() => {}}
-                        className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-md transition-colors"
-                        title="Reject"
-                      >
-                        <X size={14} />
-                      </button>
                       <ViewActionButton
                         onClick={() => openViewModal(row)}
                         title="View Details"
@@ -1184,27 +1125,7 @@ export function LabReportsPage() {
                         <Edit2 size={14} />
                       </button>
                       <button
-                        onClick={() => handleToggleStatus(row)}
-                        disabled={togglingStatusId === row.id}
-                        className={`p-1 rounded-md transition-colors ${
-                          togglingStatusId === row.id
-                            ? 'opacity-50 cursor-not-allowed text-slate-400'
-                            : row.is_active
-                            ? 'text-slate-500 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20'
-                            : 'text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20'
-                        }`}
-                        title={row.is_active ? 'Deactivate' : 'Activate'}
-                      >
-                        {togglingStatusId === row.id ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : row.is_active ? (
-                          <Ban size={14} />
-                        ) : (
-                          <CheckCircle size={14} />
-                        )}
-                      </button>
-                      <button
-                        onClick={() => setDeleteConfirm({ id: row.id, label: row.test_name })}
+                        onClick={() => setDeleteConfirm({ id: (row as any).order_id || row.id, label: row.test_name })}
                         className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
                         title="Delete"
                       >
@@ -1225,17 +1146,7 @@ export function LabReportsPage() {
             )}
           </div>
 
-          {/* Pagination */}
-          <Pagination
-            page={pagination.page}
-            totalPages={pagination.pages}
-            totalItems={pagination.total}
-            pageSize={pagination.size}
-            onPageChange={(nextPage) =>
-              setPagination((p) => ({ ...p, page: nextPage }))
-            }
-            className="border-slate-200"
-          />
+
         </>
       ) : (
         <>
@@ -1344,21 +1255,10 @@ export function LabReportsPage() {
                         padding="none"
                       >
                         <ViewActionButton
-                          onClick={() => handleViewOrder(row)}
+                          onClick={() => openViewModal(row)}
                           title="View Details"
                           size={14}
                         />
-                        <button
-                          onClick={() => handleEditOrder(row)}
-                          disabled={!canEdit}
-                          className={`p-1 rounded-md transition-colors ${canEdit
-                            ? 'text-slate-500 hover:text-cyan-600 hover:bg-slate-100 dark:hover:bg-white/5'
-                            : 'text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-40'
-                            }`}
-                          title="Edit"
-                        >
-                          <Edit2 size={14} />
-                        </button>
                         <button
                           onClick={() => handleDeleteOrderClick(row)}
                           className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
@@ -1396,17 +1296,7 @@ export function LabReportsPage() {
               </div>
             )}
           </div>
-          {/* Pagination for Orders */}
-          <Pagination
-            page={ordersPagination.page}
-            totalPages={ordersPagination.pages}
-            totalItems={ordersPagination.total}
-            pageSize={ordersPagination.size}
-            onPageChange={(nextPage) =>
-              setOrdersPagination((p) => ({ ...p, page: nextPage }))
-            }
-            className="mt-4 border-slate-200"
-          />
+
         </>
       )}
 
@@ -1500,8 +1390,8 @@ export function LabReportsPage() {
       {/* Delete Order Confirmation Dialog */}
       <ConfirmDeleteDialog
         open={deleteOrderConfirm !== null}
-        title="Delete Lab Report Order"
-        description="Are you sure you want to delete this lab report order? This action cannot be undone."
+        title="Delete Lab Report"
+        description="Are you sure you want to delete this lab report? This action cannot be undone."
         itemLabel={deleteOrderConfirm?.order_number}
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -1516,7 +1406,7 @@ export function LabReportsPage() {
             <SheetTitle>
               <span className="flex items-center gap-2">
                 <FlaskConical className="text-cyan-600 dark:text-cyan-400" />
-                Lab Report Details
+                {activeTab === 'orders' ? 'Lab Report Details' : 'Lab Order Details'}
                 {loadingDetail && <Loader2 className="animate-spin text-cyan-600 h-4 w-4" />}
               </span>
             </SheetTitle>
@@ -1526,44 +1416,78 @@ export function LabReportsPage() {
             {selectedTest && (
               <DetailViewBody onClose={() => setShowViewModal(false)}>
                 <DetailViewGrid>
-                  <DetailViewField label="Test Name" value={selectedTest.test_name} fullWidth />
-                  <DetailViewField label="Test Code" value={selectedTest.test_code} variant="highlight" />
+                  <DetailViewField label="Order Number" value={selectedTest.order_number} variant="highlight" fullWidth />
+                  <DetailViewField label="Test Name" value={selectedTest.lab_test?.test_name || selectedTest.test_name} fullWidth />
+                  <DetailViewField label="Test Code" value={selectedTest.lab_test?.test_code || selectedTest.test_code} variant="highlight" />
+
                   <DetailViewField
                     label="Status"
-                    value={selectedTest.is_active ? 'Active' : 'Inactive'}
+                    value={selectedTest.status ? selectedTest.status.toUpperCase() : (selectedTest.is_active ? 'Active' : 'Inactive')}
                     variant="badge"
-                    badgeActive={!!selectedTest.is_active}
+                    badgeActive={selectedTest.status === 'ordered' || selectedTest.status === 'completed' || !!selectedTest.is_active}
                   />
-                  <DetailViewField label="Category" value={selectedTest.category} />
-                  <DetailViewField label="Sample Type" value={selectedTest.sample_type} variant="mono" />
                   <DetailViewField
-                    label="Department"
+                    label="Priority"
+                    value={selectedTest.priority ? selectedTest.priority.toUpperCase() : undefined}
+                    variant="badge"
+                    badgeActive={selectedTest.priority === 'urgent' || selectedTest.priority === 'high'}
+                  />
+                  <DetailViewField label="Category" value={selectedTest.lab_test?.category || selectedTest.category} />
+                  <DetailViewField label="Sample Type" value={selectedTest.lab_test?.sample_type || selectedTest.sample_type} variant="mono" />
+
+                  <DetailViewField
+                    label="Patient"
                     value={(() => {
-                      const dept = departments.find(d => d.department_id === selectedTest.department_id);
-                      return dept ? dept.department_name : (selectedTest.department || undefined);
+                      const patientId = selectedTest.patient_id;
+                      const pat = patientsList.find(p => p.id === patientId);
+                      return pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : (patientId ? `Patient #${patientId}` : undefined);
                     })()}
                   />
                   <DetailViewField
                     label="Doctor"
                     value={(() => {
-                      const doctorId = (selectedTest as any).doctor_id;
+                      const doctorId = selectedTest.doctor_id;
                       const doc = doctorsList.find(d => d.id === doctorId);
                       return doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : (doctorId ? `Doctor #${doctorId}` : undefined);
                     })()}
                   />
-                  <DetailViewField label="Price" value={`₹${selectedTest.price}`} variant="highlight" />
+                  <DetailViewField
+                    label="Appointment ID"
+                    value={selectedTest.appointment_id ? `#${selectedTest.appointment_id}` : undefined}
+                  />
+
+                  <DetailViewField
+                    label="Department"
+                    value={(() => {
+                      const dept = departments.find(d => d.department_id === (selectedTest.department_id || selectedTest.lab_test?.department_id));
+                      return dept ? dept.department_name : undefined;
+                    })()}
+                  />
+                  <DetailViewField label="Price" value={selectedTest.lab_test?.price || selectedTest.price ? `₹${selectedTest.lab_test?.price || selectedTest.price}` : undefined} variant="highlight" />
                   <DetailViewField
                     label="Turnaround Time"
-                    value={selectedTest.turnaround_hours ? `${selectedTest.turnaround_hours} hours` : undefined}
+                    value={(selectedTest.lab_test?.turnaround_hours || selectedTest.turnaround_hours) ? `${selectedTest.lab_test?.turnaround_hours || selectedTest.turnaround_hours} hours` : undefined}
                     variant="mono"
                   />
-                  <DetailViewField label="Normal Range" value={selectedTest.normal_range} fullWidth />
+                  <DetailViewField label="Normal Range" value={selectedTest.lab_test?.normal_range || selectedTest.normal_range} fullWidth />
+
+                  {selectedTest.ordered_at && (
+                    <DetailViewField label="Ordered At" value={new Date(selectedTest.ordered_at).toLocaleString()} />
+                  )}
+                  {selectedTest.completed_at && (
+                    <DetailViewField label="Completed At" value={new Date(selectedTest.completed_at).toLocaleString()} />
+                  )}
                 </DetailViewGrid>
 
                 <div className="space-y-1 border-t border-slate-100 pt-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Clinical Notes</span>
+                  <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100 mb-4">
+                    {selectedTest.notes || 'No notes provided.'}
+                  </p>
+
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Description</span>
                   <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    {selectedTest.description || 'No description available for this report.'}
+                    {selectedTest.lab_test?.description || selectedTest.description || 'No description available for this report.'}
                   </p>
                 </div>
               </DetailViewBody>
@@ -1583,202 +1507,165 @@ export function LabReportsPage() {
                 ) : (
                   <Plus className="text-cyan-600 dark:text-cyan-400" size={20} />
                 )}
-                {editTest ? 'Edit Lab Report' : 'Create Lab Report'}
+                {editTest ? 'Edit Lab Order' : 'Create Test Order'}
               </span>
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
+            <form onSubmit={handleSubmitForm} className="space-y-4 text-xs">
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">
+                  Select Patient <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  value={orderPatientId}
+                  onChange={(e) => {
+                    setOrderPatientId(e.target.value);
+                    setOrderAppointmentId('');
+                  }}
+                  className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.patient ? 'border-rose-400' : 'border-slate-200'}`}
+                  required
+                >
+                  <option value="">Choose Patient</option>
+                  {patientsList.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
+                    </option>
+                  ))}
+                </select>
+                {orderErrors.patient && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>}
+              </div>
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">
+                  Select Lab Report <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  value={orderLabTestId}
+                  onChange={(e) => setOrderLabTestId(e.target.value)}
+                  className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.labTest ? 'border-rose-400' : 'border-slate-200'}`}
+                  required
+                >
+                  <option value="">Choose Lab Report</option>
+                  {dropdownTests.map((t) => (
+                    <option key={t.id} value={t.id}>{t.test_name} ({t.category})</option>
+                  ))}
+                </select>
+                {orderErrors.labTest && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.labTest}</p>}
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
-                    Test Name <span className="text-rose-600">*</span>
-                  </label>
-                  <Input
-                    value={testName}
-                    onChange={(e) => setTestName(e.target.value)}
-                    className={`bg-slate-50 ${formErrors.testName ? 'border-rose-400' : 'border-slate-200'}`}
-                    placeholder="e.g. Complete Blood Count"
-                    required
-                  />
-                  {formErrors.testName && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.testName}</p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Category <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${formErrors.category ? 'border-rose-400' : 'border-slate-200'
-                        }`}
-                      required
-                    >
-                      <option value="">Select Category</option>
-                      <option value="Hematology">Hematology</option>
-                      <option value="Biochemistry">Biochemistry</option>
-                      <option value="Microbiology">Microbiology</option>
-                      <option value="Immunology">Immunology</option>
-                      <option value="Pathology">Pathology</option>
-                      <option value="Other">Other</option>
-                    </select>
-                    {category === 'Other' && (
-                      <div className="mt-2">
-                        <Input
-                          value={customCategory}
-                          onChange={(e) => setCustomCategory(e.target.value)}
-                          className={`bg-slate-50 ${formErrors.category ? 'border-rose-400' : 'border-slate-200'}`}
-                          placeholder="Enter new category name"
-                          required
-                        />
-                      </div>
-                    )}
-                    {formErrors.category && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.category}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Sample Type
-                    </label>
-                    <select
-                      value={sampleType}
-                      onChange={(e) => setSampleType(e.target.value)}
-                      className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                    >
-                      <option value="">Select Sample Type</option>
-                      <option value="blood">Blood</option>
-                      <option value="urine">Urine</option>
-                      <option value="saliva">Saliva</option>
-                      <option value="swab">Swab</option>
-                      <option value="sputum">Sputum</option>
-                      <option value="other">Other</option>
-                    </select>
-                    {sampleType === 'other' && (
-                      <div className="mt-2">
-                        <Input
-                          value={customSampleType}
-                          onChange={(e) => setCustomSampleType(e.target.value)}
-                          className="bg-slate-50 border-slate-200"
-                          placeholder="Enter new sample type"
-                          required
-                        />
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    Department <span className="text-rose-600">*</span>
+                    Referring Doctor <span className="text-rose-600">*</span>
                   </label>
                   <select
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                    value={orderDoctorId}
+                    onChange={(e) => setOrderDoctorId(e.target.value)}
+                    className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-slate-200'}`}
+                    disabled={currentUser?.role === 'doctor'}
                     required
                   >
-                    <option value="">Select Department</option>
-                    {departments.map((dept) => (
-                      <option key={dept.department_id} value={dept.department_name}>
-                        {dept.department_name}
+                    {currentUser?.role === 'doctor' && loggedInDoctor ? (
+                      <option value={loggedInDoctor.id}>
+                        {`Dr. ${loggedInDoctor.first_name || ''} ${loggedInDoctor.last_name || ''}`.trim() || `Doctor #${loggedInDoctor.id}`}
+                      </option>
+                    ) : (
+                      <>
+                        <option value="">Choose Doctor</option>
+                        {doctorsList.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || `Doctor #${d.id}`}
+                          </option>
+                        ))}
+                      </>
+                    )}
+                  </select>
+                  {orderErrors.doctor && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.doctor}</p>}
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Select Appointment <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    value={orderAppointmentId}
+                    onChange={(e) => setOrderAppointmentId(e.target.value)}
+                    className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.appointment ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  >
+                    <option value="">Choose Appointment</option>
+                    {filteredOrderAppointments.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
                       </option>
                     ))}
                   </select>
+                  {orderErrors.appointment && <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.appointment}</p>}
                 </div>
-
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Price (₹) <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      type="number"
-                      value={price}
-                      onChange={(e) => setPrice(Number(e.target.value))}
-                      className={`bg-slate-50 ${formErrors.price ? 'border-rose-400' : 'border-slate-200'}`}
-                      placeholder="e.g. 500"
-                      min="0"
-                      required
-                    />
-                    {formErrors.price && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.price}</p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Turnaround (Hours) <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      type="number"
-                      value={turnaroundHours}
-                      onChange={(e) => setTurnaroundHours(Number(e.target.value))}
-                      className={`bg-slate-50 ${formErrors.turnaroundHours ? 'border-rose-400' : 'border-slate-200'}`}
-                      placeholder="e.g. 24"
-                      min="1"
-                      required
-                    />
-                    {formErrors.turnaroundHours && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.turnaroundHours}</p>
-                    )}
-                  </div>
-                </div>
-
+              </div>
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">Priority</label>
+                <select
+                  className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  value={orderPriority}
+                  onChange={(e) => setOrderPriority(e.target.value as any)}
+                >
+                  <option value="low">Low</option>
+                  <option value="normal">Normal</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </div>
+              {editTest && (
                 <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    Normal Reference Range
-                  </label>
-                  <Input
-                    value={normalRange}
-                    onChange={(e) => setNormalRange(e.target.value)}
-                    className="bg-slate-50 border-slate-200 text-slate-800"
-                    placeholder="e.g. 13-17 g/dL"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    Description
-                  </label>
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                    placeholder="Describe the clinical purpose of this test..."
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowEditModal(false)}
-                    className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
-                    disabled={submitting}
+                  <label className="font-semibold text-slate-500 block mb-1">Status</label>
+                  <select
+                    className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                    value={orderStatus}
+                    onChange={(e) => setOrderStatus(e.target.value as any)}
                   >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                    disabled={submitting}
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="animate-spin mr-1 h-3 w-3" />
-                        Saving...
-                      </>
-                    ) : (
-                      editTest ? 'Save Changes' : 'Create Report'
-                    )}
-                  </Button>
+                    <option value="ordered">Ordered</option>
+                    <option value="collected">Collected</option>
+                    <option value="completed">Completed</option>
+                    <option value="cancelled">Cancelled</option>
+                  </select>
                 </div>
-              </form>
+              )}
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">Clinical Notes / Instructions</label>
+                <textarea
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  placeholder="Describe context or prep requirements (e.g. 12-hr fasting)..."
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowEditModal(false)}
+                  className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                  disabled={submitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                  disabled={submitting}
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="animate-spin mr-1 h-3 w-3" />
+                      Saving...
+                    </>
+                  ) : (
+                    editTest ? 'Save Changes' : 'Create Report'
+                  )}
+                </Button>
+              </div>
+            </form>
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -1786,8 +1673,8 @@ export function LabReportsPage() {
       {/* Delete Confirmation Dialog */}
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
-        title="Delete Lab Report Template"
-        description="Are you sure you want to delete this lab report template? This will permanently remove the report specification from the list."
+        title="Delete Lab Order"
+        description="Are you sure you want to delete this lab order? This action cannot be undone."
         itemLabel={deleteConfirm?.label}
         confirmLabel="Delete"
         cancelLabel="Cancel"
@@ -1808,163 +1695,163 @@ export function LabReportsPage() {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-              <form onSubmit={handleOrderSubmit} className="space-y-4 text-xs">
+            <form onSubmit={handleOrderSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">
+                  Select Patient <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  value={orderPatientId}
+                  onChange={(e) => {
+                    setOrderPatientId(e.target.value);
+                    setOrderAppointmentId('');
+                  }}
+                  className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.patient ? 'border-rose-400' : 'border-slate-200'
+                    }`}
+                  required
+                >
+                  <option value="">Choose Patient</option>
+                  {patientsList.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
+                    </option>
+                  ))}
+                </select>
+                {orderErrors.patient && (
+                  <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">
+                  Select Lab Report <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  value={orderLabTestId}
+                  onChange={(e) => setOrderLabTestId(e.target.value)}
+                  className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.labTest ? 'border-rose-400' : 'border-slate-200'
+                    }`}
+                  required
+                >
+                  <option value="">Choose Lab Report</option>
+                  {dropdownTests.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.test_name} ({t.category})
+                    </option>
+                  ))}
+                </select>
+                {orderErrors.labTest && (
+                  <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.labTest}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">
-                    Select Patient <span className="text-rose-600">*</span>
+                    Referring Doctor <span className="text-rose-600">*</span>
                   </label>
                   <select
-                    value={orderPatientId}
-                    onChange={(e) => {
-                      setOrderPatientId(e.target.value);
-                      setOrderAppointmentId('');
-                    }}
-                    className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.patient ? 'border-rose-400' : 'border-slate-200'
-                      }`}
+                    value={orderDoctorId}
+                    onChange={(e) => setOrderDoctorId(e.target.value)}
+                    className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-slate-200'}`}
+                    disabled={currentUser?.role === 'doctor'}
                     required
                   >
-                    <option value="">Choose Patient</option>
-                    {patientsList.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
+                    {currentUser?.role === 'doctor' && loggedInDoctor ? (
+                      <option value={loggedInDoctor.id}>
+                        {`Dr. ${loggedInDoctor.first_name || ''} ${loggedInDoctor.last_name || ''}`.trim() || `Doctor #${loggedInDoctor.id}`}
                       </option>
-                    ))}
-                  </select>
-                  {orderErrors.patient && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.patient}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    Select Lab Report <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    value={orderLabTestId}
-                    onChange={(e) => setOrderLabTestId(e.target.value)}
-                    className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.labTest ? 'border-rose-400' : 'border-slate-200'
-                      }`}
-                    required
-                  >
-                    <option value="">Choose Lab Report</option>
-                    {tests.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.test_name} ({t.category})
-                      </option>
-                    ))}
-                  </select>
-                  {orderErrors.labTest && (
-                    <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.labTest}</p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Referring Doctor <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      value={orderDoctorId}
-                      onChange={(e) => setOrderDoctorId(e.target.value)}
-                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 disabled:opacity-75 disabled:cursor-not-allowed ${currentUser?.role === 'doctor' ? 'appearance-none' : ''} ${orderErrors.doctor ? 'border-rose-400' : 'border-slate-200'}`}
-                      disabled={currentUser?.role === 'doctor'}
-                      required
-                    >
-                      {currentUser?.role === 'doctor' && loggedInDoctor ? (
-                        <option value={loggedInDoctor.id}>
-                          {`Dr. ${loggedInDoctor.first_name || ''} ${loggedInDoctor.last_name || ''}`.trim() || `Doctor #${loggedInDoctor.id}`}
-                        </option>
-                      ) : (
-                        <>
-                          <option value="">Choose Doctor</option>
-                          {doctorsList.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || `Doctor #${d.id}`}
-                            </option>
-                          ))}
-                        </>
-                      )}
-                    </select>
-                    {orderErrors.doctor && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.doctor}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-slate-500 block mb-1">
-                      Select Appointment <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      value={orderAppointmentId}
-                      onChange={(e) => setOrderAppointmentId(e.target.value)}
-                      className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.appointment ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    >
-                      <option value="">Choose Appointment</option>
-                      {filteredOrderAppointments.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
-                        </option>
-                      ))}
-                    </select>
-                    {orderErrors.appointment && (
-                      <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.appointment}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Priority</label>
-                  <select
-                    className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                    value={orderPriority}
-                    onChange={(e) => setOrderPriority(e.target.value as any)}
-                  >
-                    <option value="low">Low</option>
-                    <option value="normal">Normal</option>
-                    <option value="high">High</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-semibold text-slate-500 block mb-1">
-                    Clinical Notes / Instructions
-                  </label>
-                  <textarea
-                    value={orderNotes}
-                    onChange={(e) => setOrderNotes(e.target.value)}
-                    className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
-                    placeholder="Describe context or prep requirements (e.g. 12-hr fasting)..."
-                  />
-                </div>
-
-                <div className="flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowOrderModal(false)}
-                    className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
-                    disabled={submittingOrder}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
-                    disabled={submittingOrder}
-                  >
-                    {submittingOrder ? (
-                      <>
-                        <Loader2 className="animate-spin mr-1 h-3 w-3" />
-                        {orderModalMode === 'edit' ? 'Saving...' : 'Ordering...'}
-                      </>
                     ) : (
-                      orderModalMode === 'edit' ? 'Save Changes' : 'Order Report'
+                      <>
+                        <option value="">Choose Doctor</option>
+                        {doctorsList.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {`Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim() || `Doctor #${d.id}`}
+                          </option>
+                        ))}
+                      </>
                     )}
-                  </Button>
+                  </select>
+                  {orderErrors.doctor && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.doctor}</p>
+                  )}
                 </div>
-              </form>
+
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Select Appointment <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    value={orderAppointmentId}
+                    onChange={(e) => setOrderAppointmentId(e.target.value)}
+                    className={`w-full h-10 rounded-xl bg-slate-50 border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 ${orderErrors.appointment ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  >
+                    <option value="">Choose Appointment</option>
+                    {filteredOrderAppointments.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        Date: {a.appointment_date || a.date || 'N/A'}{a.appointment_time || a.time ? ` - Timing: ${a.appointment_time || a.time}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {orderErrors.appointment && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{orderErrors.appointment}</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">Priority</label>
+                <select
+                  className="w-full h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  value={orderPriority}
+                  onChange={(e) => setOrderPriority(e.target.value as any)}
+                >
+                  <option value="low">Low</option>
+                  <option value="normal">Normal</option>
+                  <option value="high">High</option>
+                  <option value="urgent">Urgent</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-500 block mb-1">
+                  Clinical Notes / Instructions
+                </label>
+                <textarea
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  className="w-full min-h-[80px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800"
+                  placeholder="Describe context or prep requirements (e.g. 12-hr fasting)..."
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowOrderModal(false)}
+                  className="border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/5"
+                  disabled={submittingOrder}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                  disabled={submittingOrder}
+                >
+                  {submittingOrder ? (
+                    <>
+                      <Loader2 className="animate-spin mr-1 h-3 w-3" />
+                      {orderModalMode === 'edit' ? 'Saving...' : 'Ordering...'}
+                    </>
+                  ) : (
+                    orderModalMode === 'edit' ? 'Save Changes' : 'Order Report'
+                  )}
+                </Button>
+              </div>
+            </form>
           </SheetBody>
         </SheetContent>
       </Sheet>

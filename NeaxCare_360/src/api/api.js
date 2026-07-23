@@ -1012,6 +1012,9 @@ export const getLabOrderByIdApi = async (id) =>
 
 export const updateLabOrderApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/test-orders/${id}`, payload));
+
+export const deleteLabOrderApi = async (id) =>
+  handleApiRequest(() => api.delete(`/lab/orders/${id}`));
 // LAB SAMPLES
 export const collectSampleApi = async (payload) =>
   handleApiRequest(() => api.post("/lab/samples", payload));

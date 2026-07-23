@@ -180,6 +180,7 @@ export const ExpensesPage: React.FC = () => {
 
     // Form States - Vendor
     const [newVenName, setNewVenName] = useState('');
+    const [newVenType, setNewVenType] = useState('expenses');
     const [newVenContactPerson, setNewVenContactPerson] = useState('');
     const [newVenPhone, setNewVenPhone] = useState('');
     const [newVenEmail, setNewVenEmail] = useState('');
@@ -948,6 +949,7 @@ export const ExpensesPage: React.FC = () => {
     const handleStartEditVendor = async (vendor: any) => {
         setEditingVendor(vendor);
         setNewVenName(vendor.name || '');
+        setNewVenType(vendor.vendor_type || 'expenses');
         setNewVenContactPerson('');
         setNewVenPhone('');
         setNewVenEmail('');
@@ -961,6 +963,7 @@ export const ExpensesPage: React.FC = () => {
             const res = await getVendorByIdApi(dbId);
             if (res?.success && res?.data) {
                 setNewVenName(res.data.name || '');
+                setNewVenType(res.data.vendor_type || 'expenses');
                 setNewVenContactPerson(res.data.contact_person || '');
                 setNewVenPhone(res.data.phone || '');
                 setNewVenEmail(res.data.email || '');
@@ -984,7 +987,7 @@ export const ExpensesPage: React.FC = () => {
         try {
             const payload = {
                 name: newVenName,
-                vendor_type: 'expenses',
+                vendor_type: newVenType,
                 contact_person: newVenContactPerson,
                 phone: newVenPhone,
                 email: newVenEmail,
@@ -1060,6 +1063,7 @@ export const ExpensesPage: React.FC = () => {
         setShowVendorModal(false);
         setEditingVendor(null);
         setNewVenName('');
+        setNewVenType('expenses');
         setNewVenContactPerson('');
         setNewVenPhone('');
         setNewVenEmail('');
@@ -2178,9 +2182,18 @@ export const ExpensesPage: React.FC = () => {
                     </SheetHeader>
                     <SheetBody>
                         <form onSubmit={handleSaveVendor} className="space-y-4">
-                            <div className="space-y-1">
-                                <label className="text-[9px] uppercase font-bold text-slate-400">Vendor Name</label>
-                                <input type="text" required value={newVenName} onChange={e => setNewVenName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Vendor Name</label>
+                                    <input type="text" required value={newVenName} onChange={e => setNewVenName(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Vendor Type</label>
+                                    <select required value={newVenType} onChange={e => setNewVenType(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500">
+                                        <option value="expenses">Expense</option>
+                                        <option value="inventory">Inventory</option>
+                                    </select>
+                                </div>
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
