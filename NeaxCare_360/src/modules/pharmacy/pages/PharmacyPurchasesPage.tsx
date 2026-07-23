@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle } from 'lucide-react';
+import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
-import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 
 interface PharmacyPurchasesPageProps {
@@ -585,11 +584,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               render: (row) => {
                 const isToggling = fetchingPurchaseId === row.id;
                 return (
-                  <ResponsiveLayout
-                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex items-center gap-1.5"
-                    fullWidth
-                    padding="none"
-                  >
+                  <div className="flex items-center gap-1.5 justify-end">
                     {row.deliveryStatus !== 'Delivered' ? (
                       <button
                         type="button"
