@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -10,7 +10,7 @@ import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, generateToken, updateTokenStatus } from '../services/tokenService';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'In Consultation', 'Completed', 'Cancelled'];
+const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'In Consultation', 'Completed', 'Cancelled', 'No Show'];
 
 function formatTime(iso: string): string {
   try {
@@ -32,6 +32,9 @@ export function TokenQueuePage() {
   const [generateOpen, setGenerateOpen] = useState(false);
   const [appointments, setAppointments] = useState<{ id: string; patientName: string }[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState('');
+  const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
+  const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
+  const [cancelReasonInput, setCancelReasonInput] = useState('');
 
   const loadTokens = useCallback(async () => {
     setLoading(true);
@@ -213,6 +216,27 @@ export function TokenQueuePage() {
     }
   };
 
+  const handleConfirmCancel = async () => {
+    if (!cancellingToken) return;
+    const reason = cancelReasonInput.trim();
+    if (!reason) {
+      setError('Cancellation reason is mandatory. Please enter a reason.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await updateTokenStatus(cancellingToken.tokenId, 'Cancelled', reason);
+      showSuccess(`Token ${cancellingToken.tokenNumber} status updated to Cancelled`);
+      setCancellingToken(null);
+      setCancelReasonInput('');
+      await loadTokens();
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   if (role !== 'reception') {
     return <Navigate to={`/${role}/dashboard`} replace />;
   }
@@ -303,55 +327,91 @@ export function TokenQueuePage() {
             rows={filtered}
             emptyText="No tokens found. Generate a token to start the queue."
             columns={[
-              { key: 'token', header: 'Token Number', render: (row) => <span className="font-bold text-white">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'Appointment ID', render: (row) => row.appointmentId },
-              { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
-              { key: 'status', header: 'Status', render: (row) => <TokenStatusBadge status={row.status} /> },
-              { key: 'time', header: 'Created Time', render: (row) => formatTime(row.createdAt) },
+              { key: 'token', header: 'Token Number', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-white">{row.tokenNumber}</span> },
+              { key: 'appt', header: 'Appointment ID', className: 'whitespace-nowrap', render: (row) => row.appointmentId },
+              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap', render: (row) => row.patientName },
+              { key: 'status', header: 'Status', className: 'whitespace-nowrap', render: (row) => <TokenStatusBadge status={row.status} /> },
+              { key: 'time', header: 'Created Time', className: 'whitespace-nowrap', render: (row) => formatTime(row.createdAt) },
               {
                 key: 'actions',
                 header: 'Actions',
+                className: 'whitespace-nowrap',
                 render: (row) => (
-                  <div className="flex flex-wrap gap-2 py-1">
+                  <div className="flex items-center gap-2 py-1 whitespace-nowrap">
                     {row.status === 'Waiting' && (
                       <button
                         type="button"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'Called')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <PhoneCall size={12} className="stroke-[2.5]" />
-                        Call Patient
+                        Call
                       </button>
                     )}
                     {row.status === 'Called' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleStatusUpdate(row.tokenId, 'Checked In')}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_22px_rgba(59,130,246,0.65)] border border-blue-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                        >
+                          <UserCheck size={12} className="stroke-[2.5]" />
+                          Checked In
+                        </button>
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleStatusUpdate(row.tokenId, 'No Show')}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-400 hover:to-purple-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:shadow-[0_0_22px_rgba(168,85,247,0.65)] border border-purple-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                        >
+                          <UserX size={12} className="stroke-[2.5]" />
+                          No Show
+                        </button>
+                      </>
+                    )}
+                    {(row.status === 'Called' || row.status === 'Checked In') && (
                       <button
                         type="button"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'In Consultation')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-400/20 active:scale-95 transition-all duration-150"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <UserCheck size={12} className="stroke-[2.5]" />
                         In Consultation
                       </button>
                     )}
-                    {(row.status === 'Called' || row.status === 'In Consultation') && (
+                    {row.status === 'In Consultation' && (
                       <button
                         type="button"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'Completed')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Completed
                       </button>
                     )}
-                    {row.status !== 'Completed' && row.status !== 'Cancelled' && (
+                    {(row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled') && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCancelledToken(row)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                      >
+                        <Eye size={12} className="stroke-[2.5]" />
+                        View Reason
+                      </button>
+                    )}
+                    {!(row.status === 'Completed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
                       <button
                         type="button"
                         disabled={actionLoading}
-                        onClick={() => handleStatusUpdate(row.tokenId, 'Cancelled')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(244,63,94,0.3)] hover:shadow-[0_0_22px_rgba(244,63,94,0.65)] border border-rose-400/20 active:scale-95 transition-all duration-150"
+                        onClick={() => {
+                          setCancellingToken(row);
+                          setCancelReasonInput('');
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(244,63,94,0.3)] hover:shadow-[0_0_22px_rgba(244,63,94,0.65)] border border-rose-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <XCircle size={12} className="stroke-[2.5]" />
                         Cancel
@@ -364,6 +424,114 @@ export function TokenQueuePage() {
           />
         )}
       </div>
+
+      {selectedCancelledToken && (
+        <>
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setSelectedCancelledToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[460px] z-50 rounded-2xl border border-rose-500/30 bg-[#0b0f19] p-5 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                  <AlertCircle size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">Cancellation Details</h3>
+                  <p className="text-[11px] text-slate-400">Token {selectedCancelledToken.tokenNumber} • {selectedCancelledToken.appointmentId}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCancelledToken(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Patient Name</label>
+                <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 font-semibold text-slate-200">
+                  {selectedCancelledToken.patientName}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Status</label>
+                <div>
+                  <TokenStatusBadge status={selectedCancelledToken.status} />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Cancellation Reason</label>
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-200 font-medium leading-relaxed">
+                  {selectedCancelledToken.cancelReason || 'Cancelled by patient or reception'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-4 mt-4 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setSelectedCancelledToken(null)}
+                className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 hover:text-white border border-white/15 hover:border-white/30 text-xs font-bold uppercase tracking-wider cursor-pointer transition-all duration-150 active:scale-95 shadow-md"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {cancellingToken && (
+        <>
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setCancellingToken(null)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-rose-500/30 bg-[#0b0f19] p-5 shadow-2xl">
+            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-2">Cancel Token</h3>
+            <p className="text-xs text-slate-400 mb-4">
+              Provide reason for cancelling token <strong className="text-rose-400">{cancellingToken.tokenNumber}</strong> ({cancellingToken.patientName}):
+            </p>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
+                  Reason for Cancellation <span className="text-rose-400 font-bold">* (Mandatory)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="Enter mandatory reason for cancellation..."
+                  value={cancelReasonInput}
+                  onChange={(e) => {
+                    setCancelReasonInput(e.target.value);
+                    setError(null);
+                  }}
+                  className="w-full bg-black/30 border border-white/10 rounded-xl p-3 text-xs text-slate-200 focus:outline-none focus:border-rose-500"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCancellingToken(null)}
+                  className="flex-1 rounded-xl border border-white/15 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-bold uppercase tracking-wider text-slate-100 hover:text-white cursor-pointer transition-all active:scale-95"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading || !cancelReasonInput.trim()}
+                  onClick={handleConfirmCancel}
+                  className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-lg shadow-rose-600/30"
+                >
+                  {actionLoading ? 'Cancelling...' : 'Confirm Cancel'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {generateOpen && (
         <>

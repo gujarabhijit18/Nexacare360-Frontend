@@ -8,7 +8,7 @@ import { useApp } from '@/context/AppContext';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { listDoctorsApi, getCalendarAppointmentsApi } from '@/api/api';
+import { listDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi } from '@/api/api';
 import type { Doctor } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
 
@@ -59,6 +59,22 @@ export function ReceptionDashboard() {
   const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
 
+  // API Reception Stats state
+  const [apiStats, setApiStats] = useState<{
+    total_registered_patients?: number;
+    today_scheduled_appointments?: number;
+    checked_in_patients?: number;
+    waiting_patients?: number;
+    completed_visits?: number;
+    cancelled_appointments?: number;
+    available_doctors?: number;
+    walk_in_patients?: number;
+    pending_billing?: number;
+    rescheduled_appointments?: number;
+    total_patient_footfall?: number;
+  } | null>(null);
+  const [fetchingStats, setFetchingStats] = useState<boolean>(false);
+
   useEffect(() => {
     async function loadDoctors() {
       try {
@@ -96,6 +112,31 @@ export function ReceptionDashboard() {
       }
     }
     fetchForDate();
+    return () => {
+      active = false;
+    };
+  }, [selectedDate]);
+
+  // Fetch Reception Dashboard Stats from GET /api/v1/dashboard/reception?date={selectedDate}
+  useEffect(() => {
+    let active = true;
+    async function fetchReceptionStats() {
+      setFetchingStats(true);
+      try {
+        const res = await getReceptionDashboardStatsApi({ date: selectedDate });
+        if (active && res) {
+          const dataObj = res.data ?? res;
+          if (dataObj && typeof dataObj === 'object') {
+            setApiStats(dataObj);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to fetch reception dashboard stats from API:", err);
+      } finally {
+        if (active) setFetchingStats(false);
+      }
+    }
+    fetchReceptionStats();
     return () => {
       active = false;
     };
@@ -214,18 +255,18 @@ export function ReceptionDashboard() {
     });
   }, [dateAppointments, apptSearch]);
 
-  // Statistics counters for selected date
-  const totalRegisteredPatients = patients.length;
-  const dateScheduledAppts = dateAppointments.length;
-  const checkedInCount = isTodaySelected ? queue.length : dateAppointments.filter(a => a.status === 'In-Progress' || a.status === 'Completed').length;
-  const waitingCount = isTodaySelected ? queue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length;
-  const completedCount = dateAppointments.filter(a => a.status === 'Completed').length;
-  const cancelledCount = dateAppointments.filter(a => a.status === 'Cancelled').length;
-  const availableDocs = doctors.filter(d => d.availability_status === 'available').length;
-  const walkinCount = dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
-  const pendingBillingCount = bills.filter(b => b.payment_status === 'Pending').length;
-  const rescheduledCount = dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
-  const totalPatientFootfall = dateAppointments.length;
+  // Statistics counters for selected date (prefers API stats when available)
+  const totalRegisteredPatients = apiStats?.total_registered_patients ?? patients.length;
+  const dateScheduledAppts = apiStats?.today_scheduled_appointments ?? dateAppointments.length;
+  const checkedInCount = apiStats?.checked_in_patients ?? (isTodaySelected ? queue.length : dateAppointments.filter(a => a.status === 'In-Progress' || a.status === 'Completed').length);
+  const waitingCount = apiStats?.waiting_patients ?? (isTodaySelected ? queue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
+  const completedCount = apiStats?.completed_visits ?? dateAppointments.filter(a => a.status === 'Completed').length;
+  const cancelledCount = apiStats?.cancelled_appointments ?? dateAppointments.filter(a => a.status === 'Cancelled').length;
+  const availableDocs = apiStats?.available_doctors ?? doctors.filter(d => d.availability_status === 'available').length;
+  const walkinCount = apiStats?.walk_in_patients ?? dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
+  const pendingBillingCount = apiStats?.pending_billing ?? bills.filter(b => b.payment_status === 'Pending').length;
+  const rescheduledCount = apiStats?.rescheduled_appointments ?? dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
+  const totalPatientFootfall = apiStats?.total_patient_footfall ?? dateAppointments.length;
 
   return (
     <div className="space-y-6 text-left relative">

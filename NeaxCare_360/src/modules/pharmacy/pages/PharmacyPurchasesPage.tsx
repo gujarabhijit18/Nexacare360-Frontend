@@ -91,6 +91,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [editQuantity, setEditQuantity] = useState<number | ''>(50);
   const [editPrice, setEditPrice] = useState<number | ''>('');
   const [editExpiryDate, setEditExpiryDate] = useState<string>('');
+  const [editStatus, setEditStatus] = useState<string>('ordered');
   const [editOrderItems, setEditOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -210,6 +211,18 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
       if (detail) {
         setEditingPurchase(detail);
         setEditNotes(detail.notes || '');
+        const rawStatus = detail.status || (
+          detail.deliveryStatus === 'Delivered' ? 'received' :
+          detail.deliveryStatus === 'Canceled' || detail.deliveryStatus === 'Cancelled' ? 'canceled' : 'ordered'
+        );
+        let initialStatus = 'ordered';
+        if (rawStatus) {
+          const s = String(rawStatus).toLowerCase();
+          if (s.includes('receive') || s.includes('deliver')) initialStatus = 'received';
+          else if (s.includes('cancel')) initialStatus = 'canceled';
+          else if (s.includes('order') || s.includes('pend')) initialStatus = 'ordered';
+        }
+        setEditStatus(initialStatus);
         const supplierIdx = suppliers.findIndex(s => s.name === detail.supplier);
         setEditSupplierIndex(supplierIdx >= 0 ? supplierIdx : 0);
         setEditOrderItems(detail.items || []);
@@ -290,7 +303,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           price: it.price,
           expiryDate: it.expiryDate
         })),
-        editNotes
+        editNotes,
+        editStatus
       );
       setEditingPurchase(null);
     } catch (err) {
@@ -586,22 +600,6 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 const isToggling = fetchingPurchaseId === row.id;
                 return (
                   <div className="flex items-center justify-end gap-1.5">
-                    {row.deliveryStatus !== 'Delivered' ? (
-                      <button
-                        type="button"
-                        onClick={() => receivePurchaseOrder(row.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                      >
-                        <CheckCircle size={13} />
-                        Receive Stock
-                      </button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-xs font-medium whitespace-nowrap">
-                        <CheckCircle size={13} />
-                        Received
-                      </span>
-                    )}
-
                     <ViewActionButton
                       onClick={() => handleViewPurchase(row.id)}
                       title="View Details"
@@ -752,7 +750,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
               </div>
             )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <label className="text-[10px] text-slate-400 uppercase font-bold block">
                 Supplier
                 <select
@@ -761,10 +759,23 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
                 >
                   {suppliers.map((item, idx) => (
-                    <option key={item.id} value={idx}>
+                    <option key={item.id} value={idx} className="bg-slate-900 text-slate-200">
                       {item.name}
                     </option>
                   ))}
+                </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block">
+                Status
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value="ordered" className="bg-slate-900 text-slate-200">ordered</option>
+                  <option value="received" className="bg-slate-900 text-slate-200">received</option>
+                  <option value="canceled" className="bg-slate-900 text-slate-200">canceled</option>
                 </select>
               </label>
 

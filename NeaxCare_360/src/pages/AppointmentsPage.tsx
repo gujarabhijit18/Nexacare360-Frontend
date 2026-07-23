@@ -704,6 +704,22 @@ export const AppointmentsPage: React.FC = () => {
         });
         setShowCancelModal(false);
         setCancelReason('');
+
+        try {
+          const rawTokens = localStorage.getItem('reception_queue_tokens_v2');
+          if (rawTokens) {
+            const tokens: any[] = JSON.parse(rawTokens);
+            const updated = tokens.map((t: any) =>
+              t.appointmentId === apptId || t.tokenId === `TK-${apptId}` || String(t.appointmentId) === String(apptId)
+                ? { ...t, status: 'Cancelled' }
+                : t
+            );
+            localStorage.setItem('reception_queue_tokens_v2', JSON.stringify(updated));
+          }
+        } catch (e) {
+          console.warn('Failed to sync queue token status on cancellation:', e);
+        }
+
         fetchAppointmentsData();
         fetchCounts();
         refreshAppointments();
@@ -2098,22 +2114,22 @@ export const AppointmentsPage: React.FC = () => {
 
               </DetailViewBody>
 
-              <div className="grid grid-cols-2 gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
                 {canConfirmVisit &&
                   selectedApptDetails.status === 'Scheduled' &&
                   selectedApptDetails.date <= formatDateString(new Date()) && (
                     <button
                       onClick={() => handleCompleteVisit(selectedApptDetails.id)}
                       disabled={loading}
-                      className="col-span-2 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-xs cursor-pointer transition-colors"
                     >
                       {loading ? 'Completing...' : 'Mark Completed'}
                     </button>
                   )}
 
                 {selectedApptDetails.status === 'Completed' && (
-                  <div className="col-span-2 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px] text-center flex items-center justify-center gap-1.5">
-                    <Check size={12} />
+                  <div className="w-full py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-xs text-center flex items-center justify-center gap-1.5">
+                    <Check size={14} />
                     Visit Completed
                   </div>
                 )}
@@ -2130,7 +2146,7 @@ export const AppointmentsPage: React.FC = () => {
                         setRescheduleSlotStatus('idle');
                         setShowRescheduleModal(true);
                       }}
-                      className="py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      className="flex-1 min-w-[110px] py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs cursor-pointer transition-colors"
                     >
                       Reschedule
                     </button>
@@ -2139,7 +2155,7 @@ export const AppointmentsPage: React.FC = () => {
                         setCancelReason('');
                         setShowCancelModal(true);
                       }}
-                      className="py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                      className="flex-1 min-w-[90px] py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs cursor-pointer transition-colors"
                     >
                       Cancel
                     </button>
@@ -2152,7 +2168,7 @@ export const AppointmentsPage: React.FC = () => {
                       setUpdateNotes(selectedApptDetails.notes);
                       setShowUpdateModal(true);
                     }}
-                    className="py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-[10px] cursor-pointer transition-colors"
+                    className="flex-1 min-w-[110px] py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs cursor-pointer transition-colors"
                   >
                     Update Notes
                   </button>
@@ -2163,14 +2179,14 @@ export const AppointmentsPage: React.FC = () => {
                     setApptIdToDelete(selectedApptDetails.id);
                     setShowDeleteModal(true);
                   }}
-                  className="py-2 rounded-xl border border-red-200 hover:bg-red-50 text-red-600 font-bold text-[10px] cursor-pointer transition-colors"
+                  className="flex-1 min-w-[90px] py-2 rounded-xl border border-red-200 bg-red-50/50 hover:bg-red-100 text-red-600 font-bold text-xs cursor-pointer transition-colors"
                 >
                   Delete
                 </button>
 
                 <button
                   onClick={() => setSelectedApptDetails(null)}
-                  className="col-span-2 py-2 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold text-[10px] cursor-pointer transition-colors"
+                  className="flex-1 min-w-[100px] py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 font-bold text-xs cursor-pointer transition-colors"
                 >
                   Close Panel
                 </button>

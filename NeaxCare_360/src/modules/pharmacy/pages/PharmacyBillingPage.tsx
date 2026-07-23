@@ -120,37 +120,71 @@ export function PharmacyBillingPage() {
     });
 
     const dbId = resolveInvoiceDbId(invoice);
-    if (hasApiAccessToken() && dbId) {
-      try {
-        const apiRes = await getInvoiceByIdApi(dbId);
-        if (apiRes?.success && apiRes?.data) {
-          const item = apiRes.data;
-          const patient = patients.find((p: any) => String(p.id) === String(item.patient_id));
-          const itemsList = (item.items || []).map((it: any) => ({
-            medicineId: it.medicine_id || it.medicineId,
-            medicineName: it.medicine_name || it.medicineName || `Medicine #${it.medicine_id}`,
-            unitPrice: Number(it.unit_price || it.unitPrice || 0),
-            quantity: Number(it.quantity || 1),
-            totalPrice: Number(it.total_price || (it.unit_price * it.quantity) || 0),
-          }));
+    const queryId = dbId || invoice.id;
+    try {
+      const apiRes = await getInvoiceByIdApi(queryId);
+      if (apiRes?.success && apiRes?.data) {
+        const item = apiRes.data;
+        const patient = patients.find((p: any) => String(p.id) === String(item.patient_id));
+        const itemsList = (item.items || []).map((it: any) => {
+          const med = medicines.find(
+            (m: any) => String(m.id) === String(it.medicine_id) ||
+                        String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+          );
+          const qty = Number(it.quantity ?? 1);
+          const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
+          const lTotal = Number(it.line_total ?? it.lineTotal ?? (uPrice * qty));
+          return {
+            medicineId: String(it.medicine_id || it.medicineId || ''),
+            medicineName: med?.name || it.medicine_name || it.medicineName || `Medicine #${it.medicine_id}`,
+            unitPrice: uPrice,
+            quantity: qty,
+            totalPrice: lTotal,
+            lineTotal: lTotal,
+          };
+        });
 
-          setViewingInvoice((prev: any) => ({
-            ...prev,
-            dbId: item.id,
-            patientName: patient?.name || item.patient_name || prev.patientName || `Patient #${item.patient_id}`,
-            date: item.created_at ? String(item.created_at).split('T')[0] : prev.date,
-            totalAmount: Number(item.total_amount) || prev.totalAmount,
-            discount: Number(item.discount_amount) || prev.discount,
-            taxPercent: Number((item as any).tax_percentage ?? (item as any).tax_percent) || 5,
-            paymentStatus: item.payment_status === 'Paid' ? 'Paid' : 'Pending',
-            paymentMethod: item.payment_method || prev.paymentMethod || 'Cash',
-            prescriptionId: item.prescription_id || undefined,
-            items: itemsList.length > 0 ? itemsList : prev.items,
-          }));
-        }
-      } catch (err) {
-        console.warn("Failed to fetch detailed invoice via API, showing local invoice details:", err);
+        const rawMode = String(item.payment_mode || item.payment_method || 'Cash').toLowerCase();
+        let paymentMethod: 'Cash' | 'Card' | 'UPI' = 'Cash';
+        if (rawMode.includes('card')) paymentMethod = 'Card';
+        else if (rawMode.includes('upi')) paymentMethod = 'UPI';
+
+        const computedSubtotal = itemsList.reduce((sum: number, it: any) => sum + (it.unitPrice * it.quantity), 0);
+        const rawSubtotal = Number(item.subtotal ?? item.subTotal ?? 0);
+        const subtotal = rawSubtotal > 0 ? rawSubtotal : (computedSubtotal > 0 ? computedSubtotal : 0);
+
+        const discountPercent = Number(item.discount_percentage ?? item.discountPercent ?? 0);
+        const rawDiscount = Number(item.discount_amount ?? item.discountAmount ?? item.discount ?? 0);
+        const discount = rawDiscount > 0 ? rawDiscount : (subtotal * discountPercent) / 100;
+
+        const taxPercent = Number(item.tax_percentage ?? item.tax_percent ?? item.taxPercent ?? 0);
+        const rawTaxAmount = Number(item.tax_amount ?? item.taxAmount ?? item.gst_amount ?? 0);
+        const taxAmount = rawTaxAmount > 0 ? rawTaxAmount : (subtotal * taxPercent) / 100;
+
+        const rawTotal = Number(item.total_amount ?? item.totalAmount ?? 0);
+        const totalAmount = rawTotal > 0 ? rawTotal : Math.max(0, subtotal + taxAmount - discount);
+
+        setViewingInvoice((prev: any) => ({
+          ...prev,
+          dbId: item.id,
+          invoiceNumber: item.invoice_number || prev.invoiceNumber,
+          patientName: patient?.name || item.patient_name || prev.patientName || `Patient #${item.patient_id}`,
+          date: item.created_at ? String(item.created_at).split('T')[0] : prev.date,
+          subtotal: subtotal || prev.subtotal || 0,
+          totalAmount: totalAmount || prev.totalAmount || 0,
+          paidAmount: totalAmount || prev.paidAmount || 0,
+          discount: discount || prev.discount || 0,
+          discountPercent: discountPercent || prev.discountPercent || 0,
+          taxPercent: taxPercent || prev.taxPercent || 0,
+          taxAmount: taxAmount || prev.taxAmount || 0,
+          paymentStatus: (item.payment_status === 'Paid' || String(item.status).toLowerCase() === 'paid') ? 'Paid' : 'Pending',
+          paymentMethod,
+          prescriptionId: item.prescription_id ? String(item.prescription_id) : undefined,
+          items: itemsList.length > 0 ? itemsList : prev.items,
+        }));
       }
+    } catch (err) {
+      console.warn("Failed to fetch detailed invoice via API GET /api/v1/pharmacy/invoices/{id}:", err);
     }
     setLoadingDetails(false);
   };
@@ -172,27 +206,26 @@ export function PharmacyBillingPage() {
     }
 
     const dbId = resolveInvoiceDbId(targetInvoice);
+    const queryId = dbId || targetInvoice.id;
 
-    if (hasApiAccessToken() && dbId) {
-      try {
-        const apiRes = await getInvoiceByIdApi(dbId);
-        if (apiRes?.success && apiRes?.data) {
-          const item = apiRes.data;
-          const patient = patients.find((p) => String(p.id) === String(item.patient_id));
-          targetInvoice = {
-            id: targetInvoice.id || `PHR-${item.id}`,
-            dbId: item.id,
-            patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
-            date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
-            medicines: targetInvoice.medicines,
-            totalAmount: Number(item.total_amount) || targetInvoice.totalAmount,
-            paymentStatus: item.payment_status === 'Paid' ? 'Paid' : 'Pending',
-            paymentMethod: (item.payment_method || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
-          };
-        }
-      } catch {
-        // Fallback to local invoice object if API fetch fails
+    try {
+      const apiRes = await getInvoiceByIdApi(queryId);
+      if (apiRes?.success && apiRes?.data) {
+        const item = apiRes.data;
+        const patient = patients.find((p) => String(p.id) === String(item.patient_id));
+        targetInvoice = {
+          id: targetInvoice.id || `PHR-${item.id}`,
+          dbId: item.id,
+          patientName: patient?.name || item.patient_name || targetInvoice.patientName || `Patient #${item.patient_id}`,
+          date: item.created_at ? String(item.created_at).split('T')[0] : targetInvoice.date,
+          medicines: targetInvoice.medicines,
+          totalAmount: Number(item.total_amount ?? item.totalAmount ?? targetInvoice.totalAmount),
+          paymentStatus: item.payment_status === 'Paid' || item.status === 'paid' ? 'Paid' : 'Pending',
+          paymentMethod: (item.payment_method || item.payment_mode || targetInvoice.paymentMethod || 'Cash') as 'Cash' | 'Card' | 'UPI',
+        };
       }
+    } catch (err) {
+      console.warn("Failed to fetch invoice details for download via GET /api/v1/pharmacy/invoices/{id}:", err);
     }
 
     try {
@@ -853,6 +886,7 @@ export function PharmacyBillingPage() {
                         totalAmount: total,
                         paymentMethod,
                         discount: discountVal,
+                        discountPercent: Number(discountPercent),
                         taxPercent: Number(taxPercent),
                       },
                       items.map((i) => ({ medicineId: i.medicineId, quantity: i.quantity, unitPrice: i.unitPrice })),

@@ -25,9 +25,9 @@ function deriveVisitStatusFromAppointment(
   if (fromNotes) return fromNotes;
 
   const s = apiStatus.toLowerCase();
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
   if (s === 'completed') return 'Completed';
   if (s === 'in-progress' || s === 'in_progress') return 'In Consultation';
-  if (s === 'cancelled') return 'Scheduled';
   if (doctorId) return 'Assigned';
   return 'Scheduled';
 }

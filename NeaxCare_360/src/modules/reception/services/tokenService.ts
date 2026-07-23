@@ -87,19 +87,31 @@ export async function fetchTokens(): Promise<QueueToken[]> {
             patientName = `${patientName} (ID: ${pId})`;
           }
 
-          const existing = storedTokens.find((t) => t.appointmentId === appt.id);
-          
+          const existing = storedTokens.find((t) => t.appointmentId === appt.id || t.tokenId === `TK-${appt.id}`);
+          const apptStatusLower = (appt.status || '').toLowerCase();
+          const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled';
+
           if (existing) {
             existing.patientName = patientName;
+            if (isApptCancelled) {
+              existing.status = 'Cancelled';
+              if (!existing.cancelReason) {
+                const apptObj = appt as any;
+                existing.cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
+              }
+            } else if (apptStatusLower === 'completed') {
+              existing.status = 'Completed';
+            }
             todayTokens.push(existing);
           } else {
-            // Map appointment status to initial token status
             let initialStatus: TokenStatus = 'Waiting';
-            const apptStatusLower = (appt.status || '').toLowerCase();
+            let cancelReason: string | undefined = undefined;
             if (apptStatusLower === 'completed') {
               initialStatus = 'Completed';
-            } else if (apptStatusLower === 'cancelled') {
+            } else if (isApptCancelled) {
               initialStatus = 'Cancelled';
+              const apptObj = appt as any;
+              cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
             } else if (apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation') {
               initialStatus = 'In Consultation';
             }
@@ -114,6 +126,7 @@ export async function fetchTokens(): Promise<QueueToken[]> {
               patientName,
               status: initialStatus,
               createdAt: new Date().toISOString(),
+              ...(cancelReason ? { cancelReason } : {}),
             });
           }
         });
@@ -187,7 +200,7 @@ export async function callNextPatient(): Promise<QueueToken | null> {
   return { ...waiting, status: 'Called' };
 }
 
-export async function updateTokenStatus(tokenId: string, status: TokenStatus): Promise<QueueToken | null> {
+export async function updateTokenStatus(tokenId: string, status: TokenStatus, cancelReason?: string): Promise<QueueToken | null> {
   let storedTokens: QueueToken[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -197,7 +210,11 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus): P
   let updatedToken: QueueToken | null = null;
   const updated = storedTokens.map((t) => {
     if (t.tokenId === tokenId) {
-      updatedToken = { ...t, status };
+      updatedToken = {
+        ...t,
+        status,
+        ...(cancelReason ? { cancelReason } : t.cancelReason ? { cancelReason: t.cancelReason } : {}),
+      };
       return updatedToken;
     }
     return t;

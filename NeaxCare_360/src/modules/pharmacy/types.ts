@@ -2,7 +2,7 @@ export type MedicineStatus = 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Expiri
 export type PrescriptionStatus = 'Approved' | 'Pending' | 'Completed';
 export type InvoiceStatus = 'Paid' | 'Pending' | 'Cancelled';
 export type SupplierStatus = 'Active' | 'Inactive';
-export type PurchaseStatus = 'Pending' | 'In Transit' | 'Delivered';
+export type PurchaseStatus = 'Pending' | 'In Transit' | 'Delivered' | 'Ordered' | 'Received' | 'Canceled' | 'Cancelled';
 
 export interface Medicine {
   id: string;
@@ -54,15 +54,21 @@ export interface InvoiceItem {
 export interface Invoice {
   id: string;
   dbId?: number;
+  invoiceNumber?: string;
+  patientId?: number | string;
   patientName: string;
   medicines: string;
+  subtotal?: number;
   totalAmount: number;
+  paidAmount?: number;
   paymentMethod: 'Cash' | 'Card' | 'UPI';
   paymentStatus: InvoiceStatus;
   date: string;
   discount?: number;
   discountPercent?: number;
   taxPercent?: number;
+  taxAmount?: number;
+  gstAmount?: number;
   items?: InvoiceItem[];
   prescriptionId?: string;
 }
@@ -89,6 +95,8 @@ export interface PurchaseOrder {
   medicines?: string;
   purchaseNumber?: string;
   expiryDate?: string;
+  status?: string;
+  notes?: string;
 }
 
 export interface DailySalesPoint {

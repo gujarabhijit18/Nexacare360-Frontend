@@ -396,15 +396,17 @@ export function CheckInCheckOutPage() {
               {
                 key: 'id',
                 header: 'Appointment Number',
-                render: (row) => <span className="font-bold text-white">{row.appointmentNumber || row.appointmentId}</span>,
+                className: 'whitespace-nowrap',
+                render: (row) => <span className="font-bold text-slate-900 font-mono">{row.appointmentNumber || row.appointmentId}</span>,
               },
-              { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
-              { key: 'doctor', header: 'Doctor Name', render: (row) => row.doctorName },
-              { key: 'time', header: 'Appointment Time', render: (row) => row.appointmentTime },
-              { key: 'status', header: 'Visit Status', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
+              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap font-medium text-slate-900', render: (row) => row.patientName },
+              { key: 'doctor', header: 'Doctor Name', className: 'whitespace-nowrap text-slate-700', render: (row) => row.doctorName },
+              { key: 'time', header: 'Appointment Time', className: 'whitespace-nowrap text-slate-600', render: (row) => row.appointmentTime },
+              { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {
                 key: 'actions',
                 header: 'Actions',
+                className: 'whitespace-nowrap min-w-[310px]',
                 render: (row) => {
                   const next = getNextVisitStatus(row.visitStatus);
                   const label = ACTION_LABELS[row.visitStatus] ?? next;
@@ -420,25 +422,25 @@ export function CheckInCheckOutPage() {
                   ];
 
                   return (
-                    <div className="flex items-center gap-2">
-                      {next && (
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      {next ? (
                         <button
                           type="button"
                           disabled={actionLoading}
                           onClick={() => handleSimpleAdvance(row)}
-                          className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[10px] font-semibold text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-50 transition-colors"
+                          className="w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-50"
                         >
-                          <span className="inline-flex items-center gap-1">
-                            <UserCheck size={10} />
-                            {label}
-                          </span>
+                          <UserCheck size={13} className="shrink-0 text-indigo-600" />
+                          <span className="truncate">{label}</span>
                         </button>
+                      ) : (
+                        <div className="w-[155px] shrink-0" />
                       )}
                       <select
                         value={row.visitStatus}
                         disabled={actionLoading}
                         onChange={(e) => handleStatusChange(row, e.target.value as VisitStatus)}
-                        className="rounded-lg border border-white/10 bg-[#1e293b] px-2 py-1 text-[10px] font-semibold text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer disabled:opacity-50"
+                        className="w-[135px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
                       >
                         {allStatuses.map((st) => (
                           <option key={st} value={st}>

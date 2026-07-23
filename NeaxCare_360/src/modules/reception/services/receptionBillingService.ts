@@ -7,7 +7,7 @@ import {
   getRevenueSummaryApi,
   getDailyReportApi,
 } from '@/api/api';
-import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
+import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
 
 function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
   const s = (raw ?? 'Pending').toLowerCase();
@@ -19,16 +19,30 @@ function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
 
 export function mapApiBillToReceptionBill(item: Record<string, unknown>): ReceptionBill {
   const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
+  let itemTotalSum = 0;
+  items.forEach((i) => {
+    const qty = Number(i.quantity ?? 1);
+    const uPrice = Number(i.unit_price ?? i.unitPrice ?? 0);
+    const lTotal = Number(i.line_total ?? i.lineTotal ?? (uPrice * qty));
+    itemTotalSum += lTotal;
+  });
+
   const consultationItem = items.find(
     (i) => String(i.item_type ?? i.itemType ?? '').toLowerCase() === 'consultation'
   );
-  const consultationFee = Number(
-    consultationItem?.unit_price ??
-    consultationItem?.unitPrice ??
-    item.consultation_fee ??
-    item.consultationFee ??
-    0
-  );
+  let consultationFee = 0;
+  if (consultationItem) {
+    const qty = Number(consultationItem.quantity ?? 1);
+    const uPrice = Number(consultationItem.unit_price ?? consultationItem.unitPrice ?? 0);
+    consultationFee = Number(consultationItem.line_total ?? consultationItem.lineTotal ?? (uPrice * qty));
+  } else {
+    consultationFee = Number(
+      item.consultation_fee ??
+      item.consultationFee ??
+      itemTotalSum ??
+      0
+    );
+  }
 
   const billNumber = String(
     item.bill_number ??
@@ -58,7 +72,9 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
         String(i.description ?? '').toLowerCase() === 'discount'
     );
     if (discountItem) {
-      discount = Number(discountItem.unit_price ?? discountItem.unitPrice ?? 0) * Number(discountItem.quantity ?? 1);
+      const uPrice = Number(discountItem.unit_price ?? discountItem.unitPrice ?? 0);
+      const qty = Number(discountItem.quantity ?? 1);
+      discount = Number(discountItem.line_total ?? discountItem.lineTotal ?? (uPrice * qty));
     }
   }
 
@@ -66,7 +82,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ? Number(item.total_amount)
     : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
 
-  const calculatedTotal = consultationFee - discount;
+  const calculatedTotal = (itemTotalSum || consultationFee) - discount;
   const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;
   const totalAmount = Math.max(0, finalTotal);
 
@@ -123,19 +139,39 @@ export async function fetchBillSummary(billId: string): Promise<BillSummaryDetai
       const item = res.data as Record<string, unknown>;
       const base = mapApiBillToReceptionBill(item);
       const items = (item.items as Record<string, unknown>[] | undefined) ?? [];
+
+      const itemsList: ReceptionBillItem[] = items.map((i) => {
+        const qty = Number(i.quantity ?? 1);
+        const uPrice = Number(i.unit_price ?? i.unitPrice ?? 0);
+        const lTotal = Number(i.line_total ?? i.lineTotal ?? (uPrice * qty));
+        return {
+          id: i.id != null ? String(i.id) : undefined,
+          description: String(i.description ?? i.item_type ?? i.itemType ?? 'Charge'),
+          quantity: qty,
+          unitPrice: uPrice,
+          lineTotal: lTotal,
+          itemType: String(i.item_type ?? i.itemType ?? ''),
+        };
+      });
+
       const additionalCharges = items
         .filter((i) => {
           const type = String(i.item_type ?? i.itemType ?? '').toLowerCase();
           const desc = String(i.description ?? '').toLowerCase();
           return type !== 'consultation' && type !== 'tax' && desc !== 'tax' && type !== 'discount' && desc !== 'discount';
         })
-        .map((i) => ({
-          description: String(i.description ?? 'Charge'),
-          amount: Number(i.unit_price ?? i.unitPrice ?? 0) * Number(i.quantity ?? 1),
-        }));
+        .map((i) => {
+          const qty = Number(i.quantity ?? 1);
+          const uPrice = Number(i.unit_price ?? i.unitPrice ?? 0);
+          return {
+            description: String(i.description ?? 'Charge'),
+            amount: Number(i.line_total ?? i.lineTotal ?? (uPrice * qty)),
+          };
+        });
 
       return {
         ...base,
+        itemsList,
         additionalCharges,
         notes: String(item.notes ?? ''),
       };

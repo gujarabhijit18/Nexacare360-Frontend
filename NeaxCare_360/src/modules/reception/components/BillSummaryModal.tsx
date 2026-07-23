@@ -19,7 +19,13 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
 
   const cleanPatientName = bill ? bill.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : '';
   const gstRate = bill?.tax ?? 0;
-  const gstAmount = bill ? (bill.consultationFee * gstRate) / 100 : 0;
+
+  const hasItemsList = Boolean(bill?.itemsList && bill.itemsList.length > 0);
+  const itemsSubtotal = hasItemsList
+    ? bill!.itemsList!.reduce((sum, item) => sum + item.lineTotal, 0)
+    : (bill?.consultationFee ?? 0);
+
+  const gstAmount = bill ? (itemsSubtotal * gstRate) / 100 : 0;
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
 
   return (
@@ -62,32 +68,54 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
 
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 text-xs text-slate-700">
                 <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Charges</p>
-                <div className="flex justify-between">
-                  <span>Consultation Fee</span>
-                  <span className="text-slate-900 font-semibold">Rs. {bill.consultationFee.toLocaleString()}</span>
-                </div>
-                {otherCharges.length > 0 && (
+                {hasItemsList ? (
+                  <div className="space-y-1.5">
+                    {bill!.itemsList!.map((item, idx) => (
+                      <div key={idx} className="flex justify-between items-center">
+                        <span className="text-slate-800 capitalize font-medium">
+                          {item.description}
+                          {item.quantity > 1 && (
+                            <span className="text-[10px] text-slate-500 font-mono ml-1">
+                              ({item.quantity} × Rs. {item.unitPrice.toLocaleString()})
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-slate-900 font-semibold font-mono">
+                          Rs. {item.lineTotal.toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex justify-between">
+                    <span>Consultation Fee</span>
+                    <span className="text-slate-900 font-semibold font-mono">Rs. {bill.consultationFee.toLocaleString()}</span>
+                  </div>
+                )}
+                {otherCharges.length > 0 && !hasItemsList && (
                   <div className="space-y-1 pt-1 border-t border-slate-200">
                     <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
                     {otherCharges.map((charge, idx) => (
                       <div key={idx} className="flex justify-between">
                         <span>{charge.description}</span>
-                        <span className="text-slate-900 font-semibold">Rs. {charge.amount.toLocaleString()}</span>
+                        <span className="text-slate-900 font-semibold font-mono">Rs. {charge.amount.toLocaleString()}</span>
                       </div>
                     ))}
                   </div>
                 )}
                 <div className="flex justify-between pt-1 border-t border-slate-200">
                   <span>GST ({gstRate}%)</span>
-                  <span className="text-slate-900 font-semibold">Rs. {gstAmount.toLocaleString()}</span>
+                  <span className="text-slate-900 font-semibold font-mono">Rs. {gstAmount.toLocaleString()}</span>
                 </div>
-                <div className="flex justify-between pt-1 border-t border-slate-200">
-                  <span>Discount</span>
-                  <span className="text-emerald-600 font-semibold">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
-                </div>
+                {discountAmount > 0 && (
+                  <div className="flex justify-between pt-1 border-t border-slate-200">
+                    <span>Discount</span>
+                    <span className="text-emerald-600 font-semibold font-mono">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
+                  </div>
+                )}
                 <div className="flex justify-between pt-2 border-t border-slate-200 font-bold text-slate-900">
                   <span>Total Amount</span>
-                  <span>Rs. {bill.totalAmount.toLocaleString()}</span>
+                  <span className="font-mono">Rs. {bill.totalAmount.toLocaleString()}</span>
                 </div>
               </div>
 

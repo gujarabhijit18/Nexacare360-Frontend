@@ -50,7 +50,14 @@ export const clearApiCache = (urlPrefix) => {
   }
 };
 
-export const hasApiAccessToken = () => Boolean(localStorage.getItem("access_token"));
+export const getApiAccessToken = () =>
+  localStorage.getItem("access_token") ||
+  localStorage.getItem("token") ||
+  localStorage.getItem("auth_token") ||
+  localStorage.getItem("jwt") ||
+  "";
+
+export const hasApiAccessToken = () => Boolean(getApiAccessToken());
 
 api.interceptors.request.use((config) => {
   const isPublicUrl =
@@ -64,7 +71,7 @@ api.interceptors.request.use((config) => {
     config.url?.includes("/auth/reset-password");
 
   if (!isPublicUrl) {
-    const token = localStorage.getItem("access_token");
+    const token = getApiAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -1179,6 +1186,9 @@ export const getAccountantDashboardApi = async () =>
 
 export const getDoctorDashboardApi = async () =>
   handleApiRequest(() => api.get("/dashboard/doctor"));
+
+export const getReceptionDashboardStatsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/dashboard/reception", { params }));
 
 export const createExpenseApi = async (payload) =>
   handleApiRequest(() => api.post("/expenses", payload));
