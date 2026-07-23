@@ -11,6 +11,7 @@ import {
     List,
     Check,
     AlertCircle,
+    Calendar,
     TrendingDown,
     Filter,
     Edit,
@@ -18,7 +19,9 @@ import {
     Loader2,
     ChevronLeft,
     ChevronRight,
-    RefreshCw
+    RefreshCw,
+    LayoutGrid,
+    Eye
 } from 'lucide-react';
 import {
     Sheet,
@@ -32,6 +35,7 @@ import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } fro
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { KpiCard } from '@/components/cards/KpiCard';
 import {
     createExpenseApi,
     getApiErrorMessage,
@@ -39,6 +43,8 @@ import {
     listExpenseVendorsApi,
     listExpensesApi,
     listVendorPaymentsApi,
+    getExpensesSummaryApi,
+    ExpensesSummaryData,
     createExpenseCategoryApi,
     getExpenseByIdApi,
     updateExpenseApi,
@@ -88,7 +94,9 @@ const formatCurrency = (amount: number) => {
 };
 
 export const ExpensesPage: React.FC = () => {
-    const [activeTab, setActiveTab] = useState<'history' | 'categories' | 'vendors'>('history');
+    const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'categories' | 'vendors'>('dashboard');
+    const [vendorSubTab, setVendorSubTab] = useState<'vendors' | 'payments'>('vendors');
+    const [vendorViewMode, setVendorViewMode] = useState<'grid' | 'list'>('grid');
 
     // Core State
     const [expenses, setExpenses] = useState<Expense[]>([
@@ -102,6 +110,28 @@ export const ExpensesPage: React.FC = () => {
     const [dropdownCategories, setDropdownCategories] = useState<any[]>([]);
     const [selectedCategoryId, setSelectedCategoryId] = useState<string | number>('');
 
+    const [expensesSummary, setExpensesSummary] = useState<ExpensesSummaryData | null>(null);
+    const [summaryLoading, setSummaryLoading] = useState(false);
+
+    useEffect(() => {
+        if (activeTab === 'dashboard') {
+            const fetchSummary = async () => {
+                setSummaryLoading(true);
+                try {
+                    const response = await getExpensesSummaryApi();
+                    if (response?.success && response?.data) {
+                        setExpensesSummary(response.data);
+                    }
+                } catch (error) {
+                    console.error("Failed to fetch expenses summary:", error);
+                } finally {
+                    setSummaryLoading(false);
+                }
+            };
+            fetchSummary();
+        }
+    }, [activeTab]);
+
     // Categories Pagination
     const [categoriesPage, setCategoriesPage] = useState(1);
     const [totalCategoriesPages, setTotalCategoriesPages] = useState(1);
@@ -112,16 +142,21 @@ export const ExpensesPage: React.FC = () => {
     const [totalVendorPaymentsPages, setTotalVendorPaymentsPages] = useState(1);
     const [totalVendorPaymentsCount, setTotalVendorPaymentsCount] = useState(0);
 
-    // Filters
+    // Filters (Expenses)
     const [searchQuery, setSearchQuery] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
     const [statusFilter, setStatusFilter] = useState('All');
+
+    // Filters (Categories)
+    const [categoriesSearchQuery, setCategoriesSearchQuery] = useState('');
+    const [categoriesStatusFilter, setCategoriesStatusFilter] = useState('All');
 
     // Modals
     const [showExpenseModal, setShowExpenseModal] = useState(false);
     const [showCategoryModal, setShowCategoryModal] = useState(false);
     const [showVendorModal, setShowVendorModal] = useState(false);
     const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
+    const [expenseToDelete, setExpenseToDelete] = useState<string | null>(null);
 
     const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
@@ -515,6 +550,14 @@ export const ExpensesPage: React.FC = () => {
             return true;
         }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
     }, [expenses, searchQuery, categoryFilter, statusFilter]);
+
+    const filteredCategories = useMemo(() => {
+        return categories.filter(cat => {
+            if (categoriesSearchQuery && !cat.name.toLowerCase().includes(categoriesSearchQuery.toLowerCase())) return false;
+            if (categoriesStatusFilter !== 'All' && cat.status !== categoriesStatusFilter) return false;
+            return true;
+        });
+    }, [categories, categoriesSearchQuery, categoriesStatusFilter]);
 
     const handleRecordExpense = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -1067,7 +1110,7 @@ export const ExpensesPage: React.FC = () => {
                         date: updated.payment_date?.split('T')[0] || updated.payment_date || '—',
                         status: 'Paid'
                     } : p));
-                    
+
                     triggerToast('Vendor payment updated successfully', 'success');
                     setShowPaymentModal(false);
                     setEditingPayment(null);
@@ -1195,9 +1238,9 @@ export const ExpensesPage: React.FC = () => {
 
     return (
         <ResponsiveLayout
-          className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
-          fullWidth
-          padding="none"
+            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 text-left relative min-h-screen pb-12"
+            fullWidth
+            padding="none"
         >
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
                 <PageHeader
@@ -1213,31 +1256,126 @@ export const ExpensesPage: React.FC = () => {
                         <RefreshCw size={12} className={(loadingExpenses || loadingPayments) ? 'animate-spin' : ''} />
                         Refresh
                     </button>
-                    <button
-                        onClick={() => setShowExpenseModal(true)}
-                        className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
-                    >
-                        <Plus size={15} /> Record Expense
-                    </button>
+                    {activeTab === 'history' && (
+                        <button
+                            onClick={() => setShowExpenseModal(true)}
+                            className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"
+                        >
+                            <Plus size={15} /> Record Expense
+                        </button>
+                    )}
                 </div>
             </div>
 
-            <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
-                {(['history', 'categories', 'vendors'] as const).map((tab) => (
+            <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1 overflow-x-auto">
+                {(['dashboard', 'history', 'categories', 'vendors'] as const).map((tab) => (
                     <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${activeTab === tab
+                        className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize whitespace-nowrap ${activeTab === tab
                             ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
                             : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
                             }`}
                     >
-                        {tab === 'history' ? 'Expense History' : tab === 'categories' ? 'Expense Categories' : 'Vendor Payments'}
+                        {tab === 'dashboard' ? 'Dashboard' : tab === 'history' ? 'Expense History' : tab === 'categories' ? 'Expense Categories' : 'Vendors'}
                     </button>
                 ))}
             </div>
 
             <AnimatePresence mode="wait">
+                {activeTab === 'dashboard' && (
+                    <motion.div key="dashboard" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                            <KpiCard
+                                title="Total Expenses"
+                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-slate-400" /> : formatCurrency(expensesSummary?.total_amount || 0)}
+                                change={summaryLoading ? undefined : `${expensesSummary?.total_count || 0} total records`}
+                                icon={Wallet}
+                                color="blue"
+                            />
+                            <KpiCard
+                                title="Total Paid"
+                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-slate-400" /> : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Paid')?.total_amount || 0)}
+                                change={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Paid')?.count || 0} paid records`}
+                                icon={Check}
+                                color="emerald"
+                            />
+                            <KpiCard
+                                title="Pending Expenses"
+                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-slate-400" /> : formatCurrency(expensesSummary?.by_status.find(s => s.status === 'Pending')?.total_amount || 0)}
+                                change={summaryLoading ? undefined : `${expensesSummary?.by_status.find(s => s.status === 'Pending')?.count || 0} pending records`}
+                                icon={AlertCircle}
+                                color="amber"
+                            />
+                            <KpiCard
+                                title="Total Vendors"
+                                value={summaryLoading ? <Loader2 className="w-5 h-5 animate-spin text-slate-400" /> : (expensesSummary?.by_vendor.length || vendors.length).toString()}
+                                icon={Building}
+                                color="cyan"
+                            />
+                        </div>
+
+                        {!summaryLoading && expensesSummary && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                                    <h3 className="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                        <List size={16} className="text-indigo-500" />
+                                        Expenses by Category
+                                    </h3>
+                                    <div className="space-y-3">
+                                        {expensesSummary.by_category.map((cat, idx) => (
+                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                                                <div>
+                                                    <p className="text-sm font-medium text-slate-700 capitalize">{cat.name}</p>
+                                                    <p className="text-xs text-slate-500">{cat.count} records</p>
+                                                </div>
+                                                <p className="text-sm font-bold text-slate-900">{formatCurrency(cat.total_amount)}</p>
+                                            </div>
+                                        ))}
+                                        {expensesSummary.by_category.length === 0 && <p className="text-xs text-slate-500 italic text-center py-2">No category data</p>}
+                                    </div>
+                                </div>
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+                                    <h3 className="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                        <Building size={16} className="text-indigo-500" />
+                                        Expenses by Vendor
+                                    </h3>
+                                    <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
+                                        {expensesSummary.by_vendor.map((ven, idx) => (
+                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg mb-3">
+                                                <div>
+                                                    <p className="text-sm font-medium text-slate-700">{ven.name}</p>
+                                                    <p className="text-xs text-slate-500">{ven.count} records</p>
+                                                </div>
+                                                <p className="text-sm font-bold text-slate-900">{formatCurrency(ven.total_amount)}</p>
+                                            </div>
+                                        ))}
+                                        {expensesSummary.by_vendor.length === 0 && <p className="text-xs text-slate-500 italic text-center py-2">No vendor data</p>}
+                                    </div>
+                                </div>
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm lg:col-span-2">
+                                    <h3 className="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                        <Calendar size={16} className="text-indigo-500" />
+                                        Monthly Summary
+                                    </h3>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+                                        {expensesSummary.monthly_summary.map((month, idx) => (
+                                            <div key={idx} className="flex flex-col p-4 bg-indigo-50/50 border border-indigo-100 rounded-xl">
+                                                <span className="text-xs font-semibold text-indigo-600 uppercase mb-1">
+                                                    {new Date(month.year, month.month - 1).toLocaleString('default', { month: 'short' })} {month.year}
+                                                </span>
+                                                <span className="text-lg font-bold text-slate-900">{formatCurrency(month.total_amount)}</span>
+                                                <span className="text-xs text-slate-500 mt-1">{month.count} records</span>
+                                            </div>
+                                        ))}
+                                        {expensesSummary.monthly_summary.length === 0 && <p className="text-xs text-slate-500 italic col-span-full text-center py-2">No monthly data</p>}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </motion.div>
+                )}
+
                 {activeTab === 'history' && (
                     <motion.div key="history" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
                         <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
@@ -1283,7 +1421,6 @@ export const ExpensesPage: React.FC = () => {
                                     <thead>
                                         <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
                                             <th className="py-3 px-3">Date</th>
-                                            <th className="py-3 px-3">Description</th>
                                             <th className="py-3 px-3">Category</th>
                                             <th className="py-3 px-3">Vendor</th>
                                             <th className="py-3 px-3">Amount</th>
@@ -1294,7 +1431,7 @@ export const ExpensesPage: React.FC = () => {
                                     <tbody className="divide-y divide-slate-100">
                                         {loadingExpenses ? (
                                             <tr>
-                                                <td colSpan={7} className="py-12 text-center">
+                                                <td colSpan={6} className="py-12 text-center">
                                                     <div className="flex flex-col items-center justify-center space-y-2">
                                                         <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
                                                         <span className="text-xs text-slate-500 font-medium">Loading expenses...</span>
@@ -1306,7 +1443,6 @@ export const ExpensesPage: React.FC = () => {
                                                 {filteredExpenses.map((exp) => (
                                                     <tr key={exp.id} className="hover:bg-slate-50/50">
                                                         <td className="py-3 px-3 font-mono text-slate-500">{exp.date}</td>
-                                                        <td className="py-3 px-3 font-semibold text-slate-900">{exp.description}</td>
                                                         <td className="py-3 px-3">
                                                             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
                                                                 {exp.category}
@@ -1339,7 +1475,7 @@ export const ExpensesPage: React.FC = () => {
                                                                     <Edit size={13} />
                                                                 </button>
                                                                 <button
-                                                                    onClick={() => handleDeleteExpense(exp.id)}
+                                                                    onClick={() => setExpenseToDelete(exp.id)}
                                                                     className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
                                                                     title="Delete"
                                                                 >
@@ -1351,7 +1487,7 @@ export const ExpensesPage: React.FC = () => {
                                                 ))}
                                                 {filteredExpenses.length === 0 && (
                                                     <tr>
-                                                        <td colSpan={7} className="py-8 text-center text-slate-500 italic">No expenses match the current filters.</td>
+                                                        <td colSpan={6} className="py-8 text-center text-slate-500 italic">No expenses match the current filters.</td>
                                                     </tr>
                                                 )}
                                             </>
@@ -1365,7 +1501,7 @@ export const ExpensesPage: React.FC = () => {
 
                 {activeTab === 'categories' && (
                     <motion.div key="categories" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
-                        <div className="flex justify-between items-center">
+                        <div className="flex justify-between items-center mb-5">
                             <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Expense Categories</h3>
                             <button
                                 onClick={() => setShowCategoryModal(true)}
@@ -1373,6 +1509,31 @@ export const ExpensesPage: React.FC = () => {
                             >
                                 <Plus size={14} /> Add Category
                             </button>
+                        </div>
+                        
+                        <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center mb-5">
+                            <div className="relative flex-1 min-w-[200px]">
+                                <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                                <input
+                                    type="text"
+                                    placeholder="Search categories by name..."
+                                    value={categoriesSearchQuery}
+                                    onChange={(e) => setCategoriesSearchQuery(e.target.value)}
+                                    className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                />
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
+                                <select
+                                    value={categoriesStatusFilter}
+                                    onChange={(e) => setCategoriesStatusFilter(e.target.value)}
+                                    className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                                >
+                                    <option value="All">All Statuses</option>
+                                    <option value="Active">Active</option>
+                                    <option value="Inactive">Inactive</option>
+                                </select>
+                            </div>
                         </div>
                         {loadingMetadata ? (
                             <div className="flex flex-col items-center justify-center py-12 space-y-3">
@@ -1382,51 +1543,56 @@ export const ExpensesPage: React.FC = () => {
                         ) : (
                             <>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                                    {categories.map(cat => (
-                                        <div key={cat.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between min-h-[160px] space-y-2">
-                                            <div>
-                                                <div className="flex justify-between items-start mb-3">
-                                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                                                        <List size={16} />
+                                    {filteredCategories.map(cat => (
+                                        <div key={cat.id} className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col h-full">
+                                            <div className="flex-1 mb-3">
+                                                <div className="flex justify-between items-start mb-2">
+                                                    <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                                        <List size={14} />
                                                     </div>
-                                                    {cat.status === 'Inactive' && (
-                                                        <span className="px-2 py-0.5 rounded text-[8px] font-bold uppercase bg-slate-100 text-slate-500 border border-slate-200">
-                                                            Inactive
-                                                        </span>
-                                                    )}
+                                                    <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase border ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                                        {cat.status}
+                                                    </span>
                                                 </div>
-                                                <h4 className="font-bold text-slate-900">{cat.name}</h4>
-                                                <p className="text-xs text-slate-500">{cat.description}</p>
+                                                <h4 className="font-bold text-sm text-slate-900 break-words">{cat.name}</h4>
+                                                <p className="text-[11px] text-slate-500 break-words line-clamp-3 leading-relaxed mt-0.5">{cat.description}</p>
                                             </div>
-                                            <div className="pt-3 border-t border-slate-100 flex gap-2 justify-end">
+                                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-auto">
                                                 <ViewActionButton
                                                     onClick={() => handleViewCategory(cat)}
                                                     title="View Category"
                                                 />
                                                 <button
                                                     onClick={() => handleStartEditCategory(cat)}
-                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
+                                                    className="p-1.5 rounded-lg bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
+                                                    title="Edit Category"
                                                 >
-                                                    Edit
+                                                    <Edit size={15} />
                                                 </button>
                                                 <button
                                                     onClick={() => handleToggleCategoryStatus(cat.id)}
-                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-amber-50 text-amber-600 hover:bg-amber-100 transition-all cursor-pointer"
+                                                    className={`p-1.5 rounded-lg transition-all cursor-pointer ${
+                                                        cat.status === 'Inactive' 
+                                                            ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' 
+                                                            : 'bg-amber-50 text-amber-600 hover:bg-amber-100'
+                                                    }`}
+                                                    title={cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
                                                 >
-                                                    {cat.status === 'Inactive' ? 'Mark Active' : 'Mark Inactive'}
+                                                    {cat.status === 'Inactive' ? <Check size={15} /> : <Ban size={15} />}
                                                 </button>
                                                 <button
                                                     onClick={() => handleDeleteCategory(cat.id)}
-                                                    className="px-2.5 py-1 text-[10px] font-bold rounded bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
+                                                    className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
+                                                    title="Delete Category"
                                                 >
-                                                    Delete
+                                                    <Trash2 size={15} />
                                                 </button>
                                             </div>
                                         </div>
                                     ))}
-                                    {categories.length === 0 && (
+                                    {filteredCategories.length === 0 && (
                                         <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
-                                            No expense categories found.
+                                            No expense categories found matching your filters.
                                         </div>
                                     )}
                                 </div>
@@ -1448,78 +1614,168 @@ export const ExpensesPage: React.FC = () => {
 
                 {activeTab === 'vendors' && (
                     <motion.div key="vendors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-6">
-                        <div className="flex justify-between items-center">
-                            <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Vendor Management</h3>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => setShowVendorModal(true)}
-                                    className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                                >
-                                    <Plus size={14} /> Add Vendor
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setEditingPayment(null);
-                                        setPaymentAmount('');
-                                        setPaymentVendor(vendors[0]?.name || '');
-                                        setPaymentDate(new Date().toISOString().split('T')[0]);
-                                        setPaymentMethod('Cash');
-                                        setPaymentExpenseId(expenses[0]?.id || '');
-                                        setShowPaymentModal(true);
-                                    }}
-                                    className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                                >
-                                    <Plus size={14} /> Record Payment
-                                </button>
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {vendors.map(vendor => (
-                                <div key={vendor.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
-                                    <div className="flex justify-between items-start">
-                                        <div className="space-y-1">
-                                            <h4 className="font-bold text-slate-900">{vendor.name}</h4>
-                                            <p className="text-[10px] uppercase font-mono text-slate-400">{vendor.contact}</p>
-                                        </div>
-                                        <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-slate-100 text-slate-500'}`}>
-                                            {vendor.status}
-                                        </span>
-                                    </div>
-                                    <div className="pt-3 border-t border-slate-100 flex justify-between items-center gap-2">
-                                        <div className="flex gap-1">
-                                            <ViewActionButton
-                                                onClick={() => handleViewVendor(vendor)}
-                                                title="View Details"
-                                                size={13}
-                                            />
-                                            <button
-                                                onClick={() => handleStartEditVendor(vendor)}
-                                                className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex flex-shrink-0"
-                                                title="Edit Vendor"
-                                            >
-                                                <Edit size={13} />
-                                            </button>
-                                            <button
-                                                onClick={() => handleDeleteVendor(vendor)}
-                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex flex-shrink-0"
-                                                title="Delete Vendor"
-                                            >
-                                                <Trash2 size={13} />
-                                            </button>
-                                        </div>
-                                        <div className="flex flex-col items-end">
-                                            <span className="text-[10px] font-bold text-slate-500 uppercase leading-none mb-1">Total Paid</span>
-                                            <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid)}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
+                        <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1 overflow-x-auto mb-4">
+                            <button
+                                onClick={() => setVendorSubTab('vendors')}
+                                className={`flex-1 md:flex-initial px-6 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${vendorSubTab === 'vendors' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'}`}
+                            >
+                                Vendors
+                            </button>
+                            <button
+                                onClick={() => setVendorSubTab('payments')}
+                                className={`flex-1 md:flex-initial px-6 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${vendorSubTab === 'payments' ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'}`}
+                            >
+                                Vendor Payments
+                            </button>
                         </div>
 
-                        <div className="pt-6 border-t border-slate-200 space-y-4">
-                            <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Payment Records</h3>
-                            <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
-                                <div className="overflow-x-auto">
+                        {vendorSubTab === 'vendors' && (
+                            <motion.div key="sub-vendors" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                                <div className="flex justify-between items-center mb-4">
+                                    <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Vendor Management</h3>
+                                    <div className="flex items-center gap-3">
+                                        <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+                                            <button
+                                                onClick={() => setVendorViewMode('list')}
+                                                className={`p-1.5 rounded-md transition-all ${vendorViewMode === 'list' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                            >
+                                                <List size={14} />
+                                            </button>
+                                            <button
+                                                onClick={() => setVendorViewMode('grid')}
+                                                className={`p-1.5 rounded-md transition-all ${vendorViewMode === 'grid' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                            >
+                                                <LayoutGrid size={14} />
+                                            </button>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowVendorModal(true)}
+                                            className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                        >
+                                            <Plus size={14} /> Add Vendor
+                                        </button>
+                                    </div>
+                                </div>
+                                {vendorViewMode === 'grid' ? (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        {vendors.map(vendor => (
+                                            <div key={vendor.id} className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
+                                                <div className="flex justify-between items-start">
+                                                    <div className="space-y-1">
+                                                        <h4 className="font-bold text-slate-900">{vendor.name}</h4>
+                                                        <p className="text-[10px] font-mono text-slate-400">{vendor.contact}</p>
+                                                    </div>
+                                                    <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border border-emerald-200' : 'bg-slate-100 text-slate-500'}`}>
+                                                        {vendor.status}
+                                                    </span>
+                                                </div>
+                                                <div className="pt-3 border-t border-slate-100 flex justify-between items-center gap-2">
+                                                    <div className="flex gap-1">
+                                                        <button
+                                                            onClick={() => handleViewVendor(vendor)}
+                                                            className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                            title="View Details"
+                                                        >
+                                                            <Eye size={13} />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleStartEditVendor(vendor)}
+                                                            className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                            title="Edit Vendor"
+                                                        >
+                                                            <Edit size={13} />
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDeleteVendor(vendor)}
+                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex flex-shrink-0"
+                                                            title="Delete Vendor"
+                                                        >
+                                                            <Trash2 size={13} />
+                                                        </button>
+                                                    </div>
+                                                    <div className="flex flex-col items-end">
+                                                        <span className="text-[10px] font-bold text-slate-500 uppercase leading-none mb-1">Total Paid</span>
+                                                        <span className="font-mono text-emerald-600 font-bold leading-none">{formatCurrency(vendor.totalPaid).replace('$', '₹')}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs text-slate-700">
+                                                <thead>
+                                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                                        <th className="py-3 px-3">Name</th>
+                                                        <th className="py-3 px-3">Contact</th>
+                                                        <th className="py-3 px-3">Status</th>
+                                                        <th className="py-3 px-3 text-right">Total Paid</th>
+                                                        <th className="py-3 px-3 text-right">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100">
+                                                    {vendors.map(vendor => (
+                                                        <tr key={vendor.id} className="hover:bg-slate-50/50">
+                                                            <td className="py-3 px-3 font-semibold text-slate-900">{vendor.name}</td>
+                                                            <td className="py-3 px-3 font-mono text-slate-500">{vendor.contact}</td>
+                                                            <td className="py-3 px-3">
+                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                                                                    {vendor.status}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                                                                {formatCurrency(vendor.totalPaid).replace('$', '₹')}
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right">
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    <button onClick={() => handleViewVendor(vendor)} className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex" title="View Details">
+                                                                        <Eye size={13} />
+                                                                    </button>
+                                                                    <button onClick={() => handleStartEditVendor(vendor)} className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex" title="Edit Vendor">
+                                                                        <Edit size={13} />
+                                                                    </button>
+                                                                    <button onClick={() => handleDeleteVendor(vendor)} className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex" title="Delete Vendor">
+                                                                        <Trash2 size={13} />
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {vendors.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan={5} className="py-8 text-center text-slate-500 italic">No vendors found.</td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                )}
+                            </motion.div>
+                        )}
+
+                        {vendorSubTab === 'payments' && (
+                            <motion.div key="sub-payments" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+                                <div className="flex justify-between items-center">
+                                    <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Payment Records</h3>
+                                    <button
+                                        onClick={() => {
+                                            setEditingPayment(null);
+                                            setPaymentAmount('');
+                                            setPaymentVendor(vendors[0]?.name || '');
+                                            setPaymentDate(new Date().toISOString().split('T')[0]);
+                                            setPaymentMethod('Cash');
+                                            setPaymentExpenseId(expenses[0]?.id || '');
+                                            setShowPaymentModal(true);
+                                        }}
+                                        className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                    >
+                                        <Plus size={14} /> Record Payment
+                                    </button>
+                                </div>
+                                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
+                                    <div className="overflow-x-auto">
                                     <table className="w-full text-left text-xs text-slate-700">
                                         <thead>
                                             <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
@@ -1625,7 +1881,8 @@ export const ExpensesPage: React.FC = () => {
                                     />
                                 )}
                             </div>
-                        </div>
+                            </motion.div>
+                        )}
                     </motion.div>
                 )}
             </AnimatePresence>
@@ -2074,7 +2331,7 @@ export const ExpensesPage: React.FC = () => {
                                             <option value="">Select Expense</option>
                                             {expenses.map(exp => (
                                                 <option key={exp.id} value={exp.id}>
-                                                    {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
+                                                    {exp.id} - {formatCurrency(exp.amount).replace('$', '₹')} ({exp.description})
                                                 </option>
                                             ))}
                                         </select>
@@ -2115,6 +2372,51 @@ export const ExpensesPage: React.FC = () => {
                     </SheetBody>
                 </SheetContent>
             </Sheet>
+
+            <AnimatePresence>
+                {expenseToDelete && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+                    >
+                        <motion.div
+                            initial={{ scale: 0.95, y: 15 }}
+                            animate={{ scale: 1, y: 0 }}
+                            exit={{ scale: 0.95, y: 15 }}
+                            className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-2xl border border-slate-200"
+                        >
+                            <div className="flex items-center gap-3 text-rose-600">
+                                <div className="p-3 bg-rose-50 rounded-xl">
+                                    <AlertCircle size={24} />
+                                </div>
+                                <h3 className="font-bold text-lg text-slate-900">Confirm Deletion</h3>
+                            </div>
+                            <p className="text-sm text-slate-600 leading-relaxed pl-1">
+                                Are you sure you want to delete this expense record? This action cannot be undone.
+                            </p>
+                            <div className="flex justify-end gap-3 pt-3">
+                                <button
+                                    onClick={() => setExpenseToDelete(null)}
+                                    className="px-5 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        handleDeleteExpense(expenseToDelete);
+                                        setExpenseToDelete(null);
+                                    }}
+                                    className="px-5 py-2.5 bg-rose-600 text-white hover:bg-rose-700 shadow-md shadow-rose-200 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2"
+                                >
+                                    <Trash2 size={14} /> Delete
+                                </button>
+                            </div>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
 
             <AnimatePresence>
                 {toast && (
