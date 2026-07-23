@@ -134,11 +134,15 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
       const data = res.data as unknown as Record<string, unknown>;
       const items = (data.items ?? data.doctors ?? data.data ?? data) as Record<string, unknown>[];
       if (Array.isArray(items)) {
-        return items.map((d) => ({
-          id: String(d.id),
-          name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
-          specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
-        }));
+        return items.map((d: any) => {
+          const rawFee = d.consultation_fee ?? d.consultationFee ?? d.fee;
+          return {
+            id: String(d.id),
+            name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
+            specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
+            consultation_fee: rawFee != null ? Number(rawFee) : undefined,
+          };
+        });
       }
     }
   } catch {
@@ -146,9 +150,9 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
   }
 
   return [
-    { id: 'D-01', name: 'Dr. Sarah Vance', specialization: 'Cardiology' },
-    { id: 'D-02', name: 'Dr. Alexander Ross', specialization: 'General Medicine' },
-    { id: 'D-03', name: 'Dr. Bruce Banner', specialization: 'Radiology' },
+    { id: 'D-01', name: 'Dr. Sarah Vance', specialization: 'Cardiology', consultation_fee: 800 },
+    { id: 'D-02', name: 'Dr. Alexander Ross', specialization: 'General Medicine', consultation_fee: 500 },
+    { id: 'D-03', name: 'Dr. Bruce Banner', specialization: 'Radiology', consultation_fee: 600 },
   ];
 }
 

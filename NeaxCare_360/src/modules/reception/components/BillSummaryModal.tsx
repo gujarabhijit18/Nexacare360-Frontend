@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
+import { DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 
 interface BillSummaryModalProps {
   open: boolean;
@@ -30,27 +30,36 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
 
   return (
     <Dialog open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <DialogContent className="bg-[#0b0f19] border border-white/10 text-slate-200 sm:max-w-md p-6 max-h-[90vh] overflow-y-auto">
-        <DialogHeader className="pb-2 border-b border-white/10">
-          <DialogTitle className="text-sm font-bold text-white uppercase tracking-wider">
+      <DialogContent className="bg-white border border-slate-200 text-slate-900 sm:max-w-lg p-0 max-h-[90vh] flex flex-col overflow-hidden shadow-2xl rounded-2xl">
+        {/* Pinned Fixed Header */}
+        <DialogHeader className="px-6 py-4 border-b border-slate-150 bg-white shrink-0 sticky top-0 z-20 flex flex-row items-center justify-between">
+          <DialogTitle className="text-sm font-bold text-slate-900 uppercase tracking-wider pr-8 truncate break-all">
             Bill Summary {bill && `#${bill.billNumber || bill.billId}`}
           </DialogTitle>
         </DialogHeader>
-        <div className="pt-2">
+
+        {/* Scrollable Content Body */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-6 py-4 space-y-4 bg-white">
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
+              <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
             </div>
           ) : bill ? (
-            <DetailViewBody onClose={onClose}>
-              <DetailViewGrid>
-                <DetailViewField label="Patient Name" value={cleanPatientName} fullWidth />
+            <div className="space-y-4 text-xs text-slate-700">
+              <DetailViewGrid className="bg-slate-50 border border-slate-200/80 rounded-xl p-4 shadow-2xs">
+                <DetailViewField
+                  label="Patient Name"
+                  value={<span className="text-slate-900 font-semibold text-sm break-words">{cleanPatientName}</span>}
+                  fullWidth
+                />
                 <DetailViewField
                   label="Bill ID"
-                  value={bill.billNumber || bill.billId}
-                  variant="highlight"
+                  value={<span className="font-mono font-bold text-indigo-600 break-all">{bill.billNumber || bill.billId}</span>}
                 />
-                <DetailViewField label="Appointment ID" value={bill.appointmentId} variant="mono" />
+                <DetailViewField
+                  label="Appointment ID"
+                  value={<span className="text-slate-800 font-mono font-semibold break-all">{bill.appointmentId}</span>}
+                />
                 <DetailViewField
                   label="Payment Status"
                   value={bill.paymentStatus}
@@ -60,19 +69,18 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                 {bill.createdAt && (
                   <DetailViewField
                     label="Created At"
-                    value={formatDetailDate(bill.createdAt)}
-                    variant="mono"
+                    value={<span className="text-slate-700 font-mono text-xs break-words">{formatDetailDate(bill.createdAt)}</span>}
                   />
                 )}
               </DetailViewGrid>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2 text-xs text-slate-700">
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-4 space-y-2.5 text-xs text-slate-700 overflow-x-hidden shadow-2xs">
                 <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Charges</p>
                 {hasItemsList ? (
                   <div className="space-y-1.5">
                     {bill!.itemsList!.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center">
-                        <span className="text-slate-800 capitalize font-medium">
+                      <div key={idx} className="flex justify-between items-center gap-2 min-w-0">
+                        <span className="text-slate-800 capitalize font-medium break-words min-w-0 flex-1">
                           {item.description}
                           {item.quantity > 1 && (
                             <span className="text-[10px] text-slate-500 font-mono ml-1">
@@ -80,52 +88,63 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                             </span>
                           )}
                         </span>
-                        <span className="text-slate-900 font-semibold font-mono">
+                        <span className="text-slate-900 font-semibold font-mono shrink-0">
                           Rs. {item.lineTotal.toLocaleString()}
                         </span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="flex justify-between">
-                    <span>Consultation Fee</span>
-                    <span className="text-slate-900 font-semibold font-mono">Rs. {bill.consultationFee.toLocaleString()}</span>
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-slate-800 font-medium break-words min-w-0 flex-1">Consultation Fee</span>
+                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {bill.consultationFee.toLocaleString()}</span>
                   </div>
                 )}
                 {otherCharges.length > 0 && !hasItemsList && (
                   <div className="space-y-1 pt-1 border-t border-slate-200">
                     <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
                     {otherCharges.map((charge, idx) => (
-                      <div key={idx} className="flex justify-between">
-                        <span>{charge.description}</span>
-                        <span className="text-slate-900 font-semibold font-mono">Rs. {charge.amount.toLocaleString()}</span>
+                      <div key={idx} className="flex justify-between items-center gap-2">
+                        <span className="text-slate-800 font-medium break-words min-w-0 flex-1">{charge.description}</span>
+                        <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {charge.amount.toLocaleString()}</span>
                       </div>
                     ))}
                   </div>
                 )}
-                <div className="flex justify-between pt-1 border-t border-slate-200">
-                  <span>GST ({gstRate}%)</span>
-                  <span className="text-slate-900 font-semibold font-mono">Rs. {gstAmount.toLocaleString()}</span>
+                <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
+                  <span className="text-slate-600 font-medium">GST ({gstRate}%)</span>
+                  <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {gstAmount.toLocaleString()}</span>
                 </div>
                 {discountAmount > 0 && (
-                  <div className="flex justify-between pt-1 border-t border-slate-200">
-                    <span>Discount</span>
-                    <span className="text-emerald-600 font-semibold font-mono">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
+                  <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
+                    <span className="text-slate-600 font-medium">Discount</span>
+                    <span className="text-emerald-600 font-semibold font-mono shrink-0">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
                   </div>
                 )}
-                <div className="flex justify-between pt-2 border-t border-slate-200 font-bold text-slate-900">
+                <div className="flex justify-between items-center gap-2 pt-2 border-t border-slate-200 font-bold text-slate-900 text-sm">
                   <span>Total Amount</span>
-                  <span className="font-mono">Rs. {bill.totalAmount.toLocaleString()}</span>
+                  <span className="font-mono shrink-0 text-slate-900">Rs. {bill.totalAmount.toLocaleString()}</span>
                 </div>
               </div>
 
               {bill.notes && (
-                <p className="text-slate-500 italic border-t border-slate-200 pt-2">{bill.notes}</p>
+                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs">{bill.notes}</p>
               )}
-            </DetailViewBody>
+            </div>
           ) : (
             <p className="text-center text-slate-500 py-8">Bill details unavailable.</p>
           )}
+        </div>
+
+        {/* Pinned Fixed Footer */}
+        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex justify-end shrink-0 sticky bottom-0 z-20">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+          >
+            Close
+          </button>
         </div>
       </DialogContent>
     </Dialog>

@@ -5,6 +5,9 @@ export interface QueueToken {
   appointmentId: string;
   tokenNumber: string;
   patientName: string;
+  doctorName?: string;
+  departmentName?: string;
+  appointmentTime?: string;
   status: TokenStatus;
   createdAt: string;
   cancelReason?: string;
@@ -69,4 +72,5 @@ export interface DoctorOption {
   id: string;
   name: string;
   specialization?: string;
+  consultation_fee?: number;
 }

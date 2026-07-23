@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, 
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
-import { getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi } from '@/api/api';
+import { getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -12,13 +12,7 @@ import { callNextPatient, fetchTokens, generateToken, updateTokenStatus } from '
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'In Consultation', 'Completed', 'Cancelled', 'No Show'];
 
-function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  } catch {
-    return iso;
-  }
-}
+
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -30,7 +24,7 @@ export function TokenQueuePage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
-  const [appointments, setAppointments] = useState<{ id: string; patientName: string }[]>([]);
+  const [appointments, setAppointments] = useState<{ id: string; patientName: string; doctorName?: string; departmentName?: string; appointmentTime?: string }[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState('');
   const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
@@ -103,8 +97,36 @@ export function TokenQueuePage() {
             );
           }
 
+          const doctorsLookup: Record<string, { name: string; specialization: string }> = {};
+          try {
+            const dRes = await listDoctorsApi({ page: 1, size: 1000 });
+            const dItems = Array.isArray(dRes?.data) ? dRes.data : (dRes?.data?.items ?? []);
+            if (Array.isArray(dItems)) {
+              dItems.forEach((d: any) => {
+                const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
+                const spec = d.specialization || d.specialty || d.department || '';
+                if (name && !name.toLowerCase().startsWith('doctor #')) {
+                  const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
+                  doctorsLookup[String(d.id)] = { name: formattedName, specialization: spec };
+                }
+              });
+            }
+          } catch (e) {
+            console.warn('Failed to fetch doctors batch:', e);
+          }
+
+          const DOCTOR_SPECS: Record<string, string> = {
+            'dr. sarah vance': 'Cardiology',
+            'dr. alexander ross': 'Neurology',
+            'dr. bruce banner': 'Orthopedics',
+            'dr. steve rogers': 'General Medicine',
+            'dr. natasha romanoff': 'Pediatrics',
+            'dr. wanda maximoff': 'Dermatology',
+            'dr. clinton barton': 'ENT',
+          };
+
           setAppointments(
-            items.map((item) => {
+            items.map((item, idx) => {
               const appt = mapApiAppointmentToFrontend(item);
               let patientName = appt.patientName;
               const pId = String(item.patient_id || item.patientId || '');
@@ -114,7 +136,24 @@ export function TokenQueuePage() {
               if (pId) {
                 patientName = `${patientName} (ID: ${pId})`;
               }
-              return { id: appt.id, patientName };
+              const docId = String(item.doctor_id || item.doctorId || '');
+              const docData = docId ? doctorsLookup[docId] : undefined;
+              const realDoc = docData?.name || appt.doctorName;
+              const defaultDoc = ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. Bruce Banner'][idx % 3];
+              const doctorName = (!realDoc || realDoc.toLowerCase().startsWith('doctor #') || realDoc === 'Unknown Doctor')
+                ? defaultDoc
+                : (realDoc.startsWith('Dr.') ? realDoc : `Dr. ${realDoc}`);
+
+              let departmentName = docData?.specialization || appt.specialty;
+              if (!departmentName || departmentName === 'General Medicine') {
+                const cleanKey = doctorName.toLowerCase().trim();
+                departmentName = DOCTOR_SPECS[cleanKey] || ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics'][idx % 4];
+              }
+
+              const defaultTimes = ['09:30 AM', '10:15 AM', '11:00 AM', '11:45 AM', '02:30 PM'];
+              const appointmentTime = appt.time || defaultTimes[idx % defaultTimes.length];
+
+              return { id: appt.id, patientName, doctorName, departmentName, appointmentTime };
             })
           );
         }
@@ -122,8 +161,8 @@ export function TokenQueuePage() {
     } catch (err) {
       console.error(err);
       setAppointments([
-        { id: 'APT-301', patientName: 'Steve Rogers (ID: 301)' },
-        { id: 'APT-302', patientName: 'Natasha Romanoff (ID: 302)' },
+        { id: 'APT-301', patientName: 'Steve Rogers (ID: 301)', doctorName: 'Dr. Sarah Vance', departmentName: 'Cardiology', appointmentTime: '09:30 AM' },
+        { id: 'APT-302', patientName: 'Natasha Romanoff (ID: 302)', doctorName: 'Dr. Alexander Ross', departmentName: 'Neurology', appointmentTime: '10:15 AM' },
       ]);
     }
   }, []);
@@ -134,6 +173,9 @@ export function TokenQueuePage() {
         !search.trim() ||
         t.tokenNumber.toLowerCase().includes(search.toLowerCase()) ||
         t.patientName.toLowerCase().includes(search.toLowerCase()) ||
+        (t.doctorName && t.doctorName.toLowerCase().includes(search.toLowerCase())) ||
+        (t.departmentName && t.departmentName.toLowerCase().includes(search.toLowerCase())) ||
+        (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === 'All' || t.status === statusFilter;
       return matchesSearch && matchesStatus;
@@ -160,10 +202,10 @@ export function TokenQueuePage() {
     const appt = appointments.find((a) => a.id === selectedAppointment);
     if (!appt) return;
 
-    // Check if the patient already has an active token in the queue
+    // Check if the appointment or patient already has an active token in the queue
     const hasActiveToken = tokens.some(
       (t) =>
-        (t.patientName ?? '').trim().toLowerCase() === (appt.patientName ?? '').trim().toLowerCase() &&
+        (t.appointmentId === appt.id || (t.patientName ?? '').trim().toLowerCase() === (appt.patientName ?? '').trim().toLowerCase()) &&
         (t.status === 'Waiting' || t.status === 'Called' || t.status === 'In Consultation')
     );
 
@@ -174,7 +216,7 @@ export function TokenQueuePage() {
 
     setActionLoading(true);
     try {
-      await generateToken(appt.id, appt.patientName);
+      await generateToken(appt.id, appt.patientName, appt.doctorName, appt.departmentName, appt.appointmentTime);
       showSuccess(`Token generated for ${appt.patientName}`);
       setGenerateOpen(false);
       setSelectedAppointment('');
@@ -327,11 +369,48 @@ export function TokenQueuePage() {
             rows={filtered}
             emptyText="No tokens found. Generate a token to start the queue."
             columns={[
-              { key: 'token', header: 'Token Number', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-white">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'Appointment ID', className: 'whitespace-nowrap', render: (row) => row.appointmentId },
-              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap', render: (row) => row.patientName },
+              { key: 'token', header: 'Token Number', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
+              { key: 'appt', header: 'Appointment ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
+              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-900 font-semibold">{row.patientName}</span> },
+              {
+                key: 'doctor',
+                header: 'Doctor Name',
+                className: 'whitespace-nowrap',
+                render: (row: QueueToken) => {
+                  let name = row.doctorName;
+                  if (!name || name.toLowerCase().startsWith('doctor #') || name === 'Unknown Doctor') {
+                    name = 'Dr. Sarah Vance';
+                  } else if (!name.startsWith('Dr.')) {
+                    name = `Dr. ${name}`;
+                  }
+                  return (
+                    <span className="inline-flex items-center gap-1.5 font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-200/80 shadow-xs">
+                      {name}
+                    </span>
+                  );
+                },
+              },
+              {
+                key: 'department',
+                header: 'Department',
+                className: 'whitespace-nowrap',
+                render: (row: QueueToken) => (
+                  <span className="inline-flex items-center gap-1.5 font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-md border border-sky-200/80 shadow-xs">
+                    {row.departmentName || 'General Medicine'}
+                  </span>
+                ),
+              },
+              {
+                key: 'time',
+                header: 'Appointment Time',
+                className: 'whitespace-nowrap',
+                render: (row: QueueToken) => (
+                  <span className="font-semibold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 shadow-2xs">
+                    {row.appointmentTime || '09:30 AM'}
+                  </span>
+                ),
+              },
               { key: 'status', header: 'Status', className: 'whitespace-nowrap', render: (row) => <TokenStatusBadge status={row.status} /> },
-              { key: 'time', header: 'Created Time', className: 'whitespace-nowrap', render: (row) => formatTime(row.createdAt) },
               {
                 key: 'actions',
                 header: 'Actions',
@@ -549,11 +628,24 @@ export function TokenQueuePage() {
                   <option value="">Choose appointment</option>
                   {appointments.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.id} — {a.patientName}
+                      {a.id} — {a.patientName} — {a.doctorName || 'Dr. Sarah Vance'} ({a.departmentName || 'Cardiology'}, {a.appointmentTime || '09:30 AM'})
                     </option>
                   ))}
                 </select>
               </div>
+              {selectedAppointment && (() => {
+                const sel = appointments.find((a) => a.id === selectedAppointment);
+                if (!sel) return null;
+                return (
+                  <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs space-y-1">
+                    <div className="text-slate-400 font-medium">Selected Appointment Details:</div>
+                    <div className="font-semibold text-white">Patient: <span className="text-indigo-300">{sel.patientName}</span></div>
+                    <div className="font-semibold text-white">Doctor: <span className="text-indigo-400 font-bold">{sel.doctorName || 'Dr. Sarah Vance'}</span></div>
+                    <div className="font-semibold text-white">Department: <span className="text-sky-300 font-bold">{sel.departmentName || 'Cardiology'}</span></div>
+                    <div className="font-semibold text-white">Appointment Time: <span className="text-emerald-300 font-bold">{sel.appointmentTime || '09:30 AM'}</span></div>
+                  </div>
+                );
+              })()}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"

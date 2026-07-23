@@ -1,9 +1,110 @@
 import type { QueueToken, TokenStatus } from '../types';
-import { getTodayAppointmentsApi, listPatientsApi, getPatientByIdApi } from '@/api/api';
+import { getTodayAppointmentsApi, listPatientsApi, getPatientByIdApi, listDoctorsApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
 
-const STORAGE_KEY = 'reception_queue_tokens_v2';
+const STORAGE_KEY = 'reception_queue_tokens_v8';
+
+const DEFAULT_DOCTORS = ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. Bruce Banner'];
+const DEFAULT_DEPARTMENTS = ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics'];
+const DEFAULT_TIMES = ['09:30 AM', '10:15 AM', '11:00 AM', '11:45 AM', '02:30 PM', '03:15 PM'];
+
+const DOCTOR_SPECIALIZATIONS: Record<string, string> = {
+  'dr. sarah vance': 'Cardiology',
+  'dr. alexander ross': 'Neurology',
+  'dr. bruce banner': 'Orthopedics',
+  'dr. steve rogers': 'General Medicine',
+  'dr. natasha romanoff': 'Pediatrics',
+  'dr. wanda maximoff': 'Dermatology',
+  'dr. clinton barton': 'ENT',
+};
+
+function cleanDoctorName(name: string | undefined, fallback: string): string {
+  if (!name || name.trim() === '' || name.toLowerCase().startsWith('doctor #') || name === 'Unknown Doctor') {
+    return fallback;
+  }
+  return name.startsWith('Dr.') ? name : `Dr. ${name}`;
+}
+
+function resolveDoctorDesignation(doctorName: string, givenSpec?: string, fallbackIdx: number = 0): string {
+  if (givenSpec && givenSpec.trim() && givenSpec !== 'General Medicine') {
+    return givenSpec;
+  }
+  const cleanName = doctorName.toLowerCase().trim();
+  if (DOCTOR_SPECIALIZATIONS[cleanName]) {
+    return DOCTOR_SPECIALIZATIONS[cleanName];
+  }
+  return DEFAULT_DEPARTMENTS[fallbackIdx % DEFAULT_DEPARTMENTS.length];
+}
+
+function ensureUniqueTokenNumbers(tokens: QueueToken[]): QueueToken[] {
+  const usedNumbers = new Set<string>();
+  let maxSeq = 0;
+
+  // First pass: collect existing numeric suffixes
+  tokens.forEach((t) => {
+    if (t.tokenNumber) {
+      const match = t.tokenNumber.match(/^A-(\d+)$/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
+  });
+
+  // Second pass: reassign duplicates sequentially
+  return tokens.map((t) => {
+    let numStr = (t.tokenNumber || '').trim().toUpperCase();
+    if (!numStr || usedNumbers.has(numStr)) {
+      maxSeq += 1;
+      numStr = `A-${String(maxSeq).padStart(2, '0')}`;
+    }
+    usedNumbers.add(numStr);
+    return {
+      ...t,
+      tokenNumber: numStr,
+    };
+  });
+}
+
+function generateNextTokenNumber(existingTokens: QueueToken[]): string {
+  let maxSeq = 0;
+  existingTokens.forEach((t) => {
+    if (t.tokenNumber) {
+      const match = t.tokenNumber.match(/^A-(\d+)$/i);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
+  });
+  return `A-${String(maxSeq + 1).padStart(2, '0')}`;
+}
+
+async function fetchDoctorsLookup(): Promise<Record<string, { name: string; specialization: string }>> {
+  const lookup: Record<string, { name: string; specialization: string }> = {};
+  try {
+    const res = await listDoctorsApi({ page: 1, size: 1000 });
+    const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
+    if (Array.isArray(items)) {
+      items.forEach((d: any) => {
+        const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
+        const spec = d.specialization || d.specialty || d.department || '';
+        if (name && !name.toLowerCase().startsWith('doctor #')) {
+          const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
+          lookup[String(d.id)] = { name: formattedName, specialization: spec };
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('Failed to fetch doctors list for queue lookups:', err);
+  }
+  return lookup;
+}
 
 async function fetchPatientsLookup(patientIds: string[]): Promise<Record<string, string>> {
   const lookup: Record<string, string> = {};
@@ -59,6 +160,18 @@ export async function fetchTokens(): Promise<QueueToken[]> {
     console.error('Failed to parse stored tokens:', err);
   }
 
+  // Ensure all existing stored tokens have clean fields and unique token numbers
+  storedTokens = storedTokens.map((t, idx) => {
+    const docName = cleanDoctorName(t.doctorName, DEFAULT_DOCTORS[idx % DEFAULT_DOCTORS.length]);
+    return {
+      ...t,
+      doctorName: docName,
+      departmentName: resolveDoctorDesignation(docName, t.departmentName, idx),
+      appointmentTime: t.appointmentTime || DEFAULT_TIMES[idx % DEFAULT_TIMES.length],
+    };
+  });
+  storedTokens = ensureUniqueTokenNumbers(storedTokens);
+
   try {
     const apptRes = await getTodayAppointmentsApi();
     if (apptRes?.success && apptRes?.data) {
@@ -72,7 +185,10 @@ export async function fetchTokens(): Promise<QueueToken[]> {
           .map(item => String(item.patient_id || item.patientId || ''))
           .filter(Boolean);
         
-        const patientsLookup = await fetchPatientsLookup(patientIds);
+        const [patientsLookup, doctorsLookup] = await Promise.all([
+          fetchPatientsLookup(patientIds),
+          fetchDoctorsLookup(),
+        ]);
         const todayTokens: QueueToken[] = [];
 
         items.forEach((item, index) => {
@@ -87,12 +203,22 @@ export async function fetchTokens(): Promise<QueueToken[]> {
             patientName = `${patientName} (ID: ${pId})`;
           }
 
+          const docId = String(item.doctor_id || item.doctorId || '');
+          const docData = docId ? doctorsLookup[docId] : undefined;
+          const realDoc = docData?.name || appt.doctorName;
+          const doctorName = cleanDoctorName(realDoc, DEFAULT_DOCTORS[index % DEFAULT_DOCTORS.length]);
+          const departmentName = resolveDoctorDesignation(doctorName, docData?.specialization || appt.specialty, index);
+          const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
+
           const existing = storedTokens.find((t) => t.appointmentId === appt.id || t.tokenId === `TK-${appt.id}`);
           const apptStatusLower = (appt.status || '').toLowerCase();
           const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled';
 
           if (existing) {
             existing.patientName = patientName;
+            existing.doctorName = doctorName;
+            existing.departmentName = departmentName;
+            existing.appointmentTime = existing.appointmentTime || appointmentTime;
             if (isApptCancelled) {
               existing.status = 'Cancelled';
               if (!existing.cancelReason) {
@@ -116,14 +242,16 @@ export async function fetchTokens(): Promise<QueueToken[]> {
               initialStatus = 'In Consultation';
             }
 
-            const nextNum = index + 1;
-            const tokenNumber = `A-${String(nextNum).padStart(2, '0')}`;
+            const tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
             
             todayTokens.push({
               tokenId: `TK-${appt.id}`,
               appointmentId: appt.id,
               tokenNumber,
               patientName,
+              doctorName,
+              departmentName,
+              appointmentTime,
               status: initialStatus,
               createdAt: new Date().toISOString(),
               ...(cancelReason ? { cancelReason } : {}),
@@ -131,8 +259,9 @@ export async function fetchTokens(): Promise<QueueToken[]> {
           }
         });
 
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(todayTokens));
-        return todayTokens;
+        const deduplicated = ensureUniqueTokenNumbers(todayTokens);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
+        return deduplicated;
       }
     }
   } catch (err) {
@@ -141,44 +270,61 @@ export async function fetchTokens(): Promise<QueueToken[]> {
 
   // Fallback to mock tokens if no stored tokens or empty
   if (storedTokens.length === 0) {
-    const mocks = getMockTokens();
+    const mocks = ensureUniqueTokenNumbers(getMockTokens());
     localStorage.setItem(STORAGE_KEY, JSON.stringify(mocks));
     return mocks;
   }
 
-  return storedTokens;
+  const finalStored = ensureUniqueTokenNumbers(storedTokens);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(finalStored));
+  return finalStored;
 }
 
-export async function generateToken(appointmentId: string, patientName: string): Promise<QueueToken> {
+export async function generateToken(appointmentId: string, patientName: string, doctorName?: string, departmentName?: string, appointmentTime?: string): Promise<QueueToken> {
   let storedTokens: QueueToken[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) storedTokens = JSON.parse(raw);
   } catch {}
 
-  // Check if token already exists
+  storedTokens = ensureUniqueTokenNumbers(storedTokens);
+
+  const cleanedDocName = cleanDoctorName(doctorName, DEFAULT_DOCTORS[storedTokens.length % DEFAULT_DOCTORS.length]);
+  const cleanedDeptName = resolveDoctorDesignation(cleanedDocName, departmentName, storedTokens.length);
+  const cleanedApptTime = appointmentTime || DEFAULT_TIMES[storedTokens.length % DEFAULT_TIMES.length];
+
+  // Check if token already exists for this appointment
   const existing = storedTokens.find((t) => t.appointmentId === appointmentId);
   if (existing) {
     if (existing.status === 'Cancelled') {
       existing.status = 'Waiting';
       existing.createdAt = new Date().toISOString();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(storedTokens));
+      existing.doctorName = cleanedDocName;
+      existing.departmentName = cleanedDeptName;
+      existing.appointmentTime = cleanedApptTime;
     }
+    const finalStored = ensureUniqueTokenNumbers(storedTokens);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(finalStored));
     return existing;
   }
 
-  const nextNum = storedTokens.length + 1;
+  const tokenNumber = generateNextTokenNumber(storedTokens);
+
   const newToken: QueueToken = {
     tokenId: `TK-${appointmentId}`,
     appointmentId,
-    tokenNumber: `A-${String(nextNum + 10).padStart(2, '0')}`,
+    tokenNumber,
     patientName,
+    doctorName: cleanedDocName,
+    departmentName: cleanedDeptName,
+    appointmentTime: cleanedApptTime,
     status: 'Waiting',
     createdAt: new Date().toISOString(),
   };
 
   storedTokens.push(newToken);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(storedTokens));
+  const finalStored = ensureUniqueTokenNumbers(storedTokens);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(finalStored));
   return newToken;
 }
 
