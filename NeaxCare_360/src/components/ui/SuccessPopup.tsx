@@ -1,6 +1,11 @@
 import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+<<<<<<< HEAD
 import { Check, X, Award, Sparkles, Trash2, Phone, User } from 'lucide-react';
+=======
+import { Check, Award, Sparkles, Trash2, Phone, User } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+>>>>>>> 80cff772355d07bdad473adec7474d2e398c4463
 
 export interface SuccessPopupProps {
   open: boolean;
@@ -123,6 +128,7 @@ export function SuccessPopup({
             className="relative w-full max-w-md bg-white border border-slate-100 dark:border-slate-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
+<<<<<<< HEAD
             {/* Top Right Close "X" Button */}
             <button
               type="button"
@@ -136,6 +142,8 @@ export function SuccessPopup({
               <X size={18} className="stroke-[2.5]" />
             </button>
 
+=======
+>>>>>>> 80cff772355d07bdad473adec7474d2e398c4463
             <div className="relative flex justify-center mb-6">
               <motion.div
                 initial={{ scale: 0 }}

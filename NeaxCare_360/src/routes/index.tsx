@@ -77,6 +77,21 @@ import {
   LabResultSharingPage,
   LabAnalyticsPage,
 } from '@/modules/lab/pages';
+import { PatientPortalGuard } from '@/modules/patient/routes/PatientPortalGuard';
+import { PatientAuthLayout } from '@/modules/patient/layouts/PatientAuthLayout';
+import { PatientPortalLayout } from '@/modules/patient/layouts/PatientPortalLayout';
+import {
+  PatientLoginPage,
+  PatientDashboardPage,
+  PatientProfilePage,
+  PatientAppointmentsPage,
+  PatientBookAppointmentPage,
+  PatientRecordsPage,
+  PatientLabReportsPage,
+  PatientPrescriptionsPage,
+  PatientNotificationsPage,
+  PatientSettingsPage,
+} from '@/modules/patient/pages';
 
 function RoleDashboard() {
   const { activeRole } = useApp();
@@ -104,6 +119,26 @@ export function AppRoutes() {
       <Route path="/login" element={<AuthLayout><LoginPage /></AuthLayout>} />
       <Route path="/register" element={<AuthLayout><RegisterPage /></AuthLayout>} />
       <Route path="/patients" element={<PatientAIAssistantPage />} />
+      <Route path="/patient/login" element={<PatientAuthLayout><PatientLoginPage /></PatientAuthLayout>} />
+      <Route
+        path="/patient"
+        element={
+          <PatientPortalGuard>
+            <PatientPortalLayout />
+          </PatientPortalGuard>
+        }
+      >
+        <Route index element={<Navigate to="dashboard" replace />} />
+        <Route path="dashboard" element={<PatientDashboardPage />} />
+        <Route path="profile" element={<PatientProfilePage />} />
+        <Route path="appointments" element={<PatientAppointmentsPage />} />
+        <Route path="book" element={<PatientBookAppointmentPage />} />
+        <Route path="records" element={<PatientRecordsPage />} />
+        <Route path="lab-reports" element={<PatientLabReportsPage />} />
+        <Route path="prescriptions" element={<PatientPrescriptionsPage />} />
+        <Route path="notifications" element={<PatientNotificationsPage />} />
+        <Route path="settings" element={<PatientSettingsPage />} />
+      </Route>
       <Route path="/" element={<RootRedirect />} />
       <Route
         path="/:role"

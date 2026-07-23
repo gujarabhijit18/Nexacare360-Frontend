@@ -1,0 +1,58 @@
+import type { LabReport } from '../types';
+
+export const initialLabReports: LabReport[] = [
+  {
+    id: 'LAB-001',
+    testName: 'Complete Blood Count (CBC)',
+    doctor: 'Dr. Priya Nair',
+    collectionDate: '2026-03-14',
+    reportDate: '2026-03-15',
+    status: 'Completed',
+    resultSummary: 'All parameters within normal range. Hemoglobin 14.2 g/dL.',
+  },
+  {
+    id: 'LAB-002',
+    testName: 'HbA1c (Glycated Hemoglobin)',
+    doctor: 'Dr. Rajesh Kumar',
+    collectionDate: '2026-03-10',
+    reportDate: null,
+    status: 'Pending',
+    resultSummary: 'Sample under processing at central lab',
+  },
+  {
+    id: 'LAB-003',
+    testName: 'Lipid Profile',
+    doctor: 'Dr. Ananya Mehta',
+    collectionDate: '2026-03-08',
+    reportDate: null,
+    status: 'Pending',
+    resultSummary: 'Expected report within 24-48 hours',
+  },
+  {
+    id: 'LAB-004',
+    testName: 'Thyroid Function Test (TFT)',
+    doctor: 'Dr. Rajesh Kumar',
+    collectionDate: '2026-02-20',
+    reportDate: '2026-02-22',
+    status: 'Completed',
+    resultSummary: 'TSH 2.1 mIU/L (Normal). T3, T4 within range.',
+  },
+  {
+    id: 'LAB-005',
+    testName: 'Fasting Blood Sugar',
+    doctor: 'Dr. Rajesh Kumar',
+    collectionDate: '2026-01-18',
+    reportDate: '2026-01-18',
+    status: 'Completed',
+    resultSummary: 'FBS 118 mg/dL - Slightly elevated, monitor closely.',
+  },
+  {
+    id: 'LAB-006',
+    testName: 'Liver Function Test (LFT)',
+    doctor: 'Dr. Karan Malhotra',
+    collectionDate: '2026-02-01',
+    reportDate: '2026-02-02',
+    status: 'Completed',
+    resultSummary: 'All liver enzymes normal. No hepatotoxicity detected.',
+  },
+];
