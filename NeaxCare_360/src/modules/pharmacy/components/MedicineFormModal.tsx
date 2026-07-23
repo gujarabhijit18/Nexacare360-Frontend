@@ -27,6 +27,7 @@ const emptyMedicine: Medicine = {
   supplier: '',
   status: 'In Stock',
   description: '',
+  isActive: true,
 };
 
 export function MedicineFormModal({ open, initialValue, onClose, onSave, saving = false }: MedicineFormModalProps) {
@@ -64,15 +65,20 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'barcode', 
       label: 'Barcode', 
       type: 'text',
-      pattern: '[0-9]{13}',
-      maxLength: 13,
-      minLength: 13,
-      title: 'Barcode must be exactly 13 digits',
-      placeholder: 'e.g. 8901234567890'
+      maxLength: 9,
+      minLength: 9,
+      title: 'Barcode / Batch Code must be exactly 9 characters (format: MED123456)',
+      placeholder: 'e.g. MED123456'
     },
     { key: 'category', label: 'Category', type: 'text' },
     { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
-    { key: 'batchNumber', label: 'Batch Number', type: 'text' },
+    { 
+      key: 'batchNumber', 
+      label: 'Batch Number', 
+      type: 'text',
+      maxLength: 9,
+      placeholder: 'e.g. MED123456'
+    },
     { 
       key: 'expiryDate', 
       label: 'Expiry Date', 
@@ -105,13 +111,20 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     { key: 'supplier', label: 'Supplier / Manufacturer', type: 'text' },
     { key: 'description', label: 'Description', type: 'text' },
+    { key: 'isActive', label: 'Medicine Status', type: 'toggle' },
   ];
 
   const getFieldWarning = (key: string, value: any): string | null => {
     if (key === 'barcode') {
-      const str = String(value ?? '');
-      if (str && str.length !== 13) {
-        return 'Barcode must be exactly 13 digits.';
+      const str = String(value ?? '').trim();
+      if (str && str.length !== 9) {
+        return 'Barcode must be exactly 9 characters (format: MED123456).';
+      }
+    }
+    if (key === 'batchNumber') {
+      const str = String(value ?? '').trim();
+      if (str && str.length !== 9) {
+        return 'Batch Number must be 9 characters (format: MED123456).';
       }
     }
     if (key === 'expiryDate') {
@@ -165,15 +178,20 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
             e.preventDefault();
             setLocalError(null);
 
-            const barcode = form.barcode ?? '';
+            const barcode = (form.barcode ?? '').trim();
+            const batchNumber = (form.batchNumber ?? '').trim();
             const expiryDate = form.expiryDate ?? '';
 
             // Validation checks
-            if (barcode.length !== 13 || !/^\d+$/.test(barcode)) {
-              setLocalError('Barcode must be exactly 13 digits.');
+            if (barcode && barcode.length !== 9) {
+              setLocalError('Barcode must be exactly 9 characters (format: MED123456).');
               return;
             }
-            if (expiryDate < todayStr) {
+            if (batchNumber && batchNumber.length !== 9) {
+              setLocalError('Batch Number must be exactly 9 characters (format: MED123456).');
+              return;
+            }
+            if (expiryDate && expiryDate < todayStr) {
               setLocalError('Expiry Date cannot be a back date. Please select a valid future date.');
               return;
             }
@@ -194,6 +212,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               await onSave({
                 ...form,
                 id: form.id || `MED-${Date.now()}`,
+                isActive: form.isActive !== false,
               });
             } catch (err) {
               setLocalError(getApiErrorMessage(err));
@@ -207,44 +226,73 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               <div key={field.key} className="flex flex-col gap-1">
                 <label className="text-[10px] font-bold uppercase text-slate-500">
                   {field.label}
-                  <input
-                    required
-                    type={field.type}
-                    value={String(form[field.key as keyof Medicine] ?? '')}
-                    onChange={(e) => {
-                      let val: any = e.target.value;
-                      if (field.key === 'barcode') {
-                        // Only allow digits, max 13 characters
-                        val = val.replace(/\D/g, '').slice(0, 13);
-                      } else if (field.type === 'number') {
-                        if (field.key === 'quantity' || field.key === 'reorderLevel') {
-                          val = e.target.value === '' ? '' : Number(e.target.value.split('.')[0]);
-                        } else {
-                          // Keep empty string so user can clear the input, otherwise convert to number
-                          val = e.target.value === '' ? '' : Number(e.target.value);
+                  {field.key === 'isActive' ? (
+                    <div className="mt-1 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setForm((prev) => ({ ...prev, isActive: true }))}
+                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                          form.isActive !== false
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-xs ring-2 ring-emerald-500/20'
+                            : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block" />
+                        Active
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setForm((prev) => ({ ...prev, isActive: false }))}
+                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                          form.isActive === false
+                            ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-xs ring-2 ring-rose-500/20'
+                            : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="h-2 w-2 rounded-full bg-rose-500 inline-block" />
+                        Inactive
+                      </button>
+                    </div>
+                  ) : (
+                    <input
+                      required
+                      type={field.type}
+                      value={String(form[field.key as keyof Medicine] ?? '')}
+                      onChange={(e) => {
+                        let val: any = e.target.value;
+                        if (field.key === 'barcode' || field.key === 'batchNumber') {
+                          val = val.toUpperCase().slice(0, 9);
+                        } else if (field.type === 'number') {
+                          if (field.key === 'quantity' || field.key === 'reorderLevel') {
+                            val = e.target.value === '' ? '' : Number(e.target.value.split('.')[0]);
+                          } else {
+                            // Keep empty string so user can clear the input, otherwise convert to number
+                            val = e.target.value === '' ? '' : Number(e.target.value);
+                          }
                         }
-                      }
-                      setForm((prev) => ({
-                        ...prev,
-                        [field.key]: val,
-                      }));
-                    }}
-                    onKeyDown={(e) => {
-                      if (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel')) {
-                        if (e.key === '.' || e.key === 'e' || e.key === 'E' || e.key === '-' || e.key === '+') {
-                          e.preventDefault();
+                        setForm((prev) => ({
+                          ...prev,
+                          [field.key]: val,
+                        }));
+                      }}
+                      onKeyDown={(e) => {
+                        if (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel')) {
+                          if (e.key === '.' || e.key === 'e' || e.key === 'E' || e.key === '-' || e.key === '+') {
+                            e.preventDefault();
+                          }
                         }
-                      }
-                    }}
-                    className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none transition-all ${
-                      warning
-                        ? 'border-rose-500 focus:border-rose-600'
-                        : 'border-slate-200 focus:border-indigo-500 shadow-xs'
-                    }`}
-                    {...(field.type === 'number' ? { min: field.min, step: field.step, placeholder: field.placeholder } : {})}
-                    {...(field.type === 'date' ? { min: field.min } : {})}
-                    {...(field.key === 'barcode' ? { pattern: field.pattern, maxLength: field.maxLength, minLength: field.minLength, title: field.title, placeholder: field.placeholder } : {})}
-                  />
+                      }}
+                      className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none transition-all ${
+                        warning
+                          ? 'border-rose-500 focus:border-rose-600'
+                          : 'border-slate-200 focus:border-indigo-500 shadow-xs'
+                      }`}
+                      {...(field.type === 'number' ? { min: field.min, step: field.step, placeholder: field.placeholder } : {})}
+                      {...(field.type === 'date' ? { min: field.min } : {})}
+                      {...(field.placeholder ? { placeholder: field.placeholder } : {})}
+                      {...(field.maxLength ? { maxLength: field.maxLength, minLength: field.minLength } : {})}
+                    />
+                  )}
                 </label>
                 {warning && (
                   <span className="text-[9px] text-rose-600 font-semibold lowercase first-letter:uppercase">

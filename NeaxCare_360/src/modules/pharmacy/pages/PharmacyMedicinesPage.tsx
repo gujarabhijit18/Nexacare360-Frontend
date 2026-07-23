@@ -66,6 +66,7 @@ interface PharmacyMedicinesPageProps {
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
@@ -136,16 +137,31 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
     }
   };
 
+  const categoryOptions = useMemo(() => {
+    const set = new Set<string>();
+    set.add('All');
+    medicines.forEach((m) => {
+      if (m.category && m.category.trim()) {
+        set.add(m.category.trim());
+      }
+    });
+    return Array.from(set);
+  }, [medicines]);
+
   const filtered = useMemo(
     () =>
       medicines.filter((m) => {
-        return (
+        const matchesSearch =
+          !search.trim() ||
           m.name.toLowerCase().includes(search.toLowerCase()) ||
           m.batchNumber.toLowerCase().includes(search.toLowerCase()) ||
-          m.supplier.toLowerCase().includes(search.toLowerCase())
-        );
+          m.supplier.toLowerCase().includes(search.toLowerCase());
+        const matchesCategory =
+          categoryFilter === 'All' ||
+          (m.category || '').toLowerCase() === categoryFilter.toLowerCase();
+        return matchesSearch && matchesCategory;
       }),
-    [medicines, search]
+    [medicines, search, categoryFilter]
   );
 
   return (
@@ -212,6 +228,17 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         searchValue={search}
         onSearchChange={setSearch}
         placeholder="Search medicine, batch, supplier..."
+        filterLabel="Category"
+        filterValue={categoryFilter}
+        filterOptions={categoryOptions}
+        onFilterChange={(val) => {
+          setCategoryFilter(val);
+          if (val !== 'All') {
+            loadAllData({ category: val });
+          } else {
+            loadAllData();
+          }
+        }}
       />
 
       <DataTable
@@ -245,23 +272,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                   title="View Details"
                   size={13}
                 />
-                <button
-                  type="button"
-                  disabled={togglingId === row.id}
-                  onClick={() => handleToggleMedicineActive(row)}
-                  className={`p-1.5 rounded-lg border cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 transition-all ${
-                    row.isActive !== false
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                      : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                  }`}
-                  title={row.isActive !== false ? 'Deactivate Medicine' : 'Activate Medicine'}
-                >
-                  {togglingId === row.id ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Power size={13} />
-                  )}
-                </button>
                 <button
                   type="button"
                   onClick={() => {

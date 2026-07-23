@@ -43,33 +43,33 @@ export function DataTable<T>({
     return rows.slice(startIdx, startIdx + pageSize);
   }, [rows, clampedPage, pageSize]);
 
-  const cellPy = dense ? 'py-1.5' : 'py-2';
+  const cellPy = dense ? 'py-3' : 'py-3.5';
 
   return (
-    <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 overflow-hidden">
+    <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-300">
-          <thead className="sticky top-0 bg-[#0b0f19] z-10">
-            <tr className="border-b border-white/5 text-[10px] uppercase text-slate-500 font-bold">
+        <table className="w-full text-left text-xs text-slate-800">
+          <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 z-10">
+            <tr className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
               {columns.map((column) => (
-                <th key={column.key} className={`${cellPy} px-3 ${column.className ?? ''}`}>
+                <th key={column.key} className={`${cellPy} px-4 ${column.className ?? ''}`}>
                   {column.header}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/5">
+          <tbody className="divide-y divide-slate-100 bg-white font-medium">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-6 text-center text-slate-500 italic">
+                <td colSpan={columns.length} className="py-8 text-center text-slate-500 italic">
                   {emptyText}
                 </td>
               </tr>
             ) : (
               pagedRows.map((row, index) => (
-                <tr key={index} className="hover:bg-white/[0.02] transition-colors">
+                <tr key={index} className="hover:bg-slate-50/80 transition-colors">
                   {columns.map((column) => (
-                    <td key={column.key} className={`${cellPy} px-3 ${column.className ?? ''}`}>
+                    <td key={column.key} className={`${cellPy} px-4 ${column.className ?? ''}`}>
                       {column.render(row)}
                     </td>
                   ))}
@@ -85,7 +85,7 @@ export function DataTable<T>({
         totalItems={rows.length}
         pageSize={pageSize}
         onPageChange={setPage}
-        className="bg-transparent border-white/5"
+        className="bg-slate-50/50 border-t border-slate-200 text-slate-600"
       />
     </div>
   );

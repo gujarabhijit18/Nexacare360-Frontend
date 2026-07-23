@@ -1,15 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Users, Clock, Calendar, CheckCircle,
-  UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity
+  UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
+  ChevronLeft, ChevronRight, Search, Loader2
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { listDoctorsApi } from '@/api/api';
+import { listDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi } from '@/api/api';
 import type { Doctor } from '@/api/api';
-import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
 
 // Queue item interface
 interface QueueItem {
@@ -39,10 +40,40 @@ interface Bill {
 const QUEUE_STORAGE_KEY = 'nexacare_local_queue';
 const BILLS_STORAGE_KEY = 'nexacare_local_bills';
 
+const dateMatches = (apptDate?: string, targetDate?: string) => {
+  if (!apptDate || !targetDate) return false;
+  const cleanAppt = apptDate.trim().slice(0, 10);
+  const cleanTarget = targetDate.trim().slice(0, 10);
+  return cleanAppt === cleanTarget;
+};
+
 export function ReceptionDashboard() {
   const { appointments, patients } = useApp();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
+
+  // Date selection state (default to today: YYYY-MM-DD)
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const [apptSearch, setApptSearch] = useState<string>('');
+  const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
+  const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
+
+  // API Reception Stats state
+  const [apiStats, setApiStats] = useState<{
+    total_registered_patients?: number;
+    today_scheduled_appointments?: number;
+    checked_in_patients?: number;
+    waiting_patients?: number;
+    completed_visits?: number;
+    cancelled_appointments?: number;
+    available_doctors?: number;
+    walk_in_patients?: number;
+    pending_billing?: number;
+    rescheduled_appointments?: number;
+    total_patient_footfall?: number;
+  } | null>(null);
+  const [fetchingStats, setFetchingStats] = useState<boolean>(false);
 
   useEffect(() => {
     async function loadDoctors() {
@@ -59,6 +90,57 @@ export function ReceptionDashboard() {
     }
     loadDoctors();
   }, []);
+
+  // Fetch appointments from calendar API specifically when selectedDate changes
+  useEffect(() => {
+    let active = true;
+    async function fetchForDate() {
+      setFetchingDateAppts(true);
+      try {
+        const res = await getCalendarAppointmentsApi({
+          start_date: selectedDate,
+          end_date: selectedDate,
+        });
+        if (res?.success && Array.isArray(res.data) && active) {
+          const mapped = res.data.map((item: any) => mapApiAppointmentToFrontend(item));
+          setDateApiAppointments(mapped);
+        }
+      } catch (err) {
+        // Fallback to local context/demo data
+      } finally {
+        if (active) setFetchingDateAppts(false);
+      }
+    }
+    fetchForDate();
+    return () => {
+      active = false;
+    };
+  }, [selectedDate]);
+
+  // Fetch Reception Dashboard Stats from GET /api/v1/dashboard/reception?date={selectedDate}
+  useEffect(() => {
+    let active = true;
+    async function fetchReceptionStats() {
+      setFetchingStats(true);
+      try {
+        const res = await getReceptionDashboardStatsApi({ date: selectedDate });
+        if (active && res) {
+          const dataObj = res.data ?? res;
+          if (dataObj && typeof dataObj === 'object') {
+            setApiStats(dataObj);
+          }
+        }
+      } catch (err) {
+        console.warn("Failed to fetch reception dashboard stats from API:", err);
+      } finally {
+        if (active) setFetchingStats(false);
+      }
+    }
+    fetchReceptionStats();
+    return () => {
+      active = false;
+    };
+  }, [selectedDate]);
 
   // Queue state
   const [queue] = useState<QueueItem[]>(() => {
@@ -98,20 +180,93 @@ export function ReceptionDashboard() {
     }
   };
 
-  // Statistics counters
-  const todayDateStr = new Date().toISOString().split('T')[0];
+  // Date handlers
+  const handlePrevDay = () => {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    dateObj.setDate(dateObj.getDate() - 1);
+    const yyyy = dateObj.getFullYear();
+    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const dd = String(dateObj.getDate()).padStart(2, '0');
+    setSelectedDate(`${yyyy}-${mm}-${dd}`);
+  };
 
-  const totalRegisteredPatients = patients.length;
-  const todayScheduledAppts = appointments.filter(a => a.date === todayDateStr).length;
-  const checkedInToday = queue.length;
-  const waitingCount = queue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length;
-  const completedTodayCount = queue.filter(q => q.status === 'Completed').length;
-  const cancelledToday = appointments.filter(a => a.date === todayDateStr && a.status === 'Cancelled').length;
-  const availableDocs = doctors.filter(d => d.availability_status === 'available').length;
-  const walkinToday = appointments.filter(a => a.date === todayDateStr && a.notes?.toLowerCase().includes('walk-in')).length;
-  const pendingBillingCount = bills.filter(b => b.payment_status === 'Pending').length;
-  const rescheduledToday = appointments.filter(a => a.date === todayDateStr && a.notes?.toLowerCase().includes('rescheduled')).length;
-  const totalPatientFootfall = queue.length;
+  const handleNextDay = () => {
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    dateObj.setDate(dateObj.getDate() + 1);
+    const yyyy = dateObj.getFullYear();
+    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const dd = String(dateObj.getDate()).padStart(2, '0');
+    setSelectedDate(`${yyyy}-${mm}-${dd}`);
+  };
+
+  const handleToday = () => {
+    setSelectedDate(todayStr);
+  };
+
+  const isTodaySelected = selectedDate === todayStr;
+
+  const formattedDateLabel = useMemo(() => {
+    if (!selectedDate) return '';
+    const [y, m, d] = selectedDate.split('-').map(Number);
+    const dateObj = new Date(y, m - 1, d);
+    const dateStr = dateObj.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+    return isTodaySelected ? `${dateStr} (Today)` : dateStr;
+  }, [selectedDate, isTodaySelected]);
+
+  // Combine context appointments and date-specific API appointments
+  const combinedAppointments = useMemo(() => {
+    const map = new Map<string, Appointment>();
+    appointments.forEach((a) => map.set(a.id, a));
+    dateApiAppointments.forEach((a) => map.set(a.id, a));
+    return Array.from(map.values());
+  }, [appointments, dateApiAppointments]);
+
+  // Filter appointments for the selected date
+  const dateAppointments = useMemo(
+    () => combinedAppointments.filter((a) => dateMatches(a.date, selectedDate)),
+    [combinedAppointments, selectedDate]
+  );
+
+  const filteredDateAppointments = useMemo(() => {
+    const q = apptSearch.trim().toLowerCase();
+    if (!q) return dateAppointments;
+    return dateAppointments.filter((a) => {
+      const pName = (a.patientName || '').toLowerCase();
+      const dName = (a.doctorName || '').toLowerCase();
+      const type = (a.type || '').toLowerCase();
+      const room = (a.room || '').toLowerCase();
+      const status = (a.status || '').toLowerCase();
+      const time = (a.time || '').toLowerCase();
+      return (
+        pName.includes(q) ||
+        dName.includes(q) ||
+        type.includes(q) ||
+        room.includes(q) ||
+        status.includes(q) ||
+        time.includes(q)
+      );
+    });
+  }, [dateAppointments, apptSearch]);
+
+  // Statistics counters for selected date (prefers API stats when available)
+  const totalRegisteredPatients = apiStats?.total_registered_patients ?? patients.length;
+  const dateScheduledAppts = apiStats?.today_scheduled_appointments ?? dateAppointments.length;
+  const checkedInCount = apiStats?.checked_in_patients ?? (isTodaySelected ? queue.length : dateAppointments.filter(a => a.status === 'In-Progress' || a.status === 'Completed').length);
+  const waitingCount = apiStats?.waiting_patients ?? (isTodaySelected ? queue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
+  const completedCount = apiStats?.completed_visits ?? dateAppointments.filter(a => a.status === 'Completed').length;
+  const cancelledCount = apiStats?.cancelled_appointments ?? dateAppointments.filter(a => a.status === 'Cancelled').length;
+  const availableDocs = apiStats?.available_doctors ?? doctors.filter(d => d.availability_status === 'available').length;
+  const walkinCount = apiStats?.walk_in_patients ?? dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
+  const pendingBillingCount = apiStats?.pending_billing ?? bills.filter(b => b.payment_status === 'Pending').length;
+  const rescheduledCount = apiStats?.rescheduled_appointments ?? dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
+  const totalPatientFootfall = apiStats?.total_patient_footfall ?? dateAppointments.length;
 
   return (
     <div className="space-y-6 text-left relative">
@@ -120,7 +275,50 @@ export function ReceptionDashboard() {
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">Reception Workspace</h1>
           <p className="text-xs text-slate-400 mt-1">Manage outpatient check-ins, doctors assignment, real-time calling queue, and billing summaries.</p>
         </div>
-        <div className="flex gap-2">
+        
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          {/* Date Selector Control Bar */}
+          <div className="flex items-center gap-2 bg-white/5 border border-white/10 p-1.5 rounded-xl">
+            <button
+              type="button"
+              onClick={handlePrevDay}
+              title="Previous Day"
+              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer transition-all"
+            >
+              <ChevronLeft size={14} />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleToday}
+              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                isTodaySelected
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'border border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+              }`}
+            >
+              Today
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNextDay}
+              title="Next Day"
+              className="p-1.5 rounded-lg border border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer transition-all"
+            >
+              <ChevronRight size={14} />
+            </button>
+
+            <div className="relative flex items-center">
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="px-2.5 py-1 rounded-lg border border-white/10 bg-black/40 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              />
+            </div>
+          </div>
+
           <Button variant="secondary" onClick={handleResetQueue} className="flex items-center gap-2 text-xs font-bold">
             <RefreshCw size={12} />
             Reset Board
@@ -128,23 +326,132 @@ export function ReceptionDashboard() {
         </div>
       </div>
 
+      {/* Date Indicator Banner */}
+      <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300">
+        <div className="flex items-center gap-2">
+          <Calendar size={14} className="text-indigo-400" />
+          <span>Viewing data for date: <strong className="text-white font-mono">{formattedDateLabel}</strong></span>
+          {fetchingDateAppts && <Loader2 size={12} className="animate-spin text-indigo-400 ml-1" />}
+        </div>
+        {!isTodaySelected && (
+          <button
+            type="button"
+            onClick={handleToday}
+            className="text-[11px] font-bold text-indigo-400 hover:text-indigo-200 underline cursor-pointer"
+          >
+            Reset to Today
+          </button>
+        )}
+      </div>
+
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="Total registered" icon={Users} color="blue" />
-        <KpiCard title="Today's Appointments" value={`${todayScheduledAppts}`} change="Scheduled today" icon={Calendar} color="cyan" />
-        <KpiCard title="Checked-in Patients" value={`${checkedInToday}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
+        <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
+        <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
         <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
-        <KpiCard title="Completed Visits" value={`${completedTodayCount}`} change="Completed today" icon={CheckCircle} color="emerald" />
-        <KpiCard title="Cancelled Appointments" value={`${cancelledToday}`} change="Cancelled today" icon={Ban} color="rose" />
+        <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
+        <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available right now" icon={Stethoscope} color="cyan" />
-        <KpiCard title="Walk-in Patients" value={`${walkinToday}`} change="Walk-ins registered today" icon={UserPlus} color="purple" />
-        <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices today" icon={Receipt} color="rose" />
-        <KpiCard title="Rescheduled Appointments" value={`${rescheduledToday}`} change="Rescheduled today" icon={RefreshCw} color="cyan" />
-        <KpiCard title="Total Patient Footfall" value={`${totalPatientFootfall}`} change="Total visited today" icon={Activity} color="blue" />
+        <KpiCard title="Walk-in Patients" value={`${walkinCount}`} change={`Walk-ins on ${selectedDate}`} icon={UserPlus} color="purple" />
+        <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
+        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
+        <KpiCard title="Total Patient Footfall" value={`${totalPatientFootfall}`} change={`Footfall on ${selectedDate}`} icon={Activity} color="blue" />
       </div>
 
       {/* Main Workspace Panels */}
       <div className="space-y-6">
+        {/* Appointments Overview for Selected Date */}
+        <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
+          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">
+                  Appointments Overview
+                </h4>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  {dateAppointments.length} Scheduled
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                Appointments and consultations scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.
+              </p>
+            </div>
+            <div className="relative w-full md:w-64">
+              <Search size={12} className="absolute left-3 top-2.5 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Filter by patient, doctor, type..."
+                value={apptSearch}
+                onChange={(e) => setApptSearch(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-700">
+              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold">
+                <tr>
+                  <th className="py-2.5 px-4">Time</th>
+                  <th className="py-2.5 px-4">Patient Name</th>
+                  <th className="py-2.5 px-4">Physician Assigned</th>
+                  <th className="py-2.5 px-4">Category</th>
+                  <th className="py-2.5 px-4">Room</th>
+                  <th className="py-2.5 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {fetchingDateAppts ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                      <div className="flex items-center justify-center gap-2">
+                        <Loader2 size={16} className="animate-spin text-indigo-500" />
+                        <span>Loading appointments for {formattedDateLabel}...</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : filteredDateAppointments.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                      No appointments found for {formattedDateLabel}.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredDateAppointments.map((appt) => (
+                    <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="py-2.5 px-4 font-mono font-bold text-slate-800">{appt.time}</td>
+                      <td className="py-2.5 px-4 font-medium text-slate-900">{appt.patientName}</td>
+                      <td className="py-2.5 px-4 text-slate-600">{appt.doctorName}</td>
+                      <td className="py-2.5 px-4">
+                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
+                          {appt.type}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-slate-600">{appt.room || '—'}</td>
+                      <td className="py-2.5 px-4">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                            appt.status === 'Completed'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              : appt.status === 'In-Progress'
+                              ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                              : appt.status === 'Cancelled'
+                              ? 'bg-rose-50 border-rose-200 text-rose-700'
+                              : 'bg-amber-50 border-amber-200 text-amber-700'
+                          }`}
+                        >
+                          {appt.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </GlassCard>
+
         {/* Doctor Availability Status Card */}
         <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex justify-between items-center">
@@ -171,17 +478,14 @@ export function ReceptionDashboard() {
                 const status = doc.availability_status;
 
                 return (
-                  <ResponsiveLayout
-                    className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200"
-                    fullWidth
-                    padding="none"
-                  >
+                  <div key={doc.id} className="flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200">
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 rounded-lg bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-xs">
                         {initials}
                       </div>
                       <div>
                         <h5 className="font-bold text-xs text-slate-900">{displayName}</h5>
+                        <p className="text-[10px] text-slate-500">{doc.specialization || 'General Medicine'}</p>
                       </div>
                     </div>
                     <div className="text-right">
@@ -195,7 +499,7 @@ export function ReceptionDashboard() {
                         {status === 'available' ? 'Available' : status === 'on_leave' ? 'On Leave' : 'Unavailable'}
                       </span>
                     </div>
-                  </ResponsiveLayout>
+                  </div>
                 );
               })
             )}

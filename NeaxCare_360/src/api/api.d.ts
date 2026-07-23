@@ -620,6 +620,7 @@ export declare const createAppointmentApi: (payload: {
 export declare const listAppointmentsApi: (params?: {
   patient_id?: number | string;
   doctor_id?: number | string;
+  search?: string;
   page?: number;
   size?: number;
 }) => Promise<{
@@ -848,9 +849,35 @@ export interface PharmacyInvoiceItem {
 
 export interface PharmacyInvoice {
   id: number;
+  invoice_number?: string;
+  invoiceNumber?: string;
   patient_id: number;
+  patient_name?: string;
   prescription_id?: number;
+  subtotal?: number;
+  subTotal?: number;
+  total_amount?: number;
+  totalAmount?: number;
+  paid_amount?: number;
+  paidAmount?: number;
+  payment_status?: string;
+  paymentStatus?: string;
+  payment_method?: string;
+  payment_mode?: string;
+  paymentMethod?: string;
   discount_amount?: number;
+  discountAmount?: number;
+  discount?: number;
+  discount_percentage?: number;
+  discountPercent?: number;
+  tax_percentage?: number;
+  taxPercent?: number;
+  tax_percent?: number;
+  tax_amount?: number;
+  taxAmount?: number;
+  gst_amount?: number;
+  gstAmount?: number;
+  status?: string;
   items: PharmacyInvoiceItem[];
   created_at?: string;
 }
@@ -980,15 +1007,17 @@ export declare const downloadPharmacyInvoiceApi: (
   id: number | string
 ) => Promise<Blob>;
 
-export declare const getLowStockAlertsApi: () => Promise<ApiResponse<PharmacyMedicine[]>>;
+export declare const getLowStockAlertsApi: () => Promise<ApiResponse<any>>;
 
 export declare const getExpiryAlertsApi: (params?: {
   days?: number | string;
-}) => Promise<ApiResponse<PharmacyMedicine[]>>;
+}) => Promise<ApiResponse<any>>;
 
 export declare const getSalesReportsApi: (params?: {
   period?: string;
 }) => Promise<ApiResponse<any>>;
+
+export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;
@@ -2082,6 +2111,10 @@ export declare const deleteNurseMedicationLogApi: (
 ) => Promise<ApiResponse<any>>;
 
 export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any[]>>;
+
+export declare const getReceptionDashboardStatsApi: (
+  params?: { date?: string }
+) => Promise<any>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

@@ -1,6 +1,6 @@
+import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, X, Award, Sparkles, Trash2, Phone, User } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 
 export interface SuccessPopupProps {
   open: boolean;
@@ -51,6 +51,16 @@ export function SuccessPopup({
   patientInfo,
   onClose,
 }: SuccessPopupProps) {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && open) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   const isCreate = type === 'create';
   const isDelete = type === 'delete';
   const isPatient = entityType === 'patient';
@@ -78,7 +88,7 @@ export function SuccessPopup({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md"
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md cursor-pointer"
           onClick={onClose}
         >
           <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -110,14 +120,20 @@ export function SuccessPopup({
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.9, y: 20, opacity: 0 }}
             transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-            className="relative w-full max-w-md bg-white border border-slate-100 dark:border-slate-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center"
+            className="relative w-full max-w-md bg-white border border-slate-100 dark:border-slate-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center cursor-default"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Top Right Close "X" Button */}
             <button
-              onClick={onClose}
-              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+              className="absolute top-4 right-4 z-30 p-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 transition-all cursor-pointer shadow-xs active:scale-95"
+              aria-label="Close modal"
             >
-              <X size={18} />
+              <X size={18} className="stroke-[2.5]" />
             </button>
 
             <div className="relative flex justify-center mb-6">
@@ -217,14 +233,18 @@ export function SuccessPopup({
               </motion.div>
             )}
 
+            {/* Bottom Primary Action Button */}
             <div className="mt-8 flex justify-center">
-              <Button
+              <button
                 type="button"
-                onClick={onClose}
-                className={`w-full bg-gradient-to-r ${theme.buttonGradient} text-white font-bold text-sm py-2.5 rounded-xl shadow-md hover:shadow-lg transition-all`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose();
+                }}
+                className={`w-full bg-gradient-to-r ${theme.buttonGradient} text-white font-bold text-sm py-3 px-6 rounded-2xl shadow-md hover:shadow-lg transition-all cursor-pointer pointer-events-auto active:scale-98`}
               >
                 Awesome, Continue
-              </Button>
+              </button>
             </div>
           </motion.div>
         </motion.div>

@@ -1,12 +1,16 @@
-export type TokenStatus = 'Waiting' | 'Called' | 'In Consultation' | 'Completed' | 'Cancelled';
+export type TokenStatus = 'Waiting' | 'Called' | 'Checked In' | 'In Consultation' | 'Completed' | 'Cancelled' | 'No Show';
 
 export interface QueueToken {
   tokenId: string;
   appointmentId: string;
   tokenNumber: string;
   patientName: string;
+  doctorName?: string;
+  departmentName?: string;
+  appointmentTime?: string;
   status: TokenStatus;
   createdAt: string;
+  cancelReason?: string;
 }
 
 export type VisitStatus =
@@ -16,7 +20,8 @@ export type VisitStatus =
   | 'Assigned'
   | 'In Consultation'
   | 'Completed'
-  | 'Checked Out';
+  | 'Checked Out'
+  | 'Cancelled';
 
 export interface VisitAppointment {
   appointmentId: string;
@@ -48,7 +53,17 @@ export interface ReceptionBill {
   discount?: number;
 }
 
+export interface ReceptionBillItem {
+  id?: string;
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  itemType?: string;
+}
+
 export interface BillSummaryDetail extends ReceptionBill {
+  itemsList?: ReceptionBillItem[];
   additionalCharges?: { description: string; amount: number }[];
   notes?: string;
 }
@@ -57,4 +72,5 @@ export interface DoctorOption {
   id: string;
   name: string;
   specialization?: string;
+  consultation_fee?: number;
 }

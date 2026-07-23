@@ -47,8 +47,56 @@ export function ReceptionBillingPage() {
   const [genPatientId, setGenPatientId] = useState('');
   const [genAppointmentId, setGenAppointmentId] = useState('');
   const [genFee, setGenFee] = useState('500');
-  const [genTax, setGenTax] = useState('18');
+  const [genTax, setGenTax] = useState('');
   const [genDiscount, setGenDiscount] = useState('0');
+
+  const handleTaxChange = (val: string) => {
+    const clean = val.replace(/[^0-9.]/g, '');
+    const parts = clean.split('.');
+    if (parts.length > 2) return;
+    setGenTax(clean);
+  };
+
+  const handleDiscountChange = (val: string) => {
+    const clean = val.replace(/[^0-9.]/g, '');
+    const parts = clean.split('.');
+    if (parts.length > 2) return;
+    setGenDiscount(clean);
+  };
+
+  const blockInvalidNumberKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (['-', 'e', 'E', '+'].includes(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleAppointmentChange = (apptId: string) => {
+    setGenAppointmentId(apptId);
+    if (!apptId) return;
+
+    const appt = patientAppointments.find((a) => a.id === apptId) || appointments.find((a) => a.id === apptId);
+    if (appt) {
+      let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
+
+      const doc = doctors.find((d) => String(d.id) === String(appt.doctorId)) ||
+                  doctors.find((d) => {
+                    const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+                    const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+                    return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
+                  });
+
+      if (doc) {
+        const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee;
+        if (docFee != null && !isNaN(Number(docFee)) && Number(docFee) > 0) {
+          fee = docFee;
+        }
+      }
+
+      if (fee != null && !isNaN(Number(fee)) && Number(fee) > 0) {
+        setGenFee(String(fee));
+      }
+    }
+  };
 
   const handlePatientChange = (patientId: string) => {
     setSelectedPatientId(patientId);
@@ -56,6 +104,7 @@ export function ReceptionBillingPage() {
       setGenPatientName('');
       setGenPatientId('');
       setGenAppointmentId('');
+      setGenFee('500');
       return;
     }
     const patient = patients.find((p) => p.id === patientId);
@@ -63,6 +112,17 @@ export function ReceptionBillingPage() {
       setGenPatientName(patient.name);
       setGenPatientId(patient.id);
       setGenAppointmentId('');
+
+      const selNum = Number(String(patientId).replace(/\D/g, ''));
+      const matchedAppts = appointments.filter((a) => {
+        const aNum = Number(String(a.patientId).replace(/\D/g, ''));
+        if (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) return true;
+        return String(a.patientId) === String(patientId) || a.patientName.toLowerCase() === patient.name.toLowerCase();
+      });
+
+      if (matchedAppts.length === 1) {
+        handleAppointmentChange(matchedAppts[0].id);
+      }
     }
   };
 
@@ -216,7 +276,7 @@ export function ReceptionBillingPage() {
         setGenPatientId('');
         setGenAppointmentId('');
         setGenFee('500');
-        setGenTax('18');
+        setGenTax('');
         setGenDiscount('0');
         await loadBills();
       }
@@ -313,9 +373,9 @@ export function ReceptionBillingPage() {
             <button
               type="button"
               onClick={() => setGenerateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3 py-2 text-xs font-semibold text-indigo-300"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <FileText size={14} />
+              <FileText size={14} className="text-white" />
               Generate Bill Summary
             </button>
           </div>
@@ -377,20 +437,20 @@ export function ReceptionBillingPage() {
 
       {generateOpen && (
         <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setGenerateOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">Generate Bill Summary</h3>
-            <div className="space-y-3 text-xs text-slate-300">
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={() => setGenerateOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Generate Bill Summary</h3>
+            <div className="space-y-3 text-xs text-slate-700">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient *</label>
                 <select
                   value={selectedPatientId}
                   onChange={(e) => handlePatientChange(e.target.value)}
-                  className="w-full bg-[#0b0f19] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
                 >
-                  <option className="bg-[#0b0f19]" value="">Select a patient...</option>
+                  <option value="">Select a patient...</option>
                   {patients.map((p) => (
-                    <option key={p.id} className="bg-[#0b0f19]" value={p.id}>
+                    <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
@@ -400,11 +460,11 @@ export function ReceptionBillingPage() {
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment</label>
                 <select
                   value={genAppointmentId}
-                  onChange={(e) => setGenAppointmentId(e.target.value)}
+                  onChange={(e) => handleAppointmentChange(e.target.value)}
                   disabled={!selectedPatientId}
-                  className="w-full bg-[#0b0f19] border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <option className="bg-[#0b0f19]" value="">No Appointment / Walk-in</option>
+                  <option value="">Select an appointment...</option>
                   {patientAppointments.map((a) => {
                     let docName = a.doctorName || '';
                     if (!docName || docName.includes('#') || docName.toLowerCase().includes('unknown') || docName.toLowerCase().includes('undefined') || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
@@ -416,7 +476,7 @@ export function ReceptionBillingPage() {
                       }
                     }
                     return (
-                      <option key={a.id} className="bg-[#0b0f19]" value={a.id}>
+                      <option key={a.id} value={a.id}>
                         {a.date} at {a.time} ({a.type} - {docName})
                       </option>
                     );
@@ -429,37 +489,43 @@ export function ReceptionBillingPage() {
                   type="number"
                   min={1}
                   value={genFee}
-                  onChange={(e) => setGenFee(e.target.value)}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  readOnly
+                  disabled
+                  className="w-full bg-slate-100/90 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 cursor-not-allowed select-none shadow-2xs"
                 />
+                <p className="text-[10px] text-slate-400 mt-1 font-medium">Auto-set from assigned doctor's fixed consultation fee (read-only).</p>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">GST Rate (%)</label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0"
                     value={genTax}
-                    onChange={(e) => setGenTax(e.target.value)}
-                    className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    onKeyDown={blockInvalidNumberKeys}
+                    onChange={(e) => handleTaxChange(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
                 <div>
                   <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Discount (Rs.)</label>
                   <input
-                    type="number"
-                    min={0}
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0"
                     value={genDiscount}
-                    onChange={(e) => setGenDiscount(e.target.value)}
-                    className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                    onKeyDown={blockInvalidNumberKeys}
+                    onChange={(e) => handleDiscountChange(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
                 </div>
               </div>
-              <div className="flex gap-2 pt-2">
+              <div className="flex gap-3 pt-3">
                 <button
                   type="button"
                   onClick={() => setGenerateOpen(false)}
-                  className="flex-1 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
+                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
                 >
                   Cancel
                 </button>
@@ -467,9 +533,15 @@ export function ReceptionBillingPage() {
                   type="button"
                   disabled={actionLoading}
                   onClick={handleGenerate}
-                  className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                  className="flex-1 rounded-xl bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-500 hover:to-indigo-700 text-white font-bold text-xs py-2.5 px-4 shadow-[0_4px_14px_0_rgba(99,102,241,0.39)] hover:shadow-[0_6px_20px_rgba(99,102,241,0.55)] border border-indigo-500/30 active:scale-95 transition-all duration-150 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {actionLoading ? 'Generating...' : 'Generate'}
+                  {actionLoading ? (
+                    <span className="flex items-center justify-center gap-1.5">
+                      <Loader2 size={13} className="animate-spin text-white" /> Generating...
+                    </span>
+                  ) : (
+                    'Generate'
+                  )}
                 </button>
               </div>
             </div>

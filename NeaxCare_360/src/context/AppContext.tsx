@@ -496,6 +496,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateAppointmentStatus = (id: string, status: Appointment['status']) => {
     setAppointments(prev => prev.map(a => a.id === id ? { ...a, status } : a));
+    if (status === 'Cancelled') {
+      try {
+        const rawTokens = localStorage.getItem('reception_queue_tokens_v2');
+        if (rawTokens) {
+          const tokens: any[] = JSON.parse(rawTokens);
+          const updated = tokens.map((t: any) =>
+            t.appointmentId === id || t.tokenId === `TK-${id}` || String(t.appointmentId) === String(id)
+              ? { ...t, status: 'Cancelled' }
+              : t
+          );
+          localStorage.setItem('reception_queue_tokens_v2', JSON.stringify(updated));
+        }
+      } catch (e) {
+        console.warn('Failed to sync queue token status on cancellation:', e);
+      }
+    }
   };
 
   const rescheduleAppointment = (id: string, date: string, time: string) => {

@@ -3,19 +3,22 @@ import { AppProvider } from './context/AppContext';
 import { PharmacyProvider } from './modules/pharmacy/context/PharmacyContext';
 import { LabProvider } from './modules/lab/context/LabContext';
 import { AIProvider } from './context/AIContext';
+import { PatientPortalProvider } from './modules/patient/context/PatientPortalContext';
 import { AppRoutes } from './routes';
 
 function App() {
   return (
     <AppProvider>
       <BrowserRouter>
-        <PharmacyProvider>
-          <LabProvider>
-            <AIProvider>
-              <AppRoutes />
-            </AIProvider>
-          </LabProvider>
-        </PharmacyProvider>
+        <PatientPortalProvider>
+          <PharmacyProvider>
+            <LabProvider>
+              <AIProvider>
+                <AppRoutes />
+              </AIProvider>
+            </LabProvider>
+          </PharmacyProvider>
+        </PatientPortalProvider>
       </BrowserRouter>
     </AppProvider>
   );

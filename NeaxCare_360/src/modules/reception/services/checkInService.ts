@@ -25,9 +25,9 @@ function deriveVisitStatusFromAppointment(
   if (fromNotes) return fromNotes;
 
   const s = apiStatus.toLowerCase();
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
   if (s === 'completed') return 'Completed';
   if (s === 'in-progress' || s === 'in_progress') return 'In Consultation';
-  if (s === 'cancelled') return 'Scheduled';
   if (doctorId) return 'Assigned';
   return 'Scheduled';
 }
@@ -91,6 +91,11 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
         const visits = unwrapAppointmentList(res.data);
         if (visits.length > 0) return visits;
       }
+      const listRes = await listAppointmentsApi({ page: 1, size: 1000 });
+      if (listRes?.success && listRes?.data) {
+        const visits = unwrapAppointmentList(listRes.data);
+        if (visits.length > 0) return visits;
+      }
       return getMockVisits();
     },
     () => getMockVisits()
@@ -98,15 +103,28 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
 }
 
 export async function searchVisits(query: string): Promise<VisitAppointment[]> {
-  const all = await fetchTodayVisits();
-  if (!query.trim()) return all;
-  const q = query.toLowerCase();
-  return all.filter(
-    (v) =>
-      v.patientName.toLowerCase().includes(q) ||
-      v.appointmentId.toLowerCase().includes(q) ||
-      v.doctorName.toLowerCase().includes(q)
-  );
+  const allToday = await fetchTodayVisits();
+  if (!query.trim()) return allToday;
+
+  let extraVisits: VisitAppointment[] = [];
+  try {
+    const res = await listAppointmentsApi({ search: query, page: 1, size: 1000 });
+    if (res?.success && res?.data) {
+      extraVisits = unwrapAppointmentList(res.data);
+    }
+  } catch {
+    // Fallback if listAppointmentsApi search fails
+  }
+
+  const map = new Map<string, VisitAppointment>();
+  allToday.forEach((v) => map.set(v.appointmentId, v));
+  extraVisits.forEach((v) => {
+    if (!map.has(v.appointmentId)) {
+      map.set(v.appointmentId, v);
+    }
+  });
+
+  return Array.from(map.values());
 }
 
 export async function fetchDoctors(): Promise<DoctorOption[]> {
@@ -116,11 +134,15 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
       const data = res.data as unknown as Record<string, unknown>;
       const items = (data.items ?? data.doctors ?? data.data ?? data) as Record<string, unknown>[];
       if (Array.isArray(items)) {
-        return items.map((d) => ({
-          id: String(d.id),
-          name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
-          specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
-        }));
+        return items.map((d: any) => {
+          const rawFee = d.consultation_fee ?? d.consultationFee ?? d.fee;
+          return {
+            id: String(d.id),
+            name: `Dr. ${String(d.first_name ?? '')} ${String(d.last_name ?? '')}`.trim(),
+            specialization: String(d.specialization ?? d.specialty ?? 'General Medicine'),
+            consultation_fee: rawFee != null ? Number(rawFee) : undefined,
+          };
+        });
       }
     }
   } catch {
@@ -128,9 +150,9 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
   }
 
   return [
-    { id: 'D-01', name: 'Dr. Sarah Vance', specialization: 'Cardiology' },
-    { id: 'D-02', name: 'Dr. Alexander Ross', specialization: 'General Medicine' },
-    { id: 'D-03', name: 'Dr. Bruce Banner', specialization: 'Radiology' },
+    { id: 'D-01', name: 'Dr. Sarah Vance', specialization: 'Cardiology', consultation_fee: 800 },
+    { id: 'D-02', name: 'Dr. Alexander Ross', specialization: 'General Medicine', consultation_fee: 500 },
+    { id: 'D-03', name: 'Dr. Bruce Banner', specialization: 'Radiology', consultation_fee: 600 },
   ];
 }
 

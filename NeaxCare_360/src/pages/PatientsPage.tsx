@@ -537,16 +537,21 @@ export function PatientsPage() {
     setShowModal(true);
   };
 
-  const openEditModal = (patient: PatientApi) => {
-    setModalMode('edit');
-    setEditingPatientId(patient.id);
-    setFirstName(patient.first_name);
-    setLastName(patient.last_name);
-    setGender(patient.gender);
-    setDob(patient.dob?.split('T')[0] ?? patient.dob);
+  const populateFormFields = (patient: PatientApi) => {
+    let fName = patient.first_name || '';
+    let lName = patient.last_name || '';
+    if (!fName && patient.name) {
+      const parts = patient.name.split(' ');
+      fName = parts[0] || '';
+      lName = parts.slice(1).join(' ') || '';
+    }
+    setFirstName(fName);
+    setLastName(lName);
+    setGender(patient.gender || 'Male');
+    setDob(patient.dob?.split('T')[0] ?? patient.dob ?? '');
     setBloodGroup(patient.blood_group || 'O+');
     setMaritalStatus(patient.marital_status ?? '');
-    let cleanPhone = patient.phone.replace(/\D/g, '');
+    let cleanPhone = (patient.phone || '').replace(/\D/g, '');
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
     setPhone(cleanPhone);
     setEmail(patient.email ?? '');
@@ -554,16 +559,42 @@ export function PatientsPage() {
     setCity(patient.city ?? '');
     setState(patient.state ?? '');
     setPincode(patient.pincode ?? '');
-    setEmergencyName(patient.emergency_contact_name ?? '');
-    setEmergencyPhone(patient.emergency_contact_number ?? '');
+    setEmergencyName(
+      patient.emergency_contact_name ||
+      (patient as any).emergencyContactName ||
+      (patient as any).emergency_contact ||
+      ''
+    );
+    setEmergencyPhone(
+      patient.emergency_contact_number ||
+      (patient as any).emergencyContactNumber ||
+      (patient as any).emergency_contact_phone ||
+      (patient as any).emergencyContactPhone ||
+      ''
+    );
     setAllergies(patient.allergies ?? '');
     setMedicalHistory(patient.medical_history ?? '');
     setChronicDisease(patient.chronic_disease ?? '');
     setInsuranceProvider(patient.insurance_provider ?? '');
     setInsuranceNumber(patient.insurance_number ?? '');
     setPatientStatus((patient.status as PatientStatus) || 'active');
+  };
+
+  const openEditModal = async (patient: PatientApi) => {
+    setModalMode('edit');
+    setEditingPatientId(patient.id);
+    populateFormFields(patient);
     setFormErrors({});
     setShowModal(true);
+
+    try {
+      const res = await getPatientByIdApi(patient.id);
+      if (res?.data) {
+        populateFormFields(res.data);
+      }
+    } catch {
+      // Keep initial populated fields if fetch fails
+    }
   };
 
   const validateForm = () => {
@@ -1393,7 +1424,7 @@ export function PatientsPage() {
                     label="Status"
                     value={selectedPatient.status}
                     variant="badge"
-                    badgeActive={selectedPatient.status === 'Active'}
+                    badgeActive={String(selectedPatient.status || '').toLowerCase() === 'active'}
                   />
                   <DetailViewField label="Blood Group" value={selectedPatient.blood_group} />
                   <DetailViewField label="Allergies" value={selectedPatient.allergies || 'None recorded'} fullWidth />
@@ -1410,6 +1441,26 @@ export function PatientsPage() {
                   />
                   <DetailViewField label="Phone" value={selectedPatient.phone} variant="mono" />
                   <DetailViewField label="Email" value={selectedPatient.email} />
+                  <DetailViewField
+                    label="Emergency Contact Name"
+                    value={
+                      selectedPatient.emergency_contact_name ||
+                      (selectedPatient as any).emergencyContactName ||
+                      (selectedPatient as any).emergency_contact ||
+                      undefined
+                    }
+                  />
+                  <DetailViewField
+                    label="Emergency Contact Phone"
+                    value={
+                      selectedPatient.emergency_contact_number ||
+                      (selectedPatient as any).emergencyContactNumber ||
+                      (selectedPatient as any).emergency_contact_phone ||
+                      (selectedPatient as any).emergencyContactPhone ||
+                      undefined
+                    }
+                    variant="mono"
+                  />
                   <DetailViewField
                     label="Address"
                     value={[selectedPatient.address, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ')}
@@ -1479,24 +1530,24 @@ export function PatientsPage() {
                     className="hidden"
                     onChange={handleDocumentUpload}
                   />
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
-                    variant="outline"
                     disabled={documentUploading}
                     onClick={() => documentInputRef.current?.click()}
-                    className="text-xs"
+                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs px-4 py-2 shadow-md shadow-indigo-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
                   >
                     {documentUploading ? (
                       <>
-                        <Loader2 size={12} className="mr-1 animate-spin" /> {uploadProgress}%
+                        <Loader2 size={14} className="animate-spin text-white" />
+                        <span>Uploading... {uploadProgress}%</span>
                       </>
                     ) : (
                       <>
-                        <Upload size={12} className="mr-1" /> Upload document
+                        <Upload size={14} className="text-white" />
+                        <span>Upload Document</span>
                       </>
                     )}
-                  </Button>
+                  </button>
                   {documents.length === 0 ? (
                     <p className="text-xs text-slate-400 italic">No documents uploaded.</p>
                   ) : (
