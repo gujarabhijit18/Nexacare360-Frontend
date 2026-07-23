@@ -620,6 +620,7 @@ export declare const createAppointmentApi: (payload: {
 export declare const listAppointmentsApi: (params?: {
   patient_id?: number | string;
   doctor_id?: number | string;
+  search?: string;
   page?: number;
   size?: number;
 }) => Promise<{
@@ -849,7 +850,11 @@ export interface PharmacyInvoiceItem {
 export interface PharmacyInvoice {
   id: number;
   patient_id: number;
+  patient_name?: string;
   prescription_id?: number;
+  total_amount?: number;
+  payment_status?: string;
+  payment_method?: string;
   discount_amount?: number;
   items: PharmacyInvoiceItem[];
   created_at?: string;
@@ -960,19 +965,37 @@ export declare const listInvoicesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyInvoices>>;
 
+export declare const getInvoiceByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyInvoice>>;
+
+export declare const updateInvoiceApi: (
+  id: number | string,
+  payload: Partial<CreatePharmacyInvoicePayload>
+) => Promise<ApiResponse<PharmacyInvoice>>;
+
+export declare const deleteInvoiceApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
+export declare const updatePharmacyInvoiceApi: typeof updateInvoiceApi;
+export declare const deletePharmacyInvoiceApi: typeof deleteInvoiceApi;
+
 export declare const downloadPharmacyInvoiceApi: (
   id: number | string
 ) => Promise<Blob>;
 
-export declare const getLowStockAlertsApi: () => Promise<ApiResponse<PharmacyMedicine[]>>;
+export declare const getLowStockAlertsApi: () => Promise<ApiResponse<any>>;
 
 export declare const getExpiryAlertsApi: (params?: {
   days?: number | string;
-}) => Promise<ApiResponse<PharmacyMedicine[]>>;
+}) => Promise<ApiResponse<any>>;
 
 export declare const getSalesReportsApi: (params?: {
   period?: string;
 }) => Promise<ApiResponse<any>>;
+
+export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;
@@ -1838,6 +1861,17 @@ export interface CreateExpensePayload {
 export declare const createExpenseApi: (
   payload: CreateExpensePayload
 ) => Promise<ApiResponse<any>>;
+
+export interface ExpensesSummaryData {
+  total_amount: number;
+  total_count: number;
+  by_category: { category_id: number; name: string; total_amount: number; count: number }[];
+  by_vendor: { vendor_id: number | null; name: string; total_amount: number; count: number }[];
+  by_status: { status: string; total_amount: number; count: number }[];
+  monthly_summary: { month: number; year: number; total_amount: number; count: number }[];
+}
+
+export declare const getExpensesSummaryApi: () => Promise<ApiResponse<ExpensesSummaryData>>;
 
 export interface ExpenseCategoryBackend {
   id: number;

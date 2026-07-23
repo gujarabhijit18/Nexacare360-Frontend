@@ -1,6 +1,6 @@
 import { Loader2 } from 'lucide-react';
 import type { BillSummaryDetail } from '../types';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 
 interface BillSummaryModalProps {
@@ -23,15 +23,14 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
 
   return (
-    <Sheet open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
-      <SheetContent className="bg-[#0b0f19] border-white/10">
-        <SheetHeader className="border-white/10">
-          <SheetTitle className="text-sm font-bold text-white uppercase tracking-wider">
+    <Dialog open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
+      <DialogContent className="bg-[#0b0f19] border border-white/10 text-slate-200 sm:max-w-md p-6 max-h-[90vh] overflow-y-auto">
+        <DialogHeader className="pb-2 border-b border-white/10">
+          <DialogTitle className="text-sm font-bold text-white uppercase tracking-wider">
             Bill Summary {bill && `#${bill.billNumber || bill.billId}`}
-          </SheetTitle>
-          <SheetCloseButton className="text-slate-300 hover:bg-white/5" />
-        </SheetHeader>
-        <SheetBody>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="pt-2">
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
@@ -99,8 +98,8 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
           ) : (
             <p className="text-center text-slate-500 py-8">Bill details unavailable.</p>
           )}
-        </SheetBody>
-      </SheetContent>
-    </Sheet>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

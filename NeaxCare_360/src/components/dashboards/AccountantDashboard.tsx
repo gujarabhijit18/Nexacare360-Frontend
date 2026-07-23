@@ -84,7 +84,7 @@ export function AccountantDashboard() {
     : 'Today\'s billed summary';
 
   const paymentsChange = dashboardData
-    ? `Refunds: ${formatCurrency(dashboardData.total_refunds)} | Bills: ${dashboardData.total_bills}`
+    ? `Refunds: ${formatCurrency(dashboardData.total_refunds)} | Bills: ${dashboardData.total_bills} | Paid: ${dashboardData.paid_bills}`
     : 'Total paid payments';
 
   return (

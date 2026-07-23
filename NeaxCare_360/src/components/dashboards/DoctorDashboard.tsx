@@ -250,36 +250,54 @@ export function DoctorDashboard() {
             ) : !dashboardData?.prescription_summary?.recent_prescriptions || dashboardData.prescription_summary.recent_prescriptions.length === 0 ? (
               <p className="text-sm text-slate-400 py-8 text-center">No prescriptions generated for today.</p>
             ) : (
-              <ul className="space-y-4 pr-2">
-                {dashboardData.prescription_summary.recent_prescriptions.map((p) => (
-                  <li
-                    key={p.id}
-                    className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 hover:border-white/10 hover:bg-white/[0.04] transition-all space-y-3"
-                  >
-                    <div className="flex flex-wrap justify-between items-start gap-4 pb-2 border-b border-white/5">
-                      <div>
-                        <p className="text-xs text-slate-400 font-mono">RX Number: {p.prescription_number}</p>
-                        <p className="font-semibold text-base text-white mt-1">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs text-slate-300">
+                  <thead className="text-[10px] text-slate-400 uppercase bg-white/[0.03] border-b border-white/5 font-bold">
+                    <tr>
+                      <th className="px-4 py-3">RX Number</th>
+                      <th className="px-4 py-3">Patient</th>
+                      <th className="px-4 py-3">Date</th>
+                      <th className="px-4 py-3">Instructions</th>
+                      <th className="px-4 py-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {dashboardData.prescription_summary.recent_prescriptions.map((p) => (
+                      <tr key={p.id} className="hover:bg-white/[0.02] transition-colors">
+                        <td className="px-4 py-3 font-mono font-bold text-blue-400">
+                          {p.prescription_number ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 font-medium text-white">
                           {getPatientName(p.patient_id)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs px-2 py-0.5 rounded border bg-blue-500/10 text-blue-400 border-blue-500/20 font-mono">
-                          Status: {p.status || 'Active'}
-                        </span>
-                        <span className="text-xs text-slate-400 font-mono">{p.created_at ? p.created_at.split('T')[0] : ''}</span>
-                      </div>
-                    </div>
-
-                    {p.instructions && (
-                      <div className="text-sm space-y-1">
-                        <p className="text-xs text-slate-400 font-medium">Instructions</p>
-                        <p className="text-slate-300 italic">"{p.instructions}"</p>
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-mono">{p.created_at ? p.created_at.split('T')[0] : '—'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="max-w-[200px] truncate text-slate-300 italic" title={p.instructions || ''}>
+                            {p.instructions ? `"${p.instructions}"` : '—'}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border ${
+                              p.status?.toLowerCase() === 'dispensed'
+                                ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                                : p.status?.toLowerCase() === 'cancelled'
+                                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                                : p.status?.toLowerCase() === 'pending'
+                                ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                                : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+                            }`}
+                          >
+                            {p.status || 'Active'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </GlassCard>
         </BentoCell>

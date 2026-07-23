@@ -105,7 +105,87 @@ export function enrichAppointmentsWithNames(
   });
 }
 
-export const demoAppointments: Appointment[] = [];
+const getOffsetDateStr = (offsetDays: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+export const demoAppointments: Appointment[] = [
+  {
+    id: 'APT-1001',
+    patientId: 'P-1001',
+    patientName: 'Eleanor Vance',
+    doctorId: 'D-01',
+    doctorName: 'Dr. Sarah Vance',
+    specialty: 'Cardiology',
+    date: getOffsetDateStr(-1),
+    time: '09:30 AM',
+    status: 'Completed',
+    type: 'Consultation',
+    room: 'Room 302',
+    notes: 'Follow-up consultation completed yesterday.',
+  },
+  {
+    id: 'APT-1002',
+    patientId: 'P-1002',
+    patientName: 'Arthur Dent',
+    doctorId: 'D-02',
+    doctorName: 'Dr. Alexander Ross',
+    specialty: 'General Medicine',
+    date: getOffsetDateStr(-1),
+    time: '11:00 AM',
+    status: 'Completed',
+    type: 'Follow-up',
+    room: 'Room 105',
+    notes: 'Routine checkup completed yesterday.',
+  },
+  {
+    id: 'APT-1003',
+    patientId: 'P-1003',
+    patientName: 'Sarah Connor',
+    doctorId: 'D-01',
+    doctorName: 'Dr. Sarah Vance',
+    specialty: 'Cardiology',
+    date: getOffsetDateStr(0),
+    time: '10:00 AM',
+    status: 'Scheduled',
+    type: 'Consultation',
+    room: 'Room 302',
+    notes: 'Scheduled for today.',
+  },
+  {
+    id: 'APT-1004',
+    patientId: 'P-1004',
+    patientName: 'Bruce Wayne',
+    doctorId: 'D-03',
+    doctorName: 'Dr. Bruce Banner',
+    specialty: 'Radiology',
+    date: getOffsetDateStr(0),
+    time: '02:00 PM',
+    status: 'In-Progress',
+    type: 'Lab Test',
+    room: 'Room 102',
+    notes: 'Lab test scheduled for today.',
+  },
+  {
+    id: 'APT-1005',
+    patientId: 'P-1005',
+    patientName: 'Clinton Barton',
+    doctorId: 'D-02',
+    doctorName: 'Dr. Alexander Ross',
+    specialty: 'General Medicine',
+    date: getOffsetDateStr(1),
+    time: '10:30 AM',
+    status: 'Scheduled',
+    type: 'Consultation',
+    room: 'Room 105',
+    notes: 'Scheduled for tomorrow.',
+  },
+];
 
 export const queuePatients = [
   { id: 'Q-1', patientName: 'Tony Stark', type: 'Emergency', doctor: 'Dr. Alexander Ross', queueNo: 'ER-01', waitTime: '2 min', status: 'Immediate' },
@@ -163,12 +243,25 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
   // Map backend status to frontend status
   let status: Appointment['status'] = 'Scheduled';
   const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
-  if (apiStatus === 'completed' || apiStatus === 'confirmed' || apiStatus === 'in-progress' || apiStatus === 'in_progress') {
+  if (apiStatus === 'completed' || apiStatus === 'in-progress' || apiStatus === 'in_progress') {
     status = 'Completed';
-  } else if (apiStatus === 'cancelled') {
+  } else if (apiStatus === 'cancelled' || apiStatus === 'no_show' || apiStatus === 'no-show' || apiStatus === 'noshow') {
     status = 'Cancelled';
   } else {
     status = 'Scheduled';
+  }
+
+  // Mark past unvisited appointments as Cancelled / No Show automatically
+  const rawDate = item.appointment_date || item.date || '';
+  if (rawDate && status !== 'Completed') {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+    if (rawDate < todayStr) {
+      status = 'Cancelled';
+    }
   }
 
   // Map backend time format (e.g. "10:30:00" -> "10:30 AM")

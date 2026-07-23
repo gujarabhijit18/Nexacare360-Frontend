@@ -61,8 +61,10 @@ export interface Invoice {
   paymentStatus: InvoiceStatus;
   date: string;
   discount?: number;
+  discountPercent?: number;
   taxPercent?: number;
   items?: InvoiceItem[];
+  prescriptionId?: string;
 }
 
 export interface Supplier {
@@ -105,3 +107,72 @@ export interface CategoryPoint {
   value: number;
   color: string;
 }
+
+export interface DailyStockDeduction {
+  date: string;
+  deduction_quantity: number;
+}
+
+export interface MostSellingMedicine {
+  medicine_id: number;
+  name: string;
+  generic_name?: string;
+  sku?: string;
+  total_sold_quantity: number;
+}
+
+export interface DateWiseMedicineItem {
+  name: string;
+  quantity: number;
+}
+
+export interface DateWiseMedicine {
+  date: string;
+  medicines: DateWiseMedicineItem[];
+}
+
+export interface InventoryOverview {
+  in_stock_medicines: number;
+  low_stock_medicines: number;
+  out_of_stock_medicines: number;
+  expiring_medicines: number;
+  daily_stock_deductions: DailyStockDeduction[];
+  most_selling_medicines: MostSellingMedicine[];
+  date_wise_medicines: DateWiseMedicine[];
+}
+
+export interface LowStockAlertItem {
+  medicine_id: number;
+  name: string;
+  sku: string;
+  stock_quantity: number;
+  reorder_level: number;
+}
+
+export interface ExpiryAlertItem {
+  medicine_id: number;
+  name: string;
+  sku: string;
+  expiry_date: string;
+  stock_quantity: number;
+  days_until_expiry: number;
+}
+
+export interface TopMedicineSale {
+  medicine_id?: number;
+  medicine_name?: string;
+  name?: string;
+  quantity_sold?: number;
+  quantity?: number;
+  total_revenue?: number;
+  revenue?: number;
+  [key: string]: any;
+}
+
+export interface SalesReportData {
+  period: string;
+  total_sales: number;
+  invoice_count: number;
+  top_medicines: TopMedicineSale[];
+}
+

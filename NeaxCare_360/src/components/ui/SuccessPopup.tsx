@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, X, Award, Sparkles, Trash2, Phone, User } from 'lucide-react';
+import { Check, Award, Sparkles, Trash2, Phone, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export interface SuccessPopupProps {
@@ -113,13 +113,6 @@ export function SuccessPopup({
             className="relative w-full max-w-md bg-white border border-slate-100 dark:border-slate-800 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.15)] p-6 overflow-hidden text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <button
-              onClick={onClose}
-              className="absolute top-4 right-4 p-1.5 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors"
-            >
-              <X size={18} />
-            </button>
-
             <div className="relative flex justify-center mb-6">
               <motion.div
                 initial={{ scale: 0 }}

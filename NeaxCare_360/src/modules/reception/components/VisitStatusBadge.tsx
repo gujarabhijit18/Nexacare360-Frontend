@@ -8,6 +8,7 @@ const STATUS_CLASSES: Record<VisitStatus, string> = {
   'In Consultation': 'bg-indigo-500/10 border-indigo-500/20 text-indigo-400',
   Completed: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400',
   'Checked Out': 'bg-teal-500/10 border-teal-500/20 text-teal-400',
+  Cancelled: 'bg-rose-500/10 border-rose-500/20 text-rose-400',
 };
 
 interface VisitStatusBadgeProps {

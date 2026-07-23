@@ -35,8 +35,10 @@ import {
   Mail,
   Map,
   Navigation,
-  Compass
+  Compass,
+  LogIn,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { PatientDoctor } from '@/data/patientDoctors';
 import { SymptomMapping } from '@/data/patientSymptoms';
@@ -1984,6 +1986,12 @@ export function PatientAIAssistantPage() {
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               <span className="text-slate-600 font-semibold font-mono text-base">{copy.header.dispatch}</span>
             </div>
+            <Button asChild className="h-11 px-6 rounded-xl shadow-sm text-sm font-semibold">
+              <Link to="/patient/login">
+                <LogIn size={18} />
+                Login
+              </Link>
+            </Button>
           </div>
         </div>
       </header>
