@@ -6,6 +6,7 @@ export type PurchaseStatus = 'Pending' | 'In Transit' | 'Delivered' | 'Ordered' 
 
 export interface Medicine {
   id: string;
+  dbId?: number;
   name: string;
   genericName?: string;
   barcode?: string;
@@ -49,6 +50,7 @@ export interface InvoiceItem {
   medicineName: string;
   unitPrice: number;
   quantity: number;
+  totalPrice?: number;
 }
 
 export interface Invoice {

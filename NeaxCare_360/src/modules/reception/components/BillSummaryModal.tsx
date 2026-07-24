@@ -117,7 +117,9 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
-                    <span className="text-slate-600 font-medium">Discount</span>
+                    <span className="text-slate-600 font-medium">
+                      Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : ''}
+                    </span>
                     <span className="text-emerald-600 font-semibold font-mono shrink-0">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
                   </div>
                 )}

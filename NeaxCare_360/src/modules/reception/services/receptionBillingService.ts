@@ -13,7 +13,8 @@ function normalizePaymentStatus(raw?: string): ReceptionPaymentStatus {
   const s = (raw ?? 'Pending').toLowerCase();
   if (s === 'paid') return 'Paid';
   if (s === 'partial') return 'Partial';
-  if (s === 'cancelled') return 'Cancelled';
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
+  if (s === 'overdue') return 'Overdue';
   return 'Pending';
 }
 
@@ -78,6 +79,17 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     }
   }
 
+  let discountPercent = Number(
+    item.discount_percent ??
+    item.discountPercent ??
+    item.discount_rate ??
+    item.discountRate ??
+    0
+  );
+  if (discountPercent === 0 && consultationFee > 0 && discount > 0) {
+    discountPercent = (discount / consultationFee) * 100;
+  }
+
   const apiTotal = item.total_amount !== undefined
     ? Number(item.total_amount)
     : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
@@ -106,6 +118,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ),
     tax,
     discount,
+    discountPercent,
   };
 }
 
@@ -189,13 +202,16 @@ export async function generateBillSummary(payload: {
   consultationFee: number;
   tax?: number; // Representing GST Rate (%)
   discount?: number;
+  discountPercent?: number;
 }): Promise<ReceptionBill> {
   const fee = payload.consultationFee;
   const gstRate = payload.tax || 0;
   const discount = payload.discount || 0;
+  const discountPercent = payload.discountPercent !== undefined
+    ? payload.discountPercent
+    : (fee > 0 ? (discount / fee) * 100 : 0);
   const total = fee - discount;
 
-  const discountPercent = fee > 0 ? (discount / fee) * 100 : 0;
   const today = new Date().toISOString().split('T')[0];
 
   try {
@@ -247,6 +263,7 @@ export async function generateBillSummary(payload: {
         totalAmount: total,
         tax: gstRate,
         discount,
+        discountPercent,
       };
     }
   } catch {
@@ -268,6 +285,71 @@ export async function generateBillSummary(payload: {
     tax: gstRate,
     discount,
   };
+}
+
+export async function updateReceptionBill(
+  billId: string,
+  payload: {
+    consultationFee?: number;
+    gstRate?: number;
+    tax?: number;
+    discountPercent?: number;
+    discount?: number;
+    paymentStatus?: ReceptionPaymentStatus;
+    notes?: string;
+  }
+): Promise<boolean> {
+  try {
+    const fee = payload.consultationFee ?? 0;
+    const gstRate = payload.tax ?? payload.gstRate ?? 0;
+    const discount = payload.discount ?? 0;
+    const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
+    const total = Math.max(0, fee - discount);
+
+    const updatePayload: Record<string, any> = {
+      consultation_fee: fee,
+      consultationFee: fee,
+      total_amount: total,
+      totalAmount: total,
+      gst_rate: gstRate,
+      gstRate: gstRate,
+      discount_rate: discountPercent,
+      discountRate: discountPercent,
+      discount: discountPercent,
+      discount_percent: discountPercent,
+      discountPercent: discountPercent,
+      discount_amount: discount,
+      discountAmount: discount,
+      items: [
+        {
+          description: 'Consultation Fee',
+          quantity: 1,
+          unit_price: fee,
+          unitPrice: fee,
+          gst_rate: gstRate,
+          gstRate: gstRate,
+          item_type: 'consultation',
+          itemType: 'consultation',
+        },
+      ],
+    };
+
+    if (payload.paymentStatus) {
+      updatePayload.payment_status = payload.paymentStatus;
+      updatePayload.paymentStatus = payload.paymentStatus;
+      updatePayload.status = payload.paymentStatus;
+    }
+
+    if (payload.notes !== undefined) {
+      updatePayload.notes = payload.notes;
+    }
+
+    const res = await updateBillApi(billId, updatePayload);
+    return Boolean(res?.success || res?.data);
+  } catch (err) {
+    console.error('Failed to update bill:', err);
+    return false;
+  }
 }
 
 export async function sendBillToBillingDepartment(billId: string): Promise<boolean> {
