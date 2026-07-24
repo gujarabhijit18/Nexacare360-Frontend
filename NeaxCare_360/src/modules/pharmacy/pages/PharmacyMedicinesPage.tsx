@@ -45,7 +45,7 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
   return {
     name: medicine.name,
     generic_name: medicine.genericName || medicine.name,
-    barcode: medicine.barcode || `MED-${Date.now()}`,
+    barcode: medicine.barcode || `MED${String(Date.now()).slice(-7)}`,
     category: medicine.category,
     unit: medicine.unit || 'Strip',
     unit_price: Number(medicine.price),

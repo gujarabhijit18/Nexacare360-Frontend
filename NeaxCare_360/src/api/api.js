@@ -62,7 +62,7 @@ export const isJwtTokenExpired = (token) => {
   if (!token || typeof token !== "string") return true;
   try {
     const parts = token.split(".");
-    if (parts.length !== 3) return false;
+    if (parts.length !== 3) return true;
     const base64Url = parts[1];
     const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
     const jsonPayload = decodeURIComponent(
@@ -76,7 +76,7 @@ export const isJwtTokenExpired = (token) => {
       return Date.now() >= payload.exp * 1000 - 5000;
     }
   } catch (e) {
-    return false;
+    return true;
   }
   return false;
 };
@@ -94,6 +94,9 @@ export const getApiAccessToken = () => {
     rawToken === "undefined" ||
     rawToken === "null" ||
     rawToken === "[object Object]" ||
+    rawToken.startsWith("demo") ||
+    rawToken.startsWith("mock") ||
+    rawToken.startsWith("fake") ||
     !rawToken.trim()
   ) {
     return "";

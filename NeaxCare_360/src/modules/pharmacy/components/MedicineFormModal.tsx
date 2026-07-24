@@ -58,17 +58,26 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     return `${yyyy}-${mm}-${dd}`;
   })();
 
-  const fields = [
+  interface FieldConfig {
+    key: string;
+    label: string;
+    type: string;
+    maxLength?: number;
+    minLength?: number;
+    placeholder?: string;
+    min?: string;
+    step?: string;
+  }
+
+  const fields: FieldConfig[] = [
     { key: 'name', label: 'Medicine Name', type: 'text' },
     { key: 'genericName', label: 'Generic Name', type: 'text' },
     {
       key: 'barcode',
       label: 'Barcode',
       type: 'text',
-      maxLength: 12,
-      minLength: 12,
-      title: 'Barcode must be exactly 12 digits (format: 890123456789)',
-      placeholder: 'e.g. 890123456789'
+      maxLength: 30,
+      placeholder: 'e.g. MED1234567 (optional, auto-generated if blank)'
     },
     { key: 'category', label: 'Category', type: 'text' },
     { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
@@ -76,8 +85,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'batchNumber',
       label: 'Batch Number',
       type: 'text',
-      maxLength: 9,
-      placeholder: 'e.g. MED123456'
+      maxLength: 30,
+      placeholder: 'e.g. BATCH123 (optional, auto-generated if blank)'
     },
     {
       key: 'expiryDate',
@@ -116,14 +125,14 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const getFieldWarning = (key: string, value: any): string | null => {
     if (key === 'barcode') {
       const str = String(value ?? '').trim();
-      if (str && (!/^\d+$/.test(str) || str.length !== 12)) {
-        return 'Barcode must be exactly 12 digits (format: 890123456789).';
+      if (str && str.length < 3) {
+        return 'Barcode should be at least 3 characters if provided.';
       }
     }
     if (key === 'batchNumber') {
       const str = String(value ?? '').trim();
-      if (str && str.length !== 9) {
-        return 'Batch Number must be 9 characters (format: MED123456).';
+      if (str && str.length < 3) {
+        return 'Batch Number should be at least 3 characters if provided.';
       }
     }
     if (key === 'expiryDate') {
@@ -182,12 +191,12 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               const expiryDate = form.expiryDate ?? '';
 
               // Validation checks
-              if (barcode && (!/^\d+$/.test(barcode) || barcode.length !== 12)) {
-                setLocalError('Barcode must be exactly 12 digits (format: 890123456789).');
+              if (barcode && barcode.length < 3) {
+                setLocalError('Barcode must be at least 3 characters.');
                 return;
               }
-              if (batchNumber && batchNumber.length !== 9) {
-                setLocalError('Batch Number must be exactly 9 characters (format: MED123456).');
+              if (batchNumber && batchNumber.length < 3) {
+                setLocalError('Batch Number must be at least 3 characters.');
                 return;
               }
               if (expiryDate && expiryDate < todayStr) {
@@ -232,7 +241,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                       onChange={(e) => {
                         let val: any = e.target.value;
                         if (field.key === 'barcode') {
-                          val = e.target.value.replace(/\D/g, '').slice(0, 12);
+                          val = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10);
                         } else if (field.key === 'batchNumber') {
                           val = val.toUpperCase().slice(0, 9);
                         } else if (field.type === 'number') {

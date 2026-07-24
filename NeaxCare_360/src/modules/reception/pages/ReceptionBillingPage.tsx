@@ -10,6 +10,7 @@ import { getApiErrorMessage } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import {
   fetchBillSummary,
   fetchBillingStats,
@@ -314,6 +315,16 @@ export function ReceptionBillingPage() {
       );
     });
   }, [appointments, selectedPatientId, genPatientName]);
+
+  const patientOptions = useMemo(() => {
+    return patients.map((p) => ({
+      value: p.id,
+      label: p.name,
+      subLabel: p.id,
+      details: p.phone ? `Phone: ${p.phone}` : undefined,
+      badge: p.status,
+    }));
+  }, [patients]);
 
   const loadBills = useCallback(async () => {
     setLoading(true);
@@ -662,18 +673,14 @@ export function ReceptionBillingPage() {
             <div className="space-y-3 text-xs text-slate-700">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Patient *</label>
-                <select
+                <SearchableSelect
+                  options={patientOptions}
                   value={selectedPatientId}
-                  onChange={(e) => handlePatientChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
-                >
-                  <option value="">Select a patient...</option>
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handlePatientChange}
+                  placeholder="Select a patient..."
+                  searchPlaceholder="Search patient by name, ID or phone..."
+                  emptyText="No matching patients found"
+                />
               </div>
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment</label>

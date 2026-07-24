@@ -320,13 +320,24 @@ export function PharmacyBillingPage() {
       });
     })();
 
+    const initialSubtotal = initialItems.reduce((sum, item) => sum + (item.totalPrice || item.unitPrice * item.quantity), 0);
+
     setViewingInvoice({
       id: invoice.id,
+      dbId: invoice.dbId,
+      invoiceNumber: invoice.invoiceNumber || invoice.id,
+      patientId: invoice.patientId,
+      prescriptionId: invoice.prescriptionId,
       patientName: invoice.patientName,
       date: invoice.date,
       medicines: invoice.medicines,
-      totalAmount: invoice.totalAmount,
+      subtotal: invoice.subtotal || initialSubtotal,
+      discountPercent: invoice.discountPercent || 0,
       discount: invoice.discount || 0,
+      taxPercent: invoice.taxPercent || 0,
+      taxAmount: invoice.taxAmount || invoice.gstAmount || 0,
+      totalAmount: invoice.totalAmount,
+      paidAmount: invoice.paidAmount || invoice.totalAmount,
       paymentMethod: invoice.paymentMethod || 'Cash',
       paymentStatus: invoice.paymentStatus || 'Paid',
       items: initialItems,
@@ -376,23 +387,25 @@ export function PharmacyBillingPage() {
 
         const rawTotal = Number(item.total_amount ?? item.totalAmount ?? 0);
         const totalAmount = rawTotal > 0 ? rawTotal : Math.max(0, subtotal + taxAmount - discount);
+        const paidAmount = Number(item.paid_amount ?? item.paidAmount ?? totalAmount);
 
         setViewingInvoice((prev: any) => ({
           ...prev,
           dbId: item.id,
           invoiceNumber: item.invoice_number || prev.invoiceNumber,
+          patientId: item.patient_id || prev.patientId,
+          prescriptionId: item.prescription_id ? String(item.prescription_id) : prev.prescriptionId,
           patientName: patient?.name || item.patient_name || prev.patientName || `Patient #${item.patient_id}`,
           date: item.created_at ? String(item.created_at).split('T')[0] : prev.date,
           subtotal: subtotal || prev.subtotal || 0,
           totalAmount: totalAmount || prev.totalAmount || 0,
-          paidAmount: totalAmount || prev.paidAmount || 0,
+          paidAmount: paidAmount || totalAmount || prev.paidAmount || 0,
           discount: discount || prev.discount || 0,
           discountPercent: discountPercent || prev.discountPercent || 0,
           taxPercent: taxPercent || prev.taxPercent || 0,
           taxAmount: taxAmount || prev.taxAmount || 0,
           paymentStatus: (item.payment_status === 'Paid' || String(item.status).toLowerCase() === 'paid') ? 'Paid' : 'Pending',
           paymentMethod,
-          prescriptionId: item.prescription_id ? String(item.prescription_id) : undefined,
           items: itemsList.length > 0 ? itemsList : prev.items,
         }));
       }
@@ -1386,7 +1399,7 @@ export function PharmacyBillingPage() {
       {viewingInvoice && (
         <>
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[580px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-5">
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
@@ -1394,7 +1407,7 @@ export function PharmacyBillingPage() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                    Invoice Details — {viewingInvoice.id}
+                    Invoice Details — {viewingInvoice.invoiceNumber || viewingInvoice.id}
                   </h3>
                   <p className="text-[11px] text-slate-500">Itemized billing breakdown & patient records</p>
                 </div>
@@ -1416,16 +1429,25 @@ export function PharmacyBillingPage() {
             ) : (
               <div className="space-y-4 text-xs">
                 {/* Information Cards Grid */}
-                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Patient Name</span>
-                    <span className="font-bold text-slate-900 text-sm">
+                    <span className="font-bold text-slate-900 text-sm block truncate">
                       {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : 'Walk-in Patient'}
                     </span>
+                    {viewingInvoice.patientId && (
+                      <span className="text-[10px] text-slate-500 font-mono">ID: #{viewingInvoice.patientId}</span>
+                    )}
                   </div>
-                  <div className="text-right">
+                  <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Date</span>
                     <span className="font-mono font-semibold text-slate-800">{viewingInvoice.date}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Prescription ID</span>
+                    <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
+                      {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Method</span>
@@ -1433,9 +1455,15 @@ export function PharmacyBillingPage() {
                       {viewingInvoice.paymentMethod}
                     </span>
                   </div>
-                  <div className="text-right">
+                  <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Status</span>
                     <StatusBadge status={viewingInvoice.paymentStatus} />
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Number</span>
+                    <span className="font-mono font-bold text-slate-700 text-xs truncate block">
+                      {viewingInvoice.invoiceNumber || viewingInvoice.id}
+                    </span>
                   </div>
                 </div>
 
@@ -1460,7 +1488,7 @@ export function PharmacyBillingPage() {
                               <td className="py-2.5 px-3 text-right font-mono text-slate-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
                               <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">{it.quantity}</td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                                Rs. {(it.totalPrice || it.unitPrice * it.quantity).toFixed(2)}
+                                Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
                               </td>
                             </tr>
                           ))
@@ -1477,14 +1505,48 @@ export function PharmacyBillingPage() {
                 </div>
 
                 {/* Totals Breakdown */}
-                <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200/80 space-y-1.5 text-right font-mono">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Discount:</span>
-                    <span className="text-slate-800 font-semibold">-Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}</span>
+                <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200/80 space-y-1.5 font-mono">
+                  {/* Subtotal */}
+                  <div className="flex justify-between text-slate-600 text-xs">
+                    <span>Subtotal:</span>
+                    <span className="text-slate-800 font-semibold">
+                      Rs. {Number(
+                        viewingInvoice.subtotal ||
+                        (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
+                      ).toFixed(2)}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-1.5">
+
+                  {/* Discount */}
+                  {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
+                    <div className="flex justify-between text-slate-600 text-xs">
+                      <span>
+                        Discount{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
+                      </span>
+                      <span className="text-rose-600 font-semibold">
+                        -Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Tax / GST */}
+                  {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
+                    <div className="flex justify-between text-slate-600 text-xs">
+                      <span>
+                        GST / Tax{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
+                      </span>
+                      <span className="text-indigo-600 font-semibold">
+                        +Rs. {Number(viewingInvoice.taxAmount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Total Amount Paid */}
+                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2 mt-1">
                     <span>Total Amount Paid:</span>
-                    <span className="text-emerald-700 font-extrabold text-base">Rs. {Number(viewingInvoice.totalAmount || 0).toLocaleString()}</span>
+                    <span className="text-emerald-700 font-extrabold text-base">
+                      Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
+                    </span>
                   </div>
                 </div>
 
