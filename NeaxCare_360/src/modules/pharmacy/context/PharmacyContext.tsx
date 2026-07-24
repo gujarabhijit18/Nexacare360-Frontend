@@ -1123,7 +1123,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const payload = mapFrontendMedicineToPayload(updatedMed, true);
       console.log(`PUT /api/v1/pharmacy/medicines/${backendId} payload:`, payload);
-      const res = await updatePharmacyMedicineApi(backendId, payload);
+      const res = await updatePharmacyMedicineApi(backendId!, payload);
       if (res) {
         const newMedData = (res.data ?? res) as any;
         if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id)) {

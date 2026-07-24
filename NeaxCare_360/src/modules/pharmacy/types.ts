@@ -50,6 +50,7 @@ export interface InvoiceItem {
   medicineName: string;
   unitPrice: number;
   quantity: number;
+  totalPrice?: number;
 }
 
 export interface Invoice {
