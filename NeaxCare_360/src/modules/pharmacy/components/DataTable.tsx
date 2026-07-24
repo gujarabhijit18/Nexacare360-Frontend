@@ -4,7 +4,7 @@ import { Pagination } from '@/components/ui/Pagination';
 interface Column<T> {
   key: string;
   header: string;
-  render: (row: T) => React.ReactNode;
+  render: (row: T, index?: number, rowIndex?: number) => React.ReactNode;
   className?: string;
 }
 
@@ -66,15 +66,18 @@ export function DataTable<T>({
                 </td>
               </tr>
             ) : (
-              pagedRows.map((row, index) => (
-                <tr key={index} className="hover:bg-slate-50/80 transition-colors">
-                  {columns.map((column) => (
-                    <td key={column.key} className={`${cellPy} px-4 ${column.className ?? ''}`}>
-                      {column.render(row)}
-                    </td>
-                  ))}
-                </tr>
-              ))
+              pagedRows.map((row, index) => {
+                const globalRowIndex = (clampedPage - 1) * pageSize + index + 1;
+                return (
+                  <tr key={index} className="hover:bg-slate-50/80 transition-colors">
+                    {columns.map((column) => (
+                      <td key={column.key} className={`${cellPy} px-4 ${column.className ?? ''}`}>
+                        {column.render(row, index, globalRowIndex)}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

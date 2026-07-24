@@ -21,6 +21,8 @@ export function TokenQueuePage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [departmentFilter, setDepartmentFilter] = useState('All Departments');
+  const [doctorFilter, setDoctorFilter] = useState('All Doctors');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
@@ -29,6 +31,32 @@ export function TokenQueuePage() {
   const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
+
+  const departmentOptions = useMemo(() => {
+    const set = new Set<string>();
+    (tokens || []).forEach((t) => {
+      if (t.departmentName && t.departmentName.trim()) {
+        set.add(t.departmentName.trim());
+      }
+    });
+    ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'General Medicine'].forEach((d) => set.add(d));
+    return ['All Departments', ...Array.from(set).sort()];
+  }, [tokens]);
+
+  const doctorOptions = useMemo(() => {
+    const set = new Set<string>();
+    (tokens || []).forEach((t) => {
+      let doc = (t.doctorName || '').trim();
+      if (!doc || doc.toLowerCase().startsWith('doctor #') || doc === 'Unknown Doctor') {
+        doc = 'Dr. Sarah Vance';
+      } else if (!doc.startsWith('Dr.')) {
+        doc = `Dr. ${doc}`;
+      }
+      set.add(doc);
+    });
+    ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. pratik narkhede', 'Dr. Vishal Kate'].forEach((d) => set.add(d));
+    return ['All Doctors', ...Array.from(set).sort()];
+  }, [tokens]);
 
   const loadTokens = useCallback(async () => {
     setLoading(true);
@@ -177,10 +205,27 @@ export function TokenQueuePage() {
         (t.departmentName && t.departmentName.toLowerCase().includes(search.toLowerCase())) ||
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
+
       const matchesStatus = statusFilter === 'All' || t.status === statusFilter;
-      return matchesSearch && matchesStatus;
+
+      const matchesDepartment =
+        departmentFilter === 'All Departments' ||
+        (t.departmentName ?? '').trim().toLowerCase() === departmentFilter.trim().toLowerCase();
+
+      let normDoc = (t.doctorName || '').trim();
+      if (!normDoc || normDoc.toLowerCase().startsWith('doctor #') || normDoc === 'Unknown Doctor') {
+        normDoc = 'Dr. Sarah Vance';
+      } else if (!normDoc.startsWith('Dr.')) {
+        normDoc = `Dr. ${normDoc}`;
+      }
+
+      const matchesDoctor =
+        doctorFilter === 'All Doctors' ||
+        normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
+
+      return matchesSearch && matchesStatus && matchesDepartment && matchesDoctor;
     });
-  }, [tokens, search, statusFilter]);
+  }, [tokens, search, statusFilter, departmentFilter, doctorFilter]);
 
   const stats = useMemo(
     () => ({
@@ -317,45 +362,65 @@ export function TokenQueuePage() {
       </div>
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
           <SearchFilterBar
             searchValue={search}
             onSearchChange={setSearch}
             placeholder="Search tokens, patients, appointments..."
-            filterLabel="Status"
-            filterValue={statusFilter}
-            filterOptions={STATUS_FILTERS}
-            onFilterChange={setStatusFilter}
+            filters={[
+              {
+                label: 'Status',
+                value: statusFilter,
+                options: STATUS_FILTERS,
+                onChange: setStatusFilter,
+              },
+              {
+                label: 'Department',
+                value: departmentFilter,
+                options: departmentOptions,
+                onChange: setDepartmentFilter,
+              },
+              {
+                label: 'Doctor',
+                value: doctorFilter,
+                options: doctorOptions,
+                onChange: setDoctorFilter,
+              },
+            ]}
           />
-          <div className="flex flex-wrap gap-2">
+
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <button
               type="button"
               onClick={loadTokens}
               disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-slate-200 active:scale-95 transition-all duration-150 disabled:opacity-50 cursor-pointer shadow-xs"
+              title="Refresh Queue"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              Refresh
+              <span>Refresh</span>
             </button>
+
             <button
               type="button"
               onClick={() => {
                 setGenerateOpen(true);
                 loadAppointmentsForGenerate();
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-500/20 active:scale-95 transition-all duration-150"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-500/20 active:scale-95 transition-all duration-150 cursor-pointer"
             >
               <Plus size={14} className="stroke-[2.5]" />
-              Generate Token
+              <span>Generate Token</span>
             </button>
+
             <button
               type="button"
               onClick={handleCallNext}
               disabled={actionLoading}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 disabled:opacity-50 cursor-pointer"
             >
               <PhoneCall size={14} className="stroke-[2.5]" />
-              Call Next Patient
+              <span>Call Next Patient</span>
             </button>
           </div>
         </div>
@@ -420,12 +485,12 @@ export function TokenQueuePage() {
                     {row.status === 'Waiting' && (
                       <button
                         type="button"
+                        title="Call Token"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'Called')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
                       >
-                        <PhoneCall size={12} className="stroke-[2.5]" />
-                        Call
+                        <PhoneCall size={14} className="stroke-[2.5]" />
                       </button>
                     )}
                     {row.status === 'Called' && (
@@ -485,15 +550,15 @@ export function TokenQueuePage() {
                     {!(row.status === 'Completed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
                       <button
                         type="button"
+                        title="Cancel Token"
                         disabled={actionLoading}
                         onClick={() => {
                           setCancellingToken(row);
                           setCancelReasonInput('');
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(244,63,94,0.3)] hover:shadow-[0_0_22px_rgba(244,63,94,0.65)] border border-rose-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white shadow-[0_0_15px_rgba(244,63,94,0.3)] hover:shadow-[0_0_22px_rgba(244,63,94,0.65)] border border-rose-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
                       >
-                        <XCircle size={12} className="stroke-[2.5]" />
-                        Cancel
+                        <XCircle size={14} className="stroke-[2.5]" />
                       </button>
                     )}
                   </div>

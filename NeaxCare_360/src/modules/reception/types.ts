@@ -35,7 +35,7 @@ export interface VisitAppointment {
   visitStatus: VisitStatus;
 }
 
-export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled';
+export type ReceptionPaymentStatus = 'Pending' | 'Paid' | 'Partial' | 'Cancelled' | 'Overdue';
 
 export interface ReceptionBill {
   billId: string;
@@ -51,6 +51,7 @@ export interface ReceptionBill {
   sentToBilling?: boolean;
   tax?: number;
   discount?: number;
+  discountPercent?: number;
 }
 
 export interface ReceptionBillItem {

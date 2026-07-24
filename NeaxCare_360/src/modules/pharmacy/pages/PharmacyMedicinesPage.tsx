@@ -347,7 +347,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <X size={16} />
               </button>
             </div>
-            
+
             <DetailViewBody onClose={() => setViewing(null)}>
               <DetailViewGrid>
                 <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />

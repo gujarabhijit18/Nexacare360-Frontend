@@ -24,6 +24,7 @@ import {
 } from '../data';
 import {
   hasApiAccessToken,
+  clearApiTokens,
   listPharmacyMedicinesApi,
   createPharmacyMedicineApi,
   updatePharmacyMedicineApi,
@@ -209,21 +210,21 @@ function mapBackendMedicine(item: any): Medicine {
 }
 
 function mapFrontendMedicineToPayload(med: Partial<Medicine>): any {
+  const digitsOnly = med.barcode ? String(med.barcode).replace(/\D/g, '') : '';
+  const default12Digit = String(Date.now()).padStart(12, '0').slice(-12);
+  const barcodeVal = digitsOnly.length === 12 ? digitsOnly : default12Digit;
   return {
     name: med.name,
     generic_name: med.genericName || med.name,
-    barcode: med.barcode || `MED-${Date.now()}`,
+    barcode: barcodeVal,
     category: med.category || 'General',
     unit: med.unit || 'Strip',
     unit_price: Number(med.price ?? 0),
     stock_quantity: Number(med.quantity ?? 0),
     reorder_level: Number(med.reorderLevel ?? 20),
     expiry_date: med.expiryDate,
-    batch_number: med.batchNumber,
-    batchNumber: med.batchNumber,
     manufacturer: med.supplier || 'Cipla',
     description: med.description || 'Used for fever and pain relief',
-    is_active: med.isActive !== false,
   };
 }
 
@@ -397,24 +398,24 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
 
   const mappedItems: InvoiceItem[] = Array.isArray(item.items)
     ? item.items.map((it: any) => {
-        const med = medicinesList.find(
-          (m) => String(m.id) === String(it.medicine_id) ||
-                 String(m.id).replace(/\D/g, '') === String(it.medicine_id)
-        );
-        const qty = Number(it.quantity ?? 1);
-        const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
-        const lTotal = Number(it.line_total ?? it.lineTotal ?? (uPrice * qty));
-        return {
-          id: it.id,
-          invoiceId: it.invoice_id ?? item.id,
-          medicineId: String(it.medicine_id ?? it.medicineId ?? ''),
-          medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`,
-          unitPrice: uPrice,
-          quantity: qty,
-          lineTotal: lTotal,
-          totalPrice: lTotal,
-        };
-      })
+      const med = medicinesList.find(
+        (m) => String(m.id) === String(it.medicine_id) ||
+          String(m.id).replace(/\D/g, '') === String(it.medicine_id)
+      );
+      const qty = Number(it.quantity ?? 1);
+      const uPrice = Number(it.unit_price ?? it.unitPrice ?? med?.price ?? 0);
+      const lTotal = Number(it.line_total ?? it.lineTotal ?? (uPrice * qty));
+      return {
+        id: it.id,
+        invoiceId: it.invoice_id ?? item.id,
+        medicineId: String(it.medicine_id ?? it.medicineId ?? ''),
+        medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`,
+        unitPrice: uPrice,
+        quantity: qty,
+        lineTotal: lTotal,
+        totalPrice: lTotal,
+      };
+    })
     : [];
 
   const medListStr = mappedItems.length > 0
@@ -1010,19 +1011,31 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
             mappedNewMed.id = med.id || `MED-${Date.now()}`;
           }
-          setMedicines((prev) => [mappedNewMed, ...prev]);
+          addAddedItem('pharmacy_added_medicines', mappedNewMed);
+          setMedicines((prev) => [mappedNewMed, ...prev.filter((m) => m.id !== mappedNewMed.id)]);
         } else {
           const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-          setMedicines((prev) => [{ ...med, status }, ...prev]);
+          const newMed: Medicine = { ...med, status };
+          addAddedItem('pharmacy_added_medicines', newMed);
+          setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
         }
       } else {
         const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-        setMedicines((prev) => [{ ...med, status }, ...prev]);
+        const newMed: Medicine = { ...med, status };
+        addAddedItem('pharmacy_added_medicines', newMed);
+        setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
       }
-    } catch (err) {
-      console.warn('API add medicine failed, falling back to local state:', err);
+    } catch (err: any) {
+      console.warn('API add medicine failed (401 or offline), storing locally:', err);
+      const statusCode = err?.status ?? err?.response?.status;
+      if (statusCode === 401) {
+        clearApiTokens();
+        setIsApiOffline(true);
+      }
       const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-      setMedicines((prev) => [{ ...med, status }, ...prev]);
+      const newMed: Medicine = { ...med, status };
+      addAddedItem('pharmacy_added_medicines', newMed);
+      setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
     } finally {
       setLoading(false);
     }
@@ -1810,7 +1823,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const isTempId = String(id).startsWith('PO-') || isNaN(Number(id));
     const mappedDeliveryStatus: PurchaseStatus =
       status === 'received' ? 'Delivered' :
-      status === 'canceled' ? 'Canceled' : 'Ordered';
+        status === 'canceled' ? 'Canceled' : 'Ordered';
 
     if (!hasApiAccessToken() || isApiOffline || isTempId) {
       const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);

@@ -50,12 +50,65 @@ export const clearApiCache = (urlPrefix) => {
   }
 };
 
-export const getApiAccessToken = () =>
-  localStorage.getItem("access_token") ||
-  localStorage.getItem("token") ||
-  localStorage.getItem("auth_token") ||
-  localStorage.getItem("jwt") ||
-  "";
+export const clearApiTokens = () => {
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+  localStorage.removeItem("token");
+  localStorage.removeItem("auth_token");
+  localStorage.removeItem("jwt");
+};
+
+export const isJwtTokenExpired = (token) => {
+  if (!token || typeof token !== "string") return true;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join("")
+    );
+    const payload = JSON.parse(jsonPayload);
+    if (payload && payload.exp) {
+      return Date.now() >= payload.exp * 1000 - 5000;
+    }
+  } catch (e) {
+    return false;
+  }
+  return false;
+};
+
+export const getApiAccessToken = () => {
+  const rawToken =
+    localStorage.getItem("access_token") ||
+    localStorage.getItem("token") ||
+    localStorage.getItem("auth_token") ||
+    localStorage.getItem("jwt") ||
+    "";
+
+  if (
+    !rawToken ||
+    rawToken === "undefined" ||
+    rawToken === "null" ||
+    rawToken === "[object Object]" ||
+    !rawToken.trim()
+  ) {
+    return "";
+  }
+
+  if (isJwtTokenExpired(rawToken)) {
+    const refreshToken = localStorage.getItem("refresh_token");
+    if (!refreshToken || isJwtTokenExpired(refreshToken)) {
+      clearApiTokens();
+      return "";
+    }
+  }
+
+  return rawToken.trim();
+};
 
 export const hasApiAccessToken = () => Boolean(getApiAccessToken());
 
@@ -113,14 +166,11 @@ api.interceptors.response.use(
             return api(originalRequest);
           }
         }
+        clearApiTokens();
       } catch (refreshError) {
         console.error("Refresh token expired or invalid", refreshError);
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
+        clearApiTokens();
         localStorage.removeItem("nexacare_session");
-        if (window.location.pathname !== "/login" && window.location.pathname !== "/register") {
-          window.location.replace("/login");
-        }
       }
     }
     return Promise.reject(error);
@@ -151,15 +201,15 @@ export const getApiErrorMessage = (error) => {
     return data.detail
       .map((d) => {
         if (typeof d === "string") return d;
-        if (d?.msg) return d.msg;
-        if (d?.message) return d.message;
-        return String(d);
+        const location = Array.isArray(d?.loc) ? d.loc.filter((x) => x !== "body" && x !== "query").join(".") : "";
+        const message = d?.msg || d?.message || String(d);
+        return location ? `${location}: ${message}` : message;
       })
-      .join(", ");
+      .join("; ");
   }
   if (typeof data?.message === "string") return data.message;
   if (typeof error?.message === "string") return error.message;
-  return "Something went wrong";
+  return "Validation error (422) returned by API server";
 };
 
 const handleApiRequest = async (requestFn) => {
