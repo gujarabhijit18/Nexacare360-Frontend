@@ -706,7 +706,7 @@ export const BillingPage: React.FC = () => {
   // Edit Bill Submit
   const handleEditBill = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBillId) return;
+    if (!selectedBillId || !selectedBillDetail) return;
 
     if (editNotes.trim()) {
       const notesRegex = /^[a-zA-Z0-9\s.,\-()_?:;!/'"&]*$/;
@@ -745,7 +745,7 @@ export const BillingPage: React.FC = () => {
         })),
       };
 
-      const internalId = selectedBillDetail.id;
+      const internalId = selectedBillDetail!.id;
 
       if (String(selectedBillId).startsWith('PHR-')) {
         const { updatePharmacyInvoiceApi } = await import('@/api/api');
