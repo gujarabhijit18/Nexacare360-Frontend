@@ -85,12 +85,13 @@ import {
   PatientDashboardPage,
   PatientProfilePage,
   PatientAppointmentsPage,
-  PatientBookAppointmentPage,
   PatientRecordsPage,
   PatientLabReportsPage,
   PatientPrescriptionsPage,
   PatientNotificationsPage,
   PatientSettingsPage,
+  HospitalSelectionPage,
+  PatientSelectionPage,
 } from '@/modules/patient/pages';
 
 function RoleDashboard() {
@@ -121,6 +122,22 @@ export function AppRoutes() {
       <Route path="/patients" element={<PatientAIAssistantPage />} />
       <Route path="/patient/login" element={<PatientAuthLayout><PatientLoginPage /></PatientAuthLayout>} />
       <Route
+        path="/patient/select-hospital"
+        element={
+          <PatientPortalGuard>
+            <HospitalSelectionPage />
+          </PatientPortalGuard>
+        }
+      />
+      <Route
+        path="/patient/select-patient"
+        element={
+          <PatientPortalGuard>
+            <PatientSelectionPage />
+          </PatientPortalGuard>
+        }
+      />
+      <Route
         path="/patient"
         element={
           <PatientPortalGuard>
@@ -132,7 +149,7 @@ export function AppRoutes() {
         <Route path="dashboard" element={<PatientDashboardPage />} />
         <Route path="profile" element={<PatientProfilePage />} />
         <Route path="appointments" element={<PatientAppointmentsPage />} />
-        <Route path="book" element={<PatientBookAppointmentPage />} />
+        <Route path="book" element={<Navigate to="/patient/appointments" replace />} />
         <Route path="records" element={<PatientRecordsPage />} />
         <Route path="lab-reports" element={<PatientLabReportsPage />} />
         <Route path="prescriptions" element={<PatientPrescriptionsPage />} />

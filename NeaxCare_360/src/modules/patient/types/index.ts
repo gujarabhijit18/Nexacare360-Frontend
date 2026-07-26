@@ -3,37 +3,43 @@ export type ConsultationType = 'In-Person' | 'Video' | 'Follow-up';
 export type LabReportStatus = 'Pending' | 'Completed';
 export type NotificationCategory = 'Appointments' | 'Reports' | 'Medicines' | 'Billing' | 'General';
 export type PortalLanguage = 'en' | 'hi' | 'mr';
-export type AuthStep = 'phone' | 'otp';
+export type AuthStep = 'phone' | 'otp' | 'select-hospital' | 'select-patient';
+
 
 export interface PatientProfile {
   patientId: string;
   fullName: string;
   firstName: string;
   lastName: string;
+  uhid: string;
   gender: string;
   age: number;
   dateOfBirth: string;
   bloodGroup: string;
-  maritalStatus: string;
+  relationship: string;
+  maritalStatus?: string;
   phone: string;
   email: string;
   address: string;
   city: string;
-  state: string;
-  country: string;
-  emergencyContactName: string;
-  emergencyContactRelationship: string;
-  emergencyContactPhone: string;
-  allergies: string;
-  chronicDiseases: string;
-  currentMedications: string;
-  insuranceProvider: string;
-  insuranceNumber: string;
+  state?: string;
+  country?: string;
+  emergencyContactName?: string;
+  emergencyContactRelationship?: string;
+  emergencyContactPhone?: string;
+  allergies?: string;
+  chronicDiseases?: string;
+  currentMedications?: string;
+  insuranceProvider?: string;
+  insuranceNumber?: string;
   photoUrl?: string;
+  hospitalId?: string;
 }
 
 export interface Appointment {
   id: string;
+  hospitalId?: string;
+  patientId?: string;
   doctorId: string;
   doctorName: string;
   doctorPhoto?: string;
@@ -50,6 +56,8 @@ export interface Appointment {
 
 export interface MedicalRecord {
   id: string;
+  hospitalId?: string;
+  patientId?: string;
   visitDate: string;
   doctor: string;
   diagnosis: string;
@@ -60,6 +68,8 @@ export interface MedicalRecord {
 
 export interface LabReport {
   id: string;
+  hospitalId?: string;
+  patientId?: string;
   testName: string;
   doctor: string;
   collectionDate: string;
@@ -79,6 +89,8 @@ export interface MedicineRow {
 
 export interface Prescription {
   id: string;
+  hospitalId?: string;
+  patientId?: string;
   doctor: string;
   department: string;
   date: string;
@@ -87,6 +99,8 @@ export interface Prescription {
 
 export interface NotificationItem {
   id: string;
+  hospitalId?: string;
+  patientId?: string;
   category: NotificationCategory;
   icon: string;
   title: string;
@@ -114,9 +128,15 @@ export interface Department {
 
 export interface Hospital {
   id: string;
+  code: string;
   name: string;
+  logo?: string;
   city: string;
+  state: string;
   address: string;
+  speciality?: string;
+  status: 'active' | 'inactive';
+  lastVisitDate?: string;
 }
 
 export interface DashboardStats {
@@ -152,4 +172,54 @@ export interface BookAppointmentPayload {
   symptoms: string;
   reason: string;
   documentName?: string;
+}
+
+export interface PatientLocation {
+  address: string;
+  city: string;
+  state: string;
+  country: string;
+  pincode: string;
+}
+
+export interface HospitalProfile {
+  hospitalId: string;
+  hospitalName: string;
+  isPrimary: boolean;
+  isActive: boolean;
+  patientSince: string;
+  specialization: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  lastVisitDate?: string;
+  photoUrl?: string;
+}
+
+export interface LinkedPatient {
+  patientId: string;
+  patientName: string;
+  firstName: string;
+  lastName: string;
+  hospitalProfiles: HospitalProfile[];
+  hospitalIds: string[]; // List of hospital IDs where this patient is registered
+  uhid: string;
+  gender: string;
+  age: number;
+  bloodGroup: string;
+  relationship: string;
+  phone: string;
+  email?: string;
+  dateOfBirth: string;
+  isActive: boolean;
+  lastVisit?: string;
+  photoUrl?: string;
+}
+
+export interface PatientSession {
+  hospital_id: string;
+  hospital_name: string;
+  patient_id: string;
+  patient_name: string;
+  patient_avatar?: string;
 }

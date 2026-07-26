@@ -18,11 +18,38 @@ import { Input } from '@/components/ui/input';
 import type { PageId } from '@/context/AppContext';
 import { ROLE_NAV_ITEMS } from '@/hooks/useRoleNav';
 import type { UserRole } from '@/data/roles';
-import { getNavSearchResults } from '@/config/navSearch';
+import {
+  getNavSearchResults,
+  getSearchableEntityKinds,
+  mapPatientSearchResults,
+  mapDoctorSearchResults,
+  mapStaffSearchResults,
+  mapAppointmentSearchResults,
+  ENTITY_SECTION_LABELS,
+  type NavSearchResult,
+  type SearchableEntityKind,
+} from '@/config/navSearch';
+import {
+  searchPatientsApi,
+  searchDoctorsApi,
+  listStaffApi,
+  listAppointmentsApi,
+} from '@/api/api';
 
 interface NavbarProps {
   onVoiceOpen: () => void;
   onSearch?: (q: string) => void;
+}
+
+function extractItems(res: unknown): unknown[] {
+  if (!res || typeof res !== 'object') return [];
+  const r = res as { data?: { items?: unknown[] } | unknown[]; items?: unknown[] };
+  if (Array.isArray(r.data)) return r.data;
+  if (r.data && typeof r.data === 'object' && Array.isArray((r.data as { items?: unknown[] }).items)) {
+    return (r.data as { items: unknown[] }).items;
+  }
+  if (Array.isArray(r.items)) return r.items;
+  return [];
 }
 
 export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
@@ -33,8 +60,11 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [search, setSearch] = useState('');
   const [showResults, setShowResults] = useState(false);
+  const [contentResults, setContentResults] = useState<NavSearchResult[]>([]);
+  const [contentLoading, setContentLoading] = useState(false);
   const [tickerIdx, setTickerIdx] = useState(0);
   const searchRef = useRef<HTMLDivElement>(null);
+  const searchRequestId = useRef(0);
 
   useEffect(() => {
     const t = setInterval(
@@ -123,10 +153,110 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   const hasReportsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('reports');
   const hasNotificationsAccess = userRole && ROLE_NAV_ITEMS[userRole as UserRole]?.includes('notifications');
 
-  const searchResults = useMemo(
+  const pageResults = useMemo(
     () => getNavSearchResults(role || currentUser?.role, search),
     [role, currentUser?.role, search]
   );
+
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 1) {
+      searchRequestId.current += 1;
+      setContentResults([]);
+      setContentLoading(false);
+      return;
+    }
+
+    const kinds = getSearchableEntityKinds(role || currentUser?.role);
+    if (kinds.length === 0) {
+      searchRequestId.current += 1;
+      setContentResults([]);
+      setContentLoading(false);
+      return;
+    }
+
+    const requestId = ++searchRequestId.current;
+    setContentLoading(true);
+
+    const timer = setTimeout(async () => {
+      const activeRole = role || currentUser?.role;
+      const tasks: Promise<NavSearchResult[]>[] = [];
+
+      if (kinds.includes('patient')) {
+        tasks.push(
+          searchPatientsApi({ q, size: 5 })
+            .then((res) =>
+              mapPatientSearchResults(
+                activeRole,
+                extractItems(res) as Parameters<typeof mapPatientSearchResults>[1]
+              )
+            )
+            .catch(() => [])
+        );
+      }
+      if (kinds.includes('doctor')) {
+        tasks.push(
+          searchDoctorsApi({ q, size: 5 })
+            .then((res) =>
+              mapDoctorSearchResults(
+                activeRole,
+                extractItems(res) as Parameters<typeof mapDoctorSearchResults>[1]
+              )
+            )
+            .catch(() => [])
+        );
+      }
+      if (kinds.includes('staff')) {
+        tasks.push(
+          listStaffApi({ q, size: 5 })
+            .then((res) =>
+              mapStaffSearchResults(
+                activeRole,
+                extractItems(res) as Parameters<typeof mapStaffSearchResults>[1]
+              )
+            )
+            .catch(() => [])
+        );
+      }
+      if (kinds.includes('appointment')) {
+        tasks.push(
+          listAppointmentsApi({ search: q, size: 5 })
+            .then((res) =>
+              mapAppointmentSearchResults(
+                activeRole,
+                extractItems(res) as Parameters<typeof mapAppointmentSearchResults>[1]
+              )
+            )
+            .catch(() => [])
+        );
+      }
+
+      const groups = await Promise.all(tasks);
+      if (requestId !== searchRequestId.current) return;
+      setContentResults(groups.flat());
+      setContentLoading(false);
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [search, role, currentUser?.role]);
+
+  const allResults = useMemo(
+    () => [...pageResults, ...contentResults],
+    [pageResults, contentResults]
+  );
+
+  const groupedContent = useMemo(() => {
+    const order: SearchableEntityKind[] = ['patient', 'doctor', 'staff', 'appointment'];
+    return order
+      .map((kind) => ({
+        kind,
+        label: ENTITY_SECTION_LABELS[kind],
+        items: contentResults.filter((r) => r.kind === kind),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [contentResults]);
 
   const handleSearchChange = (q: string) => {
     setSearch(q);
@@ -138,11 +268,12 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
     navigate(path);
     setSearch('');
     setShowResults(false);
+    setContentResults([]);
   };
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && searchResults.length > 0) {
-      navigateToResult(searchResults[0].path);
+    if (e.key === 'Enter' && allResults.length > 0) {
+      navigateToResult(allResults[0].path);
     } else if (e.key === 'Escape') {
       setShowResults(false);
     }
@@ -160,6 +291,18 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   const cleanCustom = customAvatar && customAvatar !== 'removed' && customAvatar !== 'string' && customAvatar !== 'null' && !customAvatar.includes('/media/null') ? customAvatar : '';
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
+
+  const resultRowClass = `w-full text-left px-4 py-2.5 flex flex-col gap-0.5 transition-colors ${
+    theme === 'dark'
+      ? 'hover:bg-white/5 text-slate-200'
+      : 'hover:bg-slate-50 text-slate-800'
+  }`;
+
+  const sectionHeaderClass = `px-4 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide ${
+    theme === 'dark' ? 'text-slate-500' : 'text-slate-400'
+  }`;
+
+  const hasAnyResults = pageResults.length > 0 || contentResults.length > 0;
 
   return (
     <header
@@ -187,7 +330,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
           <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400 z-10" />
           <Input
             className="pl-10"
-            placeholder="Search pages..."
+            placeholder="Search pages, patients, doctors..."
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
             onFocus={() => search.trim().length >= 1 && setShowResults(true)}
@@ -201,26 +344,51 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
                   : 'bg-white border-slate-200'
               }`}
             >
-              {searchResults.length === 0 ? (
-                <p className="px-4 py-3 text-xs text-slate-500 font-medium">No matching pages found.</p>
+              {!hasAnyResults && !contentLoading ? (
+                <p className="px-4 py-3 text-xs text-slate-500 font-medium">No matching results.</p>
               ) : (
-                <ul className="max-h-64 overflow-y-auto py-1">
-                  {searchResults.map((result) => (
-                    <li key={result.id}>
-                      <button
-                        type="button"
-                        onClick={() => navigateToResult(result.path)}
-                        className={`w-full text-left px-4 py-2.5 flex flex-col gap-0.5 transition-colors ${
-                          theme === 'dark'
-                            ? 'hover:bg-white/5 text-slate-200'
-                            : 'hover:bg-slate-50 text-slate-800'
-                        }`}
-                      >
-                        <span className="text-sm font-semibold">{result.label}</span>
-                        <span className="text-[10px] text-slate-400 font-mono">{result.path}</span>
-                      </button>
+                <ul className="max-h-72 overflow-y-auto py-1">
+                  {pageResults.length > 0 && (
+                    <>
+                      <li className={sectionHeaderClass}>Pages</li>
+                      {pageResults.map((result) => (
+                        <li key={result.id}>
+                          <button
+                            type="button"
+                            onClick={() => navigateToResult(result.path)}
+                            className={resultRowClass}
+                          >
+                            <span className="text-sm font-semibold">{result.label}</span>
+                            <span className="text-[10px] text-slate-400 font-mono">{result.path}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </>
+                  )}
+                  {groupedContent.map((group) => (
+                    <li key={group.kind} className="list-none">
+                      <div className={sectionHeaderClass}>{group.label}</div>
+                      <ul>
+                        {group.items.map((result) => (
+                          <li key={result.id}>
+                            <button
+                              type="button"
+                              onClick={() => navigateToResult(result.path)}
+                              className={resultRowClass}
+                            >
+                              <span className="text-sm font-semibold">{result.label}</span>
+                              <span className="text-[10px] text-slate-400">
+                                {result.subtitle || result.path}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </li>
                   ))}
+                  {contentLoading && (
+                    <li className="px-4 py-2 text-[10px] text-slate-400 font-medium">Searching…</li>
+                  )}
                 </ul>
               )}
             </div>

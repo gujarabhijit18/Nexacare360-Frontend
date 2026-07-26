@@ -78,12 +78,32 @@ const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
   settings: ['settings', 'preference'],
 };
 
+export type NavSearchKind = 'page' | 'patient' | 'doctor' | 'staff' | 'appointment';
+
+export type SearchableEntityKind = Exclude<NavSearchKind, 'page'>;
+
 export interface NavSearchResult {
   id: string;
   label: string;
   path: string;
   score: number;
+  kind?: NavSearchKind;
+  subtitle?: string;
 }
+
+const ENTITY_PAGE_MAP: Record<SearchableEntityKind, PageId> = {
+  patient: 'patients',
+  doctor: 'doctor-management',
+  staff: 'staff-management',
+  appointment: 'appointments',
+};
+
+export const ENTITY_SECTION_LABELS: Record<SearchableEntityKind, string> = {
+  patient: 'Patients',
+  doctor: 'Doctors',
+  staff: 'Staff',
+  appointment: 'Appointments',
+};
 
 function resolveRole(role?: string): UserRole {
   if (role && VALID_ROLES.includes(role as UserRole)) {
@@ -94,6 +114,151 @@ function resolveRole(role?: string): UserRole {
 
 function buildPath(role: UserRole, pageId: string): string {
   return pageId === 'dashboard' ? `/${role}/dashboard` : `/${role}/${pageId}`;
+}
+
+export function getSearchableEntityKinds(role?: string): SearchableEntityKind[] {
+  const validRole = resolveRole(role);
+  const pageIds = ROLE_NAV_ITEMS[validRole] || [];
+  return (Object.keys(ENTITY_PAGE_MAP) as SearchableEntityKind[]).filter((kind) =>
+    pageIds.includes(ENTITY_PAGE_MAP[kind])
+  );
+}
+
+function entityPath(role: UserRole, kind: SearchableEntityKind): string {
+  return buildPath(role, ENTITY_PAGE_MAP[kind]);
+}
+
+function fullName(first?: string, last?: string, fallback = 'Unknown'): string {
+  const name = `${first || ''} ${last || ''}`.trim();
+  return name || fallback;
+}
+
+export function mapPatientSearchResults(
+  role: string | undefined,
+  items: Array<{
+    id?: number | string;
+    first_name?: string;
+    last_name?: string;
+    name?: string;
+    patient_code?: string;
+    phone?: string;
+  }>
+): NavSearchResult[] {
+  const validRole = resolveRole(role);
+  const path = entityPath(validRole, 'patient');
+  return (items || []).slice(0, 5).map((p, i) => {
+    const label =
+      p.name?.trim() || fullName(p.first_name, p.last_name, `Patient #${p.id ?? i}`);
+    const subtitle = [p.patient_code, p.phone].filter(Boolean).join(' · ');
+    return {
+      id: `patient-${p.id ?? i}`,
+      kind: 'patient' as const,
+      label,
+      subtitle: subtitle || undefined,
+      path,
+      score: 55,
+    };
+  });
+}
+
+export function mapDoctorSearchResults(
+  role: string | undefined,
+  items: Array<{
+    id?: number | string;
+    first_name?: string;
+    last_name?: string;
+    doctor_code?: string;
+    specialization?: string;
+  }>
+): NavSearchResult[] {
+  const validRole = resolveRole(role);
+  const path = entityPath(validRole, 'doctor');
+  return (items || []).slice(0, 5).map((d, i) => {
+    const label = `Dr. ${fullName(d.first_name, d.last_name, `#${d.id ?? i}`)}`;
+    const subtitle = [d.doctor_code, d.specialization].filter(Boolean).join(' · ');
+    return {
+      id: `doctor-${d.id ?? i}`,
+      kind: 'doctor' as const,
+      label,
+      subtitle: subtitle || undefined,
+      path,
+      score: 55,
+    };
+  });
+}
+
+export function mapStaffSearchResults(
+  role: string | undefined,
+  items: Array<{
+    id?: number | string;
+    full_name?: string;
+    staff_code?: string;
+    role_name?: string;
+    phone?: string | null;
+  }>
+): NavSearchResult[] {
+  const validRole = resolveRole(role);
+  const path = entityPath(validRole, 'staff');
+  return (items || []).slice(0, 5).map((s, i) => {
+    const label = s.full_name?.trim() || `Staff #${s.id ?? i}`;
+    const subtitle = [s.staff_code, s.role_name, s.phone].filter(Boolean).join(' · ');
+    return {
+      id: `staff-${s.id ?? i}`,
+      kind: 'staff' as const,
+      label,
+      subtitle: subtitle || undefined,
+      path,
+      score: 55,
+    };
+  });
+}
+
+export function mapAppointmentSearchResults(
+  role: string | undefined,
+  items: Array<{
+    id?: number | string;
+    appointment_number?: string;
+    patient_name?: string;
+    doctor_name?: string;
+    appointment_date?: string;
+    appointment_time?: string;
+    patient?: { name?: string; full_name?: string; first_name?: string; last_name?: string };
+    doctor?: { first_name?: string; last_name?: string; name?: string };
+  }>
+): NavSearchResult[] {
+  const validRole = resolveRole(role);
+  const path = entityPath(validRole, 'appointment');
+  return (items || []).slice(0, 5).map((a, i) => {
+    const patientName =
+      a.patient_name ||
+      a.patient?.full_name ||
+      a.patient?.name ||
+      fullName(a.patient?.first_name, a.patient?.last_name, '');
+    const doctorName =
+      a.doctor_name ||
+      a.doctor?.name ||
+      fullName(a.doctor?.first_name, a.doctor?.last_name, '');
+    const label =
+      patientName ||
+      a.appointment_number ||
+      `Appointment #${a.id ?? i}`;
+    const subtitle = [
+      doctorName ? (doctorName.startsWith('Dr.') ? doctorName : `Dr. ${doctorName}`) : '',
+      a.appointment_date,
+      a.appointment_time,
+      a.appointment_number,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return {
+      id: `appointment-${a.id ?? i}`,
+      kind: 'appointment' as const,
+      label,
+      subtitle: subtitle || undefined,
+      path,
+      score: 50,
+    };
+  });
 }
 
 function scoreMatch(query: string, id: string, label: string, keywords: string[]): number {
@@ -129,6 +294,7 @@ export function getNavSearchResults(role: string | undefined, query: string): Na
     if (score > 0) {
       results.push({
         id: pageId,
+        kind: 'page',
         label,
         path: buildPath(validRole, pageId),
         score,
@@ -143,6 +309,7 @@ export function getNavSearchResults(role: string | undefined, query: string): Na
     if (score > 0) {
       results.push({
         id: routeId,
+        kind: 'page',
         label: config.label,
         path: buildPath(validRole, routeId),
         score,

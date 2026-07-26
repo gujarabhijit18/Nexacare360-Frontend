@@ -1,23 +1,419 @@
+import { useState, useMemo } from 'react';
+import {
+  Eye,
+  Download,
+  Printer,
+  Pill,
+  Stethoscope,
+  Calendar,
+  Search,
+  Building2,
+} from 'lucide-react';
+import type { Prescription } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { PatientPageHeader, PrescriptionCard, EmptyState, SkeletonList } from '../components';
+import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { patientCard, patientSelect } from '../styles';
+
+const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
+
+function formatDate(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function DoseMark({ active }: { active: boolean }) {
+  return (
+    <span
+      className={`inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-bold ${
+        active
+          ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
+          : 'bg-slate-50 text-slate-300 border border-slate-100'
+      }`}
+    >
+      {active ? '✓' : '—'}
+    </span>
+  );
+}
 
 export function PatientPrescriptionsPage() {
-  const { prescriptions, isLoading } = usePatientPortal();
+  const { prescriptions, isLoading, showToast } = usePatientPortal();
+  const [search, setSearch] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('All Departments');
+  const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
+  const [viewRx, setViewRx] = useState<Prescription | null>(null);
+
+  const departments = useMemo(() => {
+    const unique = Array.from(new Set(prescriptions.map((p) => p.department))).sort();
+    return ['All Departments', ...unique];
+  }, [prescriptions]);
+
+  const filtered = useMemo(() => {
+    const now = new Date();
+    const query = search.trim().toLowerCase();
+
+    return prescriptions.filter((rx) => {
+      const medicineMatch = rx.medicines.some(
+        (m) =>
+          m.medicine.toLowerCase().includes(query) ||
+          m.dosage.toLowerCase().includes(query)
+      );
+      const matchSearch =
+        !query ||
+        rx.id.toLowerCase().includes(query) ||
+        rx.doctor.toLowerCase().includes(query) ||
+        rx.department.toLowerCase().includes(query) ||
+        medicineMatch;
+      if (!matchSearch) return false;
+
+      if (departmentFilter !== 'All Departments' && rx.department !== departmentFilter) {
+        return false;
+      }
+
+      const rxDate = new Date(rx.date);
+      if (Number.isNaN(rxDate.getTime())) return dateFilter === 'All Dates';
+
+      if (dateFilter === 'This Month') {
+        return rxDate.getMonth() === now.getMonth() && rxDate.getFullYear() === now.getFullYear();
+      }
+      if (dateFilter === 'Last 3 Months') {
+        const threeMonthsAgo = new Date(now);
+        threeMonthsAgo.setMonth(now.getMonth() - 3);
+        return rxDate >= threeMonthsAgo;
+      }
+      if (dateFilter === 'This Year') {
+        return rxDate.getFullYear() === now.getFullYear();
+      }
+      return true;
+    });
+  }, [prescriptions, search, departmentFilter, dateFilter]);
+
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    departmentFilter !== 'All Departments' ||
+    dateFilter !== 'All Dates';
+
+  const handlePrint = () => {
+    window.print();
+    showToast('Print dialog opened');
+  };
 
   if (isLoading) return <SkeletonList count={3} />;
 
   return (
     <div className="space-y-6">
       <PatientPageHeader title="Prescriptions" subtitle="Your medication history" />
-      {prescriptions.length === 0 ? (
-        <EmptyState title="No prescriptions" message="You have no prescriptions on record." />
+
+      <div className={`${patientCard} p-4`}>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative w-full lg:max-w-sm">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by doctor, medicine, or ID..."
+              aria-label="Search prescriptions"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="w-full sm:w-48">
+              <label htmlFor="rx-department-filter" className="sr-only">
+                Filter by department
+              </label>
+              <select
+                id="rx-department-filter"
+                value={departmentFilter}
+                onChange={(e) => setDepartmentFilter(e.target.value)}
+                className={patientSelect}
+                aria-label="Filter by department"
+              >
+                {departments.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="w-full sm:w-44">
+              <label htmlFor="rx-date-filter" className="sr-only">
+                Filter by date
+              </label>
+              <select
+                id="rx-date-filter"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value as (typeof DATE_OPTIONS)[number])}
+                className={patientSelect}
+                aria-label="Filter by date"
+              >
+                {DATE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setDepartmentFilter('All Departments');
+                  setDateFilter('All Dates');
+                }}
+                className="whitespace-nowrap text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <EmptyState
+          title="No prescriptions"
+          message={
+            hasActiveFilters
+              ? 'No prescriptions match your search or filter.'
+              : 'You have no prescriptions on record.'
+          }
+        />
       ) : (
-        <div className="space-y-4">
-          {prescriptions.map((rx) => (
-            <PrescriptionCard key={rx.id} prescription={rx} />
-          ))}
+        <div className={`${patientCard} overflow-hidden`}>
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                <Pill size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Medication History</p>
+                <p className="text-[11px] text-slate-500">
+                  Showing {filtered.length} of {prescriptions.length} prescription
+                  {prescriptions.length === 1 ? '' : 's'}
+                  {' · '}
+                  <span className="font-medium text-slate-600">{departmentFilter}</span>
+                  {' · '}
+                  <span className="font-medium text-slate-600">{dateFilter}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Sr No
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Rx ID
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Date
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Doctor
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Department
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Medicines
+                  </th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((rx, index) => (
+                  <tr
+                    key={rx.id}
+                    className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                      {index + 1}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
+                      {rx.id}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                        <Calendar size={12} className="text-slate-400" />
+                        {formatDate(rx.date)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-slate-900">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Stethoscope size={12} className="text-indigo-500" />
+                        {rx.doctor}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-indigo-600">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Building2 size={12} className="text-slate-400" />
+                        {rx.department}
+                      </span>
+                    </td>
+                    <td className="max-w-[260px] px-4 py-3 text-xs text-slate-600">
+                      <span className="font-semibold text-slate-800">
+                        {rx.medicines.length} medicine{rx.medicines.length === 1 ? '' : 's'}
+                      </span>
+                      <span className="mt-0.5 block line-clamp-1 text-slate-500" title={rx.medicines.map((m) => m.medicine).join(', ')}>
+                        {rx.medicines.map((m) => m.medicine).join(', ')}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-slate-200 bg-white px-2 text-xs"
+                          onClick={() => setViewRx(rx)}
+                        >
+                          <Eye size={12} /> View
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-slate-200 bg-white px-2 text-xs"
+                          onClick={() => showToast('Prescription PDF downloaded (demo)')}
+                        >
+                          <Download size={12} /> PDF
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-slate-200 bg-white px-2 text-xs"
+                          onClick={handlePrint}
+                        >
+                          <Printer size={12} /> Print
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
+
+      <Dialog open={!!viewRx} onOpenChange={(open) => !open && setViewRx(null)}>
+        <DialogContent className="max-w-2xl border-slate-200 bg-white text-slate-900">
+          <DialogHeader>
+            <DialogTitle className="text-slate-900">
+              {viewRx?.id} — Prescription
+            </DialogTitle>
+          </DialogHeader>
+          {viewRx && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Doctor
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">{viewRx.doctor}</p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Department
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">{viewRx.department}</p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Date
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {formatDate(viewRx.date)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-hidden rounded-xl border border-slate-200">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50">
+                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          Medicine
+                        </th>
+                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          Dosage
+                        </th>
+                        <th className="px-3 py-2.5 text-center text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          M
+                        </th>
+                        <th className="px-3 py-2.5 text-center text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          A
+                        </th>
+                        <th className="px-3 py-2.5 text-center text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          N
+                        </th>
+                        <th className="px-3 py-2.5 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          Duration
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {viewRx.medicines.map((med, i) => (
+                        <tr key={`${med.medicine}-${i}`} className="border-b border-slate-100 last:border-0">
+                          <td className="px-3 py-2.5 font-semibold text-slate-900">{med.medicine}</td>
+                          <td className="px-3 py-2.5 text-slate-600">{med.dosage}</td>
+                          <td className="px-3 py-2.5 text-center">
+                            <DoseMark active={med.morning} />
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            <DoseMark active={med.afternoon} />
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            <DoseMark active={med.night} />
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-600">{med.duration}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-slate-200 bg-white"
+                  onClick={() => showToast('Prescription PDF downloaded (demo)')}
+                >
+                  <Download size={12} /> PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-slate-200 bg-white"
+                  onClick={handlePrint}
+                >
+                  <Printer size={12} /> Print
+                </Button>
+                <Button size="sm" onClick={() => setViewRx(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

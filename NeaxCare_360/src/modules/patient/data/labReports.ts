@@ -1,8 +1,11 @@
 import type { LabReport } from '../types';
 
 export const initialLabReports: LabReport[] = [
+  // Rahul Sharma (PAT-NC-001) at Hosp 1 (HOSP-001)
   {
     id: 'LAB-001',
+    hospitalId: 'HOSP-001',
+    patientId: 'PAT-NC-001',
     testName: 'Complete Blood Count (CBC)',
     doctor: 'Dr. Priya Nair',
     collectionDate: '2026-03-14',
@@ -12,47 +15,65 @@ export const initialLabReports: LabReport[] = [
   },
   {
     id: 'LAB-002',
+    hospitalId: 'HOSP-001',
+    patientId: 'PAT-NC-001',
     testName: 'HbA1c (Glycated Hemoglobin)',
     doctor: 'Dr. Rajesh Kumar',
-    collectionDate: '2026-03-10',
+    collectionDate: '2026-07-10',
     reportDate: null,
     status: 'Pending',
-    resultSummary: 'Sample under processing at central lab',
+    resultSummary: 'Sample under processing at Pune central lab',
   },
+
+  // Priya Sharma (PAT-NC-002) at Hosp 1
   {
     id: 'LAB-003',
-    testName: 'Lipid Profile',
-    doctor: 'Dr. Ananya Mehta',
-    collectionDate: '2026-03-08',
-    reportDate: null,
-    status: 'Pending',
-    resultSummary: 'Expected report within 24-48 hours',
+    hospitalId: 'HOSP-001',
+    patientId: 'PAT-NC-002',
+    testName: 'Antenatal Panel & Double Marker',
+    doctor: 'Dr. Priya Nair',
+    collectionDate: '2026-05-10',
+    reportDate: '2026-05-12',
+    status: 'Completed',
+    resultSummary: 'Low risk screening score. Hemoglobin 12.1 g/dL.',
   },
+
+  // Aarav Sharma (PAT-NC-003) at Hosp 1
   {
     id: 'LAB-004',
-    testName: 'Thyroid Function Test (TFT)',
-    doctor: 'Dr. Rajesh Kumar',
-    collectionDate: '2026-02-20',
-    reportDate: '2026-02-22',
+    hospitalId: 'HOSP-001',
+    patientId: 'PAT-NC-003',
+    testName: 'Pediatric Allergy Panel',
+    doctor: 'Dr. Arjun Desai',
+    collectionDate: '2026-04-18',
+    reportDate: '2026-04-19',
     status: 'Completed',
-    resultSummary: 'TSH 2.1 mIU/L (Normal). T3, T4 within range.',
+    resultSummary: 'Mild sensitivity to dust mites. IgE level 120 IU/mL.',
   },
+
+  // Rahul Sharma at Hosp 2
   {
     id: 'LAB-005',
-    testName: 'Fasting Blood Sugar',
-    doctor: 'Dr. Rajesh Kumar',
-    collectionDate: '2026-01-18',
-    reportDate: '2026-01-18',
+    hospitalId: 'HOSP-002',
+    patientId: 'PAT-NC-001',
+    testName: 'Lipid Profile & Hs-CRP',
+    doctor: 'Dr. Meera Iyer',
+    collectionDate: '2026-06-08',
+    reportDate: '2026-06-09',
     status: 'Completed',
-    resultSummary: 'FBS 118 mg/dL - Slightly elevated, monitor closely.',
+    resultSummary: 'Total cholesterol 210 mg/dL, LDL 135 mg/dL.',
   },
+
+  // Vikram Malhotra at Hosp 1
   {
     id: 'LAB-006',
-    testName: 'Liver Function Test (LFT)',
-    doctor: 'Dr. Karan Malhotra',
-    collectionDate: '2026-02-01',
-    reportDate: '2026-02-02',
-    status: 'Completed',
-    resultSummary: 'All liver enzymes normal. No hepatotoxicity detected.',
+    hospitalId: 'HOSP-001',
+    patientId: 'PAT-NC-101',
+    testName: 'Knee MRI Scan & Radiography',
+    doctor: 'Dr. Vikram Singh',
+    collectionDate: '2026-07-11',
+    reportDate: null,
+    status: 'Pending',
+    resultSummary: 'Radiology analysis in progress',
   },
 ];

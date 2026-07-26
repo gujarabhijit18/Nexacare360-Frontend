@@ -1,11 +1,27 @@
 import { useState, useMemo } from 'react';
+import { Eye, Download, FileText, Stethoscope, Calendar } from 'lucide-react';
+import type { MedicalRecord } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
-import { PatientPageHeader, SearchFilterBar, RecordCard, EmptyState, SkeletonList } from '../components';
+import { PatientPageHeader, SearchFilterBar, EmptyState, SkeletonList } from '../components';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { patientCard } from '../styles';
+
+function formatVisitDate(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export function PatientRecordsPage() {
-  const { records, isLoading } = usePatientPortal();
+  const { records, isLoading, showToast } = usePatientPortal();
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('All Dates');
+  const [viewRecord, setViewRecord] = useState<MedicalRecord | null>(null);
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -44,15 +60,187 @@ export function PatientRecordsPage() {
         dateFilter={dateFilter}
         onDateFilterChange={setDateFilter}
       />
+
       {filtered.length === 0 ? (
         <EmptyState title="No records found" message="Try adjusting your search or filter." />
       ) : (
-        <div className="space-y-4">
-          {filtered.map((record) => (
-            <RecordCard key={record.id} record={record} />
-          ))}
+        <div className={`${patientCard} overflow-hidden`}>
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <FileText size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Visit History</p>
+                <p className="text-[11px] text-slate-500">
+                  Showing {filtered.length} record{filtered.length === 1 ? '' : 's'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[920px] text-left">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50">
+                  <th className="w-14 px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Sr No
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Record ID
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Visit Date
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Doctor
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Diagnosis
+                  </th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Treatment
+                  </th>
+                  <th className="px-4 py-3 text-right text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((record, index) => (
+                  <tr
+                    key={record.id}
+                    className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                      {index + 1}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
+                      {record.id}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-700">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+                        <Calendar size={12} className="text-slate-400" />
+                        {formatVisitDate(record.visitDate)}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-slate-900">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Stethoscope size={12} className="text-indigo-500" />
+                        {record.doctor}
+                      </span>
+                    </td>
+                    <td className="max-w-[200px] px-4 py-3 text-xs font-medium text-slate-800">
+                      <span className="line-clamp-2" title={record.diagnosis}>
+                        {record.diagnosis}
+                      </span>
+                    </td>
+                    <td className="max-w-[220px] px-4 py-3 text-xs text-slate-600">
+                      <span className="line-clamp-2" title={record.treatment}>
+                        {record.treatment}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-slate-200 bg-white px-2 text-xs"
+                          onClick={() => setViewRecord(record)}
+                        >
+                          <Eye size={12} /> View
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 border-slate-200 bg-white px-2 text-xs"
+                          onClick={() => showToast('Record downloaded (demo)')}
+                        >
+                          <Download size={12} /> Download
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
+
+      <Dialog open={!!viewRecord} onOpenChange={(open) => !open && setViewRecord(null)}>
+        <DialogContent className="max-w-lg border-slate-200 bg-white text-slate-900">
+          <DialogHeader>
+            <DialogTitle className="text-slate-900">
+              {viewRecord?.id} — Medical Record
+            </DialogTitle>
+          </DialogHeader>
+          {viewRecord && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Visit Date
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">
+                    {formatVisitDate(viewRecord.visitDate)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-100 bg-slate-50 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Doctor
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-900">{viewRecord.doctor}</p>
+                </div>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Diagnosis
+                  </p>
+                  <p className="mt-1 font-medium text-slate-900">{viewRecord.diagnosis}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Treatment
+                  </p>
+                  <p className="mt-1 text-slate-700">{viewRecord.treatment}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Prescription
+                  </p>
+                  <p className="mt-1 text-slate-700">{viewRecord.prescription}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    Notes
+                  </p>
+                  <p className="mt-1 text-slate-700">{viewRecord.notes}</p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-slate-200 bg-white"
+                  onClick={() => {
+                    showToast('Record downloaded (demo)');
+                    setViewRecord(null);
+                  }}
+                >
+                  <Download size={12} /> Download
+                </Button>
+                <Button size="sm" onClick={() => setViewRecord(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

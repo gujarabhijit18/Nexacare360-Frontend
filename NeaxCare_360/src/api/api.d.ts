@@ -563,6 +563,20 @@ export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   };
 }>;
 
+export interface LinkedPatient {
+  patientId: string;
+  patientName: string;
+  hospitalProfiles: {
+    hospitalId: string;
+    hospitalName: string;
+    isPrimary: boolean;
+  }[];
+}
+
+export declare const getLinkedPatientsByPhoneApi: (phone: string) => Promise<ApiResponse<LinkedPatient[]>>;
+
+export declare const getHospitalsByPhoneApi: (phone: string) => Promise<ApiResponse<Hospital[]>>;
+
 export declare const sendOtpApi: (payload: { email?: string; phone?: string }) => Promise<{
   success?: boolean;
   message?: string;
