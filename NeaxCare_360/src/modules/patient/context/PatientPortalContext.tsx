@@ -296,64 +296,31 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       }
       setAuthError(null);
       setLoggedInPhone(cleaned);
+      setIsLoggedIn(true);
 
-      // Analyze available hospitals & patients for this phone number
-      const linkedPatients = ALL_LINKED_PATIENTS.filter((p) => p.phone === cleaned);
-      const hospitalIds = Array.from(new Set(linkedPatients.flatMap((p) => p.hospitalIds)));
-      const userHospitals = mockHospitals.filter((h) => hospitalIds.includes(h.id));
+      // Reset selection steps for a fresh session
+      setSelectedHospitalId(null);
+      setSelectedPatientId(null);
+      setActiveSession(null);
 
-      if (userHospitals.length === 1) {
-        const singleHospitalId = userHospitals[0].id;
-        setSelectedHospitalId(singleHospitalId);
-        const patientsForHosp = linkedPatients.filter((p) =>
-          p.hospitalIds.includes(singleHospitalId)
-        );
-
-        if (patientsForHosp.length === 1) {
-          // CASE 1: Single Hospital + Single Patient -> Direct to Dashboard
-          commitSession(singleHospitalId, patientsForHosp[0].patientId);
-          navigate('/patient/dashboard', { replace: true });
-          return true;
-        } else {
-          // CASE 4: Single Hospital + Multiple Patients -> Patient Selection Screen
-          setAuthStep('select-patient');
-          navigate('/patient/select-patient');
-          return true;
-        }
-      } else if (userHospitals.length > 1) {
-        // CASE 2 & CASE 3: Multiple Hospitals -> Hospital Selection Screen
-        setAuthStep('select-hospital');
-        navigate('/patient/select-hospital');
-        return true;
-      } else {
-        // Fallback default case if phone not matched
-        setAuthStep('select-hospital');
-        navigate('/patient/select-hospital');
-        return true;
-      }
+      // STEP 1: Always route to Hospital Selection Screen after login
+      setAuthStep('select-hospital');
+      navigate('/patient/select-hospital');
+      return true;
     },
-    [commitSession, navigate]
+    [navigate]
   );
 
   const selectHospital = useCallback(
     (hospitalId: string) => {
       setSelectedHospitalId(hospitalId);
-      const cleanedPhone = loggedInPhone.replace(/\D/g, '').slice(-10);
-      const patientsForHosp = ALL_LINKED_PATIENTS.filter(
-        (p) => p.phone === cleanedPhone && p.hospitalIds.includes(hospitalId)
-      );
+      setSelectedPatientId(null);
 
-      if (patientsForHosp.length === 1) {
-        // CASE 2 flow: only 1 patient in selected hospital -> enter dashboard directly
-        commitSession(hospitalId, patientsForHosp[0].patientId);
-        navigate('/patient/dashboard');
-      } else {
-        // CASE 3 flow: multiple patients exist in selected hospital -> patient selection screen
-        setAuthStep('select-patient');
-        navigate('/patient/select-patient');
-      }
+      // STEP 2: Always route to Patient Selection Screen after choosing a hospital
+      setAuthStep('select-patient');
+      navigate('/patient/select-patient');
     },
-    [commitSession, loggedInPhone, navigate]
+    [navigate]
   );
 
   const selectPatient = useCallback(

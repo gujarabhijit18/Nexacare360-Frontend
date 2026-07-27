@@ -1,14 +1,23 @@
 export interface InventoryItem {
   id: string;
   name: string;
-  category: 'Pharmaceuticals' | 'Surgical Supplies' | 'Lab Reagents' | 'PPE & Safety' | 'General Equipment';
+  sku?: string;
+  barcode?: string;
+  category: 'Pharmaceuticals' | 'Surgical Supplies' | 'Lab Reagents' | 'PPE & Safety' | 'General Equipment' | string;
   quantity: number;
   minRequired: number;
   unit: string;
   expiryDate?: string;
   pricePerUnit: number;
   supplier: string;
-  status: 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Expired';
+  warehouse?: string;
+  department?: string;
+  warehouse_id?: number;
+  vendor_id?: number;
+  department_id?: number;
+  description?: string;
+  is_active?: boolean;
+  status: 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Expired' | string;
 }
 
 export const demoInventory: InventoryItem[] = [

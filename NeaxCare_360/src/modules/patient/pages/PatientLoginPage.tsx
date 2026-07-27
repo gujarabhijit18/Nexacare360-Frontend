@@ -119,7 +119,7 @@ function BlueWave() {
 
 export function PatientLoginPage() {
   const navigate = useNavigate();
-  const { isLoggedIn, isGuest, sendOtp, verifyOtp, showToast, authError, otpHint } = usePatientPortal();
+  const { isLoggedIn, isGuest, selectedHospitalId, selectedPatientId, sendOtp, verifyOtp, showToast, authError, otpHint } = usePatientPortal();
 
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phoneInput, setPhoneInput] = useState(MOCK_VALID_PHONE);
@@ -127,8 +127,18 @@ export function PatientLoginPage() {
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useEffect(() => {
-    if (isLoggedIn || isGuest) navigate('/patient/dashboard', { replace: true });
-  }, [isLoggedIn, isGuest, navigate]);
+    if (isGuest) {
+      navigate('/patient/dashboard', { replace: true });
+    } else if (isLoggedIn) {
+      if (!selectedHospitalId) {
+        navigate('/patient/select-hospital', { replace: true });
+      } else if (!selectedPatientId) {
+        navigate('/patient/select-patient', { replace: true });
+      } else {
+        navigate('/patient/dashboard', { replace: true });
+      }
+    }
+  }, [isLoggedIn, isGuest, selectedHospitalId, selectedPatientId, navigate]);
 
   const handleSendOtp = (e: React.FormEvent) => {
     e.preventDefault();
