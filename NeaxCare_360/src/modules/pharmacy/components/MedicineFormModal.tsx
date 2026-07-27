@@ -76,8 +76,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'barcode',
       label: 'Barcode',
       type: 'text',
-      maxLength: 30,
-      placeholder: 'e.g. MED1234567 (optional, auto-generated if blank)'
+      maxLength: 13,
+      placeholder: 'e.g. 8901234567890 (must be 13 digits, auto-generated if blank)'
     },
     { key: 'category', label: 'Category', type: 'text' },
     { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
@@ -85,8 +85,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'batchNumber',
       label: 'Batch Number',
       type: 'text',
-      maxLength: 30,
-      placeholder: 'e.g. BATCH123 (optional, auto-generated if blank)'
+      maxLength: 9,
+      placeholder: 'e.g. 000965651 (must be 9 digits, auto-generated if blank)'
     },
     {
       key: 'expiryDate',
@@ -191,34 +191,37 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               const expiryDate = form.expiryDate ?? '';
 
               // Validation checks
-              if (barcode && barcode.length < 3) {
-                setLocalError('Barcode must be at least 3 characters.');
+              if (barcode && barcode.length !== 13) {
+                setLocalError('Barcode must be exactly 13 digits (e.g. 8901234567890).');
                 return;
               }
-              if (batchNumber && batchNumber.length < 3) {
-                setLocalError('Batch Number must be at least 3 characters.');
+              if (batchNumber && batchNumber.length !== 9) {
+                setLocalError('Batch Number must be exactly 9 digits (e.g. 000965651).');
                 return;
               }
               if (expiryDate && expiryDate < todayStr) {
                 setLocalError('Expiry Date cannot be a back date. Please select a valid future date.');
                 return;
               }
-              if (Number(form.price) <= 0) {
-                setLocalError('Please add only positive values for Price.');
+              if (Number(form.price || 0) < 0) {
+                setLocalError('Price cannot be negative.');
                 return;
               }
-              if (Number(form.quantity) <= 0 || !Number.isInteger(Number(form.quantity))) {
-                setLocalError('Please add only positive values for Quantity (must be a whole number).');
+              if (Number(form.quantity || 0) < 0 || !Number.isInteger(Number(form.quantity || 0))) {
+                setLocalError('Quantity cannot be negative and must be a whole number.');
                 return;
               }
-              if (Number(form.reorderLevel) <= 0 || !Number.isInteger(Number(form.reorderLevel))) {
-                setLocalError('Please add only positive values for Reorder Level (must be a whole number).');
-                return;
-              }
+
+              const priceVal = Number(form.price || 0);
+              const qtyVal = Number(form.quantity || 0);
+              const reorderVal = Number(form.reorderLevel) > 0 ? Number(form.reorderLevel) : 20;
 
               try {
                 await onSave({
                   ...form,
+                  price: priceVal,
+                  quantity: qtyVal,
+                  reorderLevel: reorderVal,
                   id: form.id || `MED-${Date.now()}`,
                   isActive: true,
                 });
@@ -235,15 +238,15 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                   <label className="text-[10px] font-bold uppercase text-slate-500">
                     {field.label}
                     <input
-                      required
+                      required={['name', 'price', 'quantity'].includes(field.key)}
                       type={field.type}
                       value={String(form[field.key as keyof Medicine] ?? '')}
                       onChange={(e) => {
                         let val: any = e.target.value;
                         if (field.key === 'barcode') {
-                          val = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10);
+                          val = e.target.value.replace(/\D/g, '').slice(0, 13);
                         } else if (field.key === 'batchNumber') {
-                          val = val.toUpperCase().slice(0, 9);
+                          val = e.target.value.replace(/\D/g, '').slice(0, 9);
                         } else if (field.type === 'number') {
                           if (field.key === 'quantity' || field.key === 'reorderLevel') {
                             val = e.target.value === '' ? '' : Number(e.target.value.split('.')[0]);

@@ -96,6 +96,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
       } else {
         await addMedicine(next);
       }
+      await loadAllData();
       setModalOpen(false);
       setEditing(null);
     } catch (err) {

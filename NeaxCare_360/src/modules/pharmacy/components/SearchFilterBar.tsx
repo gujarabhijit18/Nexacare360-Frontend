@@ -1,10 +1,16 @@
 import { Search } from 'lucide-react';
 
+export interface FilterOption {
+  value: string;
+  label: string;
+}
+
 export interface FilterConfig {
   label: string;
   value: string;
-  options: string[];
+  options: (string | FilterOption)[];
   onChange: (value: string) => void;
+  className?: string;
 }
 
 interface SearchFilterBarProps {
@@ -13,11 +19,11 @@ interface SearchFilterBarProps {
   placeholder?: string;
   filterLabel?: string;
   filterValue?: string;
-  filterOptions?: string[];
+  filterOptions?: (string | FilterOption)[];
   onFilterChange?: (value: string) => void;
   secondaryFilterLabel?: string;
   secondaryFilterValue?: string;
-  secondaryFilterOptions?: string[];
+  secondaryFilterOptions?: (string | FilterOption)[];
   onSecondaryFilterChange?: (value: string) => void;
   filters?: FilterConfig[];
 }
@@ -63,20 +69,24 @@ export function SearchFilterBar({
           className="w-full pl-9 pr-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
         />
       </div>
-      <div className="flex items-center gap-3 flex-wrap">
+      <div className="flex items-center gap-2.5 flex-wrap">
         {filterList.map((f, idx) => (
-          <div key={`${f.label}-${idx}`} className="flex items-center gap-2">
+          <div key={`${f.label}-${idx}`} className="flex items-center gap-1.5">
             <span className="text-[10px] uppercase font-bold text-slate-500 shrink-0">{f.label}</span>
             <select
               value={f.value}
               onChange={(e) => f.onChange(e.target.value)}
-              className="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+              className={`bg-black/30 border border-white/10 rounded-lg px-1.5 py-0.5 text-[10px] sm:text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer truncate ${f.className || 'w-auto max-w-[110px]'}`}
             >
-              {(f.options || ['All']).map((opt) => (
-                <option key={opt} value={opt} className="bg-slate-900 text-slate-200">
-                  {opt}
-                </option>
-              ))}
+              {(f.options || ['All']).map((opt) => {
+                const val = typeof opt === 'string' ? opt : opt.value;
+                const lbl = typeof opt === 'string' ? opt : opt.label;
+                return (
+                  <option key={val} value={val} className="bg-slate-900 text-slate-200">
+                    {lbl}
+                  </option>
+                );
+              })}
             </select>
           </div>
         ))}

@@ -750,6 +750,18 @@ export const getUpcomingAppointmentsApi = async (params = {}) =>
 export const getCalendarAppointmentsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/calendar", { params }));
 
+export const getTodayQueueApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/queue", { params }));
+
+export const getAppointmentQueueApi = getTodayQueueApi;
+
+export const generateQueueTokenApi = async (id) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.post(`/appointments/${id}/generate-token`));
+};
+
+export const generateAppointmentTokenApi = generateQueueTokenApi;
+
 // BED ALLOCATION (base /api — not /api/v1)
 const BED_API_BASE_URL = BASE_URL.replace(/\/v1\/?$/, "");
 
