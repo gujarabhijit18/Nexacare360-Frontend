@@ -103,6 +103,7 @@ export interface Patient {
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
+  preferred_language?: string;
   created_at?: string;
   is_deleted?: boolean;
   name?: string;
@@ -189,6 +190,7 @@ export interface CreatePatientPayload {
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
+  preferred_language?: string;
 }
 
 export declare const getApiErrorMessage: (error: unknown) => string;
@@ -1899,6 +1901,42 @@ export declare const updateStaffStatusApi: (
   id: number | string,
   payload: { status: number }
 ) => Promise<ApiResponse<Staff>>;
+
+export interface StaffScheduleSlot {
+  id: number;
+  staff_id: number;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  slot_duration_minutes: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export declare const getStaffScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<StaffScheduleSlot[]>>;
+
+export declare const addStaffScheduleApi: (
+  id: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<StaffScheduleSlot>>;
+
+export declare const deleteStaffScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const deleteStaffScheduleSlotApi: (
+  staffId: number | string,
+  slotId: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
 export interface TransactionHistoryEntry {
   id: number;

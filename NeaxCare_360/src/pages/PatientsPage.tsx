@@ -136,6 +136,15 @@ function statusBadgeVariant(status: string): 'success' | 'secondary' | 'destruct
   return 'secondary';
 }
 
+function format10DigitPhone(phone?: string): string {
+  if (!phone) return '—';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits || '—';
+}
+
 function mapPatientToTableRow(p: PatientApi) {
   return {
     id: p.patient_code ?? String(p.id),
@@ -143,7 +152,7 @@ function mapPatientToTableRow(p: PatientApi) {
     name: displayName(p),
     age: ageFromDob(p.dob),
     gender: p.gender,
-    phone: p.phone,
+    phone: format10DigitPhone(p.phone),
     status: p.status,
     room: p.city || '—',
     doctor: p.blood_group || '—',
@@ -307,6 +316,7 @@ export function PatientsPage() {
   const [insuranceProvider, setInsuranceProvider] = useState('');
   const [insuranceNumber, setInsuranceNumber] = useState('');
   const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
+  const [preferredLanguage, setPreferredLanguage] = useState('');
 
   const [familyName, setFamilyName] = useState('');
   const [familyRelationship, setFamilyRelationship] = useState('Spouse');
@@ -646,6 +656,7 @@ export function PatientsPage() {
     setInsuranceProvider('');
     setInsuranceNumber('');
     setPatientStatus('active');
+    setPreferredLanguage('');
     setFormErrors({});
   };
 
@@ -672,6 +683,7 @@ export function PatientsPage() {
     insurance_provider: insuranceProvider.trim() || undefined,
     insurance_number: insuranceNumber.trim() || undefined,
     status: patientStatus,
+    preferred_language: preferredLanguage.trim() || undefined,
   });
 
   const openAddModal = () => {
@@ -724,6 +736,7 @@ export function PatientsPage() {
     setInsuranceProvider(patient.insurance_provider ?? '');
     setInsuranceNumber(patient.insurance_number ?? '');
     setPatientStatus((patient.status as PatientStatus) || 'active');
+    setPreferredLanguage(patient.preferred_language ?? (patient as any).preferredLanguage ?? '');
   };
 
   const openEditModal = async (patient: PatientApi) => {
@@ -867,9 +880,11 @@ export function PatientsPage() {
         allergies: patient.allergies || undefined,
         medical_history: patient.medical_history || undefined,
         chronic_disease: patient.chronic_disease || undefined,
+        diagnosis: patient.diagnosis || undefined,
         insurance_provider: patient.insurance_provider || undefined,
         insurance_number: patient.insurance_number || undefined,
         status: newStatus,
+        preferred_language: patient.preferred_language || undefined,
       };
 
       const res = await updatePatientApi(id, payload);
@@ -1341,8 +1356,8 @@ export function PatientsPage() {
                       </p>
                     </div>
                     <div className="space-y-1.5 text-xs text-slate-600 pt-3 mt-3 border-t border-slate-100">
-                      <p className="flex items-center gap-1.5">
-                        <Phone size={12} className="text-slate-400" /> {patient.phone}
+                      <p className="flex items-center gap-1.5 font-mono">
+                        <Phone size={12} className="text-slate-400" /> {format10DigitPhone(patient.phone)}
                       </p>
                       <p className="flex items-center gap-1.5">
                         <MapPin size={12} className="text-slate-400" /> {patient.city || '—'}
@@ -1587,7 +1602,7 @@ export function PatientsPage() {
                     }
                     fullWidth
                   />
-                  <DetailViewField label="Phone" value={selectedPatient.phone} variant="mono" />
+                  <DetailViewField label="Phone" value={format10DigitPhone(selectedPatient.phone)} variant="mono" />
                   <DetailViewField label="Email" value={selectedPatient.email} />
                   <DetailViewField
                     label="Emergency Contact Name"
@@ -1601,11 +1616,12 @@ export function PatientsPage() {
                   <DetailViewField
                     label="Emergency Contact Phone"
                     value={
-                      selectedPatient.emergency_contact_number ||
-                      (selectedPatient as any).emergencyContactNumber ||
-                      (selectedPatient as any).emergency_contact_phone ||
-                      (selectedPatient as any).emergencyContactPhone ||
-                      undefined
+                      format10DigitPhone(
+                        selectedPatient.emergency_contact_number ||
+                        (selectedPatient as any).emergencyContactNumber ||
+                        (selectedPatient as any).emergency_contact_phone ||
+                        (selectedPatient as any).emergencyContactPhone
+                      )
                     }
                     variant="mono"
                   />

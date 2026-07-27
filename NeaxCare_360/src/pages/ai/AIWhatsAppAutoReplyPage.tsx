@@ -1263,25 +1263,6 @@ export function AIWhatsAppAutoReplyPage() {
             )}
           </div>
         }
-        sidebar={
-          <>
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Auto-Reply Settings</h3>
-              <label className="flex items-center justify-between gap-4 cursor-pointer">
-                <span className="text-sm font-medium text-slate-700">Enable auto-reply</span>
-                <input
-                  type="checkbox"
-                  checked={autoReply}
-                  onChange={(e) => setAutoReply(e.target.checked)}
-                  className="rounded text-emerald-600 focus:ring-emerald-500"
-                />
-              </label>
-              <p className="text-xs text-slate-500 mt-3">AI responds to common queries within 1.2s average.</p>
-            </div>
-            <AIRecommendationPanel recommendations={whatsappRecommendations} />
-            <AIActivityFeed items={whatsappActivity} />
-          </>
-        }
       />
 
       {/* CONFIRMATION DIALOG FOR BROADCAST */}

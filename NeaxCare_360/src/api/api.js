@@ -1270,6 +1270,18 @@ export const deleteStaffApi = async (id) =>
 export const updateStaffStatusApi = async (id, payload) =>
   handleApiRequest(() => api.patch(`/staff/${id}/status`, payload));
 
+export const getStaffScheduleApi = async (id) =>
+  handleApiRequest(() => api.get(`/staff/${id}/schedule`));
+
+export const addStaffScheduleApi = async (id, payload) =>
+  handleApiRequest(() => api.post(`/staff/${id}/schedule`, payload));
+
+export const deleteStaffScheduleApi = async (id) =>
+  handleApiRequest(() => api.delete(`/staff/${id}/schedule`));
+
+export const deleteStaffScheduleSlotApi = async (staffId, slotId) =>
+  handleApiRequest(() => api.delete(`/staff/${staffId}/schedule/${slotId}`));
+
 // NURSES
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>
   handleApiRequest(() => api.post(`/nurses/${nurseId}/patients/${patientId}/vitals`, payload));

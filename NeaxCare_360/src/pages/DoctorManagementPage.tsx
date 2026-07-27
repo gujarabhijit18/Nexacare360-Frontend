@@ -95,6 +95,15 @@ function formatCurrency(n?: number) {
   }).format(n);
 }
 
+function format10DigitPhone(phone?: string): string {
+  if (!phone) return '—';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits || '—';
+}
+
 function formatDate(iso?: string) {
   if (!iso) return '—';
   try {
@@ -1550,9 +1559,9 @@ export function DoctorManagementPage() {
                       <Bookmark size={12} className="text-slate-400 shrink-0" />
                       <span>{doctor.specialization || 'Clinical Generalist'}</span>
                     </p>
-                    <p className="flex items-center gap-2">
+                    <p className="flex items-center gap-2 font-mono">
                       <Phone size={12} className="text-slate-400 shrink-0" />
-                      <span>{doctor.phone}</span>
+                      <span>{format10DigitPhone(doctor.phone)}</span>
                     </p>
                     <p className="flex items-center gap-2">
                       <Mail size={12} className="text-slate-400 shrink-0" />
@@ -1660,13 +1669,13 @@ export function DoctorManagementPage() {
                               {formatAvailabilityLabel(doctor.availability_status)}
                             </Badge>
                           </td>
-                          <td className="p-4">
+                          <td className="p-4 font-mono">
                             <a
-                              href={`tel:${doctor.phone}`}
+                              href={`tel:${format10DigitPhone(doctor.phone)}`}
                               className="text-slate-600 hover:text-cyan-600 transition-colors"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {doctor.phone}
+                              {format10DigitPhone(doctor.phone)}
                             </a>
                           </td>
                           <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -2057,7 +2066,7 @@ export function DoctorManagementPage() {
                   )}
                   <DetailViewField label="Consultation Fee" value={formatCurrency(selectedDoctor.consultation_fee)} variant="highlight" />
                   <DetailViewField label="Joined" value={formatDate(selectedDoctor.created_at)} variant="mono" />
-                  <DetailViewField label="Phone" value={selectedDoctor.phone} variant="mono" />
+                  <DetailViewField label="Phone" value={format10DigitPhone(selectedDoctor.phone)} variant="mono" />
                   <DetailViewField label="Email" value={selectedDoctor.email} fullWidth />
                 </DetailViewGrid>
 

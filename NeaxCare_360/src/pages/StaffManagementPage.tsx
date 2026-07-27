@@ -48,6 +48,8 @@ import type {
   PaginatedDepartments,
 } from '@/api/api';
 
+import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagement';
+
 const STAFF_ROLES = ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician'] as const;
 
 export const ROLE_DISPLAY_NAMES: Record<string, string> = {
@@ -135,6 +137,7 @@ export function StaffManagementPage() {
   const [deptFilter, setDeptFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('table');
+  const [activeTab, setActiveTab] = useState<'staff' | 'schedule'>('staff');
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
 
   // Modal and Dialog states
@@ -548,7 +551,35 @@ export function StaffManagementPage() {
         </div>
       </div>
 
-      {/* Stats Cards */}
+      {/* Navigation Tabs */}
+      <div className="flex border-b border-slate-200 gap-6 text-sm font-bold">
+        <button
+          type="button"
+          onClick={() => setActiveTab('staff')}
+          className={`pb-3 flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            activeTab === 'staff'
+              ? 'border-emerald-600 text-emerald-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <UserCheck size={16} /> Staff Directory
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('schedule')}
+          className={`pb-3 flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            activeTab === 'schedule'
+              ? 'border-emerald-600 text-emerald-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Calendar size={16} /> Duty Schedule
+        </button>
+      </div>
+
+      {activeTab === 'staff' ? (
+        <>
+          {/* Stats Cards */}
       <BentoGrid>
         <BentoCell>
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
@@ -869,6 +900,18 @@ export function StaffManagementPage() {
           }
         />
       )}
+        </>
+      ) : (
+        <StaffScheduleManagement
+          staffList={staffList}
+          selectedStaffId={selectedStaff?.id}
+          onSelectStaff={(id) => {
+            const found = staffList.find((s) => s.id === id);
+            if (found) setSelectedStaff(found);
+          }}
+          isAdmin={isAdmin}
+        />
+      )}
 
       {/* Profile Details Sheet Drawer */}
       <Sheet open={selectedStaff != null} onOpenChange={(open) => { if (!open) setSelectedStaff(null); }}>
@@ -878,6 +921,16 @@ export function StaffManagementPage() {
             <div className="flex items-center gap-2">
               {selectedStaff && isAdmin && (
                 <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setActiveTab('schedule');
+                    }}
+                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
+                  >
+                    <Calendar size={12} className="mr-1" /> View Schedule
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"

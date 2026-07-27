@@ -1266,15 +1266,15 @@ export const InventoryPage: React.FC = () => {
   // Handle Transaction Create / Update
   const handleTxSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (txModalMode === 'add' && !txItemId) {
+    if (!txItemId) {
       triggerToast("Target item is required.", "error");
       return;
     }
-    if (txModalMode === 'add' && !txWarehouseId) {
+    if (!txWarehouseId) {
       triggerToast("Source warehouse is required.", "error");
       return;
     }
-    if (txModalMode === 'add' && !txType) {
+    if (!txType) {
       triggerToast("Transaction type is required.", "error");
       return;
     }
@@ -1286,11 +1286,11 @@ export const InventoryPage: React.FC = () => {
       triggerToast("Unit cost cannot be negative.", "error");
       return;
     }
-    if (txModalMode === 'add' && txType === 'TRANSFER' && !txTargetWarehouseId) {
+    if (txType === 'TRANSFER' && !txTargetWarehouseId) {
       triggerToast("Target warehouse is required for transfer transactions.", "error");
       return;
     }
-    if (txModalMode === 'add' && txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
+    if (txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
       triggerToast("Source and target warehouses cannot be the same.", "error");
       return;
     }
@@ -1300,11 +1300,15 @@ export const InventoryPage: React.FC = () => {
       if (txModalMode === 'edit') {
         if (!selectedTransactionId) throw new Error('Invalid transaction ID');
         const editPayload = {
+          item_id: txItemId ? Number(txItemId) : undefined,
+          warehouse_id: txWarehouseId ? Number(txWarehouseId) : undefined,
+          transaction_type: txType,
           quantity: Number(txQty),
           unit_cost: Number(txUnitCost),
           reference_type: txRefType || 'MANUAL',
           reference_id: txRefId ? Number(txRefId) : null,
           notes: txNotes || null,
+          target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
         };
         const res = await updateStockTransactionDirectApi(selectedTransactionId, editPayload);
         if (res?.success && res.data) {
@@ -2890,9 +2894,18 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Unit Cost" value={`$${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
                   <DetailViewField label="Reorder Level" value={viewItemData.reorder_level} variant="mono" />
                   <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
-                  <DetailViewField label="Warehouse ID" value={viewItemData.warehouse_id} variant="mono" />
-                  <DetailViewField label="Vendor ID" value={viewItemData.vendor_id} variant="mono" />
-                  <DetailViewField label="Department ID" value={viewItemData.department_id} variant="mono" />
+                  <DetailViewField
+                    label="Warehouse"
+                    value={viewItemData.warehouse_name || getWarehouseName(viewItemData.warehouse_id)}
+                  />
+                  <DetailViewField
+                    label="Vendor"
+                    value={viewItemData.vendor_name || getVendorName(viewItemData.vendor_id)}
+                  />
+                  <DetailViewField
+                    label="Department"
+                    value={viewItemData.department_name || getDepartmentName(viewItemData.department_id)}
+                  />
                   <DetailViewField
                     label="Status"
                     value={viewItemData.is_active ? 'Active' : 'Inactive'}
@@ -3289,9 +3302,8 @@ export const InventoryPage: React.FC = () => {
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
-                  required={txModalMode === 'add'}
-                  disabled={txModalMode === 'edit'}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Select Target Item</option>
                   {lookupItems.map(i => (
@@ -3306,9 +3318,8 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
-                    required={txModalMode === 'add'}
-                    disabled={txModalMode === 'edit'}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select Source Depot</option>
                     {lookupWarehouses.map(w => (
@@ -3322,8 +3333,7 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    disabled={txModalMode === 'edit'}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold disabled:bg-slate-50 disabled:text-slate-500"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
                     <option value="INWARD">INWARD</option>
                     <option value="OUTWARD">OUTWARD</option>
@@ -3391,9 +3401,8 @@ export const InventoryPage: React.FC = () => {
                 <select
                   value={txTargetWarehouseId}
                   onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                  required={txModalMode === 'add' && txType === 'TRANSFER'}
-                  disabled={txModalMode === 'edit'}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
+                  required={txType === 'TRANSFER'}
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Select Target Depot</option>
                   {lookupWarehouses.map(w => (
