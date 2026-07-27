@@ -20,18 +20,29 @@ import {
     ShieldCheck,
     FileText,
     RefreshCw,
-    ChevronLeft,
-    ChevronRight,
     Trash2,
+    Loader2,
+    CreditCard,
+    Coins,
+    DollarSign,
+    Edit3,
+    Plus,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
-import { useApp } from '@/context/AppContext';
-import { recentTransactions, demoInsuranceClaims } from '@/data/revenue';
-import { getTransactionHistorySummaryApi, listTransactionHistoriesApi, getTransactionHistoryByIdApi, deleteTransactionApi } from '../api/api';
-import { Loader2 } from 'lucide-react';
+import {
+    getTransactionHistorySummaryApi,
+    listTransactionHistoriesApi,
+    getTransactionHistoryByIdApi as getAuditHistoryByIdApi,
+    deleteTransactionApi,
+    listTransactionsApi,
+    getTransactionByIdApi,
+    updateTransactionApi,
+    createTransactionApi,
+    TransactionItem,
+} from '../api/api';
 
-// ── Types ──────────────────────────────────────────────────────────────────────
+// ── Audit Log Types & Helpers ───────────────────────────────────────────────────
 
 type AuditEventType =
     | 'Invoice Created'
@@ -57,19 +68,32 @@ interface AuditLogEntry {
     sourceModule?: string;
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────────
-
 const formatCurrency = (amount: number) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(
         isNaN(amount) ? 0 : amount
     );
 
-const formatDate = (dateStr: string) => {
+const formatDate = (dateStr: string | null | undefined) => {
+    if (!dateStr) return '—';
     try {
-        return new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' }).format(new Date(dateStr));
+        return new Intl.DateTimeFormat('en-US', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+        }).format(new Date(dateStr));
     } catch {
         return dateStr;
     }
+};
+
+const formatPaymentMethod = (pm: string | null | undefined) => {
+    if (!pm) return '—';
+    const clean = pm.trim().toLowerCase();
+    if (clean === 'c' || clean === 'cash') return 'Cash';
+    if (clean === 'cc' || clean === 'card' || clean === 'credit_card' || clean === 'credit card') return 'Credit Card';
+    if (clean === 'upi') return 'UPI';
+    if (clean === 'insurance') return 'Insurance';
+    if (clean === 'bank_transfer' || clean === 'bank transfer') return 'Bank Transfer';
+    return pm;
 };
 
 const EVENT_COLORS: Record<AuditEventType, string> = {
@@ -97,49 +121,22 @@ const STATUS_COLORS: Record<AuditStatus, string> = {
     'Under Review': 'bg-blue-50 text-blue-600 border-blue-200',
 };
 
-// ─── Seed static expense-sourced entries (mirror of ExpensesPage seed data) ───
-const STATIC_EXPENSE_ENTRIES: AuditLogEntry[] = [
-    {
-        id: 'AUD-EXP-101',
-        eventType: 'Expense Recorded',
-        reference: 'EXP-101',
-        description: 'June Payroll Base',
-        amount: 4500,
-        status: 'Completed',
-        date: '2026-06-01',
-        actor: 'Accountant',
-        meta: 'Category: Salary',
-        relatedTo: 'Staff (Salary)'
-    },
-    {
-        id: 'AUD-EXP-102',
-        eventType: 'Expense Recorded',
-        reference: 'EXP-102',
-        description: 'Electric Bill',
-        amount: 850,
-        status: 'Completed',
-        date: '2026-06-05',
-        actor: 'Accountant',
-        meta: 'Vendor: City Energy | Category: Utilities',
-        relatedTo: 'City Energy (Vendor)'
-    },
-    {
-        id: 'AUD-EXP-103',
-        eventType: 'Expense Recorded',
-        reference: 'EXP-103',
-        description: 'Plumbing repair',
-        amount: 1200,
-        status: 'Pending',
-        date: '2026-06-10',
-        actor: 'Accountant',
-        meta: 'Category: Maintenance',
-        relatedTo: 'Plumbing Vendor'
-    },
-];
-
-// ── Component ──────────────────────────────────────────────────────────────────
+const getTxnStatusColor = (status: string | null | undefined) => {
+    const s = String(status || '').trim().toLowerCase();
+    if (s === 'completed' || s === 'paid' || s === 'success') {
+        return 'bg-emerald-50 text-emerald-600 border-emerald-200';
+    }
+    if (s === 'pending') {
+        return 'bg-amber-50 text-amber-600 border-amber-200';
+    }
+    if (s === 'refunded' || s === 'failed' || s === 'rejected') {
+        return 'bg-rose-50 text-rose-600 border-rose-200';
+    }
+    return 'bg-slate-50 text-slate-600 border-slate-200';
+};
 
 const PAGE_SIZE = 10;
+const TXN_PAGE_SIZE = 20;
 
 const normalizeEventType = (type: string): AuditEventType => {
     const t = String(type || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
@@ -163,12 +160,55 @@ const normalizeStatus = (status: string): AuditStatus => {
 };
 
 export const TransactionHistoryPage: React.FC = () => {
+    // ── Main Page Tab State (Transactions active on load) ─────────────────────
+    const [activeTab, setActiveTab] = useState<'transactions' | 'history'>('transactions');
+
+    // ── Live Backend Transactions State (GET /api/v1/transactions) ───────────
+    const [txnItems, setTxnItems] = useState<TransactionItem[]>([]);
+    const [loadingTxns, setLoadingTxns] = useState(false);
+    const [totalTxnItems, setTotalTxnItems] = useState(0);
+    const [totalTxnPages, setTotalTxnPages] = useState(1);
+
+    // Transactions Filter State
+    const [txnPage, setTxnPage] = useState(1);
+    const [txnSearch, setTxnSearch] = useState('');
+    const [txnBillingId, setTxnBillingId] = useState('');
+    const [txnPaymentFilter, setTxnPaymentFilter] = useState('All');
+    const [txnStatusFilter, setTxnStatusFilter] = useState('All');
+    const [txnStartDate, setTxnStartDate] = useState('');
+    const [txnEndDate, setTxnEndDate] = useState('');
+    const [selectedTxn, setSelectedTxn] = useState<TransactionItem | null>(null);
+    const [loadingTxnDetail, setLoadingTxnDetail] = useState(false);
+    const [deletingTxnTabId, setDeletingTxnTabId] = useState<number | null>(null);
+
+    // Create Transaction State (POST /api/v1/transactions)
+    const [showCreateTxnModal, setShowCreateTxnModal] = useState(false);
+    const [createBillingId, setCreateBillingId] = useState('');
+    const [createAmount, setCreateAmount] = useState('');
+    const [createPaymentMethod, setCreatePaymentMethod] = useState('c');
+    const [createTransactionRef, setCreateTransactionRef] = useState('');
+    const [createPaymentDate, setCreatePaymentDate] = useState(new Date().toISOString().substring(0, 16));
+    const [createStatus, setCreateStatus] = useState('completed');
+    const [createIsRefund, setCreateIsRefund] = useState(false);
+    const [createRefundReason, setCreateRefundReason] = useState('');
+    const [submittingCreate, setSubmittingCreate] = useState(false);
+
+    // Edit Transaction State (PATCH /api/v1/transactions/{id})
+    const [editingTxn, setEditingTxn] = useState<TransactionItem | null>(null);
+    const [editAmount, setEditAmount] = useState('');
+    const [editPaymentMethod, setEditPaymentMethod] = useState('');
+    const [editTransactionRef, setEditTransactionRef] = useState('');
+    const [editPaymentDate, setEditPaymentDate] = useState('');
+    const [editStatus, setEditStatus] = useState('');
+    const [editIsRefund, setEditIsRefund] = useState(false);
+    const [editRefundReason, setEditRefundReason] = useState('');
+    const [submittingUpdate, setSubmittingUpdate] = useState(false);
+
+    // ── History Audit Log States (GET /api/v1/transaction-history) ───────────
     const [historyEntries, setHistoryEntries] = useState<AuditLogEntry[]>([]);
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [totalHistoryItems, setTotalHistoryItems] = useState(0);
     const [totalHistoryPages, setTotalHistoryPages] = useState(1);
-
-    // ── Filter state ──────────────────────────────────────────────────────────
 
     const [searchQuery, setSearchQuery] = useState('');
     const [typeFilter, setTypeFilter] = useState<AuditEventType | 'All'>('All');
@@ -185,7 +225,203 @@ export const TransactionHistoryPage: React.FC = () => {
         total_receivables: 0,
     });
     const [loadingSummary, setLoadingSummary] = useState(false);
+    const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
+    const [loadingDetail, setLoadingDetail] = useState(false);
+    const [deletingTxnId, setDeletingTxnId] = useState<string | null>(null);
+    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
+    const triggerToast = (message: string, type: 'success' | 'error') => {
+        setToast({ message, type });
+        setTimeout(() => setToast(null), 4000);
+    };
+
+    // ── Fetch Live Transactions List (GET /api/v1/transactions) ───────────────
+    const fetchTransactions = useCallback(async () => {
+        setLoadingTxns(true);
+        try {
+            const params: Record<string, any> = {
+                page: txnPage,
+                size: TXN_PAGE_SIZE,
+                sort_by: 'created_at',
+                sort_order: 'desc',
+            };
+            if (txnSearch.trim()) params.q = txnSearch.trim();
+            if (txnBillingId.trim()) params.billing_id = Number(txnBillingId.trim());
+            if (txnPaymentFilter !== 'All') params.payment_method = txnPaymentFilter;
+            if (txnStatusFilter !== 'All') params.status = txnStatusFilter.toLowerCase();
+            if (txnStartDate) params.start_date = txnStartDate;
+            if (txnEndDate) params.end_date = txnEndDate;
+
+            const res = await listTransactionsApi(params);
+            if (res?.success && res?.data) {
+                const data = res.data;
+                setTxnItems(data.items || []);
+                setTotalTxnItems(data.total || 0);
+                setTotalTxnPages(data.pages || 1);
+            }
+        } catch (err) {
+            console.error('Failed to fetch transactions list:', err);
+        } finally {
+            setLoadingTxns(false);
+        }
+    }, [txnPage, txnSearch, txnBillingId, txnPaymentFilter, txnStatusFilter, txnStartDate, txnEndDate]);
+
+    useEffect(() => {
+        if (activeTab === 'transactions') {
+            fetchTransactions();
+        }
+    }, [activeTab, fetchTransactions]);
+
+    // ── Fetch Single Transaction Detail (GET /api/v1/transactions/{id}) ────────
+    const handleViewTxnDetail = async (txn: TransactionItem) => {
+        setSelectedTxn(txn);
+        setLoadingTxnDetail(true);
+        try {
+            const res = await getTransactionByIdApi(txn.id);
+            if (res?.success && res?.data) {
+                setSelectedTxn(res.data);
+            }
+        } catch (err) {
+            console.error('Failed to fetch transaction detail by ID:', err);
+            triggerToast('Failed to load live transaction detail.', 'error');
+        } finally {
+            setLoadingTxnDetail(false);
+        }
+    };
+
+    // ── Create Transaction Handler (POST /api/v1/transactions) ────────────────
+    const handleCreateTxnSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setSubmittingCreate(true);
+        try {
+            const payload = {
+                billing_id: createBillingId.trim() ? Number(createBillingId.trim()) : undefined,
+                amount: Number(createAmount) || 0,
+                payment_method: createPaymentMethod,
+                transaction_ref: createTransactionRef.trim() || undefined,
+                payment_date: createPaymentDate || new Date().toISOString(),
+                status: createStatus,
+                is_refund: createIsRefund,
+                refund_reason: createIsRefund ? createRefundReason : '',
+            };
+
+            const res = await createTransactionApi(payload);
+            if (res?.success) {
+                triggerToast(res?.message || 'Transaction created successfully', 'success');
+                setShowCreateTxnModal(false);
+                setCreateBillingId('');
+                setCreateAmount('');
+                setCreatePaymentMethod('c');
+                setCreateTransactionRef('');
+                setCreatePaymentDate(new Date().toISOString().substring(0, 16));
+                setCreateStatus('completed');
+                setCreateIsRefund(false);
+                setCreateRefundReason('');
+                fetchTransactions();
+            } else {
+                triggerToast(res?.message || 'Failed to create transaction', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to create transaction:', err);
+            triggerToast('An error occurred while creating the transaction.', 'error');
+        } finally {
+            setSubmittingCreate(false);
+        }
+    };
+
+    // ── Delete Transaction Handler (DELETE /api/v1/transactions/{id}) ─────────
+    const handleDeleteTxnFromTab = async (txnId: number) => {
+        if (!window.confirm(`Are you sure you want to delete Transaction #${txnId}?`)) {
+            return;
+        }
+        setDeletingTxnTabId(txnId);
+        try {
+            const res = await deleteTransactionApi(txnId);
+            if (res?.success) {
+                triggerToast(res?.message || 'Transaction deleted successfully', 'success');
+                if (selectedTxn && selectedTxn.id === txnId) {
+                    setSelectedTxn(null);
+                }
+                fetchTransactions();
+            } else {
+                triggerToast(res?.message || 'Failed to delete transaction', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to delete transaction:', err);
+            triggerToast('An error occurred while deleting the transaction.', 'error');
+        } finally {
+            setDeletingTxnTabId(null);
+        }
+    };
+
+    // ── Edit Transaction Handler (PATCH /api/v1/transactions/{id}) ────────────
+    const handleOpenEditTxn = (txn: TransactionItem) => {
+        setEditingTxn(txn);
+        setEditAmount(String(txn.amount || 0));
+        setEditPaymentMethod(txn.payment_method || 'c');
+        setEditTransactionRef(txn.transaction_ref || '');
+        setEditPaymentDate(txn.payment_date ? txn.payment_date.substring(0, 16) : new Date().toISOString().substring(0, 16));
+        setEditStatus(txn.status || 'completed');
+        setEditIsRefund(Boolean(txn.is_refund));
+        setEditRefundReason(txn.refund_reason || '');
+    };
+
+    const handleUpdateTxnSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editingTxn) return;
+        setSubmittingUpdate(true);
+        try {
+            const payload = {
+                amount: Number(editAmount) || 0,
+                payment_method: editPaymentMethod,
+                transaction_ref: editTransactionRef,
+                payment_date: editPaymentDate,
+                status: editStatus,
+                is_refund: editIsRefund,
+                refund_reason: editIsRefund ? editRefundReason : '',
+            };
+
+            const res = await updateTransactionApi(editingTxn.id, payload);
+            if (res?.success) {
+                triggerToast(res?.message || 'Transaction updated successfully', 'success');
+                setEditingTxn(null);
+                if (selectedTxn && selectedTxn.id === editingTxn.id) {
+                    setSelectedTxn(res.data || { ...editingTxn, ...payload });
+                }
+                fetchTransactions();
+            } else {
+                triggerToast(res?.message || 'Failed to update transaction', 'error');
+            }
+        } catch (err) {
+            console.error('Failed to update transaction:', err);
+            triggerToast('An error occurred while updating the transaction.', 'error');
+        } finally {
+            setSubmittingUpdate(false);
+        }
+    };
+
+    const handleResetTxnFilters = () => {
+        setTxnSearch('');
+        setTxnBillingId('');
+        setTxnPaymentFilter('All');
+        setTxnStatusFilter('All');
+        setTxnStartDate('');
+        setTxnEndDate('');
+        setTxnPage(1);
+        triggerToast('Transaction filters cleared', 'success');
+    };
+
+    // Transactions KPI Summary
+    const txnSummary = useMemo(() => {
+        const totalAmount = txnItems.reduce((acc, t) => acc + (t.amount || 0), 0);
+        const completedAmount = txnItems
+            .filter((t) => String(t.status).toLowerCase() === 'completed' || String(t.status).toLowerCase() === 'paid')
+            .reduce((acc, t) => acc + (t.amount || 0), 0);
+        const refundCount = txnItems.filter((t) => t.is_refund).length;
+        return { totalAmount, completedAmount, refundCount };
+    }, [txnItems]);
+
+    // ── Fetch Transaction History Audit Logs ─────────────────────────────
     const fetchSummary = async () => {
         setLoadingSummary(true);
         try {
@@ -214,7 +450,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 page: page,
                 size: PAGE_SIZE,
                 sort_by: 'created_at',
-                sort_order: 'desc'
+                sort_order: 'desc',
             });
             if (res?.success && res?.data) {
                 const data = res.data;
@@ -232,7 +468,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         meta: item.source_module ? `Module: ${item.source_module}` : '—',
                         relatedTo: item.source_module ? `${item.source_module}` : '—',
                         sourceId: item.source_id ? Number(item.source_id) : undefined,
-                        sourceModule: item.source_module || undefined
+                        sourceModule: item.source_module || undefined,
                     };
                 });
                 setHistoryEntries(mapped);
@@ -254,15 +490,11 @@ export const TransactionHistoryPage: React.FC = () => {
         fetchTransactionHistories();
     }, [fetchTransactionHistories]);
 
-    const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
-    const [loadingDetail, setLoadingDetail] = useState(false);
-    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
     const handleViewDetail = async (entry: AuditLogEntry) => {
         setSelectedEntry(entry);
         setLoadingDetail(true);
         try {
-            const res = await getTransactionHistoryByIdApi(entry.id);
+            const res = await getAuditHistoryByIdApi(entry.id);
             if (res?.success && res?.data) {
                 const item = res.data;
                 setSelectedEntry({
@@ -277,7 +509,7 @@ export const TransactionHistoryPage: React.FC = () => {
                     meta: item.source_module ? `Module: ${item.source_module}` : '—',
                     relatedTo: item.source_module ? `${item.source_module}` : '—',
                     sourceId: item.source_id ? Number(item.source_id) : undefined,
-                    sourceModule: item.source_module || undefined
+                    sourceModule: item.source_module || undefined,
                 });
             }
         } catch (err) {
@@ -288,15 +520,8 @@ export const TransactionHistoryPage: React.FC = () => {
         }
     };
 
-    const triggerToast = (message: string, type: 'success' | 'error') => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
-    };
-
-    const [deletingTxnId, setDeletingTxnId] = useState<string | null>(null);
-
     const handleDeleteTransaction = async (txnId: number, auditId: string) => {
-        if (!window.confirm("Are you sure you want to delete this transaction?")) {
+        if (!window.confirm('Are you sure you want to delete this transaction?')) {
             return;
         }
         setDeletingTxnId(auditId);
@@ -351,32 +576,49 @@ export const TransactionHistoryPage: React.FC = () => {
     };
 
     const handleManualRefresh = useCallback(() => {
-        fetchSummary();
-        fetchTransactionHistories();
+        if (activeTab === 'transactions') {
+            fetchTransactions();
+        } else {
+            fetchSummary();
+            fetchTransactionHistories();
+        }
         triggerToast('Data refreshed', 'success');
-    }, [fetchSummary, fetchTransactionHistories]);
+    }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories]);
 
     return (
         <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
-
             {/* ── Header ─────────────────────────────────────────────────────────── */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
                 <PageHeader
-                    title="Transaction History"
-                    subtitle="Complete financial audit log — invoices, payments, refunds, expenses, and insurance events."
+                    title={activeTab === 'transactions' ? 'Transactions' : 'Transaction History'}
+                    subtitle={
+                        activeTab === 'transactions'
+                            ? 'Manage and view live department payments and financial transactions.'
+                            : 'Complete financial audit log — invoices, payments, refunds, expenses, and insurance events.'
+                    }
                 />
                 <div className="flex items-center gap-2">
+                    {activeTab === 'transactions' && (
+                        <button
+                            id="btn-new-transaction"
+                            onClick={() => setShowCreateTxnModal(true)}
+                            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-md cursor-pointer"
+                        >
+                            <Plus size={15} />
+                            New Transaction
+                        </button>
+                    )}
                     <button
                         onClick={handleManualRefresh}
-                        disabled={loadingSummary || loadingHistory}
+                        disabled={loadingSummary || loadingHistory || loadingTxns}
                         className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
                     >
-                        <RefreshCw size={12} className={(loadingSummary || loadingHistory) ? 'animate-spin' : ''} />
+                        <RefreshCw size={12} className={loadingSummary || loadingHistory || loadingTxns ? 'animate-spin' : ''} />
                         Refresh
                     </button>
                     <button
-                        id="txn-history-reset-btn"
-                        onClick={handleReset}
+                        id="txn-reset-btn"
+                        onClick={activeTab === 'history' ? handleReset : handleResetTxnFilters}
                         className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
                         title="Reset all filters"
                     >
@@ -386,304 +628,1098 @@ export const TransactionHistoryPage: React.FC = () => {
                 </div>
             </div>
 
-            {/* ── KPI Cards ──────────────────────────────────────────────────────── */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-                {[
-                    { label: 'Total Income', value: formatCurrency(summary.total_income), color: 'text-indigo-600', bg: 'bg-indigo-50', icon: <TrendingUp size={18} /> },
-                    { label: 'Total Expense', value: formatCurrency(summary.total_expense), color: 'text-amber-600', bg: 'bg-amber-50', icon: <TrendingDown size={18} /> },
-                    { label: 'Net Cash Flow', value: formatCurrency(summary.net_cash_flow), color: summary.net_cash_flow >= 0 ? 'text-emerald-600' : 'text-rose-600', bg: summary.net_cash_flow >= 0 ? 'bg-emerald-50' : 'bg-rose-50', icon: <Check size={18} /> },
-                    { label: 'Total Refunds', value: formatCurrency(summary.total_refunds), color: 'text-rose-600', bg: 'bg-rose-50', icon: <RefreshCw size={18} /> },
-                    { label: 'Total Receivables', value: formatCurrency(summary.total_receivables), color: 'text-blue-600', bg: 'bg-blue-50', icon: <FileText size={18} /> },
-                ].map((kpi) => (
-                    <div
-                        key={kpi.label}
-                        className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between"
-                    >
-                        <div className="space-y-1.5">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{kpi.label}</p>
-                            {loadingSummary ? (
-                                <div className="h-6 w-24 bg-slate-100 animate-pulse rounded-md mt-1" />
-                            ) : (
-                                <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>{kpi.value}</h3>
-                            )}
-                        </div>
-                        <div className={`p-3 rounded-xl ${kpi.bg} ${kpi.color}`}>{kpi.icon}</div>
-                    </div>
-                ))}
+            {/* ── Top Level Tabs ─────────────────────────────────────────────────── */}
+            <div className="flex border border-slate-200 p-1 rounded-xl bg-slate-100 w-full md:w-fit gap-1">
+                <button
+                    id="tab-btn-transactions"
+                    onClick={() => setActiveTab('transactions')}
+                    className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'transactions'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
+                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
+                    }`}
+                >
+                    Transactions
+                </button>
+                <button
+                    id="tab-btn-history"
+                    onClick={() => setActiveTab('history')}
+                    className={`flex-1 md:flex-initial px-6 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        activeTab === 'history'
+                            ? 'bg-white text-indigo-600 shadow-sm border border-slate-200/50'
+                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50/50'
+                    }`}
+                >
+                    Transaction History
+                </button>
             </div>
 
-            {/* ── Filters ────────────────────────────────────────────────────────── */}
-            <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
-                {/* Search */}
-                <div className="relative flex-1 min-w-[200px]">
-                    <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
-                    <input
-                        id="txn-history-search"
-                        type="text"
-                        placeholder="Search by description or reference..."
-                        value={searchQuery}
-                        onChange={(e) => { setSearchQuery(e.target.value); setPage(1); }}
-                        className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
-                    />
-                </div>
-
-                {/* Type filter */}
-                <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Type</span>
-                    <select
-                        id="txn-history-type-filter"
-                        value={typeFilter}
-                        onChange={(e) => { setTypeFilter(e.target.value as AuditEventType | 'All'); setPage(1); }}
-                        className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                        <option value="All">All Types</option>
-                        <option value="Invoice Created">Invoice Created</option>
-                        <option value="Payment Received">Payment Received</option>
-                        <option value="Refund Processed">Refund Processed</option>
-                        <option value="Expense Recorded">Expense Recorded</option>
-                        <option value="Insurance Claim Updated">Insurance Claim Updated</option>
-                    </select>
-                </div>
-
-                {/* Status filter */}
-                <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
-                    <select
-                        id="txn-history-status-filter"
-                        value={statusFilter}
-                        onChange={(e) => { setStatusFilter(e.target.value as AuditStatus | 'All'); setPage(1); }}
-                        className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    >
-                        <option value="All">All Statuses</option>
-                        <option value="Completed">Completed</option>
-                        <option value="Pending">Pending</option>
-                        <option value="Refunded">Refunded</option>
-                        <option value="Approved">Approved</option>
-                        <option value="Under Review">Under Review</option>
-                        <option value="Rejected">Rejected</option>
-                    </select>
-                </div>
-
-                {/* Date range */}
-                <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">From</span>
-                    <input
-                        id="txn-history-start-date"
-                        type="date"
-                        value={startDate}
-                        onChange={(e) => { setStartDate(e.target.value); setPage(1); }}
-                        className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                    <span className="text-[10px] font-bold text-slate-400 uppercase">To</span>
-                    <input
-                        id="txn-history-end-date"
-                        type="date"
-                        value={endDate}
-                        onChange={(e) => { setEndDate(e.target.value); setPage(1); }}
-                        className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                    />
-                </div>
-            </div>
-
-            {/* ── Count badge ────────────────────────────────────────────────────── */}
-            <div className="flex items-center justify-between">
-                <p className="text-xs text-slate-500 font-medium">
-                    Showing <span className="font-bold text-slate-800">{filteredEntries.length}</span> audit events
-                </p>
-                <p className="text-xs text-slate-400 font-mono">
-                    Page {page} / {totalPages}
-                </p>
-            </div>
-
-            {/* ── Audit Table ────────────────────────────────────────────────────── */}
-            <motion.div
-                key="audit-table"
-                initial={{ opacity: 0, y: 15 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm relative min-h-[200px]"
-            >
-                {loadingHistory && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 rounded-2xl">
-                        <Loader2 className="animate-spin text-indigo-600" size={32} />
-                    </div>
-                )}
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-700">
-                        <thead>
-                            <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
-                                <th className="py-3 px-3">Date</th>
-                                <th className="py-3 px-3">Event Type</th>
-                                <th className="py-3 px-3">Reference</th>
-                                <th className="py-3 px-3">Related To</th>
-                                <th className="py-3 px-3">Description</th>
-                                <th className="py-3 px-3">Amount</th>
-                                <th className="py-3 px-3">Status</th>
-                                <th className="py-3 px-3 text-right">Detail</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                            {pagedEntries.map((entry) => (
-                                <tr key={entry.id} className="hover:bg-slate-50/50 transition-colors">
-                                    <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
-                                        {formatDate(entry.date)}
-                                    </td>
-                                    <td className="py-3 px-3">
-                                        <span
-                                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[9px] font-bold border uppercase tracking-wider whitespace-nowrap ${EVENT_COLORS[entry.eventType]}`}
-                                        >
-                                            {EVENT_ICONS[entry.eventType]}
-                                            {entry.eventType}
-                                        </span>
-                                    </td>
-                                    <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">{entry.reference}</td>
-                                    <td className="py-3 px-3 text-slate-600 font-medium whitespace-nowrap">{entry.relatedTo || '—'}</td>
-                                    <td className="py-3 px-3 font-semibold text-slate-900 max-w-[240px] truncate">
-                                        {entry.description}
-                                    </td>
-                                    <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
-                                        {formatCurrency(entry.amount)}
-                                    </td>
-                                    <td className="py-3 px-3">
-                                        <span
-                                            className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider whitespace-nowrap ${STATUS_COLORS[entry.status]}`}
-                                        >
-                                            {entry.status}
-                                        </span>
-                                    </td>
-                                    <td className="py-3 px-3 text-right flex justify-end gap-2">
-                                        <ViewActionButton
-                                            onClick={() => handleViewDetail(entry)}
-                                            title="View Detail"
-                                            size={13}
-                                        />
-                                        {entry.eventType === 'Payment Received' && entry.sourceId && (
-                                            <button
-                                                id={`txn-delete-btn-${entry.id}`}
-                                                onClick={() => handleDeleteTransaction(entry.sourceId!, entry.id)}
-                                                disabled={deletingTxnId === entry.id}
-                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex disabled:opacity-50"
-                                                title="Delete Transaction"
-                                            >
-                                                {deletingTxnId === entry.id ? (
-                                                    <Loader2 size={13} className="animate-spin" />
-                                                ) : (
-                                                    <Trash2 size={13} />
-                                                )}
-                                            </button>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
-                            {pagedEntries.length === 0 && (
-                                <tr>
-                                    <td colSpan={8} className="py-10 text-center text-slate-500 italic">
-                                        No audit events match the current filters.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-
-                {totalHistoryItems > 0 && (
-                    <Pagination
-                        page={page}
-                        totalPages={totalPages}
-                        totalItems={totalHistoryItems}
-                        pageSize={PAGE_SIZE}
-                        onPageChange={setPage}
-                        className="mt-5 rounded-2xl border border-slate-200"
-                    />
-                )}
-            </motion.div>
-
-            {/* ── Detail Drawer ─────────────────────────────────────────────────── */}
-            <Sheet open={selectedEntry != null} onOpenChange={(open) => { if (!open) setSelectedEntry(null); }}>
-                <SheetContent side="right" className="w-full sm:w-[420px] p-0 flex flex-col">
-                    <SheetHeader>
-                        <SheetTitle>Audit Event Detail</SheetTitle>
-                        <SheetCloseButton />
-                    </SheetHeader>
-                    <SheetBody className="flex flex-col gap-5">
-                        {selectedEntry && (
-                            <DetailViewBody showClose={false}>
-                                <DetailViewGrid>
-                                    <DetailViewField label="Amount" value={formatCurrency(selectedEntry.amount)} variant="highlight" fullWidth />
-                                    <DetailViewField label="Event Type" value={selectedEntry.eventType} />
-                                    <DetailViewField
-                                        label="Status"
-                                        value={selectedEntry.status}
-                                        variant="badge"
-                                        badgeActive={selectedEntry.status === 'Completed' || selectedEntry.status === 'Approved'}
-                                    />
-                                    <DetailViewField label="Audit ID" value={selectedEntry.id} variant="highlight" />
-                                    <DetailViewField label="Reference" value={selectedEntry.reference} variant="highlight" />
-                                    <DetailViewField label="Related To" value={selectedEntry.relatedTo} />
-                                    <DetailViewField label="Date" value={formatDate(selectedEntry.date)} variant="mono" />
-                                    <DetailViewField label="Actor" value={selectedEntry.actor} fullWidth />
-                                </DetailViewGrid>
-
-                                {/* Description */}
-                                <div className="space-y-1">
-                                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
-                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                        {selectedEntry.description}
+            {/* ── Tab 1: Live Transactions Module (GET /api/v1/transactions) ─────── */}
+            {activeTab === 'transactions' && (
+                <motion.div
+                    key="transactions-module"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="space-y-6"
+                >
+                    {/* KPI Cards */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        {[
+                            {
+                                label: 'Total Transactions',
+                                value: totalTxnItems,
+                                color: 'text-indigo-600',
+                                bg: 'bg-indigo-50',
+                                icon: <Coins size={18} />,
+                            },
+                            {
+                                label: 'Page Billed Amount',
+                                value: formatCurrency(txnSummary.totalAmount),
+                                color: 'text-emerald-600',
+                                bg: 'bg-emerald-50',
+                                icon: <DollarSign size={18} />,
+                            },
+                            {
+                                label: 'Completed Payments',
+                                value: formatCurrency(txnSummary.completedAmount),
+                                color: 'text-blue-600',
+                                bg: 'bg-blue-50',
+                                icon: <TrendingUp size={18} />,
+                            },
+                            {
+                                label: 'Refund Count',
+                                value: txnSummary.refundCount,
+                                color: 'text-amber-600',
+                                bg: 'bg-amber-50',
+                                icon: <CreditCard size={18} />,
+                            },
+                        ].map((kpi) => (
+                            <div
+                                key={kpi.label}
+                                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between"
+                            >
+                                <div className="space-y-1.5">
+                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                        {kpi.label}
                                     </p>
+                                    {loadingTxns ? (
+                                        <div className="h-6 w-24 bg-slate-100 animate-pulse rounded-md mt-1" />
+                                    ) : (
+                                        <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>
+                                            {kpi.value}
+                                        </h3>
+                                    )}
                                 </div>
+                                <div className={`p-3 rounded-xl ${kpi.bg} ${kpi.color}`}>{kpi.icon}</div>
+                            </div>
+                        ))}
+                    </div>
 
-                                {/* Meta */}
-                                {selectedEntry.meta && (
-                                    <div className="space-y-1">
-                                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Additional Info</span>
-                                        <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
-                                            {selectedEntry.meta}
-                                        </p>
+                    {/* Filters Bar matching API parameters */}
+                    <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+                        {/* Search (q) */}
+                        <div className="relative flex-1 min-w-[200px]">
+                            <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                            <input
+                                id="txn-module-search"
+                                type="text"
+                                placeholder="Search by reference..."
+                                value={txnSearch}
+                                onChange={(e) => {
+                                    setTxnSearch(e.target.value);
+                                    setTxnPage(1);
+                                }}
+                                className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                            />
+                        </div>
+
+                        {/* Billing ID Filter */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Billing ID</span>
+                            <input
+                                id="txn-module-billing-id"
+                                type="number"
+                                placeholder="e.g. 55"
+                                value={txnBillingId}
+                                onChange={(e) => {
+                                    setTxnBillingId(e.target.value);
+                                    setTxnPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 w-24 focus:outline-none focus:border-indigo-500 font-mono"
+                            />
+                        </div>
+
+                        {/* Payment Method Filter */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Method</span>
+                            <select
+                                id="txn-module-payment-filter"
+                                value={txnPaymentFilter}
+                                onChange={(e) => {
+                                    setTxnPaymentFilter(e.target.value);
+                                    setTxnPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            >
+                                <option value="All">All Methods</option>
+                                <option value="c">Cash</option>
+                                <option value="credit_card">Credit Card</option>
+                                <option value="upi">UPI</option>
+                                <option value="insurance">Insurance</option>
+                                <option value="bank_transfer">Bank Transfer</option>
+                            </select>
+                        </div>
+
+                        {/* Status Filter */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
+                            <select
+                                id="txn-module-status-filter"
+                                value={txnStatusFilter}
+                                onChange={(e) => {
+                                    setTxnStatusFilter(e.target.value);
+                                    setTxnPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            >
+                                <option value="All">All Statuses</option>
+                                <option value="completed">Completed</option>
+                                <option value="pending">Pending</option>
+                                <option value="refunded">Refunded</option>
+                                <option value="failed">Failed</option>
+                            </select>
+                        </div>
+
+                        {/* Date Range Filters */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">From</span>
+                            <input
+                                id="txn-module-start-date"
+                                type="date"
+                                value={txnStartDate}
+                                onChange={(e) => {
+                                    setTxnStartDate(e.target.value);
+                                    setTxnPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            />
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">To</span>
+                            <input
+                                id="txn-module-end-date"
+                                type="date"
+                                value={txnEndDate}
+                                onChange={(e) => {
+                                    setTxnEndDate(e.target.value);
+                                    setTxnPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Count Badge */}
+                    <div className="flex items-center justify-between">
+                        <p className="text-xs text-slate-500 font-medium">
+                            Showing <span className="font-bold text-slate-800">{txnItems.length}</span> of{' '}
+                            <span className="font-bold text-slate-800">{totalTxnItems}</span> transactions
+                        </p>
+                        <p className="text-xs text-slate-400 font-mono">
+                            Page {txnPage} / {totalTxnPages}
+                        </p>
+                    </div>
+
+                    {/* Transactions Data Table */}
+                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm relative min-h-[200px]">
+                        {loadingTxns && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 rounded-2xl">
+                                <Loader2 className="animate-spin text-indigo-600" size={32} />
+                            </div>
+                        )}
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs text-slate-700">
+                                <thead>
+                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                        <th className="py-3 px-3">Txn ID</th>
+                                        <th className="py-3 px-3">Billing ID</th>
+                                        <th className="py-3 px-3">Reference</th>
+                                        <th className="py-3 px-3">Payment Method</th>
+                                        <th className="py-3 px-3">Amount</th>
+                                        <th className="py-3 px-3">Payment Date</th>
+                                        <th className="py-3 px-3">Refund Status</th>
+                                        <th className="py-3 px-3">Status</th>
+                                        <th className="py-3 px-3 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {txnItems.map((txn) => (
+                                        <tr key={txn.id} className="hover:bg-slate-50/50 transition-colors">
+                                            <td className="py-3 px-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
+                                                #{txn.id}
+                                            </td>
+                                            <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
+                                                {txn.billing_id ? `Bill #${txn.billing_id}` : '—'}
+                                            </td>
+                                            <td className="py-3 px-3 font-mono text-slate-600 max-w-[160px] truncate">
+                                                {txn.transaction_ref || '—'}
+                                            </td>
+                                            <td className="py-3 px-3 whitespace-nowrap font-medium text-slate-800">
+                                                {formatPaymentMethod(txn.payment_method)}
+                                            </td>
+                                            <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                                {formatCurrency(txn.amount)}
+                                            </td>
+                                            <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
+                                                {formatDate(txn.payment_date || txn.created_at)}
+                                            </td>
+                                            <td className="py-3 px-3 whitespace-nowrap">
+                                                {txn.is_refund ? (
+                                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-50 text-rose-600 border border-rose-200 uppercase">
+                                                        Refund
+                                                    </span>
+                                                ) : (
+                                                    <span className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-50 text-slate-500 border border-slate-200 uppercase">
+                                                        Standard
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className="py-3 px-3 whitespace-nowrap">
+                                                <span
+                                                    className={`inline-flex px-2 py-0.5 rounded text-[9px] font-bold border uppercase tracking-wider ${getTxnStatusColor(
+                                                        txn.status
+                                                    )}`}
+                                                >
+                                                    {txn.status}
+                                                </span>
+                                            </td>
+                                            <td className="py-3 px-3 text-right whitespace-nowrap space-x-1.5">
+                                                <ViewActionButton
+                                                    onClick={() => handleViewTxnDetail(txn)}
+                                                    title="View Transaction Detail"
+                                                    size={13}
+                                                />
+                                                <button
+                                                    id={`txn-edit-btn-${txn.id}`}
+                                                    onClick={() => handleOpenEditTxn(txn)}
+                                                    className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 transition-all cursor-pointer inline-flex border border-amber-200"
+                                                    title="Edit Transaction"
+                                                >
+                                                    <Edit3 size={13} />
+                                                </button>
+                                                <button
+                                                    id={`txn-delete-btn-${txn.id}`}
+                                                    onClick={() => handleDeleteTxnFromTab(txn.id)}
+                                                    disabled={deletingTxnTabId === txn.id}
+                                                    className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex border border-rose-200 disabled:opacity-50"
+                                                    title="Delete Transaction"
+                                                >
+                                                    {deletingTxnTabId === txn.id ? (
+                                                        <Loader2 size={13} className="animate-spin" />
+                                                    ) : (
+                                                        <Trash2 size={13} />
+                                                    )}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {txnItems.length === 0 && !loadingTxns && (
+                                        <tr>
+                                            <td colSpan={9} className="py-10 text-center text-slate-500 italic">
+                                                No transactions match the selected parameters.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {totalTxnItems > 0 && (
+                            <Pagination
+                                page={txnPage}
+                                totalPages={totalTxnPages}
+                                totalItems={totalTxnItems}
+                                pageSize={TXN_PAGE_SIZE}
+                                onPageChange={setTxnPage}
+                                className="mt-5 rounded-2xl border border-slate-200"
+                            />
+                        )}
+                    </div>
+
+                    {/* Transaction Detail Sheet displaying GET /api/v1/transactions/{id} data */}
+                    <Sheet open={selectedTxn != null} onOpenChange={(open) => { if (!open) setSelectedTxn(null); }}>
+                        <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
+                            <SheetHeader>
+                                <SheetTitle>Transaction Detail</SheetTitle>
+                                <SheetCloseButton />
+                            </SheetHeader>
+                            <SheetBody className="flex flex-col gap-5 relative min-h-[300px]">
+                                {loadingTxnDetail && (
+                                    <div className="absolute inset-0 flex items-center justify-center bg-white/80 backdrop-blur-xs z-20">
+                                        <Loader2 className="animate-spin text-indigo-600" size={32} />
                                     </div>
                                 )}
+                                {selectedTxn && (
+                                    <DetailViewBody showClose={false}>
+                                        <DetailViewGrid>
+                                            <DetailViewField
+                                                label="Amount"
+                                                value={formatCurrency(selectedTxn.amount)}
+                                                variant="highlight"
+                                                fullWidth
+                                            />
+                                            <DetailViewField label="Transaction ID" value={`#${selectedTxn.id}`} variant="highlight" />
+                                            <DetailViewField
+                                                label="Billing ID"
+                                                value={selectedTxn.billing_id ? `#${selectedTxn.billing_id}` : '—'}
+                                                variant="highlight"
+                                            />
+                                            <DetailViewField
+                                                label="Payment Method"
+                                                value={`${formatPaymentMethod(selectedTxn.payment_method)} (${selectedTxn.payment_method})`}
+                                            />
+                                            <DetailViewField
+                                                label="Status"
+                                                value={selectedTxn.status}
+                                                variant="badge"
+                                                badgeActive={
+                                                    String(selectedTxn.status).toLowerCase() === 'completed' ||
+                                                    String(selectedTxn.status).toLowerCase() === 'paid'
+                                                }
+                                            />
+                                            <DetailViewField
+                                                label="Transaction Reference"
+                                                value={selectedTxn.transaction_ref || '—'}
+                                                variant="mono"
+                                                fullWidth
+                                            />
+                                            <DetailViewField
+                                                label="Payment Date"
+                                                value={formatDate(selectedTxn.payment_date)}
+                                                variant="mono"
+                                                fullWidth
+                                            />
+                                            <DetailViewField
+                                                label="Is Refund?"
+                                                value={selectedTxn.is_refund ? 'Yes (Refund Transaction)' : 'No (Standard Payment)'}
+                                                fullWidth
+                                            />
+                                            <DetailViewField
+                                                label="Refund Reason"
+                                                value={selectedTxn.refund_reason || '—'}
+                                                fullWidth
+                                            />
+                                            <DetailViewField
+                                                label="Created At"
+                                                value={formatDate(selectedTxn.created_at)}
+                                                variant="mono"
+                                                fullWidth
+                                            />
+                                            <DetailViewField
+                                                label="Updated At"
+                                                value={formatDate(selectedTxn.updated_at)}
+                                                variant="mono"
+                                                fullWidth
+                                            />
+                                        </DetailViewGrid>
 
-                                {/* Delete button */}
-                                {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
-                                    <div className="mt-auto pt-6 border-t border-slate-100">
-                                        <button
-                                            id="txn-drawer-delete-btn"
-                                            onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}
-                                            disabled={deletingTxnId === selectedEntry.id}
-                                            className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                        {/* Action Buttons inside drawer */}
+                                        <div className="mt-auto pt-6 border-t border-slate-100 flex gap-3">
+                                            <button
+                                                id="txn-drawer-edit-btn"
+                                                onClick={() => {
+                                                    const target = selectedTxn;
+                                                    setSelectedTxn(null);
+                                                    handleOpenEditTxn(target);
+                                                }}
+                                                className="flex-1 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-indigo-200"
+                                            >
+                                                <Edit3 size={14} />
+                                                Edit Transaction
+                                            </button>
+                                            <button
+                                                id="txn-drawer-delete-btn-tab"
+                                                onClick={() => handleDeleteTxnFromTab(selectedTxn.id)}
+                                                disabled={deletingTxnTabId === selectedTxn.id}
+                                                className="py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-rose-200 disabled:opacity-50"
+                                            >
+                                                {deletingTxnTabId === selectedTxn.id ? (
+                                                    <Loader2 size={14} className="animate-spin" />
+                                                ) : (
+                                                    <Trash2 size={14} />
+                                                )}
+                                                Delete
+                                            </button>
+                                        </div>
+                                    </DetailViewBody>
+                                )}
+                            </SheetBody>
+                        </SheetContent>
+                    </Sheet>
+
+                    {/* Create Transaction Modal / Drawer (POST /api/v1/transactions) */}
+                    <Sheet open={showCreateTxnModal} onOpenChange={setShowCreateTxnModal}>
+                        <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
+                            <SheetHeader>
+                                <SheetTitle>Create New Transaction</SheetTitle>
+                                <SheetCloseButton />
+                            </SheetHeader>
+                            <SheetBody className="p-6">
+                                <form onSubmit={handleCreateTxnSubmit} className="space-y-4">
+                                    {/* Billing ID */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Billing ID
+                                        </label>
+                                        <input
+                                            type="number"
+                                            value={createBillingId}
+                                            onChange={(e) => setCreateBillingId(e.target.value)}
+                                            placeholder="e.g. 55"
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                        />
+                                    </div>
+
+                                    {/* Amount */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Amount (₹) *
+                                        </label>
+                                        <input
+                                            type="number"
+                                            step="any"
+                                            required
+                                            value={createAmount}
+                                            onChange={(e) => setCreateAmount(e.target.value)}
+                                            placeholder="e.g. 8550"
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                        />
+                                    </div>
+
+                                    {/* Payment Method */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Payment Method *
+                                        </label>
+                                        <select
+                                            value={createPaymentMethod}
+                                            onChange={(e) => setCreatePaymentMethod(e.target.value)}
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
                                         >
-                                            {deletingTxnId === selectedEntry.id ? (
-                                                <Loader2 size={14} className="animate-spin" />
-                                            ) : (
-                                                <Trash2 size={14} />
-                                            )}
-                                            Delete Transaction
+                                            <option value="c">Cash (c)</option>
+                                            <option value="credit_card">Credit Card (credit_card)</option>
+                                            <option value="upi">UPI (upi)</option>
+                                            <option value="insurance">Insurance (insurance)</option>
+                                            <option value="bank_transfer">Bank Transfer (bank_transfer)</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Transaction Reference */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Transaction Reference
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={createTransactionRef}
+                                            onChange={(e) => setCreateTransactionRef(e.target.value)}
+                                            placeholder="e.g. TXN-2026-001"
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                        />
+                                    </div>
+
+                                    {/* Payment Date */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Payment Date
+                                        </label>
+                                        <input
+                                            type="datetime-local"
+                                            value={createPaymentDate}
+                                            onChange={(e) => setCreatePaymentDate(e.target.value)}
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                        />
+                                    </div>
+
+                                    {/* Status */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                                            Status
+                                        </label>
+                                        <select
+                                            value={createStatus}
+                                            onChange={(e) => setCreateStatus(e.target.value)}
+                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                        >
+                                            <option value="completed">Completed</option>
+                                            <option value="pending">Pending</option>
+                                            <option value="refunded">Refunded</option>
+                                            <option value="failed">Failed</option>
+                                        </select>
+                                    </div>
+
+                                    {/* Is Refund Checkbox */}
+                                    <div className="flex items-center gap-2 pt-2">
+                                        <input
+                                            id="create-is-refund"
+                                            type="checkbox"
+                                            checked={createIsRefund}
+                                            onChange={(e) => setCreateIsRefund(e.target.checked)}
+                                            className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <label htmlFor="create-is-refund" className="text-xs font-bold text-slate-700 cursor-pointer">
+                                            Is Refund Transaction?
+                                        </label>
+                                    </div>
+
+                                    {/* Refund Reason */}
+                                    {createIsRefund && (
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                Refund Reason
+                                            </label>
+                                            <textarea
+                                                rows={2}
+                                                value={createRefundReason}
+                                                onChange={(e) => setCreateRefundReason(e.target.value)}
+                                                placeholder="Enter reason for refund..."
+                                                className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            />
+                                        </div>
+                                    )}
+
+                                    {/* Buttons */}
+                                    <div className="pt-4 flex gap-3">
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowCreateTxnModal(false)}
+                                            className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={submittingCreate}
+                                            className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
+                                        >
+                                            {submittingCreate && <Loader2 size={14} className="animate-spin" />}
+                                            Create Transaction
                                         </button>
                                     </div>
-                                )}
-                            </DetailViewBody>
-                        )}
-                    </SheetBody>
-                </SheetContent>
-            </Sheet>
+                                </form>
+                            </SheetBody>
+                        </SheetContent>
+                    </Sheet>
 
-        {/* ── Toast ─────────────────────────────────────────────────────────── */}
-        <AnimatePresence>
-            {toast && (
-                <motion.div
-                    initial={{ opacity: 0, y: 50, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                    className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${toast.type === 'success'
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                        : 'bg-rose-50 border-rose-200 text-rose-700'
-                        }`}
-                >
-                    {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-                    <span>{toast.message}</span>
+                    {/* Edit Transaction Modal / Drawer (PATCH /api/v1/transactions/{id}) */}
+                    <Sheet open={editingTxn != null} onOpenChange={(open) => { if (!open) setEditingTxn(null); }}>
+                        <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
+                            <SheetHeader>
+                                <SheetTitle>Update Transaction #{editingTxn?.id}</SheetTitle>
+                                <SheetCloseButton />
+                            </SheetHeader>
+                            <SheetBody className="p-6">
+                                {editingTxn && (
+                                    <form onSubmit={handleUpdateTxnSubmit} className="space-y-4">
+                                        {/* Amount */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                Amount (₹)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="any"
+                                                required
+                                                value={editAmount}
+                                                onChange={(e) => setEditAmount(e.target.value)}
+                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            />
+                                        </div>
+
+                                        {/* Payment Method */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                Payment Method
+                                            </label>
+                                            <select
+                                                value={editPaymentMethod}
+                                                onChange={(e) => setEditPaymentMethod(e.target.value)}
+                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            >
+                                                <option value="c">Cash (c)</option>
+                                                <option value="credit_card">Credit Card (credit_card)</option>
+                                                <option value="upi">UPI (upi)</option>
+                                                <option value="insurance">Insurance (insurance)</option>
+                                                <option value="bank_transfer">Bank Transfer (bank_transfer)</option>
+                                            </select>
+                                        </div>
+
+                                        {/* Transaction Reference */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                Transaction Reference
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={editTransactionRef}
+                                                onChange={(e) => setEditTransactionRef(e.target.value)}
+                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                                placeholder="e.g. TXN-12345"
+                                            />
+                                        </div>
+
+                                        {/* Payment Date */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                Payment Date
+                                            </label>
+                                            <input
+                                                type="datetime-local"
+                                                value={editPaymentDate}
+                                                onChange={(e) => setEditPaymentDate(e.target.value)}
+                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            />
+                                        </div>
+
+                                        {/* Status */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                Status
+                                            </label>
+                                            <select
+                                                value={editStatus}
+                                                onChange={(e) => setEditStatus(e.target.value)}
+                                                className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            >
+                                                <option value="completed">Completed</option>
+                                                <option value="pending">Pending</option>
+                                                <option value="refunded">Refunded</option>
+                                                <option value="failed">Failed</option>
+                                            </select>
+                                        </div>
+
+                                        {/* Is Refund Checkbox */}
+                                        <div className="flex items-center gap-2 pt-2">
+                                            <input
+                                                id="edit-is-refund"
+                                                type="checkbox"
+                                                checked={editIsRefund}
+                                                onChange={(e) => setEditIsRefund(e.target.checked)}
+                                                className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                                            />
+                                            <label htmlFor="edit-is-refund" className="text-xs font-bold text-slate-700 cursor-pointer">
+                                                Is Refund Transaction?
+                                            </label>
+                                        </div>
+
+                                        {/* Refund Reason */}
+                                        {editIsRefund && (
+                                            <div>
+                                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                                    Refund Reason
+                                                </label>
+                                                <textarea
+                                                    rows={2}
+                                                    value={editRefundReason}
+                                                    onChange={(e) => setEditRefundReason(e.target.value)}
+                                                    placeholder="Enter reason for refund..."
+                                                    className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {/* Buttons */}
+                                        <div className="pt-4 flex gap-3">
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingTxn(null)}
+                                                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold hover:bg-slate-50 transition-all cursor-pointer"
+                                            >
+                                                Cancel
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                disabled={submittingUpdate}
+                                                className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
+                                            >
+                                                {submittingUpdate && <Loader2 size={14} className="animate-spin" />}
+                                                Update Transaction
+                                            </button>
+                                        </div>
+                                    </form>
+                                )}
+                            </SheetBody>
+                        </SheetContent>
+                    </Sheet>
                 </motion.div>
             )}
-        </AnimatePresence>
-    </div>
-);
+
+            {/* ── Tab 2: Transaction History Audit Log Content (GET /api/v1/transaction-history) ── */}
+            {activeTab === 'history' && (
+                <motion.div
+                    key="history-module"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="space-y-6"
+                >
+                    {/* KPI Cards */}
+                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                        {[
+                            {
+                                label: 'Total Income',
+                                value: formatCurrency(summary.total_income),
+                                color: 'text-indigo-600',
+                                bg: 'bg-indigo-50',
+                                icon: <TrendingUp size={18} />,
+                            },
+                            {
+                                label: 'Total Expense',
+                                value: formatCurrency(summary.total_expense),
+                                color: 'text-amber-600',
+                                bg: 'bg-amber-50',
+                                icon: <TrendingDown size={18} />,
+                            },
+                            {
+                                label: 'Net Cash Flow',
+                                value: formatCurrency(summary.net_cash_flow),
+                                color: summary.net_cash_flow >= 0 ? 'text-emerald-600' : 'text-rose-600',
+                                bg: summary.net_cash_flow >= 0 ? 'bg-emerald-50' : 'bg-rose-50',
+                                icon: <Check size={18} />,
+                            },
+                            {
+                                label: 'Total Refunds',
+                                value: formatCurrency(summary.total_refunds),
+                                color: 'text-rose-600',
+                                bg: 'bg-rose-50',
+                                icon: <RefreshCw size={18} />,
+                            },
+                            {
+                                label: 'Total Receivables',
+                                value: formatCurrency(summary.total_receivables),
+                                color: 'text-blue-600',
+                                bg: 'bg-blue-50',
+                                icon: <FileText size={18} />,
+                            },
+                        ].map((kpi) => (
+                            <div
+                                key={kpi.label}
+                                className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between"
+                            >
+                                <div className="space-y-1.5">
+                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                        {kpi.label}
+                                    </p>
+                                    {loadingSummary ? (
+                                        <div className="h-6 w-24 bg-slate-100 animate-pulse rounded-md mt-1" />
+                                    ) : (
+                                        <h3 className={`text-lg md:text-xl font-bold tracking-tight ${kpi.color}`}>
+                                            {kpi.value}
+                                        </h3>
+                                    )}
+                                </div>
+                                <div className={`p-3 rounded-xl ${kpi.bg} ${kpi.color}`}>{kpi.icon}</div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Filters */}
+                    <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center">
+                        {/* Search */}
+                        <div className="relative flex-1 min-w-[200px]">
+                            <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                            <input
+                                id="txn-history-search"
+                                type="text"
+                                placeholder="Search by description or reference..."
+                                value={searchQuery}
+                                onChange={(e) => {
+                                    setSearchQuery(e.target.value);
+                                    setPage(1);
+                                }}
+                                className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                            />
+                        </div>
+
+                        {/* Type filter */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Type</span>
+                            <select
+                                id="txn-history-type-filter"
+                                value={typeFilter}
+                                onChange={(e) => {
+                                    setTypeFilter(e.target.value as AuditEventType | 'All');
+                                    setPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            >
+                                <option value="All">All Types</option>
+                                <option value="Invoice Created">Invoice Created</option>
+                                <option value="Payment Received">Payment Received</option>
+                                <option value="Refund Processed">Refund Processed</option>
+                                <option value="Expense Recorded">Expense Recorded</option>
+                                <option value="Insurance Claim Updated">Insurance Claim Updated</option>
+                            </select>
+                        </div>
+
+                        {/* Status filter */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
+                            <select
+                                id="txn-history-status-filter"
+                                value={statusFilter}
+                                onChange={(e) => {
+                                    setStatusFilter(e.target.value as AuditStatus | 'All');
+                                    setPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            >
+                                <option value="All">All Statuses</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Pending">Pending</option>
+                                <option value="Refunded">Refunded</option>
+                                <option value="Approved">Approved</option>
+                                <option value="Under Review">Under Review</option>
+                                <option value="Rejected">Rejected</option>
+                            </select>
+                        </div>
+
+                        {/* Date range */}
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">From</span>
+                            <input
+                                id="txn-history-start-date"
+                                type="date"
+                                value={startDate}
+                                onChange={(e) => {
+                                    setStartDate(e.target.value);
+                                    setPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            />
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">To</span>
+                            <input
+                                id="txn-history-end-date"
+                                type="date"
+                                value={endDate}
+                                onChange={(e) => {
+                                    setEndDate(e.target.value);
+                                    setPage(1);
+                                }}
+                                className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Count badge */}
+                    <div className="flex items-center justify-between">
+                        <p className="text-xs text-slate-500 font-medium">
+                            Showing <span className="font-bold text-slate-800">{filteredEntries.length}</span> audit events
+                        </p>
+                        <p className="text-xs text-slate-400 font-mono">
+                            Page {page} / {totalPages}
+                        </p>
+                    </div>
+
+                    {/* Audit Table */}
+                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm relative min-h-[200px]">
+                        {loadingHistory && (
+                            <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10 rounded-2xl">
+                                <Loader2 className="animate-spin text-indigo-600" size={32} />
+                            </div>
+                        )}
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs text-slate-700">
+                                <thead>
+                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                        <th className="py-3 px-3">Date</th>
+                                        <th className="py-3 px-3">Event Type</th>
+                                        <th className="py-3 px-3">Reference</th>
+                                        <th className="py-3 px-3">Related To</th>
+                                        <th className="py-3 px-3">Description</th>
+                                        <th className="py-3 px-3">Amount</th>
+                                        <th className="py-3 px-3">Status</th>
+                                        <th className="py-3 px-3 text-right">Detail</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {pagedEntries.map((entry) => (
+                                        <tr key={entry.id} className="hover:bg-slate-50/50 transition-colors">
+                                            <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
+                                                {formatDate(entry.date)}
+                                            </td>
+                                            <td className="py-3 px-3">
+                                                <span
+                                                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[9px] font-bold border uppercase tracking-wider whitespace-nowrap ${EVENT_COLORS[entry.eventType]}`}
+                                                >
+                                                    {EVENT_ICONS[entry.eventType]}
+                                                    {entry.eventType}
+                                                </span>
+                                            </td>
+                                            <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">
+                                                {entry.reference}
+                                            </td>
+                                            <td className="py-3 px-3 text-slate-600 font-medium whitespace-nowrap">
+                                                {entry.relatedTo || '—'}
+                                            </td>
+                                            <td className="py-3 px-3 font-semibold text-slate-900 max-w-[240px] truncate">
+                                                {entry.description}
+                                            </td>
+                                            <td className="py-3 px-3 font-mono font-bold text-slate-900 whitespace-nowrap">
+                                                {formatCurrency(entry.amount)}
+                                            </td>
+                                            <td className="py-3 px-3">
+                                                <span
+                                                    className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider whitespace-nowrap ${STATUS_COLORS[entry.status]}`}
+                                                >
+                                                    {entry.status}
+                                                </span>
+                                            </td>
+                                            <td className="py-3 px-3 text-right flex justify-end gap-2">
+                                                <ViewActionButton
+                                                    onClick={() => handleViewDetail(entry)}
+                                                    title="View Detail"
+                                                    size={13}
+                                                />
+                                                {entry.eventType === 'Payment Received' && entry.sourceId && (
+                                                    <button
+                                                        id={`txn-delete-btn-${entry.id}`}
+                                                        onClick={() => handleDeleteTransaction(entry.sourceId!, entry.id)}
+                                                        disabled={deletingTxnId === entry.id}
+                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex disabled:opacity-50"
+                                                        title="Delete Transaction"
+                                                    >
+                                                        {deletingTxnId === entry.id ? (
+                                                            <Loader2 size={13} className="animate-spin" />
+                                                        ) : (
+                                                            <Trash2 size={13} />
+                                                        )}
+                                                    </button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {pagedEntries.length === 0 && (
+                                        <tr>
+                                            <td colSpan={8} className="py-10 text-center text-slate-500 italic">
+                                                No audit events match the current filters.
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        {totalHistoryItems > 0 && (
+                            <Pagination
+                                page={page}
+                                totalPages={totalPages}
+                                totalItems={totalHistoryItems}
+                                pageSize={PAGE_SIZE}
+                                onPageChange={setPage}
+                                className="mt-5 rounded-2xl border border-slate-200"
+                            />
+                        )}
+                    </div>
+
+                    {/* Audit Event Detail Sheet */}
+                    <Sheet open={selectedEntry != null} onOpenChange={(open) => { if (!open) setSelectedEntry(null); }}>
+                        <SheetContent side="right" className="w-full sm:w-[420px] p-0 flex flex-col">
+                            <SheetHeader>
+                                <SheetTitle>Audit Event Detail</SheetTitle>
+                                <SheetCloseButton />
+                            </SheetHeader>
+                            <SheetBody className="flex flex-col gap-5">
+                                {selectedEntry && (
+                                    <DetailViewBody showClose={false}>
+                                        <DetailViewGrid>
+                                            <DetailViewField
+                                                label="Amount"
+                                                value={formatCurrency(selectedEntry.amount)}
+                                                variant="highlight"
+                                                fullWidth
+                                            />
+                                            <DetailViewField label="Event Type" value={selectedEntry.eventType} />
+                                            <DetailViewField
+                                                label="Status"
+                                                value={selectedEntry.status}
+                                                variant="badge"
+                                                badgeActive={selectedEntry.status === 'Completed' || selectedEntry.status === 'Approved'}
+                                            />
+                                            <DetailViewField label="Audit ID" value={selectedEntry.id} variant="highlight" />
+                                            <DetailViewField label="Reference" value={selectedEntry.reference} variant="highlight" />
+                                            <DetailViewField label="Related To" value={selectedEntry.relatedTo} />
+                                            <DetailViewField label="Date" value={formatDate(selectedEntry.date)} variant="mono" />
+                                            <DetailViewField label="Actor" value={selectedEntry.actor} fullWidth />
+                                        </DetailViewGrid>
+
+                                        {/* Description */}
+                                        <div className="space-y-1">
+                                            <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                Description
+                                            </span>
+                                            <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                                                {selectedEntry.description}
+                                            </p>
+                                        </div>
+
+                                        {/* Meta */}
+                                        {selectedEntry.meta && (
+                                            <div className="space-y-1">
+                                                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                                    Additional Info
+                                                </span>
+                                                <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100 font-mono">
+                                                    {selectedEntry.meta}
+                                                </p>
+                                            </div>
+                                        )}
+
+                                        {/* Delete button */}
+                                        {selectedEntry.eventType === 'Payment Received' && selectedEntry.sourceId && (
+                                            <div className="mt-auto pt-6 border-t border-slate-100">
+                                                <button
+                                                    id="txn-drawer-delete-btn"
+                                                    onClick={() => handleDeleteTransaction(selectedEntry.sourceId!, selectedEntry.id)}
+                                                    disabled={deletingTxnId === selectedEntry.id}
+                                                    className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-50"
+                                                >
+                                                    {deletingTxnId === selectedEntry.id ? (
+                                                        <Loader2 size={14} className="animate-spin" />
+                                                    ) : (
+                                                        <Trash2 size={14} />
+                                                    )}
+                                                    Delete Transaction
+                                                </button>
+                                            </div>
+                                        )}
+                                    </DetailViewBody>
+                                )}
+                            </SheetBody>
+                        </SheetContent>
+                    </Sheet>
+                </motion.div>
+            )}
+
+            {/* ── Toast Notifications ────────────────────────────────────────────── */}
+            <AnimatePresence>
+                {toast && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 50, scale: 0.95 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 20, scale: 0.95 }}
+                        className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${
+                            toast.type === 'success'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}
+                    >
+                        {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
+                        <span>{toast.message}</span>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        </div>
+    );
 };
 
 export default TransactionHistoryPage;

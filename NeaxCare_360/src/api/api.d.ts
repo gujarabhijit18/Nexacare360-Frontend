@@ -1808,6 +1808,66 @@ export declare const deleteTransactionApi: (
   id: number | string
 ) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
+export interface TransactionItem {
+  id: number;
+  billing_id?: number | null;
+  amount: number;
+  payment_method: string;
+  transaction_ref?: string | null;
+  payment_date?: string | null;
+  status: string;
+  is_refund?: boolean;
+  refund_reason?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PaginatedTransactions {
+  items: TransactionItem[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export declare const listTransactionsApi: (
+  params?: Record<string, any>
+) => Promise<ApiResponse<PaginatedTransactions>>;
+
+export declare const getTransactionByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<TransactionItem>>;
+
+export declare const updateTransactionApi: (
+  id: number | string,
+  payload: {
+    amount?: number;
+    payment_method?: string;
+    transaction_ref?: string;
+    payment_date?: string;
+    status?: string;
+    is_refund?: boolean;
+    refund_reason?: string;
+  }
+) => Promise<ApiResponse<TransactionItem>>;
+
+export declare const createTransactionApi: (
+  payload: {
+    billing_id?: number | null;
+    amount: number;
+    payment_method: string;
+    transaction_ref?: string;
+    payment_date?: string;
+    status?: string;
+    is_refund?: boolean;
+    refund_reason?: string;
+  }
+) => Promise<ApiResponse<TransactionItem>>;
+
+
+
+
+
 export interface AccountantDashboardData {
   total_bills: number;
   paid_bills: number;

@@ -1183,6 +1183,22 @@ export const getTransactionHistoryByIdApi = async (id) =>
 export const deleteTransactionApi = async (id) =>
   handleApiRequest(() => api.delete(`/transactions/${id}`));
 
+export const listTransactionsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/transactions", { params }));
+
+export const getTransactionByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/transactions/${id}`));
+
+export const updateTransactionApi = async (id, payload) =>
+  handleApiRequest(() => api.patch(`/transactions/${id}`, payload));
+
+export const createTransactionApi = async (payload) =>
+  handleApiRequest(() => api.post("/transactions", payload));
+
+
+
+
+
 // ACCOUNTANT DASHBOARD & EXPENSES ENDPOINTS
 export const getAccountantDashboardApi = async () =>
   handleApiRequest(() => api.get("/accountant/dashboard"));
