@@ -620,11 +620,10 @@ export function ReceptionBillingPage() {
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(row)}
-                        title="Edit Billing Status and details"
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 text-[11px] font-semibold transition-all cursor-pointer active:scale-95 shadow-2xs"
+                        title="Edit Billing"
+                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs"
                       >
-                        <Pencil size={12} className="text-indigo-600" />
-                        <span>Edit Billing</span>
+                        <Pencil size={13} className="text-indigo-600" />
                       </button>
                       {isOverdue && (
                         <>

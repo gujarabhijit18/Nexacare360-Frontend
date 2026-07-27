@@ -153,6 +153,10 @@ export function CheckInCheckOutPage() {
 
   const filteredVisits = useMemo(() => {
     return enrichedVisits.filter((v) => {
+      if (v.visitStatus === 'Cancelled' || String(v.visitStatus).toLowerCase() === 'cancelled') {
+        return false;
+      }
+
       if (statusFilter !== 'ALL' && v.visitStatus !== statusFilter) {
         return false;
       }
@@ -189,16 +193,21 @@ export function CheckInCheckOutPage() {
     });
   }, [enrichedVisits, patients, search, statusFilter]);
 
+  const activeVisits = useMemo(
+    () => enrichedVisits.filter((v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'),
+    [enrichedVisits]
+  );
+
   const stats = useMemo(
     () => ({
-      today: enrichedVisits.length,
-      checkedIn: enrichedVisits.filter((v) =>
+      today: activeVisits.length,
+      checkedIn: activeVisits.filter((v) =>
         ['Checked In', 'Assigned', 'In Consultation', 'Completed', 'Checked Out'].includes(v.visitStatus)
       ).length,
-      inConsultation: enrichedVisits.filter((v) => v.visitStatus === 'In Consultation').length,
-      checkedOut: enrichedVisits.filter((v) => v.visitStatus === 'Checked Out').length,
+      inConsultation: activeVisits.filter((v) => v.visitStatus === 'In Consultation').length,
+      checkedOut: activeVisits.filter((v) => v.visitStatus === 'Checked Out').length,
     }),
-    [enrichedVisits]
+    [activeVisits]
   );
 
   const showSuccess = (msg: string) => {
@@ -409,7 +418,6 @@ export function CheckInCheckOutPage() {
                 <option value="In Consultation">In Consultation</option>
                 <option value="Completed">Completed</option>
                 <option value="Checked Out">Checked Out</option>
-                <option value="Cancelled">Cancelled</option>
               </select>
             </div>
           </div>

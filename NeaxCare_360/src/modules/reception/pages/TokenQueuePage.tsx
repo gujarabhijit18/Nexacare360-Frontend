@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -14,6 +14,9 @@ const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'In Consultati
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
+  const location = useLocation();
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const paramApptId = location.state?.appointmentId || searchParams.get('appointment_id') || searchParams.get('appointmentId');
   const [tokens, setTokens] = useState<QueueToken[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -340,7 +343,24 @@ export function TokenQueuePage() {
     }
   }, [doctorFilter, departmentFilter]);
 
+  useEffect(() => {
+    if (paramApptId) {
+      loadAppointmentsForGenerate().then(() => {
+        setSelectedAppointment(String(paramApptId));
+        setGenerateOpen(true);
+      });
+    }
+  }, [paramApptId, loadAppointmentsForGenerate]);
+
   const filtered = useMemo(() => {
+    const selectedDoc = doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All'
+      ? doctorsList.find((d) => String(d.id) === String(doctorFilter))
+      : undefined;
+
+    const selectedDept = departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All'
+      ? departmentsList.find((d) => String(d.id) === String(departmentFilter))
+      : undefined;
+
     return tokens.filter((t) => {
       const matchesSearch =
         !search.trim() ||
@@ -357,6 +377,10 @@ export function TokenQueuePage() {
         departmentFilter === 'All Departments' ||
         departmentFilter === 'All' ||
         (t.departmentId && String(t.departmentId) === String(departmentFilter)) ||
+        (selectedDept && (
+          (t.departmentId && String(t.departmentId) === String(selectedDept.id)) ||
+          (t.departmentName && t.departmentName.toLowerCase().includes(selectedDept.name.toLowerCase()))
+        )) ||
         (t.departmentName && t.departmentName.toLowerCase().includes(departmentFilter.toLowerCase())) ||
         (t.departmentName ?? '').trim().toLowerCase() === departmentFilter.trim().toLowerCase();
 
@@ -371,12 +395,16 @@ export function TokenQueuePage() {
         doctorFilter === 'All Doctors' ||
         doctorFilter === 'All' ||
         (t.doctorId && String(t.doctorId) === String(doctorFilter)) ||
+        (selectedDoc && (
+          (t.doctorId && String(t.doctorId) === String(selectedDoc.id)) ||
+          (t.doctorName && t.doctorName.toLowerCase().includes(selectedDoc.name.toLowerCase()))
+        )) ||
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
       return matchesSearch && matchesStatus && matchesDepartment && matchesDoctor;
     });
-  }, [tokens, search, statusFilter, departmentFilter, doctorFilter]);
+  }, [tokens, search, statusFilter, departmentFilter, doctorFilter, doctorsList, departmentsList]);
 
   const stats = useMemo(
     () => ({
