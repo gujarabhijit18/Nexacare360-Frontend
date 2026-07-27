@@ -623,6 +623,7 @@ export declare const createAppointmentApi: (payload: {
 export declare const listAppointmentsApi: (params?: {
   patient_id?: number | string;
   doctor_id?: number | string;
+  department_id?: number | string;
   search?: string;
   page?: number;
   size?: number;

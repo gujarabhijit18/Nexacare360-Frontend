@@ -1,5 +1,5 @@
 import type { QueueToken, TokenStatus } from '../types';
-import { getTodayAppointmentsApi, listPatientsApi, getPatientByIdApi, listDoctorsApi } from '@/api/api';
+import { getTodayAppointmentsApi, listAppointmentsApi, listPatientsApi, getPatientByIdApi, listDoctorsApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
 
@@ -149,7 +149,7 @@ async function fetchPatientsLookup(patientIds: string[]): Promise<Record<string,
   return lookup;
 }
 
-export async function fetchTokens(): Promise<QueueToken[]> {
+export async function fetchTokens(doctorId?: string, departmentId?: string): Promise<QueueToken[]> {
   let storedTokens: QueueToken[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -173,96 +173,120 @@ export async function fetchTokens(): Promise<QueueToken[]> {
   storedTokens = ensureUniqueTokenNumbers(storedTokens);
 
   try {
-    const apptRes = await getTodayAppointmentsApi();
-    if (apptRes?.success && apptRes?.data) {
-      const items = Array.isArray(apptRes.data)
-        ? apptRes.data
-        : ((apptRes.data as any).items ?? []);
+    const params: Record<string, any> = { page: 1, size: 1000 };
+    if (doctorId && doctorId !== 'All Doctors' && doctorId !== 'All') {
+      params.doctor_id = doctorId;
+    }
+    if (departmentId && departmentId !== 'All Departments' && departmentId !== 'All') {
+      params.department_id = departmentId;
+    }
+    const isFiltered = Boolean(params.doctor_id || params.department_id);
 
-      if (Array.isArray(items) && items.length > 0) {
-        // Collect patient IDs
-        const patientIds = items
-          .map(item => String(item.patient_id || item.patientId || ''))
-          .filter(Boolean);
-        
-        const [patientsLookup, doctorsLookup] = await Promise.all([
-          fetchPatientsLookup(patientIds),
-          fetchDoctorsLookup(),
-        ]);
-        const todayTokens: QueueToken[] = [];
+    const apptRes = isFiltered
+      ? await listAppointmentsApi(params)
+      : await getTodayAppointmentsApi();
 
-        items.forEach((item, index) => {
-          const appt = mapApiAppointmentToFrontend(item);
-          
-          let patientName = appt.patientName;
-          const pId = String(item.patient_id || item.patientId || '');
-          if (pId && patientsLookup[pId]) {
-            patientName = patientsLookup[pId];
-          }
-          if (pId) {
-            patientName = `${patientName} (ID: ${pId})`;
-          }
+    let items = Array.isArray(apptRes?.data)
+      ? apptRes.data
+      : ((apptRes?.data as any)?.items ?? []);
 
-          const docId = String(item.doctor_id || item.doctorId || '');
-          const docData = docId ? doctorsLookup[docId] : undefined;
-          const realDoc = docData?.name || appt.doctorName;
-          const doctorName = cleanDoctorName(realDoc, DEFAULT_DOCTORS[index % DEFAULT_DOCTORS.length]);
-          const departmentName = resolveDoctorDesignation(doctorName, docData?.specialization || appt.specialty, index);
-          const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
-
-          const existing = storedTokens.find((t) => t.appointmentId === appt.id || t.tokenId === `TK-${appt.id}`);
-          const apptStatusLower = (appt.status || '').toLowerCase();
-          const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled';
-
-          if (existing) {
-            existing.patientName = patientName;
-            existing.doctorName = doctorName;
-            existing.departmentName = departmentName;
-            existing.appointmentTime = existing.appointmentTime || appointmentTime;
-            if (isApptCancelled) {
-              existing.status = 'Cancelled';
-              if (!existing.cancelReason) {
-                const apptObj = appt as any;
-                existing.cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
-              }
-            } else if (apptStatusLower === 'completed') {
-              existing.status = 'Completed';
-            }
-            todayTokens.push(existing);
-          } else {
-            let initialStatus: TokenStatus = 'Waiting';
-            let cancelReason: string | undefined = undefined;
-            if (apptStatusLower === 'completed') {
-              initialStatus = 'Completed';
-            } else if (isApptCancelled) {
-              initialStatus = 'Cancelled';
-              const apptObj = appt as any;
-              cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
-            } else if (apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation') {
-              initialStatus = 'In Consultation';
-            }
-
-            const tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
-            
-            todayTokens.push({
-              tokenId: `TK-${appt.id}`,
-              appointmentId: appt.id,
-              tokenNumber,
-              patientName,
-              doctorName,
-              departmentName,
-              appointmentTime,
-              status: initialStatus,
-              createdAt: new Date().toISOString(),
-              ...(cancelReason ? { cancelReason } : {}),
-            });
-          }
-        });
-
-        const deduplicated = ensureUniqueTokenNumbers(todayTokens);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
-        return deduplicated;
+    if (!isFiltered && (!Array.isArray(items) || items.length === 0)) {
+      const fallbackRes = await listAppointmentsApi({ page: 1, size: 1000 });
+      if (fallbackRes?.success && fallbackRes?.data) {
+        items = Array.isArray(fallbackRes.data)
+          ? fallbackRes.data
+          : ((fallbackRes.data as any)?.items ?? []);
       }
+    }
+
+    if (Array.isArray(items) && items.length > 0) {
+      // Collect patient IDs
+      const patientIds = items
+        .map(item => String(item.patient_id || item.patientId || ''))
+        .filter(Boolean);
+      
+      const [patientsLookup, doctorsLookup] = await Promise.all([
+        fetchPatientsLookup(patientIds),
+        fetchDoctorsLookup(),
+      ]);
+      const todayTokens: QueueToken[] = [];
+
+      items.forEach((item, index) => {
+        const appt = mapApiAppointmentToFrontend(item);
+        
+        let patientName = appt.patientName;
+        const pId = String(item.patient_id || item.patientId || '');
+        if (pId && patientsLookup[pId]) {
+          patientName = patientsLookup[pId];
+        }
+        if (pId) {
+          patientName = `${patientName} (ID: ${pId})`;
+        }
+
+        const docId = String(item.doctor_id || item.doctorId || appt.doctorId || '');
+        const docData = docId ? doctorsLookup[docId] : undefined;
+        const realDoc = docData?.name || appt.doctorName;
+        const doctorName = cleanDoctorName(realDoc, DEFAULT_DOCTORS[index % DEFAULT_DOCTORS.length]);
+        const departmentName = resolveDoctorDesignation(doctorName, docData?.specialization || appt.specialty, index);
+        const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || '');
+        const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
+
+        const existing = storedTokens.find((t) => t.appointmentId === appt.id || t.tokenId === `TK-${appt.id}`);
+        const apptStatusLower = (appt.status || '').toLowerCase();
+        const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled';
+
+        if (existing) {
+          existing.patientName = patientName;
+          if (docId) existing.doctorId = docId;
+          if (deptId) existing.departmentId = deptId;
+          existing.doctorName = doctorName;
+          existing.departmentName = departmentName;
+          existing.appointmentTime = existing.appointmentTime || appointmentTime;
+          if (isApptCancelled) {
+            existing.status = 'Cancelled';
+            if (!existing.cancelReason) {
+              const apptObj = appt as any;
+              existing.cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
+            }
+          } else if (apptStatusLower === 'completed') {
+            existing.status = 'Completed';
+          }
+          todayTokens.push(existing);
+        } else {
+          let initialStatus: TokenStatus = 'Waiting';
+          let cancelReason: string | undefined = undefined;
+          if (apptStatusLower === 'completed') {
+            initialStatus = 'Completed';
+          } else if (isApptCancelled) {
+            initialStatus = 'Cancelled';
+            const apptObj = appt as any;
+            cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
+          } else if (apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation') {
+            initialStatus = 'In Consultation';
+          }
+
+          const tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
+          
+          todayTokens.push({
+            tokenId: `TK-${appt.id}`,
+            appointmentId: appt.id,
+            tokenNumber,
+            patientName,
+            doctorId: docId || undefined,
+            doctorName,
+            departmentId: deptId || undefined,
+            departmentName,
+            appointmentTime,
+            status: initialStatus,
+            createdAt: new Date().toISOString(),
+            ...(cancelReason ? { cancelReason } : {}),
+          });
+        }
+      });
+
+      const deduplicated = ensureUniqueTokenNumbers(todayTokens);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
+      return deduplicated;
     }
   } catch (err) {
     console.warn('Failed to load today\'s appointments from API, using local storage or fallback:', err);

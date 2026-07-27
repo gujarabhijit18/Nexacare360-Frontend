@@ -40,6 +40,28 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Completed: 'Check-Out',
 };
 
+function isFutureDate(dateStr?: string): boolean {
+  if (!dateStr || !dateStr.trim()) return false;
+  
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const todayStr = `${yyyy}-${mm}-${dd}`;
+
+  const cleanDate = dateStr.trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(cleanDate)) {
+    return cleanDate.substring(0, 10) > todayStr;
+  }
+
+  const parsed = new Date(cleanDate);
+  if (isNaN(parsed.getTime())) return false;
+  
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const parsedStart = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  return parsedStart.getTime() > todayStart.getTime();
+}
+
 export function CheckInCheckOutPage() {
   const { role } = useRoleNav();
   const { patients } = useApp();
@@ -114,10 +136,17 @@ export function CheckInCheckOutPage() {
         dName = 'Unknown Doctor';
       }
 
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const todayStr = `${yyyy}-${mm}-${dd}`;
+
       return {
         ...v,
         patientName: pName || 'Unknown Patient',
         doctorName: dName || 'Unknown Doctor',
+        appointmentDate: v.appointmentDate || todayStr,
       };
     });
   }, [visits, patients, doctors]);
@@ -185,6 +214,11 @@ export function CheckInCheckOutPage() {
     const next = getNextVisitStatus(visit.visitStatus);
     if (!next) return;
 
+    if ((next === 'Arrived' || visit.visitStatus === 'Scheduled') && isFutureDate(visit.appointmentDate)) {
+      setError("Mark Arrival is only active for current day's appointments.");
+      return;
+    }
+
     if (next === 'Checked In') {
       setCheckInVisit(visit);
       setCheckInNotes('');
@@ -221,6 +255,12 @@ export function CheckInCheckOutPage() {
 
   const handleStatusChange = async (visit: VisitAppointment, targetStatus: VisitStatus) => {
     if (targetStatus === visit.visitStatus) return;
+
+    if ((targetStatus === 'Arrived' || targetStatus === 'Checked In') && isFutureDate(visit.appointmentDate)) {
+      setError("Mark Arrival is only active for current day's appointments.");
+      return;
+    }
+
     if (targetStatus === 'Checked In') {
       setCheckInVisit(visit);
       setCheckInNotes('');
@@ -394,6 +434,12 @@ export function CheckInCheckOutPage() {
             emptyText={search.trim() || statusFilter !== 'ALL' ? 'No matching appointments found.' : 'No appointments found for today.'}
             columns={[
               {
+                key: 'srNo',
+                header: 'Sr. No.',
+                className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
+              },
+              {
                 key: 'id',
                 header: 'Appointment Number',
                 className: 'whitespace-nowrap',
@@ -401,6 +447,7 @@ export function CheckInCheckOutPage() {
               },
               { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap font-medium text-slate-900', render: (row) => row.patientName },
               { key: 'doctor', header: 'Doctor Name', className: 'whitespace-nowrap text-slate-700', render: (row) => row.doctorName },
+              { key: 'date', header: 'Appointment Date', className: 'whitespace-nowrap text-slate-700 font-medium', render: (row) => row.appointmentDate || '—' },
               { key: 'time', header: 'Appointment Time', className: 'whitespace-nowrap text-slate-600', render: (row) => row.appointmentTime },
               { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {
@@ -410,6 +457,9 @@ export function CheckInCheckOutPage() {
                 render: (row) => {
                   const next = getNextVisitStatus(row.visitStatus);
                   const label = ACTION_LABELS[row.visitStatus] ?? next;
+                  const isFuture = isFutureDate(row.appointmentDate);
+                  const isMarkArrivalDisabled = (row.visitStatus === 'Scheduled' || label === 'Mark Arrival') && isFuture;
+
                   const allStatuses: VisitStatus[] = [
                     'Scheduled',
                     'Arrived',
@@ -426,9 +476,10 @@ export function CheckInCheckOutPage() {
                       {next ? (
                         <button
                           type="button"
-                          disabled={actionLoading}
+                          disabled={actionLoading || isMarkArrivalDisabled}
+                          title={isMarkArrivalDisabled ? "Mark Arrival is only active for current day's appointments" : undefined}
                           onClick={() => handleSimpleAdvance(row)}
-                          className="w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-50"
+                          className="w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-50"
                         >
                           <UserCheck size={13} className="shrink-0 text-indigo-600" />
                           <span className="truncate">{label}</span>
@@ -443,7 +494,11 @@ export function CheckInCheckOutPage() {
                         className="w-[135px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
                       >
                         {allStatuses.map((st) => (
-                          <option key={st} value={st}>
+                          <option
+                            key={st}
+                            value={st}
+                            disabled={isFuture && (st === 'Arrived' || st === 'Checked In' || st === 'In Consultation' || st === 'Completed' || st === 'Checked Out')}
+                          >
                             {st}
                           </option>
                         ))}
