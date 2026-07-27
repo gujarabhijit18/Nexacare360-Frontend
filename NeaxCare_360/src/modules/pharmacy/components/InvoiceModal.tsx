@@ -10,9 +10,10 @@ interface InvoiceModalProps {
   discountPercent: number;
   onClose: () => void;
   onDownload?: () => void;
+  onPrint?: () => void;
 }
 
-export function InvoiceModal({ open, patientName, items, taxPercent, discountPercent, onClose, onDownload }: InvoiceModalProps) {
+export function InvoiceModal({ open, patientName, items, taxPercent, discountPercent, onClose, onDownload, onPrint }: InvoiceModalProps) {
   const subtotal = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const tax = (subtotal * taxPercent) / 100;
   const discount = (subtotal * discountPercent) / 100;
@@ -52,7 +53,7 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
                     </tr>
                   ))}
                 </tbody>
-              </table>
+                </table>
             </div>
             <div className="space-y-1">
               <p>Subtotal: Rs. {subtotal.toFixed(2)}</p>
@@ -63,14 +64,15 @@ export function InvoiceModal({ open, patientName, items, taxPercent, discountPer
             <div className="flex gap-2 pt-2">
               <button 
                 type="button"
-                className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2"
+                onClick={onPrint}
+                className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-indigo-500/20 transition-colors"
               >
                 <Printer size={14} /> Print Bill
               </button>
               <button 
                 type="button"
                 onClick={onDownload}
-                className="flex-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2"
+                className="flex-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 px-3 py-2 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-emerald-500/20 transition-colors"
               >
                 <Download size={14} /> Download Bill
               </button>

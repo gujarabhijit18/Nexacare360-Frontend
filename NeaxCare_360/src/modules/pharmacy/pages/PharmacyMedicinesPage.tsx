@@ -45,7 +45,7 @@ function toMedicinePayload(medicine: Medicine): Partial<any> {
   return {
     name: medicine.name,
     generic_name: medicine.genericName || medicine.name,
-    barcode: medicine.barcode || `MED-${Date.now()}`,
+    barcode: medicine.barcode || `MED${String(Date.now()).slice(-7)}`,
     category: medicine.category,
     unit: medicine.unit || 'Strip',
     unit_price: Number(medicine.price),
@@ -347,7 +347,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <X size={16} />
               </button>
             </div>
-            
+
             <DetailViewBody onClose={() => setViewing(null)}>
               <DetailViewGrid>
                 <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />

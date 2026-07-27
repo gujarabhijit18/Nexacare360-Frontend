@@ -8,6 +8,210 @@ import type { InvoiceItem, Invoice } from '../types';
 import { getApiErrorMessage, getInvoiceByIdApi, hasApiAccessToken } from '@/api/api';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
+function generatePharmacyInvoicePdf(
+  invoice: Invoice,
+  itemsList: Array<{ medicineId: string; medicineName: string; unitPrice: number; quantity: number }>,
+  subtotalVal: number,
+  taxVal: number,
+  discountVal: number,
+  finalAmountVal: number
+): Blob {
+  const cleanPatientName = (invoice.patientName || 'Patient').replace(/\s*\(?#\d+\)?/g, '').trim();
+  const sanitize = (text: string | number | undefined) => String(text || '').replace(/[\(\)\\]/g, '\\$&');
+
+  const pdfStreamParts: string[] = [
+    'BT',
+    '/F1 16 Tf',
+    '50 740 Td',
+    '(NEXACARE AI 360 - PHARMACY INVOICE) Tj',
+    '/F2 9 Tf',
+    '0 -18 Td',
+    '(NexaCare Hospital Wing B, Floor 1 | Contact: info@nexacare360.com) Tj',
+    '/F1 11 Tf',
+    '0 -30 Td',
+    '(INVOICE INFORMATION) Tj',
+    '/F2 9 Tf',
+    '0 -16 Td',
+    `(${sanitize(`Invoice Number: ${invoice.id}`)}) Tj`,
+    '0 -14 Td',
+    `(${sanitize(`Date: ${invoice.date || new Date().toISOString().split('T')[0]}`)}) Tj`,
+    '0 -14 Td',
+    `(${sanitize(`Patient Name: ${cleanPatientName}`)}) Tj`,
+    '0 -14 Td',
+    `(${sanitize(`Payment Status: ${invoice.paymentStatus}`)}) Tj`,
+    '0 -14 Td',
+    `(${sanitize(`Payment Method: ${invoice.paymentMethod || 'Cash'}`)}) Tj`,
+    '/F1 11 Tf',
+    '0 -28 Td',
+    '(MEDICINE ITEMS BILLED) Tj',
+    '/F2 9 Tf',
+  ];
+
+  itemsList.forEach((item, idx) => {
+    const name = sanitize(item.medicineName);
+    const qty = item.quantity;
+    const price = Number(item.unitPrice).toFixed(2);
+    const total = (item.unitPrice * item.quantity).toFixed(2);
+    pdfStreamParts.push('0 -15 Td');
+    pdfStreamParts.push(`(${sanitize(`${idx + 1}. ${name} | Qty: ${qty} | Unit Price: Rs. ${price} | Total: Rs. ${total}`)}) Tj`);
+  });
+
+  pdfStreamParts.push(
+    '/F1 10 Tf',
+    '0 -25 Td',
+    `(${sanitize(`Subtotal: Rs. ${subtotalVal.toFixed(2)}`)}) Tj`,
+    '0 -14 Td',
+    `(${sanitize(`Tax (${invoice.taxPercent ?? 5}%): Rs. ${taxVal.toFixed(2)}`)}) Tj`,
+    '0 -14 Td',
+    `(${sanitize(`Discount: -Rs. ${discountVal.toFixed(2)}`)}) Tj`,
+    '/F1 12 Tf',
+    '0 -18 Td',
+    `(${sanitize(`GRAND TOTAL: Rs. ${finalAmountVal.toFixed(2)}`)}) Tj`,
+    '/F2 9 Tf',
+    '0 -30 Td',
+    '(Thank you for choosing NexaCare AI Pharmacy. Computer-generated invoice.) Tj',
+    'ET'
+  );
+
+  const streamText = pdfStreamParts.join('\n');
+  const streamLength = streamText.length;
+
+  const pdfContent = `%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length ${streamLength} >>
+stream
+${streamText}
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 7
+0000000000 65535 f
+0000000009 00000 n
+0000000058 00000 n
+0000000115 00000 n
+0000000244 00000 n
+0000000300 00000 n
+0000000375 00000 n
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+445
+%%EOF`;
+
+  return new Blob([pdfContent], { type: 'application/pdf' });
+}
+
+function handlePrintInvoice(invoice: Invoice) {
+  const itemsList = invoice.items && invoice.items.length > 0 ? invoice.items : (() => {
+    const parts = (invoice.medicines || '').split(',').map((m) => m.trim()).filter(Boolean);
+    if (parts.length === 0) {
+      return [{ medicineId: 'M-1', medicineName: 'Pharmacy Medicine Invoice', unitPrice: invoice.totalAmount || 100, quantity: 1 }];
+    }
+    return parts.map((part, idx) => {
+      const match = part.match(/(.+?)\s*\((\d+)\)/);
+      return {
+        medicineId: `M-${idx}`,
+        medicineName: match ? match[1] : part,
+        unitPrice: 100,
+        quantity: match ? Number(match[2]) : 1,
+      };
+    });
+  })();
+
+  const subtotalVal = itemsList.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const discountVal = invoice.discount ?? 0;
+  const taxPercentVal = invoice.taxPercent ?? 5;
+  const taxVal = (subtotalVal * taxPercentVal) / 100;
+  const finalAmountVal = invoice.totalAmount || (subtotalVal + taxVal - discountVal);
+
+  const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Invoice - ${invoice.id}</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; color: #1e293b; }
+    .header { display: flex; justify-content: space-between; border-bottom: 2px solid #e2e8f0; padding-bottom: 15px; }
+    h1 { color: #4f46e5; margin: 0; font-size: 22px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; }
+    th { background: #f8fafc; font-size: 12px; }
+    .text-right { text-align: right; }
+    .totals { margin-top: 20px; float: right; width: 250px; }
+    .grand-total { font-weight: bold; color: #059669; font-size: 16px; border-top: 2px solid #059669; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>NexaCare AI 360 - Pharmacy</h1>
+      <p style="margin: 4px 0; font-size: 12px; color: #64748b;">Hospital Wing B, Floor 1 | info@nexacare360.com</p>
+    </div>
+    <div style="text-align: right;">
+      <h2 style="margin: 0; font-size: 18px;">INVOICE</h2>
+      <p style="margin: 4px 0; font-size: 12px;">No: ${invoice.id}</p>
+      <p style="margin: 4px 0; font-size: 12px;">Date: ${invoice.date}</p>
+    </div>
+  </div>
+  <div style="margin-top: 15px; font-size: 13px;">
+    <p><strong>Patient Name:</strong> ${(invoice.patientName || '').replace(/\s*\(?#\d+\)?/g, '').trim()}</p>
+    <p><strong>Payment Status:</strong> ${invoice.paymentStatus} | <strong>Payment Method:</strong> ${invoice.paymentMethod || 'Cash'}</p>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Medicine</th>
+        <th class="text-right">Unit Price</th>
+        <th class="text-right">Qty</th>
+        <th class="text-right">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${itemsList.map((it) => `
+        <tr>
+          <td>${it.medicineName}</td>
+          <td class="text-right">Rs. ${Number(it.unitPrice).toFixed(2)}</td>
+          <td class="text-right">${it.quantity}</td>
+          <td class="text-right">Rs. ${(it.unitPrice * it.quantity).toFixed(2)}</td>
+        </tr>
+      `).join('')}
+    </tbody>
+  </table>
+  <div class="totals">
+    <p>Subtotal: <span style="float: right;">Rs. ${subtotalVal.toFixed(2)}</span></p>
+    <p>Tax (${taxPercentVal}%): <span style="float: right;">Rs. ${taxVal.toFixed(2)}</span></p>
+    <p>Discount: <span style="float: right;">-Rs. ${discountVal.toFixed(2)}</span></p>
+    <p class="grand-total">Grand Total: <span style="float: right;">Rs. ${finalAmountVal.toFixed(2)}</span></p>
+  </div>
+  <script>
+    window.onload = function() { window.print(); }
+  </script>
+</body>
+</html>
+  `;
+
+  const printWin = window.open('', '_blank');
+  if (printWin) {
+    printWin.document.write(htmlContent);
+    printWin.document.close();
+  }
+}
+
 export function PharmacyBillingPage() {
   const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription } = usePharmacy();
   const location = useLocation();
@@ -53,7 +257,7 @@ export function PharmacyBillingPage() {
         const quantity = match ? Number(match[2]) : 1;
         const med = medicines.find((m) => m.name.toLowerCase() === medicineName.toLowerCase());
         return {
-          medicineId: med?.id || `M-${idx}`,
+          medicineId: med?.id || (medicines.length > 0 ? medicines[0].id : `M-${idx}`),
           medicineName: med?.name || medicineName,
           unitPrice: med?.price || 100,
           quantity,
@@ -63,6 +267,15 @@ export function PharmacyBillingPage() {
 
     setEditItems(initialEditItems);
   };
+
+  useEffect(() => {
+    if (!editingInvoice) return;
+    const subtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+    const tax = (subtotal * Number(editTaxPercent || 0)) / 100;
+    const discount = Number(editDiscount || 0);
+    const calcTotal = Math.max(0, subtotal + tax - discount);
+    setEditTotalAmount(Number(calcTotal.toFixed(2)));
+  }, [editItems, editTaxPercent, editDiscount, editingInvoice]);
 
   const handleDeleteInvoice = async (invoice: Invoice) => {
     if (!window.confirm(`Are you sure you want to delete invoice ${invoice.id}?`)) {
@@ -107,13 +320,24 @@ export function PharmacyBillingPage() {
       });
     })();
 
+    const initialSubtotal = initialItems.reduce((sum, item) => sum + (item.totalPrice || item.unitPrice * item.quantity), 0);
+
     setViewingInvoice({
       id: invoice.id,
+      dbId: invoice.dbId,
+      invoiceNumber: invoice.invoiceNumber || invoice.id,
+      patientId: invoice.patientId,
+      prescriptionId: invoice.prescriptionId,
       patientName: invoice.patientName,
       date: invoice.date,
       medicines: invoice.medicines,
-      totalAmount: invoice.totalAmount,
+      subtotal: invoice.subtotal || initialSubtotal,
+      discountPercent: invoice.discountPercent || 0,
       discount: invoice.discount || 0,
+      taxPercent: invoice.taxPercent || 0,
+      taxAmount: invoice.taxAmount || invoice.gstAmount || 0,
+      totalAmount: invoice.totalAmount,
+      paidAmount: invoice.paidAmount || invoice.totalAmount,
       paymentMethod: invoice.paymentMethod || 'Cash',
       paymentStatus: invoice.paymentStatus || 'Paid',
       items: initialItems,
@@ -163,23 +387,25 @@ export function PharmacyBillingPage() {
 
         const rawTotal = Number(item.total_amount ?? item.totalAmount ?? 0);
         const totalAmount = rawTotal > 0 ? rawTotal : Math.max(0, subtotal + taxAmount - discount);
+        const paidAmount = Number(item.paid_amount ?? item.paidAmount ?? totalAmount);
 
         setViewingInvoice((prev: any) => ({
           ...prev,
           dbId: item.id,
           invoiceNumber: item.invoice_number || prev.invoiceNumber,
+          patientId: item.patient_id || prev.patientId,
+          prescriptionId: item.prescription_id ? String(item.prescription_id) : prev.prescriptionId,
           patientName: patient?.name || item.patient_name || prev.patientName || `Patient #${item.patient_id}`,
           date: item.created_at ? String(item.created_at).split('T')[0] : prev.date,
           subtotal: subtotal || prev.subtotal || 0,
           totalAmount: totalAmount || prev.totalAmount || 0,
-          paidAmount: totalAmount || prev.paidAmount || 0,
+          paidAmount: paidAmount || totalAmount || prev.paidAmount || 0,
           discount: discount || prev.discount || 0,
           discountPercent: discountPercent || prev.discountPercent || 0,
           taxPercent: taxPercent || prev.taxPercent || 0,
           taxAmount: taxAmount || prev.taxAmount || 0,
           paymentStatus: (item.payment_status === 'Paid' || String(item.status).toLowerCase() === 'paid') ? 'Paid' : 'Pending',
           paymentMethod,
-          prescriptionId: item.prescription_id ? String(item.prescription_id) : undefined,
           items: itemsList.length > 0 ? itemsList : prev.items,
         }));
       }
@@ -248,238 +474,32 @@ export function PharmacyBillingPage() {
       })();
 
       const subtotalVal = itemsList.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-      const discountVal = invoice.discount ?? 0;
-      const taxPercentVal = invoice.taxPercent ?? 5;
+      const discountVal = targetInvoice.discount ?? 0;
+      const taxPercentVal = targetInvoice.taxPercent ?? 5;
       const taxVal = (subtotalVal * taxPercentVal) / 100;
-      const finalAmountVal = invoice.totalAmount || (subtotalVal + taxVal - discountVal);
+      const finalAmountVal = targetInvoice.totalAmount || (subtotalVal + taxVal - discountVal);
 
-      const htmlContent = `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pharmacy Invoice - ${invoice.id}</title>
-    <style>
-        body {
-            font-family: 'Inter', system-ui, -apple-system, sans-serif;
-            background-color: #0b0f19;
-            color: #f1f5f9;
-            margin: 0;
-            padding: 40px 20px;
-        }
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
-            background: rgba(15, 23, 42, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            border-radius: 16px;
-            padding: 40px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-            backdrop-filter: blur(10px);
-        }
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-            padding-bottom: 20px;
-            margin-bottom: 30px;
-        }
-        .logo-section h1 {
-            margin: 0;
-            font-size: 24px;
-            font-weight: 800;
-            background: linear-gradient(135deg, #818cf8 0%, #c084fc 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .logo-section p {
-            margin: 4px 0 0 0;
-            color: #94a3b8;
-            font-size: 12px;
-        }
-        .invoice-details {
-            text-align: right;
-        }
-        .invoice-details h2 {
-            margin: 0;
-            font-size: 20px;
-            color: #818cf8;
-        }
-        .invoice-details p {
-            margin: 4px 0;
-            color: #94a3b8;
-            font-size: 12px;
-        }
-        .info-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-bottom: 40px;
-        }
-        .info-card {
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid rgba(255, 255, 255, 0.03);
-            border-radius: 12px;
-            padding: 16px;
-        }
-        .info-card h3 {
-            margin: 0 0 8px 0;
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748b;
-        }
-        .info-card p {
-            margin: 4px 0;
-            font-size: 13px;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 30px;
-        }
-        th, td {
-            padding: 12px 16px;
-            text-align: left;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        }
-        th {
-            font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: #64748b;
-            background: rgba(0, 0, 0, 0.2);
-        }
-        td {
-            font-size: 13px;
-        }
-        .text-right {
-            text-align: right;
-        }
-        .totals-section {
-            display: flex;
-            justify-content: flex-end;
-            margin-bottom: 40px;
-        }
-        .totals-table {
-            width: 300px;
-            margin-bottom: 0;
-        }
-        .totals-table td {
-            padding: 8px 16px;
-            border-bottom: none;
-        }
-        .totals-table tr.grand-total td {
-            font-weight: 700;
-            font-size: 16px;
-            color: #34d399;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            padding-top: 12px;
-        }
-        .footer {
-            text-align: center;
-            border-top: 1px solid rgba(255, 255, 255, 0.05);
-            padding-top: 20px;
-            margin-top: 40px;
-            color: #64748b;
-            font-size: 11px;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <div class="header">
-            <div class="logo-section">
-                <h1>NexaCare AI 360</h1>
-                <p>Advanced Pharmacy Billing & Payments</p>
-            </div>
-            <div class="invoice-details">
-                <h2>INVOICE</h2>
-                <p><strong>Invoice No:</strong> ${invoice.id}</p>
-                <p><strong>Date:</strong> ${invoice.date}</p>
-            </div>
-        </div>
+      const pdfBlob = generatePharmacyInvoicePdf(
+        targetInvoice,
+        itemsList,
+        subtotalVal,
+        taxVal,
+        discountVal,
+        finalAmountVal
+      );
 
-        <div class="info-grid">
-            <div class="info-card">
-                <h3>Billed To</h3>
-                <p><strong>Patient Name:</strong> ${invoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim()}</p>
-                <p><strong>Payment Status:</strong> ${invoice.paymentStatus}</p>
-                <p><strong>Payment Method:</strong> ${invoice.paymentMethod}</p>
-            </div>
-            <div class="info-card">
-                <h3>Issued By</h3>
-                <p><strong>NexaCare AI Pharmacy</strong></p>
-                <p>Hospital Wing B, Floor 1</p>
-                <p>info@nexacare360.com</p>
-            </div>
-        </div>
-
-        <table>
-            <thead>
-                <tr>
-                    <th>Medicine Details</th>
-                    <th class="text-right">Unit Price</th>
-                    <th class="text-right">Qty</th>
-                    <th class="text-right">Total</th>
-                </tr>
-            </thead>
-            <tbody>
-                ${itemsList.map(item => `
-                    <tr>
-                        <td>${item.medicineName}</td>
-                        <td class="text-right">Rs. ${Number(item.unitPrice).toFixed(2)}</td>
-                        <td class="text-right">${item.quantity}</td>
-                        <td class="text-right">Rs. ${(item.unitPrice * item.quantity).toFixed(2)}</td>
-                    </tr>
-                `).join('')}
-            </tbody>
-        </table>
-
-        <div class="totals-section">
-            <table class="totals-table">
-                <tr>
-                    <td>Subtotal:</td>
-                    <td class="text-right">Rs. ${subtotalVal.toFixed(2)}</td>
-                </tr>
-                <tr>
-                    <td>Tax (${taxPercentVal}%):</td>
-                    <td class="text-right">Rs. ${taxVal.toFixed(2)}</td>
-                </tr>
-                <tr>
-                    <td>Discount:</td>
-                    <td class="text-right">-Rs. ${discountVal.toFixed(2)}</td>
-                </tr>
-                <tr class="grand-total">
-                    <td>Grand Total:</td>
-                    <td class="text-right">Rs. ${finalAmountVal.toFixed(2)}</td>
-                </tr>
-            </table>
-        </div>
-
-        <div class="footer">
-            <p>Thank you for choosing NexaCare. This is a computer-generated invoice and requires no signature.</p>
-        </div>
-    </div>
-</body>
-</html>
-      `;
-
-      const blob = new Blob([htmlContent], { type: 'text/html' });
-      const url = window.URL.createObjectURL(blob);
+      const url = window.URL.createObjectURL(pdfBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${invoice.id}_Invoice.html`;
+      a.download = `${targetInvoice.id}_Invoice.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
-      showToast(`Invoice downloaded successfully for ${invoice.id}`, 'success');
+      showToast(`Invoice PDF downloaded successfully for ${targetInvoice.id}`, 'success');
     } catch (err) {
-      console.error('Fallback invoice generation failed:', err);
-      showToast('Failed to download invoice', 'error');
+      console.error('Invoice PDF generation failed:', err);
+      showToast('Failed to download invoice PDF', 'error');
     } finally {
       setDownloadingId(null);
     }
@@ -1223,18 +1243,25 @@ export function PharmacyBillingPage() {
               <button
                 type="button"
                 onClick={async () => {
+                  if (!editingInvoice) return;
                   try {
                     const medicinesStr = editItems.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
+                    const calculatedSubtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+                    const taxVal = (calculatedSubtotal * Number(editTaxPercent || 0)) / 100;
+                    const discountVal = Number(editDiscount || 0);
+                    const finalTotal = editTotalAmount !== '' ? Number(editTotalAmount) : Math.max(0, calculatedSubtotal + taxVal - discountVal);
+
                     await updateInvoice(
                       editingInvoice.id,
                       {
                         patientName: editPatientName,
-                        totalAmount: Number(editTotalAmount || 0),
-                        discount: Number(editDiscount || 0),
-                        taxPercent: Number(editTaxPercent || 5),
+                        totalAmount: finalTotal,
+                        discount: discountVal,
+                        taxPercent: Number(editTaxPercent || 0),
                         paymentStatus: editPaymentStatus as any,
                         paymentMethod: editPaymentMethod as any,
                         medicines: medicinesStr,
+                        items: editItems,
                       },
                       editItems
                     );
@@ -1372,7 +1399,7 @@ export function PharmacyBillingPage() {
       {viewingInvoice && (
         <>
           <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setViewingInvoice(null)} />
-          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[580px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-5">
+          <div className="fixed inset-0 m-auto h-fit max-h-[90vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
@@ -1380,7 +1407,7 @@ export function PharmacyBillingPage() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                    Invoice Details — {viewingInvoice.id}
+                    Invoice Details — {viewingInvoice.invoiceNumber || viewingInvoice.id}
                   </h3>
                   <p className="text-[11px] text-slate-500">Itemized billing breakdown & patient records</p>
                 </div>
@@ -1402,16 +1429,25 @@ export function PharmacyBillingPage() {
             ) : (
               <div className="space-y-4 text-xs">
                 {/* Information Cards Grid */}
-                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Patient Name</span>
-                    <span className="font-bold text-slate-900 text-sm">
+                    <span className="font-bold text-slate-900 text-sm block truncate">
                       {viewingInvoice.patientName ? viewingInvoice.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : 'Walk-in Patient'}
                     </span>
+                    {viewingInvoice.patientId && (
+                      <span className="text-[10px] text-slate-500 font-mono">ID: #{viewingInvoice.patientId}</span>
+                    )}
                   </div>
-                  <div className="text-right">
+                  <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Date</span>
                     <span className="font-mono font-semibold text-slate-800">{viewingInvoice.date}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Prescription ID</span>
+                    <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md inline-block">
+                      {viewingInvoice.prescriptionId ? `Rx #${viewingInvoice.prescriptionId}` : 'N/A'}
+                    </span>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Method</span>
@@ -1419,9 +1455,15 @@ export function PharmacyBillingPage() {
                       {viewingInvoice.paymentMethod}
                     </span>
                   </div>
-                  <div className="text-right">
+                  <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Payment Status</span>
                     <StatusBadge status={viewingInvoice.paymentStatus} />
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">Invoice Number</span>
+                    <span className="font-mono font-bold text-slate-700 text-xs truncate block">
+                      {viewingInvoice.invoiceNumber || viewingInvoice.id}
+                    </span>
                   </div>
                 </div>
 
@@ -1446,7 +1488,7 @@ export function PharmacyBillingPage() {
                               <td className="py-2.5 px-3 text-right font-mono text-slate-700">Rs. {Number(it.unitPrice || 0).toFixed(2)}</td>
                               <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-800">{it.quantity}</td>
                               <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
-                                Rs. {(it.totalPrice || it.unitPrice * it.quantity).toFixed(2)}
+                                Rs. {(it.totalPrice || it.lineTotal || (it.unitPrice * it.quantity)).toFixed(2)}
                               </td>
                             </tr>
                           ))
@@ -1463,14 +1505,48 @@ export function PharmacyBillingPage() {
                 </div>
 
                 {/* Totals Breakdown */}
-                <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200/80 space-y-1.5 text-right font-mono">
-                  <div className="flex justify-between text-slate-600">
-                    <span>Discount:</span>
-                    <span className="text-slate-800 font-semibold">-Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}</span>
+                <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200/80 space-y-1.5 font-mono">
+                  {/* Subtotal */}
+                  <div className="flex justify-between text-slate-600 text-xs">
+                    <span>Subtotal:</span>
+                    <span className="text-slate-800 font-semibold">
+                      Rs. {Number(
+                        viewingInvoice.subtotal ||
+                        (viewingInvoice.items || []).reduce((sum: number, it: any) => sum + (Number(it.unitPrice || 0) * Number(it.quantity || 1)), 0)
+                      ).toFixed(2)}
+                    </span>
                   </div>
-                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-1.5">
+
+                  {/* Discount */}
+                  {Boolean(viewingInvoice.discount || viewingInvoice.discountPercent) && (
+                    <div className="flex justify-between text-slate-600 text-xs">
+                      <span>
+                        Discount{viewingInvoice.discountPercent ? ` (${viewingInvoice.discountPercent}%)` : ''}:
+                      </span>
+                      <span className="text-rose-600 font-semibold">
+                        -Rs. {Number(viewingInvoice.discount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Tax / GST */}
+                  {Boolean(viewingInvoice.taxAmount || viewingInvoice.taxPercent) && (
+                    <div className="flex justify-between text-slate-600 text-xs">
+                      <span>
+                        GST / Tax{viewingInvoice.taxPercent ? ` (${viewingInvoice.taxPercent}%)` : ''}:
+                      </span>
+                      <span className="text-indigo-600 font-semibold">
+                        +Rs. {Number(viewingInvoice.taxAmount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Total Amount Paid */}
+                  <div className="flex justify-between text-sm font-bold text-slate-900 border-t border-slate-200 pt-2 mt-1">
                     <span>Total Amount Paid:</span>
-                    <span className="text-emerald-700 font-extrabold text-base">Rs. {Number(viewingInvoice.totalAmount || 0).toLocaleString()}</span>
+                    <span className="text-emerald-700 font-extrabold text-base">
+                      Rs. {Number(viewingInvoice.paidAmount || viewingInvoice.totalAmount || 0).toFixed(2)}
+                    </span>
                   </div>
                 </div>
 

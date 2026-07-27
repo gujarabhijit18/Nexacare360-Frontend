@@ -58,52 +58,61 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     return `${yyyy}-${mm}-${dd}`;
   })();
 
-  const fields = [
+  interface FieldConfig {
+    key: string;
+    label: string;
+    type: string;
+    maxLength?: number;
+    minLength?: number;
+    placeholder?: string;
+    min?: string;
+    step?: string;
+  }
+
+  const fields: FieldConfig[] = [
     { key: 'name', label: 'Medicine Name', type: 'text' },
     { key: 'genericName', label: 'Generic Name', type: 'text' },
-    { 
-      key: 'barcode', 
-      label: 'Barcode', 
+    {
+      key: 'barcode',
+      label: 'Barcode',
       type: 'text',
-      maxLength: 9,
-      minLength: 9,
-      title: 'Barcode / Batch Code must be exactly 9 characters (format: MED123456)',
-      placeholder: 'e.g. MED123456'
+      maxLength: 30,
+      placeholder: 'e.g. MED1234567 (optional, auto-generated if blank)'
     },
     { key: 'category', label: 'Category', type: 'text' },
     { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
-    { 
-      key: 'batchNumber', 
-      label: 'Batch Number', 
+    {
+      key: 'batchNumber',
+      label: 'Batch Number',
       type: 'text',
-      maxLength: 9,
-      placeholder: 'e.g. MED123456'
+      maxLength: 30,
+      placeholder: 'e.g. BATCH123 (optional, auto-generated if blank)'
     },
-    { 
-      key: 'expiryDate', 
-      label: 'Expiry Date', 
+    {
+      key: 'expiryDate',
+      label: 'Expiry Date',
       type: 'date',
       min: todayStr
     },
-    { 
-      key: 'price', 
-      label: 'Price (unit price)', 
+    {
+      key: 'price',
+      label: 'Price (unit price)',
       type: 'number',
       min: '0.01',
       step: 'any',
       placeholder: 'e.g. 45.50'
     },
-    { 
-      key: 'quantity', 
-      label: 'Quantity (stock quantity)', 
+    {
+      key: 'quantity',
+      label: 'Quantity (stock quantity)',
       type: 'number',
       min: '1',
       step: '1',
       placeholder: 'e.g. 100'
     },
-    { 
-      key: 'reorderLevel', 
-      label: 'Reorder Level', 
+    {
+      key: 'reorderLevel',
+      label: 'Reorder Level',
       type: 'number',
       min: '1',
       step: '1',
@@ -111,20 +120,19 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     { key: 'supplier', label: 'Supplier / Manufacturer', type: 'text' },
     { key: 'description', label: 'Description', type: 'text' },
-    { key: 'isActive', label: 'Medicine Status', type: 'toggle' },
   ];
 
   const getFieldWarning = (key: string, value: any): string | null => {
     if (key === 'barcode') {
       const str = String(value ?? '').trim();
-      if (str && str.length !== 9) {
-        return 'Barcode must be exactly 9 characters (format: MED123456).';
+      if (str && str.length < 3) {
+        return 'Barcode should be at least 3 characters if provided.';
       }
     }
     if (key === 'batchNumber') {
       const str = String(value ?? '').trim();
-      if (str && str.length !== 9) {
-        return 'Batch Number must be 9 characters (format: MED123456).';
+      if (str && str.length < 3) {
+        return 'Batch Number should be at least 3 characters if provided.';
       }
     }
     if (key === 'expiryDate') {
@@ -174,93 +182,67 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
         </SheetHeader>
         <SheetBody>
           <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setLocalError(null);
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setLocalError(null);
 
-            const barcode = (form.barcode ?? '').trim();
-            const batchNumber = (form.batchNumber ?? '').trim();
-            const expiryDate = form.expiryDate ?? '';
+              const barcode = (form.barcode ?? '').trim();
+              const batchNumber = (form.batchNumber ?? '').trim();
+              const expiryDate = form.expiryDate ?? '';
 
-            // Validation checks
-            if (barcode && barcode.length !== 9) {
-              setLocalError('Barcode must be exactly 9 characters (format: MED123456).');
-              return;
-            }
-            if (batchNumber && batchNumber.length !== 9) {
-              setLocalError('Batch Number must be exactly 9 characters (format: MED123456).');
-              return;
-            }
-            if (expiryDate && expiryDate < todayStr) {
-              setLocalError('Expiry Date cannot be a back date. Please select a valid future date.');
-              return;
-            }
-            if (Number(form.price) <= 0) {
-              setLocalError('Please add only positive values for Price.');
-              return;
-            }
-            if (Number(form.quantity) <= 0 || !Number.isInteger(Number(form.quantity))) {
-              setLocalError('Please add only positive values for Quantity (must be a whole number).');
-              return;
-            }
-            if (Number(form.reorderLevel) <= 0 || !Number.isInteger(Number(form.reorderLevel))) {
-              setLocalError('Please add only positive values for Reorder Level (must be a whole number).');
-              return;
-            }
+              // Validation checks
+              if (barcode && barcode.length < 3) {
+                setLocalError('Barcode must be at least 3 characters.');
+                return;
+              }
+              if (batchNumber && batchNumber.length < 3) {
+                setLocalError('Batch Number must be at least 3 characters.');
+                return;
+              }
+              if (expiryDate && expiryDate < todayStr) {
+                setLocalError('Expiry Date cannot be a back date. Please select a valid future date.');
+                return;
+              }
+              if (Number(form.price) <= 0) {
+                setLocalError('Please add only positive values for Price.');
+                return;
+              }
+              if (Number(form.quantity) <= 0 || !Number.isInteger(Number(form.quantity))) {
+                setLocalError('Please add only positive values for Quantity (must be a whole number).');
+                return;
+              }
+              if (Number(form.reorderLevel) <= 0 || !Number.isInteger(Number(form.reorderLevel))) {
+                setLocalError('Please add only positive values for Reorder Level (must be a whole number).');
+                return;
+              }
 
-            try {
-              await onSave({
-                ...form,
-                id: form.id || `MED-${Date.now()}`,
-                isActive: form.isActive !== false,
-              });
-            } catch (err) {
-              setLocalError(getApiErrorMessage(err));
-            }
-          }}
-          className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
-        >
-          {fields.map((field) => {
-            const warning = getFieldWarning(field.key, form[field.key as keyof Medicine]);
-            return (
-              <div key={field.key} className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold uppercase text-slate-500">
-                  {field.label}
-                  {field.key === 'isActive' ? (
-                    <div className="mt-1 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setForm((prev) => ({ ...prev, isActive: true }))}
-                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          form.isActive !== false
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700 shadow-xs ring-2 ring-emerald-500/20'
-                            : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className="h-2 w-2 rounded-full bg-emerald-500 inline-block" />
-                        Active
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setForm((prev) => ({ ...prev, isActive: false }))}
-                        className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                          form.isActive === false
-                            ? 'bg-rose-50 border-rose-300 text-rose-700 shadow-xs ring-2 ring-rose-500/20'
-                            : 'bg-white border-slate-200 text-slate-400 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className="h-2 w-2 rounded-full bg-rose-500 inline-block" />
-                        Inactive
-                      </button>
-                    </div>
-                  ) : (
+              try {
+                await onSave({
+                  ...form,
+                  id: form.id || `MED-${Date.now()}`,
+                  isActive: true,
+                });
+              } catch (err) {
+                setLocalError(getApiErrorMessage(err));
+              }
+            }}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+          >
+            {fields.map((field) => {
+              const warning = getFieldWarning(field.key, form[field.key as keyof Medicine]);
+              return (
+                <div key={field.key} className="flex flex-col gap-1">
+                  <label className="text-[10px] font-bold uppercase text-slate-500">
+                    {field.label}
                     <input
                       required
                       type={field.type}
                       value={String(form[field.key as keyof Medicine] ?? '')}
                       onChange={(e) => {
                         let val: any = e.target.value;
-                        if (field.key === 'barcode' || field.key === 'batchNumber') {
+                        if (field.key === 'barcode') {
+                          val = e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10);
+                        } else if (field.key === 'batchNumber') {
                           val = val.toUpperCase().slice(0, 9);
                         } else if (field.type === 'number') {
                           if (field.key === 'quantity' || field.key === 'reorderLevel') {
@@ -276,54 +258,52 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                         }));
                       }}
                       onKeyDown={(e) => {
-                        if (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel')) {
+                        if (field.key === 'barcode' || (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel'))) {
                           if (e.key === '.' || e.key === 'e' || e.key === 'E' || e.key === '-' || e.key === '+') {
                             e.preventDefault();
                           }
                         }
                       }}
-                      className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none transition-all ${
-                        warning
+                      className={`mt-1 w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none transition-all ${warning
                           ? 'border-rose-500 focus:border-rose-600'
                           : 'border-slate-200 focus:border-indigo-500 shadow-xs'
-                      }`}
+                        }`}
                       {...(field.type === 'number' ? { min: field.min, step: field.step, placeholder: field.placeholder } : {})}
                       {...(field.type === 'date' ? { min: field.min } : {})}
                       {...(field.placeholder ? { placeholder: field.placeholder } : {})}
                       {...(field.maxLength ? { maxLength: field.maxLength, minLength: field.minLength } : {})}
                     />
+                  </label>
+                  {warning && (
+                    <span className="text-[9px] text-rose-600 font-semibold lowercase first-letter:uppercase">
+                      {warning}
+                    </span>
                   )}
-                </label>
-                {warning && (
-                  <span className="text-[9px] text-rose-600 font-semibold lowercase first-letter:uppercase">
-                    {warning}
-                  </span>
-                )}
+                </div>
+              );
+            })}
+            {localError && (
+              <div className="sm:col-span-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center justify-between gap-2">
+                <span>{localError}</span>
+                <button
+                  type="button"
+                  onClick={() => setLocalError(null)}
+                  className="p-1 hover:bg-rose-100 rounded-lg text-rose-500 shrink-0 cursor-pointer"
+                >
+                  <X size={14} />
+                </button>
               </div>
-            );
-          })}
-          {localError && (
-            <div className="sm:col-span-2 text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3 flex items-center justify-between gap-2">
-              <span>{localError}</span>
-              <button
-                type="button"
-                onClick={() => setLocalError(null)}
-                className="p-1 hover:bg-rose-100 rounded-lg text-rose-500 shrink-0 cursor-pointer"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          )}
+            )}
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-all mt-2"
-          >
-            {saving ? 'Saving Medicine...' : 'Save Medicine'}
-          </button>
-        </form>
-      </SheetBody>
+            <button
+              type="submit"
+              disabled={saving}
+              className="sm:col-span-2 w-full rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 py-3 text-xs font-bold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer transition-all mt-2"
+            >
+              {saving ? 'Saving Medicine...' : 'Save Medicine'}
+            </button>
+          </form>
+        </SheetBody>
       </SheetContent>
     </Sheet>
   );

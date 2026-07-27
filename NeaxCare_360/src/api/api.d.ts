@@ -206,6 +206,9 @@ export declare const listPublicDoctorsApi: (params?: {
   date?: string;
 }) => Promise<ApiResponse<PublicDoctor[]>>;
 
+export declare const clearApiCache: (urlPrefix?: string) => void;
+export declare const clearApiTokens: () => void;
+export declare const getApiAccessToken: () => string;
 export declare const hasApiAccessToken: () => boolean;
 
 export declare const listDoctorsApi: (params?: {
@@ -730,6 +733,7 @@ export interface CreatePharmacyMedicinePayload {
   name: string;
   generic_name: string;
   barcode: string;
+  batch_number?: string;
   category: string;
   unit: string;
   unit_price: number;
