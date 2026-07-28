@@ -42,7 +42,7 @@ export function AreaAnalyticsChart({
   const TooltipContent = createChartTooltipContent(variant);
 
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
       <AreaChart data={data} margin={showLegend ? chartMargins.withLegend : chartMargins.default}>
         <defs>
           {areas.map((area, i) => {

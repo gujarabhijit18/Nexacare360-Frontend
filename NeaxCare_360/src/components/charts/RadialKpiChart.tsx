@@ -27,7 +27,7 @@ export function RadialKpiChart({
 
   return (
     <div className="relative h-full min-h-[140px] flex flex-col items-center justify-center">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <RadialBarChart
           cx="50%"
           cy="50%"

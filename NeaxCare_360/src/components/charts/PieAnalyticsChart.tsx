@@ -26,7 +26,7 @@ export function PieAnalyticsChart({
   const TooltipContent = createChartTooltipContent(variant);
 
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
       <PieChart>
         <Pie
           data={data}

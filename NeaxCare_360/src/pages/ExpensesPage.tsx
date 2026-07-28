@@ -1531,8 +1531,8 @@ export const ExpensesPage: React.FC = () => {
                                             </tr>
                                         ) : (
                                             <>
-                                                {filteredExpenses.map((exp) => (
-                                                    <tr key={exp.id} className="hover:bg-slate-50/50">
+                                                {filteredExpenses.map((exp, idx) => (
+                                                    <tr key={`${exp.id}-${idx}`} className="hover:bg-slate-50/50">
                                                         <td className="py-3 px-3 font-mono text-slate-500">{exp.date}</td>
                                                         <td className="py-3 px-3">
                                                             <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
@@ -1904,8 +1904,8 @@ export const ExpensesPage: React.FC = () => {
                                                 </tr>
                                             ) : (
                                                 <>
-                                                    {vendorPayments.map((pay) => (
-                                                        <tr key={pay.id} className="hover:bg-slate-50/50">
+                                                    {vendorPayments.map((pay, idx) => (
+                                                        <tr key={`${pay.id}-${idx}`} className="hover:bg-slate-50/50">
                                                             <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
                                                             <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
                                                             <td className="py-3 px-3 font-mono font-bold text-slate-900">

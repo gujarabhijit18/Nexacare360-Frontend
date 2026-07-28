@@ -61,7 +61,7 @@ export function ChartCardShell({
         {badge}
       </div>
 
-      <div className={cn('mt-3 flex-1 overflow-hidden', getChartHeightClass(height))}>
+      <div className={cn('mt-3 flex-1 overflow-hidden min-w-0 min-h-0', getChartHeightClass(height))}>
         {isLoading ? (
           <ChartLoadingState variant={variant} />
         ) : isEmpty ? (

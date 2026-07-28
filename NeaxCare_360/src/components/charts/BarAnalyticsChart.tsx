@@ -41,7 +41,7 @@ export function BarAnalyticsChart({
   const TooltipContent = createChartTooltipContent(variant);
 
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
       <BarChart data={data} margin={showLegend ? chartMargins.withLegend : chartMargins.default}>
         <CartesianGrid strokeDasharray="3 3" stroke={theme.colors.grid} />
         <XAxis dataKey={xKey} stroke={theme.colors.text} fontSize={11} tickLine={false} />

@@ -698,7 +698,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 finalTests.push(createRes.data);
               }
             } catch (e) {
-              console.error(`Failed to seed lab test "${mt.test_name}":`, e);
+              console.warn(`Fallback to local lab test for "${mt.test_name}" (API response:`, (e as any)?.detail || e);
               // Fallback to local push if API call fails
               finalTests.push({
                 id: Math.floor(Math.random() * 10000) + 1000,
@@ -815,7 +815,7 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
         }
       } catch (err) {
-        console.error('Failed to load initial backend lab data:', err);
+        console.warn('Initial backend lab data load handled with fallback:', (err as any)?.detail || err);
       } finally {
         setLoading(false);
       }
