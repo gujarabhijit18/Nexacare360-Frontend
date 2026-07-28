@@ -118,6 +118,74 @@ export function PrescriptionManagementPage() {
     return match ? String(match.id) : null;
   }, [currentUser, doctorsList]);
 
+  // Dynamic patient list filtering for doctor role
+  const filteredPatientsList = useMemo(() => {
+    if (currentUser?.role !== 'doctor' || !loggedInDoctorId) {
+      return patientsList;
+    }
+
+    const doctorPatientIdsFromAppts = new Set<string>();
+    appointmentsList.forEach((a: any) => {
+      const docId = String(a.doctor_id || a.doctorId || '');
+      if (docId === String(loggedInDoctorId) && a.patient_id) {
+        doctorPatientIdsFromAppts.add(String(a.patient_id));
+      }
+    });
+
+    const docNameClean = (
+      currentUser?.name || ''
+    ).toLowerCase().replace(/^dr\.\s*/i, '');
+
+    return patientsList.filter((p: any) => {
+      const pId = String(p.id);
+
+      if (selectedPatientId && String(selectedPatientId) === pId) {
+        return true;
+      }
+
+      if (doctorPatientIdsFromAppts.has(pId)) {
+        return true;
+      }
+
+      const pDocId = String(
+        p.doctor_id ||
+        p.doctorId ||
+        p.primary_doctor_id ||
+        p.primaryDoctorId ||
+        p.assigned_doctor_id ||
+        p.assignedDoctorId ||
+        ''
+      );
+
+      if (pDocId) {
+        return pDocId === String(loggedInDoctorId);
+      }
+
+      const pDocName = String(
+        p.primaryDoctor ||
+        p.primary_doctor ||
+        p.doctor_name ||
+        p.doctorName ||
+        p.assigned_doctor ||
+        p.assignedDoctor ||
+        ''
+      ).toLowerCase().replace(/^dr\.\s*/i, '');
+
+      if (pDocName) {
+        return docNameClean.length > 0 && (pDocName.includes(docNameClean) || docNameClean.includes(pDocName));
+      }
+
+      const hasOtherAppts = appointmentsList.some(
+        (a: any) => String(a.patient_id) === pId && String(a.doctor_id || a.doctorId || '') !== String(loggedInDoctorId)
+      );
+      if (hasOtherAppts) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [currentUser, loggedInDoctorId, patientsList, appointmentsList, selectedPatientId]);
+
   // Auto-select logged-in doctor if role is doctor
   useEffect(() => {
     if (currentUser?.role === 'doctor' && loggedInDoctorId) {
@@ -136,7 +204,11 @@ export function PrescriptionManagementPage() {
 
     const fetchPatientAppointments = async () => {
       try {
-        const res = await listAppointmentsApi({ patient_id: Number(selectedPatientId) });
+        const params: any = { patient_id: Number(selectedPatientId), page: 1, size: 1000 };
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          params.doctor_id = Number(loggedInDoctorId);
+        }
+        const res = await listAppointmentsApi(params);
         if (res?.success && res?.data) {
           const data = res.data as any;
           const items = Array.isArray(data) ? data : (data.items || data.data || []);
@@ -148,13 +220,12 @@ export function PrescriptionManagementPage() {
     };
 
     fetchPatientAppointments();
-  }, [selectedPatientId]);
+  }, [selectedPatientId, currentUser, loggedInDoctorId]);
 
   const filteredAppointments = useMemo(() => {
     if (!selectedPatientId) return [];
     const listToFilter = appointmentsListForPatient.length > 0 ? appointmentsListForPatient : appointmentsList;
 
-    // Get today's date formatted as YYYY-MM-DD in local time
     const today = new Date();
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
@@ -163,13 +234,16 @@ export function PrescriptionManagementPage() {
 
     return listToFilter.filter((a: any) => {
       if (String(a.patient_id) !== String(selectedPatientId)) return false;
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        const docId = String(a.doctor_id || a.doctorId || '');
+        if (docId && docId !== String(loggedInDoctorId)) return false;
+      }
       const apptDate = a.appointment_date || a.date;
       if (!apptDate) return false;
-      // Get the YYYY-MM-DD portion
       const apptDateOnly = String(apptDate).split(/[T ]/)[0];
       return apptDateOnly <= todayStr;
     });
-  }, [selectedPatientId, appointmentsList, appointmentsListForPatient]);
+  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId]);
 
   // Dialog and Toast states
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
@@ -216,14 +290,23 @@ export function PrescriptionManagementPage() {
     );
   }, [medicinesList, addedMedicines]);
 
-  // Load selector options on mount
-  const loadSelectorOptions = async () => {
+  // Load selector options on mount / when loggedInDoctorId changes
+  const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
     try {
+      const patientParams: any = { page: 1, size: 1000 };
+      const appointmentParams: any = { page: 1, size: 1000 };
+
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        patientParams.doctor_id = Number(loggedInDoctorId);
+        patientParams.primary_doctor_id = Number(loggedInDoctorId);
+        appointmentParams.doctor_id = Number(loggedInDoctorId);
+      }
+
       const [patientsRes, doctorsRes, appointmentsRes, medicinesRes] = await Promise.allSettled([
-        listPatientsApi({ page: 1, size: 1000 }),
+        listPatientsApi(patientParams),
         listDoctorsApi({ page: 1, size: 1000 }),
-        listAppointmentsApi({ page: 1, size: 1000 }),
+        listAppointmentsApi(appointmentParams),
         listMedicinesApi({ page: 1, size: 1000 })
       ]);
 
@@ -248,7 +331,11 @@ export function PrescriptionManagementPage() {
     } finally {
       setLoadingOptions(false);
     }
-  };
+  }, [currentUser, loggedInDoctorId]);
+
+  useEffect(() => {
+    loadSelectorOptions();
+  }, [loadSelectorOptions]);
 
   const fetchPrescriptions = useCallback(async () => {
     setLoading(true);
@@ -337,11 +424,13 @@ export function PrescriptionManagementPage() {
     setEditingId(null);
     resetForm();
 
-    if (patientsList.length > 0) setSelectedPatientId(String(patientsList[0].id));
     if (currentUser?.role === 'doctor' && loggedInDoctorId) {
       setSelectedDoctorId(loggedInDoctorId);
     } else if (doctorsList.length > 0) {
       setSelectedDoctorId(String(doctorsList[0].id));
+    }
+    if (filteredPatientsList.length > 0) {
+      setSelectedPatientId(String(filteredPatientsList[0].id));
     }
     setSelectedAppointmentId('');
     if (medicinesList.length > 0) setSelectedMedicineId(String(medicinesList[0].id));
@@ -758,18 +847,6 @@ export function PrescriptionManagementPage() {
         )}
       </div>
 
-      {!loading && pagination.total > 0 && (
-        <Pagination
-          page={pagination.page}
-          totalPages={pagination.pages}
-          totalItems={pagination.total}
-          pageSize={pagination.size}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
-        />
-      )}
-
       {/* Sheet: Add/Edit Prescription */}
       <Sheet open={showModal} onOpenChange={(open) => { if (!open) setShowModal(false); }}>
         <SheetContent>
@@ -796,7 +873,7 @@ export function PrescriptionManagementPage() {
                         required
                       >
                         <option value="">Select Patient</option>
-                        {patientsList.map((p: any) => (
+                        {filteredPatientsList.map((p: any) => (
                           <option key={p.id} value={p.id}>
                             {`${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || `Patient #${p.id}`}
                           </option>

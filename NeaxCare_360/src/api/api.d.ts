@@ -1229,8 +1229,8 @@ export declare const collectPaymentApi: (id: number | string, payload: any) => P
 export declare const processRefundApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
 export declare const getInvoicePdfApi: (id: number | string) => Promise<any>;
 export declare const getDailyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
-export declare const getMonthlyReportApi: () => Promise<ApiResponse<any>>;
-export declare const getYearlyReportApi: () => Promise<ApiResponse<any>>;
+export declare const getMonthlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getYearlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPendingPaymentsApi: () => Promise<ApiResponse<any>>;
 export declare const getRevenueSummaryApi: () => Promise<ApiResponse<any>>;
 
@@ -1808,6 +1808,21 @@ export declare const getTransactionHistoryByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<TransactionHistoryEntry>>;
 
+export interface CreateTransactionHistoryPayload {
+  event_type: string;
+  reference_no?: string;
+  description: string;
+  amount: number;
+  status?: string;
+  source_module?: string;
+  source_id?: number;
+  event_date?: string;
+}
+
+export declare const createTransactionHistoryApi: (
+  payload: CreateTransactionHistoryPayload
+) => Promise<ApiResponse<TransactionHistoryEntry>>;
+
 export declare const deleteTransactionApi: (
   id: number | string
 ) => Promise<ApiResponse<{ message: string; success: boolean }>>;
@@ -1930,10 +1945,35 @@ export interface PrescriptionSummary {
   recent_prescriptions: PrescriptionSummaryItem[];
 }
 
+export interface PendingLabReportItem {
+  id: number;
+  patient_id: number;
+  patient_name?: string;
+  lab_test_id: number;
+  lab_test_name?: string;
+  lab_test?: {
+    id?: number;
+    test_name?: string;
+    test_code?: string;
+    category?: string;
+  };
+  appointment_id?: number;
+  status: string;
+  priority: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface PendingLabReportsSummary {
+  count: number;
+  recent: PendingLabReportItem[];
+}
+
 export interface DoctorDashboardData {
   today_patients: number;
   upcoming_appointments: DoctorDashboardAppointment[];
   completed_consultations: number;
+  pending_lab_reports?: PendingLabReportsSummary;
   prescription_summary?: PrescriptionSummary;
 }
 
@@ -2000,11 +2040,19 @@ export declare const listExpenseCategoriesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedExpenseCategories>>;
 
+export interface PaginatedExpenseVendors {
+  items: ExpenseVendorBackend[];
+  total: number;
+  page?: number;
+  size?: number;
+  pages?: number;
+}
+
 export declare const listExpenseVendorsApi: (params?: {
   page?: number;
   size?: number;
   vendor_type?: string;
-}) => Promise<ApiResponse<{ items: ExpenseVendorBackend[], total: number } | ExpenseVendorBackend[]>>;
+}) => Promise<ApiResponse<PaginatedExpenseVendors | ExpenseVendorBackend[]>>;
 
 export interface ExpenseBackend {
   id: number;
@@ -2133,11 +2181,25 @@ export interface CreateExpenseVendorPayload {
   address?: string;
   gst_number?: string;
   service_type?: string;
+  is_active?: boolean;
 }
 
 export declare const createExpenseVendorApi: (
   payload: CreateExpenseVendorPayload
 ) => Promise<ApiResponse<ExpenseVendorBackend>>;
+
+export declare const getVendorByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<ExpenseVendorBackend>>;
+
+export declare const updateVendorApi: (
+  id: number | string,
+  payload: Partial<CreateExpenseVendorPayload>
+) => Promise<ApiResponse<ExpenseVendorBackend>>;
+
+export declare const deleteVendorApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success?: boolean }>>;
 
 export declare const downloadMedicalRecordReportApi: (
   id: number | string

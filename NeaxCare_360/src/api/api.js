@@ -848,11 +848,27 @@ export const getInvoicePdfApi = async (id) =>
 export const getDailyReportApi = async (params = {}) =>
   handleApiRequest(() => api.get("/billing/reports/daily", { params }));
 
-export const getMonthlyReportApi = async () =>
-  handleApiRequest(() => api.get("/billing/reports/monthly"));
+export const getMonthlyReportApi = async (params = {}) => {
+  const currentDate = new Date();
+  const defaultParams = {
+    year: currentDate.getFullYear(),
+    month: currentDate.getMonth() + 1,
+    target_date: currentDate.toISOString().split('T')[0],
+  };
+  return handleApiRequest(() =>
+    api.get("/billing/reports/monthly", { params: { ...defaultParams, ...params } })
+  );
+};
 
-export const getYearlyReportApi = async () =>
-  handleApiRequest(() => api.get("/billing/reports/yearly"));
+export const getYearlyReportApi = async (params = {}) => {
+  const currentDate = new Date();
+  const defaultParams = {
+    year: currentDate.getFullYear(),
+  };
+  return handleApiRequest(() =>
+    api.get("/billing/reports/yearly", { params: { ...defaultParams, ...params } })
+  );
+};
 
 export const getPendingPaymentsApi = async () =>
   handleApiRequest(() => api.get("/billing/pending-payments"));
@@ -1232,6 +1248,9 @@ export const getTransactionHistorySummaryApi = async () =>
 
 export const getTransactionHistoryByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/transaction-history/${id}`));
+
+export const createTransactionHistoryApi = async (payload) =>
+  handleApiRequest(() => api.post("/transaction-history", payload));
 
 export const deleteTransactionApi = async (id) =>
   handleApiRequest(() => api.delete(`/transactions/${id}`));

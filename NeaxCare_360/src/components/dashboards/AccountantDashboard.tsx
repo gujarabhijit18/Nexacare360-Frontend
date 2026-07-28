@@ -93,9 +93,11 @@ export function AccountantDashboard() {
       fullWidth
       padding="none"
     >
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl md:text-3xl font-bold text-white">Financial Command</h1>
-        {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl md:text-3xl font-bold text-white">Financial Command</h1>
+          {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
+        </div>
       </div>
       <BentoGrid>
         <BentoCell>

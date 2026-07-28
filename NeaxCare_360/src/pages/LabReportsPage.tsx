@@ -84,11 +84,6 @@ export function LabReportsPage() {
   const [loggedInDoctor, setLoggedInDoctor] = useState<any | null>(null);
   const [loadingDoctorProfile, setLoadingDoctorProfile] = useState(false);
 
-  const loggedInDoctorDept = useMemo(() => {
-    return loggedInDoctor?.department || null;
-  }, [loggedInDoctor]);
-
-
   const [ordersPagination, setOrdersPagination] = useState({
     page: 1,
     size: 20,
@@ -111,8 +106,95 @@ export function LabReportsPage() {
   const [orderAppointmentId, setOrderAppointmentId] = useState('');
   const [orderPriority, setOrderPriority] = useState<TestOrder['priority']>('normal');
   const [orderStatus, setOrderStatus] = useState<TestOrder['status']>('ordered');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>('all');
+  const [testStatusFilter, setTestStatusFilter] = useState<string>('all');
   const [orderNotes, setOrderNotes] = useState('');
   const [orderErrors, setOrderErrors] = useState<Record<string, string>>({});
+
+  const loggedInDoctorDept = useMemo(() => {
+    return loggedInDoctor?.department || null;
+  }, [loggedInDoctor]);
+
+  const loggedInDoctorId = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'doctor') return null;
+    if (loggedInDoctor?.id) return String(loggedInDoctor.id);
+    const match = doctorsList.find(
+      (d: any) =>
+        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
+        `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
+        (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+    );
+    return match ? String(match.id) : null;
+  }, [currentUser, loggedInDoctor, doctorsList]);
+
+  const filteredPatientsList = useMemo(() => {
+    if (currentUser?.role !== 'doctor' || !loggedInDoctorId) {
+      return patientsList;
+    }
+
+    const doctorPatientIdsFromAppts = new Set<string>();
+    appointmentsList.forEach((a: any) => {
+      const docId = String(a.doctor_id || a.doctorId || '');
+      if (docId === String(loggedInDoctorId) && a.patient_id) {
+        doctorPatientIdsFromAppts.add(String(a.patient_id));
+      }
+    });
+
+    const docNameClean = (
+      loggedInDoctor
+        ? `${loggedInDoctor.first_name || ''} ${loggedInDoctor.last_name || ''}`.trim()
+        : currentUser?.name || ''
+    ).toLowerCase().replace(/^dr\.\s*/i, '');
+
+    return patientsList.filter((p: any) => {
+      const pId = String(p.id);
+
+      if (orderPatientId && String(orderPatientId) === pId) {
+        return true;
+      }
+
+      if (doctorPatientIdsFromAppts.has(pId)) {
+        return true;
+      }
+
+      const pDocId = String(
+        p.doctor_id ||
+        p.doctorId ||
+        p.primary_doctor_id ||
+        p.primaryDoctorId ||
+        p.assigned_doctor_id ||
+        p.assignedDoctorId ||
+        ''
+      );
+
+      if (pDocId) {
+        return pDocId === String(loggedInDoctorId);
+      }
+
+      const pDocName = String(
+        p.primaryDoctor ||
+        p.primary_doctor ||
+        p.doctor_name ||
+        p.doctorName ||
+        p.assigned_doctor ||
+        p.assignedDoctor ||
+        ''
+      ).toLowerCase().replace(/^dr\.\s*/i, '');
+
+      if (pDocName) {
+        return docNameClean.length > 0 && (pDocName.includes(docNameClean) || docNameClean.includes(pDocName));
+      }
+
+      const hasOtherAppts = appointmentsList.some(
+        (a: any) => String(a.patient_id) === pId && String(a.doctor_id || a.doctorId || '') !== String(loggedInDoctorId)
+      );
+      if (hasOtherAppts) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [currentUser, loggedInDoctorId, loggedInDoctor, patientsList, appointmentsList, orderPatientId]);
 
   const filteredOrderAppointments = useMemo(() => {
     if (!orderPatientId) return [];
@@ -163,31 +245,44 @@ export function LabReportsPage() {
   const loadOrderDropdownData = useCallback(async () => {
     setLoadingLists(true);
     try {
+      const patientParams: any = { page: 1, size: 500 };
+      const appointmentParams: any = { page: 1, size: 500 };
+
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        patientParams.doctor_id = Number(loggedInDoctorId);
+        patientParams.primary_doctor_id = Number(loggedInDoctorId);
+        appointmentParams.doctor_id = Number(loggedInDoctorId);
+      }
+
       const [patientsRes, doctorsRes, appointmentsRes, testsRes] = await Promise.allSettled([
-        listPatientsApi({ page: 1, size: 100 }),
-        listDoctorsApi({ page: 1, size: 100 }),
-        listAppointmentsApi({ page: 1, size: 100 }),
-        listLabTestsApi({ page: 1, size: 100 })
+        listPatientsApi(patientParams),
+        listDoctorsApi({ page: 1, size: 500 }),
+        listAppointmentsApi(appointmentParams),
+        listLabTestsApi({ page: 1, size: 500 })
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
-        setPatientsList(patientsRes.value.data?.items || []);
+        const pData = patientsRes.value.data as any;
+        setPatientsList(Array.isArray(pData) ? pData : (pData?.items || pData?.data || []));
       }
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
-        setDoctorsList(doctorsRes.value.data?.items || []);
+        const dData = doctorsRes.value.data as any;
+        setDoctorsList(Array.isArray(dData) ? dData : (dData?.items || dData?.data || []));
       }
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
-        setAppointmentsList(appointmentsRes.value.data?.items || []);
+        const aData = appointmentsRes.value.data as any;
+        setAppointmentsList(Array.isArray(aData) ? aData : (aData?.items || aData?.data || []));
       }
       if (testsRes.status === 'fulfilled' && testsRes.value?.success) {
-        setDropdownTests(testsRes.value.data?.items || []);
+        const tData = testsRes.value.data as any;
+        setDropdownTests(Array.isArray(tData) ? tData : (tData?.items || tData?.data || []));
       }
     } catch (err) {
       console.error('Failed to load patient/doctor/appointment options:', err);
     } finally {
       setLoadingLists(false);
     }
-  }, []);
+  }, [currentUser, loggedInDoctorId]);
 
   const fetchDepartments = useCallback(async () => {
     if (!hasApiAccessToken()) return;
@@ -207,12 +302,22 @@ export function LabReportsPage() {
   const fetchLabOrders = useCallback(async () => {
     setLoadingLists(true);
     try {
-      const res = await listLabOrdersApi({
+      const params: any = {
         page: ordersPagination.page,
-        size: ordersPagination.size
-      });
+        size: ordersPagination.size,
+      };
+      if (orderStatusFilter && orderStatusFilter !== 'all') {
+        params.status = orderStatusFilter;
+      }
+      const res = await listLabOrdersApi(params);
       if (res?.success && res?.data) {
-        const mappedOrders: TestOrder[] = (res.data.items || []).map((item: any) => ({
+        let rawItems = res.data.items || [];
+        if (params.status) {
+          rawItems = rawItems.filter(
+            (item: any) => String(item.status).toLowerCase() === String(params.status).toLowerCase()
+          );
+        }
+        const mappedOrders: TestOrder[] = rawItems.map((item: any) => ({
           id: item.id,
           order_number: item.order_number || `ORD-${item.id}`,
           patient_id: item.patient_id,
@@ -232,7 +337,7 @@ export function LabReportsPage() {
         setOrdersPagination({
           page: res.data.page || 1,
           size: res.data.size || 20,
-          total: res.data.total || 0,
+          total: res.data.total || mappedOrders.length,
           pages: res.data.pages || 1,
         });
       } else {
@@ -244,7 +349,7 @@ export function LabReportsPage() {
     } finally {
       setLoadingLists(false);
     }
-  }, [ordersPagination.page, ordersPagination.size]);
+  }, [ordersPagination.page, ordersPagination.size, orderStatusFilter]);
 
   useEffect(() => {
     const fetchDoctorProfile = async () => {
@@ -287,7 +392,7 @@ export function LabReportsPage() {
     if (activeTab === 'orders') {
       fetchLabOrders();
     }
-  }, [activeTab, fetchLabOrders]);
+  }, [activeTab, fetchLabOrders, orderStatusFilter]);
 
 
 
@@ -770,12 +875,21 @@ export function LabReportsPage() {
       if (debouncedSearch.trim()) {
         params.q = debouncedSearch.trim();
       }
+      if (testStatusFilter && testStatusFilter !== 'all') {
+        params.status = testStatusFilter;
+      }
       const res = await listLabOrdersApi(params);
       if (res?.success && res?.data) {
-        const mappedData = (res.data.items || []).map((order: any) => {
-          if (!order.lab_test) return null;
+        let rawItems = res.data.items || [];
+        if (params.status) {
+          rawItems = rawItems.filter(
+            (order: any) => String(order.status).toLowerCase() === String(params.status).toLowerCase()
+          );
+        }
+        const mappedData = rawItems.map((order: any) => {
+          const testObj = order.lab_test || { test_name: `Lab Test #${order.lab_test_id}`, category: 'General' };
           return {
-            ...order.lab_test,
+            ...testObj,
             id: order.lab_test_id,
             order_id: order.id,
             status: order.status,
@@ -786,7 +900,7 @@ export function LabReportsPage() {
         setPagination({
           page: res.data.page || 1,
           size: res.data.size || 20,
-          total: res.data.total || 0,
+          total: res.data.total || mappedData.length,
           pages: res.data.pages || 1,
         });
       } else {
@@ -798,7 +912,7 @@ export function LabReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch]);
+  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -1015,7 +1129,7 @@ export function LabReportsPage() {
             : 'border-transparent text-slate-500 hover:text-slate-700'
             }`}
         >
-          Order Lab Report
+          Lab Reports
         </button>
       </div>
 
@@ -1031,6 +1145,24 @@ export function LabReportsPage() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600">Status:</span>
+              <select
+                value={testStatusFilter}
+                onChange={(e) => {
+                  setTestStatusFilter(e.target.value);
+                  setPagination((p) => ({ ...p, page: 1 }));
+                }}
+                className="h-10 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 font-medium cursor-pointer"
+              >
+                <option value="all">All Statuses</option>
+                <option value="ordered">Ordered</option>
+                <option value="pending">Pending</option>
+                <option value="collected">Collected</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
             </div>
           </div>
 
@@ -1151,6 +1283,38 @@ export function LabReportsPage() {
       ) : (
         <>
           {/* Order Lab Report Sub-module view */}
+          <div className="bg-white border border-slate-200 p-4 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-slate-600">Status Filter:</span>
+              <select
+                value={orderStatusFilter}
+                onChange={(e) => {
+                  setOrderStatusFilter(e.target.value);
+                  setOrdersPagination((p) => ({ ...p, page: 1 }));
+                }}
+                className="h-9 rounded-xl bg-slate-50 border border-slate-200 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/20 text-slate-800 font-medium cursor-pointer"
+              >
+                <option value="all">All Statuses</option>
+                <option value="ordered">Ordered</option>
+                <option value="pending">Pending</option>
+                <option value="collected">Collected</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            {orderStatusFilter !== 'all' && (
+              <button
+                onClick={() => {
+                  setOrderStatusFilter('all');
+                  setOrdersPagination((p) => ({ ...p, page: 1 }));
+                }}
+                className="text-xs text-cyan-600 hover:text-cyan-700 font-medium transition-colors"
+              >
+                Clear Filter
+              </button>
+            )}
+          </div>
+
           <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs relative min-h-[200px]">
             {loadingLists && (
               <div className="absolute inset-0 flex items-center justify-center bg-white/70 backdrop-blur-xs z-10">

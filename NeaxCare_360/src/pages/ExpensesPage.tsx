@@ -142,6 +142,11 @@ export const ExpensesPage: React.FC = () => {
     const [totalVendorPaymentsPages, setTotalVendorPaymentsPages] = useState(1);
     const [totalVendorPaymentsCount, setTotalVendorPaymentsCount] = useState(0);
 
+    // Vendors Pagination
+    const [vendorsPage, setVendorsPage] = useState(1);
+    const [totalVendorsPages, setTotalVendorsPages] = useState(1);
+    const [totalVendorsCount, setTotalVendorsCount] = useState(0);
+
     // Filters (Expenses)
     const [searchQuery, setSearchQuery] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('All');
@@ -187,6 +192,7 @@ export const ExpensesPage: React.FC = () => {
     const [newVenAddress, setNewVenAddress] = useState('');
     const [newVenGst, setNewVenGst] = useState('');
     const [newVenServiceType, setNewVenServiceType] = useState('');
+    const [newVenStatus, setNewVenStatus] = useState<boolean>(true);
     const [submittingVendor, setSubmittingVendor] = useState(false);
     const [venPhoneError, setVenPhoneError] = useState<string | null>(null);
     const [venGstError, setVenGstError] = useState<string | null>(null);
@@ -452,9 +458,9 @@ export const ExpensesPage: React.FC = () => {
         fetchAllData();
     }, [fetchExpenses]);
 
-    const fetchVendors = useCallback(async (typeFilter?: string) => {
+    const fetchVendors = useCallback(async (page: number, typeFilter?: string) => {
         try {
-            const params: any = { page: 1, size: 100 };
+            const params: any = { page, size: 10 };
             if (typeFilter && typeFilter !== 'All') {
                 params.vendor_type = typeFilter;
             }
@@ -470,17 +476,31 @@ export const ExpensesPage: React.FC = () => {
                     totalPaid: 0
                 }));
                 setVendors(mapped);
+
+                if (venRes.data && !Array.isArray(venRes.data)) {
+                    setVendorsPage(venRes.data.page || page);
+                    setTotalVendorsPages(venRes.data.pages || 1);
+                    setTotalVendorsCount(venRes.data.total || 0);
+                } else {
+                    setTotalVendorsPages(1);
+                    setTotalVendorsCount(items.length);
+                }
             } else {
                 setVendors([]);
+                setTotalVendorsPages(1);
+                setTotalVendorsCount(0);
             }
         } catch (err) {
             console.error('Failed to fetch vendors:', err);
+            setVendors([]);
+            setTotalVendorsPages(1);
+            setTotalVendorsCount(0);
         }
     }, []);
 
     useEffect(() => {
-        fetchVendors(vendorTypeFilter);
-    }, [vendorTypeFilter, fetchVendors]);
+        fetchVendors(vendorsPage, vendorTypeFilter);
+    }, [vendorsPage, vendorTypeFilter, fetchVendors]);
 
     const handleManualRefresh = useCallback(async () => {
         setLoadingExpenses(true);
@@ -993,6 +1013,7 @@ export const ExpensesPage: React.FC = () => {
         setNewVenAddress('');
         setNewVenGst('');
         setNewVenServiceType('');
+        setNewVenStatus(vendor.status !== 'Inactive');
         setShowVendorModal(true);
         setLoadingEditVendor(true);
         try {
@@ -1007,6 +1028,9 @@ export const ExpensesPage: React.FC = () => {
                 setNewVenAddress(res.data.address || '');
                 setNewVenGst(res.data.gst_number || '');
                 setNewVenServiceType(res.data.service_type || '');
+                if (res.data.is_active !== undefined) {
+                    setNewVenStatus(res.data.is_active);
+                }
             }
         } catch (err) {
             console.error('Failed to load full vendor details:', err);
@@ -1049,7 +1073,7 @@ export const ExpensesPage: React.FC = () => {
                 address: newVenAddress,
                 gst_number: newVenGst,
                 service_type: newVenServiceType,
-                is_active: true
+                is_active: newVenStatus
             };
 
             if (editingVendor) {
@@ -1125,16 +1149,13 @@ export const ExpensesPage: React.FC = () => {
         setNewVenAddress('');
         setNewVenGst('');
         setNewVenServiceType('');
+        setNewVenStatus(true);
         setVenPhoneError(null);
         setVenGstError(null);
     };
 
     const handleSavePayment = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!paymentAmount || Number(paymentAmount) <= 0) {
-            triggerToast('Valid amount is required', 'error');
-            return;
-        }
         if (!paymentVendor) {
             triggerToast('Vendor is required', 'error');
             return;
@@ -1149,6 +1170,12 @@ export const ExpensesPage: React.FC = () => {
 
         const expObj = expenses.find(e => e.id === paymentExpenseId);
         const expenseId = expObj ? Number(expObj.id.replace('EXP-', '')) : 0;
+        const amountToPay = expObj ? expObj.amount : (paymentAmount ? Number(paymentAmount) : 0);
+
+        if (!amountToPay || amountToPay <= 0) {
+            triggerToast('Valid expense amount is required', 'error');
+            return;
+        }
 
         if (editingPayment) {
             setSubmittingPayment(true);
@@ -1157,7 +1184,7 @@ export const ExpensesPage: React.FC = () => {
                 const res = await updateVendorPaymentApi(dbId, {
                     vendor_id: vendorId,
                     expense_id: expenseId,
-                    amount: Number(paymentAmount),
+                    amount: amountToPay,
                     payment_method: paymentMethod,
                     payment_date: paymentDate
                 });
@@ -1193,8 +1220,9 @@ export const ExpensesPage: React.FC = () => {
                 const res = await createVendorPaymentApi({
                     vendor_id: vendorId,
                     expense_id: expenseId,
-                    amount: Number(paymentAmount),
-                    payment_method: paymentMethod
+                    amount: amountToPay,
+                    payment_method: paymentMethod,
+                    payment_date: paymentDate
                 });
 
                 if (res?.success && res?.data) {
@@ -1282,12 +1310,14 @@ export const ExpensesPage: React.FC = () => {
     };
 
     const handleDeletePayment = async (id: string) => {
+        if (!window.confirm("Are you sure you want to delete this vendor payment?")) return;
         try {
             const dbId = id.replace('VPM-', '');
             const res = await deleteVendorPaymentApi(dbId);
             if (res?.success) {
                 setVendorPayments(prev => prev.filter(p => p.id !== id));
                 triggerToast('Vendor payment deleted successfully', 'success');
+                handleManualRefresh();
             } else {
                 triggerToast('Failed to delete vendor payment', 'error');
             }
@@ -1688,7 +1718,10 @@ export const ExpensesPage: React.FC = () => {
                                             <Filter size={14} className="text-slate-400" />
                                             <select
                                                 value={vendorTypeFilter}
-                                                onChange={e => setVendorTypeFilter(e.target.value)}
+                                                onChange={e => {
+                                                    setVendorTypeFilter(e.target.value);
+                                                    setVendorsPage(1);
+                                                }}
                                                 className="bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:border-indigo-500 cursor-pointer"
                                             >
                                                 <option value="All">All Types</option>
@@ -1814,6 +1847,16 @@ export const ExpensesPage: React.FC = () => {
                                         </div>
                                     </div>
                                 )}
+                                {totalVendorsCount > 0 && (
+                                    <Pagination
+                                        page={vendorsPage}
+                                        totalPages={totalVendorsPages}
+                                        totalItems={totalVendorsCount}
+                                        pageSize={10}
+                                        onPageChange={setVendorsPage}
+                                        className="mt-5 rounded-2xl border border-slate-200"
+                                    />
+                                )}
                             </motion.div>
                         )}
 
@@ -1901,23 +1944,13 @@ export const ExpensesPage: React.FC = () => {
                                                                             <Edit size={13} />
                                                                         </button>
                                                                     )}
-                                                                    {pay.status === 'Pending' ? (
-                                                                        <button
-                                                                            onClick={() => handleDeletePayment(pay.id)}
-                                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                            title="Delete"
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    ) : (
-                                                                        <button
-                                                                            className="p-1.5 rounded-lg bg-slate-50 text-slate-355 inline-flex cursor-not-allowed"
-                                                                            title="Delete not allowed for Paid/Cancelled payments"
-                                                                            disabled
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    )}
+                                                                    <button
+                                                                        onClick={() => handleDeletePayment(pay.id)}
+                                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                        title="Delete Payment"
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                    </button>
                                                                 </div>
                                                             </td>
                                                         </tr>
@@ -2285,6 +2318,19 @@ export const ExpensesPage: React.FC = () => {
                                     <input type="text" required value={newVenAddress} onChange={e => setNewVenAddress(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                             </div>
+                            {editingVendor && (
+                                <div className="space-y-1">
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Status</label>
+                                    <select
+                                        value={newVenStatus ? 'Active' : 'Inactive'}
+                                        onChange={e => setNewVenStatus(e.target.value === 'Active')}
+                                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-medium text-slate-800"
+                                    >
+                                        <option value="Active">Active</option>
+                                        <option value="Inactive">Inactive</option>
+                                    </select>
+                                </div>
+                            )}
                             <div className="pt-2 flex gap-3">
                                 <button
                                     type="button"
@@ -2377,42 +2423,43 @@ export const ExpensesPage: React.FC = () => {
                                     {vendors.map(v => <option key={v.id} value={v.name}>{v.name}</option>)}
                                 </select>
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Amount ($)</label>
-                                    <input type="number" required min="0.01" step="0.01" value={paymentAmount} onChange={e => setPaymentAmount(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 font-mono" />
-                                </div>
-                                <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
-                                    <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Related Expense</label>
+                                {!paymentVendor ? (
+                                    <div className="text-[10px] text-amber-600 bg-amber-50 border border-amber-100 rounded-xl p-2 font-semibold leading-tight">
+                                        Please select a vendor first.
+                                    </div>
+                                ) : vendorFilteredExpenses.length === 0 ? (
+                                    <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight">
+                                        No expenses found for this vendor.
+                                    </div>
+                                ) : (
+                                    <select
+                                        value={paymentExpenseId}
+                                        onChange={e => {
+                                            const selectedExpId = e.target.value;
+                                            setPaymentExpenseId(selectedExpId);
+                                            const selectedExp = expenses.find(exp => exp.id === selectedExpId);
+                                            if (selectedExp) {
+                                                setPaymentAmount(String(selectedExp.amount));
+                                            }
+                                        }}
+                                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
+                                        required
+                                    >
+                                        <option value="">Select Expense</option>
+                                        {vendorFilteredExpenses.map(exp => (
+                                            <option key={exp.id} value={exp.id}>
+                                                {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Related Expense</label>
-                                    {!paymentVendor ? (
-                                        <div className="text-[10px] text-amber-600 bg-amber-50 border border-amber-100 rounded-xl p-2 font-semibold leading-tight">
-                                            Please select a vendor first.
-                                        </div>
-                                    ) : vendorFilteredExpenses.length === 0 ? (
-                                        <div className="text-[10px] text-rose-600 bg-rose-50 border border-rose-100 rounded-xl p-2 font-semibold leading-tight">
-                                            No expenses found for this vendor.
-                                        </div>
-                                    ) : (
-                                        <select
-                                            value={paymentExpenseId}
-                                            onChange={e => setPaymentExpenseId(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
-                                            required
-                                        >
-                                            <option value="">Select Expense</option>
-                                            {vendorFilteredExpenses.map(exp => (
-                                                <option key={exp.id} value={exp.id}>
-                                                    {exp.id} - {formatCurrency(exp.amount)} ({exp.description})
-                                                </option>
-                                            ))}
-                                        </select>
-                                    )}
+                                    <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
+                                    <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
                                 </div>
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">Payment Method</label>

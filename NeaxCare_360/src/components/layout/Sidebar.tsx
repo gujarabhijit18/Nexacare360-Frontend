@@ -106,7 +106,7 @@ const LABELS: Record<PageId, string> = {
   billing: 'Billing & Payments',
   expenses: 'Expense Management',
   insurance: 'Insurance Management',
-  'transaction-history': 'Transaction History',
+  'transaction-history': 'Transaction Management',
   inventory: 'Resource Management',
   reports: 'Analytics & Reports',
   notifications: 'Notifications',

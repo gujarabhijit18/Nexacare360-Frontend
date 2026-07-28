@@ -121,9 +121,19 @@ interface Bill {
   items?: BillItem[];
 }
 
+const formatStatusLabel = (statusStr: string | undefined): string => {
+  if (!statusStr) return 'Pending';
+  const s = statusStr.trim().toLowerCase();
+  if (s === 'partial' || s === 'partially paid' || s === 'partiallypaid') return 'Partially Paid';
+  return statusStr;
+};
+
 export const BillingPage: React.FC = () => {
   // Navigation Tabs
   const [activeTab, setActiveTab] = useState<'dashboard' | 'ledger' | 'reports'>('dashboard');
+
+  // Time Filter for Dashboard UI (Daily, Monthly, Yearly)
+  const [dashboardTimeFilter, setDashboardTimeFilter] = useState<'daily' | 'monthly' | 'yearly'>('daily');
 
   // Core States
   const [bills, setBills] = useState<Bill[]>([]);
@@ -361,7 +371,7 @@ export const BillingPage: React.FC = () => {
       } else {
         res = await getBillByIdApi(internalId);
       }
-      
+
       const fetchedData = res?.data ?? res;
       setSelectedBillDetail(localBill ? { ...localBill, ...fetchedData } : fetchedData);
     } catch (err) {
@@ -372,30 +382,72 @@ export const BillingPage: React.FC = () => {
     }
   }, [bills, pendingPayments]);
 
-  // Fetch Reports Data
+  // Fetch Reports Data based on active filter or tab
   const fetchReports = useCallback(async () => {
     setLoadingReports(true);
     try {
-      if (reportsTab === 'daily') {
-        const res = await getDailyReportApi({ target_date: dailyDate });
-        setDailyReport(res?.data ?? res);
-      } else if (reportsTab === 'monthly') {
-        const res = await getMonthlyReportApi();
-        setMonthlyReport(res?.data ?? res);
-      } else if (reportsTab === 'yearly') {
-        const res = await getYearlyReportApi();
-        setYearlyReport(res?.data ?? res);
-      } else if (reportsTab === 'pending') {
-        const res = await getPendingPaymentsApi();
-        const data = res?.data ?? res;
-        if (data && Array.isArray(data.items)) {
-          setPendingPayments(data.items);
-        } else if (data && Array.isArray(data.bills)) {
-          setPendingPayments(data.bills);
-        } else if (Array.isArray(data)) {
-          setPendingPayments(data);
-        } else {
-          setPendingPayments([]);
+      if (activeTab === 'dashboard') {
+        if (dashboardTimeFilter === 'daily') {
+          try {
+            const dailyRes = await getDailyReportApi({ target_date: dailyDate });
+            setDailyReport(dailyRes?.data ?? dailyRes);
+          } catch (e) {
+            console.warn('Daily report fetch error:', e);
+          }
+        } else if (dashboardTimeFilter === 'monthly') {
+          try {
+            const monthlyRes = await getMonthlyReportApi();
+            setMonthlyReport(monthlyRes?.data ?? monthlyRes);
+          } catch (e) {
+            console.warn('Monthly report fetch error (falling back to summary):', e);
+          }
+        } else if (dashboardTimeFilter === 'yearly') {
+          try {
+            const yearlyRes = await getYearlyReportApi();
+            setYearlyReport(yearlyRes?.data ?? yearlyRes);
+          } catch (e) {
+            console.warn('Yearly report fetch error (falling back to summary):', e);
+          }
+        }
+      } else {
+        // Financial Reports Tab
+        try {
+          const dailyRes = await getDailyReportApi({ target_date: dailyDate });
+          setDailyReport(dailyRes?.data ?? dailyRes);
+        } catch (e) {
+          console.warn('Daily report fetch error:', e);
+        }
+
+        if (reportsTab === 'monthly') {
+          try {
+            const res = await getMonthlyReportApi();
+            setMonthlyReport(res?.data ?? res);
+          } catch (e) {
+            console.warn('Monthly report fetch error:', e);
+          }
+        } else if (reportsTab === 'yearly') {
+          try {
+            const res = await getYearlyReportApi();
+            setYearlyReport(res?.data ?? res);
+          } catch (e) {
+            console.warn('Yearly report fetch error:', e);
+          }
+        } else if (reportsTab === 'pending') {
+          try {
+            const res = await getPendingPaymentsApi();
+            const data = res?.data ?? res;
+            if (data && Array.isArray(data.items)) {
+              setPendingPayments(data.items);
+            } else if (data && Array.isArray(data.bills)) {
+              setPendingPayments(data.bills);
+            } else if (Array.isArray(data)) {
+              setPendingPayments(data);
+            } else {
+              setPendingPayments([]);
+            }
+          } catch (e) {
+            console.warn('Pending payments fetch error:', e);
+          }
         }
       }
     } catch (err) {
@@ -403,7 +455,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingReports(false);
     }
-  }, [reportsTab, dailyDate]);
+  }, [activeTab, dashboardTimeFilter, reportsTab, dailyDate]);
 
   // Initial and reactive loads
   useEffect(() => {
@@ -435,15 +487,16 @@ export const BillingPage: React.FC = () => {
     if (selectedBillDetail) {
       setEditDiscount(selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0);
       setEditNotes(selectedBillDetail.notes ?? '');
-      setEditStatus(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending');
-      
+      const rawStatus = selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending';
+      setEditStatus(formatStatusLabel(rawStatus));
+
       const rawDueDate = selectedBillDetail.due_date ?? selectedBillDetail.dueDate ?? '';
       setEditDueDate(rawDueDate.includes('T') ? rawDueDate.split('T')[0] : rawDueDate);
-      
+
       const items = selectedBillDetail.items ?? [];
       const gst = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? 18) : 18);
       setEditGstRate(gst);
-      
+
       setEditItems(items.length > 0 ? items.map((item: any) => ({
         description: item.description || '',
         quantity: item.quantity || 1,
@@ -519,10 +572,10 @@ export const BillingPage: React.FC = () => {
     const items = editItems;
     const estSubtotal = items.reduce((sum: any, item: any) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
     const total = Number(selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0);
-    
+
     const baseSubtotal = estSubtotal > 0 ? estSubtotal : total / (1 + Number(editGstRate) / 100);
     const discountAmount = baseSubtotal * (Number(editDiscount) / 100);
-    
+
     let computedGstAmount = 0;
     if (estSubtotal > 0) {
       computedGstAmount = items.reduce((sum: any, item: any) => {
@@ -532,11 +585,11 @@ export const BillingPage: React.FC = () => {
     } else {
       computedGstAmount = total - (total / (1 + Number(editGstRate) / 100));
     }
-    
+
     const grandTotal = Math.max(0, baseSubtotal + computedGstAmount - discountAmount);
     const paidAmount = Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0);
     const balanceAmount = Math.max(0, grandTotal - paidAmount);
-    
+
     return { subtotal: baseSubtotal, discountAmount, gstAmount: computedGstAmount, grandTotal, paidAmount, balanceAmount };
   }, [selectedBillDetail, editDiscount, editGstRate, editItems]);
 
@@ -816,7 +869,7 @@ export const BillingPage: React.FC = () => {
       } else {
         await collectPaymentApi(internalId, payload);
       }
-      
+
       triggerToast('Payment collected successfully!', 'success');
       setShowPaymentModal(false);
 
@@ -939,7 +992,7 @@ export const BillingPage: React.FC = () => {
         const res = await getInvoicePdfApi(internalId);
         blob = new Blob([res.data], { type: 'application/pdf' });
       }
-      
+
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -975,22 +1028,24 @@ export const BillingPage: React.FC = () => {
     if (statusFilter !== 'All') {
       filtered = filtered.filter(bill => {
         const status = bill.status ?? bill.payment_status ?? bill.paymentStatus ?? 'Pending';
-        return status.toLowerCase() === statusFilter.toLowerCase();
+        const normStatus = formatStatusLabel(status).toLowerCase();
+        const normFilter = formatStatusLabel(statusFilter).toLowerCase();
+        return normStatus === normFilter;
       });
     }
 
     if (startDate || endDate) {
       filtered = filtered.filter(bill => {
-        const dateValue = dateFilterType === 'due_date' 
+        const dateValue = dateFilterType === 'due_date'
           ? (bill.due_date ?? bill.dueDate)
           : (bill.created_at ?? bill.createdAt);
-        
+
         if (!dateValue) return false;
-        
+
         const billDate = dateValue.split('T')[0];
         if (startDate && billDate < startDate) return false;
         if (endDate && billDate > endDate) return false;
-        
+
         return true;
       });
     }
@@ -1019,7 +1074,7 @@ export const BillingPage: React.FC = () => {
   const getStatusBadgeStyle = (statusStr: string | undefined) => {
     const s = (statusStr || 'Pending').toLowerCase().replace(/\s+/g, '');
     if (s === 'paid') return 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400';
-    if (s === 'partiallypaid') return 'bg-blue-500/10 border-blue-500/20 text-blue-400';
+    if (s === 'partiallypaid' || s === 'partial') return 'bg-blue-500/10 border-blue-500/20 text-blue-400';
     if (s === 'refunded') return 'bg-rose-500/10 border-rose-500/20 text-rose-400';
     if (s === 'cancelled') return 'bg-slate-500/10 border-slate-500/20 text-slate-400';
     return 'bg-amber-500/10 border-amber-500/20 text-amber-400';
@@ -1107,8 +1162,52 @@ export const BillingPage: React.FC = () => {
             transition={{ duration: 0.2 }}
             className="space-y-6"
           >
+            {/* Filter Controls Bar (Daily, Monthly, Yearly) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+                  <Calendar size={18} />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Dashboard Report Period</h4>
+                  <p className="text-[10px] text-slate-500 mt-0.5">
+                    Financial collection and revenue breakdown
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {dashboardTimeFilter === 'daily' && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Date</span>
+                    <input
+                      type="date"
+                      value={dailyDate}
+                      onChange={(e) => setDailyDate(e.target.value)}
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium"
+                    />
+                  </div>
+                )}
+                <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
+                  {(['daily', 'monthly', 'yearly'] as const).map((filter) => (
+                    <button
+                      key={filter}
+                      onClick={() => setDashboardTimeFilter(filter)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${
+                        dashboardTimeFilter === filter
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                      }`}
+                    >
+                      {filter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {/* Dashboard Stat Cards */}
-            {loadingSummary ? (
+            {loadingSummary || loadingReports ? (
               <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-5">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="h-28 rounded-2xl border bg-slate-50 border-slate-200 animate-pulse" />
@@ -1117,15 +1216,21 @@ export const BillingPage: React.FC = () => {
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
 
-                {/* Total Revenue */}
+                {/* Total Revenue / Billed */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Revenue</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      {dashboardTimeFilter === 'daily' ? 'Daily Collected' : `${dashboardTimeFilter} Revenue`}
+                    </p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {formatCurrency(revenueSummary?.total_revenue ?? revenueSummary?.totalRevenue)}
+                      {dashboardTimeFilter === 'daily'
+                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)
+                        : dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? revenueSummary?.total_revenue)
+                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? revenueSummary?.total_revenue)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
-                      <TrendingUp size={10} /> Active Billing ledger
+                      <TrendingUp size={10} /> Active ledger
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600">
@@ -1133,12 +1238,16 @@ export const BillingPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Total Paid */}
+                {/* Total Paid / Collected */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {formatCurrency(revenueSummary?.total_paid ?? revenueSummary?.totalPaid)}
+                      {dashboardTimeFilter === 'daily'
+                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)
+                        : dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                        : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <Check size={10} /> Cleared funds
@@ -1154,7 +1263,11 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Pending</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {formatCurrency(revenueSummary?.total_pending ?? revenueSummary?.totalPending)}
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                        : dashboardTimeFilter === 'yearly'
+                        ? formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                        : formatCurrency(revenueSummary?.total_pending ?? revenueSummary?.totalPending)}
                     </h3>
                     <span className="text-[9px] text-amber-600 font-medium flex items-center gap-0.5">
                       <Clock size={10} /> In arrears
@@ -1168,26 +1281,36 @@ export const BillingPage: React.FC = () => {
                 {/* Pending Bills Count */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending Bills</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Invoices Count</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {revenueSummary?.pending_bills ?? revenueSummary?.pendingBills ?? revenueSummary?.pending_count ?? revenueSummary?.pendingCount ?? 0}
+                      {dashboardTimeFilter === 'daily'
+                        ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
+                        : dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                        : (yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
                     </h3>
-                    <span className="text-[9px] text-slate-500 font-medium">Unpaid invoices count</span>
+                    <span className="text-[9px] text-slate-500 font-medium">Receipts / Bills count</span>
                   </div>
                   <div className="p-3 rounded-xl bg-purple-50 text-purple-600">
                     <FileText size={20} />
                   </div>
                 </div>
 
-                {/* Overdue Bills Count */}
+                {/* Overdue / Refunds */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Overdue Bills</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      {dashboardTimeFilter === 'daily' ? 'Refunds' : 'Refunds / Overdue'}
+                    </p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
-                      {revenueSummary?.overdue_bills ?? revenueSummary?.overdueBills ?? revenueSummary?.overdue_count ?? revenueSummary?.overdueCount ?? 0}
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
+                        : dashboardTimeFilter === 'yearly'
+                        ? formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
+                        : formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? 0))}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
-                      <AlertCircle size={10} /> Action required
+                      <AlertCircle size={10} /> Processed
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-rose-50 text-rose-600">
@@ -1205,7 +1328,7 @@ export const BillingPage: React.FC = () => {
               <div className="lg:col-span-2 p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex flex-col justify-between">
                 <div className="mb-4">
                   <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Revenue Performance Trends</h4>
-                  <p className="text-[10px] text-slate-500 mt-0.5">Real-time billed vs collected trends.</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">Real-time billed vs collected performance trends.</p>
                 </div>
                 <div className="h-64 w-full">
                   <ResponsiveContainer width="100%" height="100%">
@@ -1276,7 +1399,7 @@ export const BillingPage: React.FC = () => {
                             <div className="flex items-center gap-2">
                               <span className="font-mono text-xs font-bold text-indigo-600">{billNum}</span>
                               <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider border ${getStatusBadgeStyle(status)}`}>
-                                {status}
+                                {formatStatusLabel(status)}
                               </span>
                             </div>
                             <p className="text-[10px] text-slate-500 font-medium truncate max-w-[140px]">
@@ -1295,6 +1418,181 @@ export const BillingPage: React.FC = () => {
               </div>
 
             </div>
+
+            {/* Filter Specific Live Report Card (Daily / Monthly / Yearly) */}
+            <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+                    <Coins size={20} />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">
+                      {dashboardTimeFilter.toUpperCase()} Collection & Revenue Report
+                    </h4>
+                    <p className="text-[10px] text-slate-500 mt-0.5">
+                      Collection breakdown and total receipt metrics
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => fetchReports()}
+                    disabled={loadingReports}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all font-bold text-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw size={13} className={loadingReports ? 'animate-spin' : ''} />
+                    Refresh
+                  </button>
+                </div>
+              </div>
+
+              {loadingReports ? (
+                <div className="flex items-center justify-center py-10 text-slate-400 gap-2">
+                  <Loader2 className="animate-spin h-5 w-5 text-indigo-500" />
+                  <span className="text-xs font-medium">Fetching live {dashboardTimeFilter} report from backend...</span>
+                </div>
+              ) : (
+                <>
+                  {/* DAILY REPORT DISPLAY */}
+                  {dashboardTimeFilter === 'daily' && (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Collected</span>
+                        <h3 className="text-2xl font-bold text-emerald-600 tracking-tight">
+                          {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">
+                          Date: <span className="font-mono text-slate-700">{dailyReport?.date ?? dailyDate}</span>
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Receipts Count (Payment Count)</span>
+                        <h3 className="text-2xl font-bold text-indigo-600 tracking-tight">
+                          {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">Total successful receipts</span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">By Method Breakdown</span>
+                        <div className="space-y-2 max-h-32 overflow-y-auto pr-1">
+                          {(() => {
+                            const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? {};
+                            const entries = Object.entries(methods);
+                            const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
+                            if (entries.length === 0) {
+                              return <span className="text-xs text-slate-400 italic block py-1">No method breakdown recorded for this date.</span>;
+                            }
+                            return entries.map(([m, amt]) => {
+                              const val = Number(amt || 0);
+                              const pct = total > 0 ? Math.min(100, Math.round((val / total) * 100)) : 0;
+                              return (
+                                <div key={m} className="space-y-0.5">
+                                  <div className="flex justify-between text-xs font-medium">
+                                    <span className="text-slate-600 capitalize font-sans">{m.replace('_', ' ')}</span>
+                                    <span className="font-bold text-slate-900 font-mono">
+                                      {formatCurrency(val)} <span className="text-[10px] text-slate-400">({pct}%)</span>
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full bg-slate-200/60 rounded-full overflow-hidden">
+                                    <div
+                                      style={{ width: `${pct}%` }}
+                                      className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-300"
+                                    />
+                                  </div>
+                                </div>
+                              );
+                            });
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* MONTHLY REPORT DISPLAY */}
+                  {dashboardTimeFilter === 'monthly' && (
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Billed</span>
+                        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+                          {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">
+                          Period: <span className="font-mono text-slate-700">{monthlyReport?.month ?? 'Current Month'}</span>
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Collected</span>
+                        <h3 className="text-2xl font-bold text-emerald-600 tracking-tight">
+                          {formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">Cleared funds</span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Pending Amount</span>
+                        <h3 className="text-2xl font-bold text-amber-600 tracking-tight">
+                          {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">In arrears</span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Refunded Amount</span>
+                        <h3 className="text-2xl font-bold text-rose-600 tracking-tight">
+                          {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">Processed refunds</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* YEARLY REPORT DISPLAY */}
+                  {dashboardTimeFilter === 'yearly' && (
+                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Yearly Billed Revenue</span>
+                        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
+                          {formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">
+                          Year: <span className="font-mono text-slate-700">{yearlyReport?.year ?? new Date().getFullYear()}</span>
+                        </span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Yearly Collected</span>
+                        <h3 className="text-2xl font-bold text-emerald-600 tracking-tight">
+                          {formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">Cleared annual collections</span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Pending Collections</span>
+                        <h3 className="text-2xl font-bold text-amber-600 tracking-tight">
+                          {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? 0)}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">Outstanding receivables</span>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Invoices</span>
+                        <h3 className="text-2xl font-bold text-indigo-600 tracking-tight">
+                          {yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? 0}
+                        </h3>
+                        <span className="text-[9px] text-slate-500 font-medium block">Annual bill count</span>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
           </motion.div>
         )}
 
@@ -1504,17 +1802,17 @@ export const BillingPage: React.FC = () => {
                               <td className="py-4 px-3">
                                 <div className="flex flex-col gap-1 items-start">
                                   <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                    {status}
+                                    {formatStatusLabel(status)}
                                   </span>
                                   {Boolean(
                                     bill.sent_to_billing ??
                                     bill.sentToBilling ??
                                     String(bill.notes || '').includes('Sent to Billing Department by Reception')
                                   ) && (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 border border-sky-100 text-[8px] font-bold uppercase tracking-wider">
-                                      From Reception
-                                    </span>
-                                  )}
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-sky-50 text-sky-600 border border-sky-100 text-[8px] font-bold uppercase tracking-wider">
+                                        From Reception
+                                      </span>
+                                    )}
                                 </div>
                               </td>
                               <td className="py-4 px-3 font-mono text-slate-500">{formatDate(dueDate)}</td>
@@ -1895,7 +2193,7 @@ export const BillingPage: React.FC = () => {
                                     <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
                                     <td className="py-3 px-3">
                                       <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                        {status}
+                                        {formatStatusLabel(status)}
                                       </span>
                                     </td>
                                     <td className="py-3 px-3 text-right">
@@ -1962,7 +2260,7 @@ export const BillingPage: React.FC = () => {
                 <DetailViewGrid>
                   <DetailViewField
                     label="Bill Status"
-                    value={selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending'}
+                    value={formatStatusLabel(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending')}
                     variant="badge"
                     badgeActive={(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus) === 'Paid'}
                   />
@@ -2162,7 +2460,7 @@ export const BillingPage: React.FC = () => {
 
       {/* CREATE BILL SHEET */}
       <Sheet open={showCreateModal} onOpenChange={(open) => { if (!open) { setShowCreateModal(false); setNewBillDueDateError(null); } }}>
-        <SheetContent>
+        <SheetContent className="sm:max-w-xl md:max-w-2xl">
           <SheetHeader>
             <SheetTitle>Generate Patient Bill</SheetTitle>
             <SheetCloseButton />
@@ -2299,19 +2597,19 @@ export const BillingPage: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                   {newBillItems.length > 0 && (
-                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex items-center">
                       <div className="w-7 shrink-0"></div>
-                      <div className="flex-1 min-w-[120px]">Description</div>
-                      <div className="w-28 shrink-0">Item Type</div>
-                      <div className="w-16 shrink-0">Quantity</div>
-                      <div className="w-24 shrink-0">Rate (₹)</div>
+                      <div className="flex-1 min-w-[100px]">Description</div>
+                      <div className="w-24 shrink-0">Item Type</div>
+                      <div className="w-14 shrink-0">Quantity</div>
+                      <div className="w-20 shrink-0">Rate (₹)</div>
                       <div className="w-16 shrink-0">Tax (%)</div>
                     </div>
                   )}
                   {newBillItems.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
 
                       {/* Remove */}
                       <div className="w-7 shrink-0 flex justify-center">
@@ -2330,7 +2628,7 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       {/* Description */}
-                      <div className="flex-1 min-w-[120px]">
+                      <div className="flex-1 min-w-[100px]">
                         <input
                           type="text"
                           required
@@ -2342,7 +2640,7 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       {/* Item Type */}
-                      <div className="w-28 shrink-0 flex flex-col gap-1">
+                      <div className="w-24 shrink-0 flex flex-col gap-1">
                         <select
                           value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                           onChange={(e) => {
@@ -2375,7 +2673,7 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       {/* Qty */}
-                      <div className="w-16 shrink-0">
+                      <div className="w-14 shrink-0">
                         <input
                           type="number"
                           required
@@ -2388,7 +2686,7 @@ export const BillingPage: React.FC = () => {
                       </div>
 
                       {/* Price */}
-                      <div className="w-24 shrink-0">
+                      <div className="w-20 shrink-0">
                         <input
                           type="number"
                           required
@@ -2408,7 +2706,7 @@ export const BillingPage: React.FC = () => {
                           required
                           min="0"
                           max="100"
-                          placeholder="GST %"
+                          placeholder="Tax %"
                           value={item.gst_rate}
                           onChange={(e) => handleItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
                           className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
@@ -2473,7 +2771,7 @@ export const BillingPage: React.FC = () => {
 
       {/* EDIT BILL SHEET */}
       <Sheet open={showEditModal} onOpenChange={(open) => { if (!open) setShowEditModal(false); }}>
-        <SheetContent>
+        <SheetContent className="sm:max-w-xl md:max-w-2xl">
           <SheetHeader>
             <SheetTitle>Modify Invoice</SheetTitle>
             <SheetCloseButton />
@@ -2552,19 +2850,19 @@ export const BillingPage: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
                   {editItems.length > 0 && (
-                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex">
+                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex items-center">
                       <div className="w-7 shrink-0"></div>
-                      <div className="flex-1 min-w-[120px]">Description</div>
-                      <div className="w-28 shrink-0">Item Type</div>
-                      <div className="w-16 shrink-0">Quantity</div>
-                      <div className="w-24 shrink-0">Rate (₹)</div>
+                      <div className="flex-1 min-w-[100px]">Description</div>
+                      <div className="w-24 shrink-0">Item Type</div>
+                      <div className="w-14 shrink-0">Quantity</div>
+                      <div className="w-20 shrink-0">Rate (₹)</div>
                       <div className="w-16 shrink-0">Tax (%)</div>
                     </div>
                   )}
                   {editItems.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center">
+                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
                       <div className="w-7 shrink-0 flex justify-center">
                         <button
                           type="button"
@@ -2579,7 +2877,7 @@ export const BillingPage: React.FC = () => {
                           <X size={14} />
                         </button>
                       </div>
-                      <div className="flex-1 min-w-[120px]">
+                      <div className="flex-1 min-w-[100px]">
                         <input
                           type="text"
                           required
@@ -2589,7 +2887,7 @@ export const BillingPage: React.FC = () => {
                           className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
                         />
                       </div>
-                      <div className="w-28 shrink-0 flex flex-col gap-1">
+                      <div className="w-24 shrink-0 flex flex-col gap-1">
                         <select
                           value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
                           onChange={(e) => {
@@ -2620,7 +2918,7 @@ export const BillingPage: React.FC = () => {
                           />
                         )}
                       </div>
-                      <div className="w-16 shrink-0">
+                      <div className="w-14 shrink-0">
                         <input
                           type="number"
                           required
@@ -2631,7 +2929,7 @@ export const BillingPage: React.FC = () => {
                           className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
                         />
                       </div>
-                      <div className="w-24 shrink-0">
+                      <div className="w-20 shrink-0">
                         <input
                           type="number"
                           required
@@ -2649,7 +2947,7 @@ export const BillingPage: React.FC = () => {
                           required
                           min="0"
                           max="100"
-                          placeholder="GST %"
+                          placeholder="Tax %"
                           value={item.gst_rate}
                           onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
                           className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
