@@ -563,6 +563,20 @@ export declare const loginApi: (payload: Record<string, unknown>) => Promise<{
   };
 }>;
 
+export interface LinkedPatient {
+  patientId: string;
+  patientName: string;
+  hospitalProfiles: {
+    hospitalId: string;
+    hospitalName: string;
+    isPrimary: boolean;
+  }[];
+}
+
+export declare const getLinkedPatientsByPhoneApi: (phone: string) => Promise<ApiResponse<LinkedPatient[]>>;
+
+export declare const getHospitalsByPhoneApi: (phone: string) => Promise<ApiResponse<Hospital[]>>;
+
 export declare const sendOtpApi: (payload: { email?: string; phone?: string }) => Promise<{
   success?: boolean;
   message?: string;
@@ -623,6 +637,7 @@ export declare const createAppointmentApi: (payload: {
 export declare const listAppointmentsApi: (params?: {
   patient_id?: number | string;
   doctor_id?: number | string;
+  department_id?: number | string;
   search?: string;
   page?: number;
   size?: number;
@@ -674,6 +689,24 @@ export declare const cancelAppointmentApi: (payload: {
 }) => Promise<{
   success?: boolean;
   message?: string;
+  data?: {
+    id: number;
+    appointment_number: string;
+    patient_id: number;
+    doctor_id: number;
+    department_id: number | null;
+    appointment_date: string;
+    appointment_time: string;
+    appointment_type: string | null;
+    appointment_status: string;
+    symptoms: string | null;
+    notes: string | null;
+    token_number: number | null;
+    consultation_type: string | null;
+    reminder_sent: boolean;
+    created_at: string;
+    updated_at: string;
+  };
 }>;
 
 export declare const rescheduleAppointmentApi: (payload: {
@@ -708,6 +741,57 @@ export declare const getCalendarAppointmentsApi: (params?: {
   success?: boolean;
   message?: string;
   data?: any[];
+}>;
+
+export interface AppointmentQueueItem {
+  id: number;
+  appointment_number: string;
+  patient_id: number;
+  doctor_id: number;
+  department_id: number | null;
+  appointment_date: string;
+  appointment_time: string;
+  appointment_type: string | null;
+  appointment_status: string;
+  symptoms: string | null;
+  notes: string | null;
+  token_number: number | null;
+  consultation_type: string | null;
+  reminder_sent: boolean;
+  created_at: string;
+  updated_at: string;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  queue_token?: string | null;
+  queue_status?: string | null;
+}
+
+export declare const getTodayQueueApi: (params?: Record<string, any>) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: AppointmentQueueItem[];
+}>;
+
+export declare const getAppointmentQueueApi: typeof getTodayQueueApi;
+
+export declare const generateQueueTokenApi: (id: number | string) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    appointment_id: number;
+    queue_token: string;
+    queue_status: string;
+  };
+}>;
+
+export declare const generateAppointmentTokenApi: (id: number | string) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    appointment_id: number;
+    queue_token: string;
+    queue_status: string;
+  };
 }>;
 
 export interface PharmacyMedicine {

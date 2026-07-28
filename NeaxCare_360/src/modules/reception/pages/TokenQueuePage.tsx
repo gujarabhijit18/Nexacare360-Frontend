@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
-import { getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi } from '@/api/api';
+import { getTodayAppointmentsApi, listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -12,10 +12,11 @@ import { callNextPatient, fetchTokens, generateToken, updateTokenStatus } from '
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'In Consultation', 'Completed', 'Cancelled', 'No Show'];
 
-
-
 export function TokenQueuePage() {
   const { role } = useRoleNav();
+  const location = useLocation();
+  const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const paramApptId = location.state?.appointmentId || searchParams.get('appointment_id') || searchParams.get('appointmentId');
   const [tokens, setTokens] = useState<QueueToken[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +24,8 @@ export function TokenQueuePage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [departmentFilter, setDepartmentFilter] = useState('All Departments');
   const [doctorFilter, setDoctorFilter] = useState('All Doctors');
+  const [doctorsList, setDoctorsList] = useState<{ id: string; name: string; specialization?: string; departmentId?: string }[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<{ id: string; name: string }[]>([]);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [generateOpen, setGenerateOpen] = useState(false);
@@ -32,37 +35,171 @@ export function TokenQueuePage() {
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
 
-  const departmentOptions = useMemo(() => {
-    const set = new Set<string>();
-    (tokens || []).forEach((t) => {
-      if (t.departmentName && t.departmentName.trim()) {
-        set.add(t.departmentName.trim());
+  const loadDoctors = useCallback(async () => {
+    try {
+      const res = await listDoctorsApi({ page: 1, size: 1000 });
+      const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
+      if (Array.isArray(items)) {
+        const docs = items
+          .map((d: any) => {
+            const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
+            const formattedName = name ? (name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`) : `Doctor #${d.id}`;
+            return {
+              id: String(d.id),
+              name: formattedName,
+              specialization: d.specialization || d.specialty || d.department || '',
+              departmentId: String(d.department_id || d.departmentId || ''),
+            };
+          })
+          .filter((d: any) => d.id && d.name);
+        setDoctorsList(docs);
       }
+    } catch (e) {
+      console.warn('Failed to fetch doctors list for filter dropdown:', e);
+    }
+  }, []);
+
+  const loadDepartments = useCallback(async () => {
+    try {
+      const res = await listDepartmentsApi({ size: 1000 });
+      const items = Array.isArray(res?.data)
+        ? res.data
+        : ((res?.data as any)?.items ?? (res?.data as any)?.departments ?? []);
+      if (Array.isArray(items)) {
+        const depts = items
+          .map((d: any) => ({
+            id: String(d.id || d.department_id || ''),
+            name: d.name || d.department_name || '',
+          }))
+          .filter((d) => d.id && d.name);
+        setDepartmentsList(depts);
+      }
+    } catch (e) {
+      console.warn('Failed to fetch departments list for filter dropdown:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDoctors();
+    loadDepartments();
+  }, [loadDoctors, loadDepartments]);
+
+  const departmentOptions = useMemo(() => {
+    const options: { value: string; label: string }[] = [
+      { value: 'All Departments', label: 'All Departments' }
+    ];
+
+    // If a specific doctor is selected, restrict department options to that doctor's department
+    if (doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All') {
+      const selectedDoc = doctorsList.find((d) => String(d.id) === String(doctorFilter));
+      if (selectedDoc) {
+        const matchedDept = departmentsList.find(
+          (dept) =>
+            (selectedDoc.departmentId && String(dept.id) === String(selectedDoc.departmentId)) ||
+            (selectedDoc.specialization && dept.name.toLowerCase().trim() === selectedDoc.specialization.toLowerCase().trim())
+        );
+
+        if (matchedDept) {
+          options.push({
+            value: String(matchedDept.id),
+            label: `${matchedDept.name} (ID: ${matchedDept.id})`,
+          });
+          return options;
+        } else if (selectedDoc.specialization) {
+          const val = selectedDoc.departmentId || selectedDoc.specialization;
+          options.push({
+            value: String(val),
+            label: `${selectedDoc.specialization}${selectedDoc.departmentId ? ` (ID: ${selectedDoc.departmentId})` : ''}`,
+          });
+          return options;
+        }
+      }
+    }
+
+    // Filter department list to keep ONLY departments related to doctors
+    const doctorDeptIds = new Set<string>();
+    const doctorDeptNames = new Set<string>();
+
+    doctorsList.forEach((d) => {
+      if (d.departmentId) doctorDeptIds.add(String(d.departmentId));
+      if (d.specialization) doctorDeptNames.add(d.specialization.toLowerCase().trim());
     });
-    ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics', 'General Medicine'].forEach((d) => set.add(d));
-    return ['All Departments', ...Array.from(set).sort()];
-  }, [tokens]);
+
+    (tokens || []).forEach((t) => {
+      if (t.departmentId) doctorDeptIds.add(String(t.departmentId));
+      if (t.departmentName) doctorDeptNames.add(t.departmentName.toLowerCase().trim());
+    });
+
+    if (departmentsList.length > 0) {
+      const doctorDepts = departmentsList.filter((d) => {
+        if (doctorDeptIds.size > 0 && doctorDeptIds.has(String(d.id))) return true;
+        if (doctorDeptNames.size > 0 && doctorDeptNames.has(d.name.toLowerCase().trim())) return true;
+        const clinicalKeywords = ['cardio', 'neuro', 'ortho', 'pedia', 'general', 'derma', 'ent', 'gynaec', 'surge', 'dental', 'ophthalm', 'psychiat'];
+        return clinicalKeywords.some((kw) => d.name.toLowerCase().includes(kw));
+      });
+
+      doctorDepts.forEach((d) => {
+        options.push({
+          value: String(d.id),
+          label: `${d.name} (ID: ${d.id})`,
+        });
+      });
+    } else {
+      const set = new Map<string, { id: string; name: string }>();
+      (tokens || []).forEach((t) => {
+        const deptName = (t.departmentName || '').trim() || 'General Medicine';
+        const id = t.departmentId ? String(t.departmentId) : deptName;
+        if (!set.has(id)) {
+          set.set(id, { id, name: deptName });
+        }
+      });
+      set.forEach(({ id, name }) => {
+        options.push({ value: id, label: id === name ? name : `${name} (ID: ${id})` });
+      });
+    }
+
+    return options;
+  }, [departmentsList, doctorsList, doctorFilter, tokens]);
 
   const doctorOptions = useMemo(() => {
-    const set = new Set<string>();
-    (tokens || []).forEach((t) => {
-      let doc = (t.doctorName || '').trim();
-      if (!doc || doc.toLowerCase().startsWith('doctor #') || doc === 'Unknown Doctor') {
-        doc = 'Dr. Sarah Vance';
-      } else if (!doc.startsWith('Dr.')) {
-        doc = `Dr. ${doc}`;
-      }
-      set.add(doc);
-    });
-    ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. pratik narkhede', 'Dr. Vishal Kate'].forEach((d) => set.add(d));
-    return ['All Doctors', ...Array.from(set).sort()];
-  }, [tokens]);
+    const options: { value: string; label: string }[] = [
+      { value: 'All Doctors', label: 'All Doctors' }
+    ];
 
-  const loadTokens = useCallback(async () => {
+    if (doctorsList.length > 0) {
+      doctorsList.forEach((d) => {
+        options.push({
+          value: String(d.id),
+          label: `${d.name} (ID: ${d.id})`,
+        });
+      });
+    } else {
+      const set = new Map<string, { id: string; name: string }>();
+      (tokens || []).forEach((t) => {
+        let doc = (t.doctorName || '').trim();
+        if (!doc || doc.toLowerCase().startsWith('doctor #') || doc === 'Unknown Doctor') {
+          doc = 'Dr. Sarah Vance';
+        } else if (!doc.startsWith('Dr.')) {
+          doc = `Dr. ${doc}`;
+        }
+        const id = t.doctorId ? String(t.doctorId) : doc;
+        if (!set.has(id)) {
+          set.set(id, { id, name: doc });
+        }
+      });
+      set.forEach(({ id, name }) => {
+        options.push({ value: id, label: id === name ? name : `${name} (ID: ${id})` });
+      });
+    }
+
+    return options;
+  }, [doctorsList, tokens]);
+
+  const loadTokens = useCallback(async (docFilter?: string, deptFilter?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTokens();
+      const data = await fetchTokens(docFilter, deptFilter);
       setTokens(data);
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -72,12 +209,23 @@ export function TokenQueuePage() {
   }, []);
 
   useEffect(() => {
-    loadTokens();
-  }, [loadTokens]);
+    loadTokens(doctorFilter, departmentFilter);
+  }, [loadTokens, doctorFilter, departmentFilter]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
-      const res = await getTodayAppointmentsApi();
+      const params: Record<string, any> = { page: 1, size: 1000 };
+      if (doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All') {
+        params.doctor_id = doctorFilter;
+      }
+      if (departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All') {
+        params.department_id = departmentFilter;
+      }
+      const isFiltered = Boolean(params.doctor_id || params.department_id);
+
+      const res = isFiltered
+        ? await listAppointmentsApi(params)
+        : await getTodayAppointmentsApi();
       if (res?.success && res?.data) {
         const items = Array.isArray(res.data)
           ? res.data
@@ -193,9 +341,26 @@ export function TokenQueuePage() {
         { id: 'APT-302', patientName: 'Natasha Romanoff (ID: 302)', doctorName: 'Dr. Alexander Ross', departmentName: 'Neurology', appointmentTime: '10:15 AM' },
       ]);
     }
-  }, []);
+  }, [doctorFilter, departmentFilter]);
+
+  useEffect(() => {
+    if (paramApptId) {
+      loadAppointmentsForGenerate().then(() => {
+        setSelectedAppointment(String(paramApptId));
+        setGenerateOpen(true);
+      });
+    }
+  }, [paramApptId, loadAppointmentsForGenerate]);
 
   const filtered = useMemo(() => {
+    const selectedDoc = doctorFilter && doctorFilter !== 'All Doctors' && doctorFilter !== 'All'
+      ? doctorsList.find((d) => String(d.id) === String(doctorFilter))
+      : undefined;
+
+    const selectedDept = departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All'
+      ? departmentsList.find((d) => String(d.id) === String(departmentFilter))
+      : undefined;
+
     return tokens.filter((t) => {
       const matchesSearch =
         !search.trim() ||
@@ -210,6 +375,13 @@ export function TokenQueuePage() {
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
+        departmentFilter === 'All' ||
+        (t.departmentId && String(t.departmentId) === String(departmentFilter)) ||
+        (selectedDept && (
+          (t.departmentId && String(t.departmentId) === String(selectedDept.id)) ||
+          (t.departmentName && t.departmentName.toLowerCase().includes(selectedDept.name.toLowerCase()))
+        )) ||
+        (t.departmentName && t.departmentName.toLowerCase().includes(departmentFilter.toLowerCase())) ||
         (t.departmentName ?? '').trim().toLowerCase() === departmentFilter.trim().toLowerCase();
 
       let normDoc = (t.doctorName || '').trim();
@@ -221,11 +393,18 @@ export function TokenQueuePage() {
 
       const matchesDoctor =
         doctorFilter === 'All Doctors' ||
+        doctorFilter === 'All' ||
+        (t.doctorId && String(t.doctorId) === String(doctorFilter)) ||
+        (selectedDoc && (
+          (t.doctorId && String(t.doctorId) === String(selectedDoc.id)) ||
+          (t.doctorName && t.doctorName.toLowerCase().includes(selectedDoc.name.toLowerCase()))
+        )) ||
+        (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
       return matchesSearch && matchesStatus && matchesDepartment && matchesDoctor;
     });
-  }, [tokens, search, statusFilter, departmentFilter, doctorFilter]);
+  }, [tokens, search, statusFilter, departmentFilter, doctorFilter, doctorsList, departmentsList]);
 
   const stats = useMemo(
     () => ({
@@ -265,7 +444,7 @@ export function TokenQueuePage() {
       showSuccess(`Token generated for ${appt.patientName}`);
       setGenerateOpen(false);
       setSelectedAppointment('');
-      await loadTokens();
+      await loadTokens(doctorFilter, departmentFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -282,7 +461,7 @@ export function TokenQueuePage() {
       } else {
         setError('No waiting patients in queue.');
       }
-      await loadTokens();
+      await loadTokens(doctorFilter, departmentFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -295,7 +474,7 @@ export function TokenQueuePage() {
     try {
       await updateTokenStatus(tokenId, status);
       showSuccess(`Token status updated to ${status}`);
-      await loadTokens();
+      await loadTokens(doctorFilter, departmentFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -316,7 +495,7 @@ export function TokenQueuePage() {
       showSuccess(`Token ${cancellingToken.tokenNumber} status updated to Cancelled`);
       setCancellingToken(null);
       setCancelReasonInput('');
-      await loadTokens();
+      await loadTokens(doctorFilter, departmentFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -373,18 +552,21 @@ export function TokenQueuePage() {
                 value: statusFilter,
                 options: STATUS_FILTERS,
                 onChange: setStatusFilter,
+                className: 'w-auto max-w-[65px]',
               },
               {
                 label: 'Department',
                 value: departmentFilter,
                 options: departmentOptions,
                 onChange: setDepartmentFilter,
+                className: 'w-auto max-w-[110px]',
               },
               {
                 label: 'Doctor',
                 value: doctorFilter,
                 options: doctorOptions,
                 onChange: setDoctorFilter,
+                className: 'w-auto max-w-[110px]',
               },
             ]}
           />
@@ -392,7 +574,7 @@ export function TokenQueuePage() {
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <button
               type="button"
-              onClick={loadTokens}
+              onClick={() => loadTokens(doctorFilter, departmentFilter)}
               disabled={loading}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-slate-200 active:scale-95 transition-all duration-150 disabled:opacity-50 cursor-pointer shadow-xs"
               title="Refresh Queue"
@@ -411,16 +593,6 @@ export function TokenQueuePage() {
             >
               <Plus size={14} className="stroke-[2.5]" />
               <span>Generate Token</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCallNext}
-              disabled={actionLoading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 disabled:opacity-50 cursor-pointer"
-            >
-              <PhoneCall size={14} className="stroke-[2.5]" />
-              <span>Call Next Patient</span>
             </button>
           </div>
         </div>

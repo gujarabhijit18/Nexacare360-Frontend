@@ -210,11 +210,41 @@ function mapBackendMedicine(item: any): Medicine {
   };
 }
 
+function generate13DigitBarcode(): string {
+  const timestampStr = String(Date.now()); // 13 digits e.g. 1785139806496
+  if (timestampStr.length === 13 && /^\d{13}$/.test(timestampStr)) {
+    return timestampStr;
+  }
+  const rand10 = Math.floor(1000000000 + Math.random() * 9000000000);
+  return `890${rand10}`;
+}
+
+function generate9DigitBatch(): string {
+  const ts = String(Date.now()); // 13 digits
+  const randNum = Math.floor(100 + Math.random() * 900); // 3 digits
+  return `${ts.slice(-6)}${randNum}`; // 6 + 3 = 9 digits
+}
+
 function mapFrontendMedicineToPayload(med: Partial<Medicine>, isUpdate = false): any {
-  const cleanBarcode = med.barcode ? String(med.barcode).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10) : '';
-  const default10Char = `MED${String(Date.now()).slice(-7)}`;
-  const barcodeVal = cleanBarcode.length >= 3 ? cleanBarcode : default10Char;
-  const batchNum = med.batchNumber && med.batchNumber !== '-' ? String(med.batchNumber).trim() : `BATCH${String(Date.now()).slice(-3)}`;
+  const digitsOnly = med.barcode ? String(med.barcode).replace(/\D/g, '').trim() : '';
+  let barcodeVal = digitsOnly;
+  if (barcodeVal.length > 13) {
+    barcodeVal = barcodeVal.slice(0, 13);
+  } else if (barcodeVal.length > 0 && barcodeVal.length < 13) {
+    barcodeVal = barcodeVal.padEnd(13, '0');
+  } else if (barcodeVal.length === 0) {
+    barcodeVal = generate13DigitBarcode();
+  }
+
+  const batchDigits = med.batchNumber ? String(med.batchNumber).replace(/\D/g, '').trim() : '';
+  let batchNum = batchDigits;
+  if (batchNum.length > 9) {
+    batchNum = batchNum.slice(0, 9);
+  } else if (batchNum.length > 0 && batchNum.length < 9) {
+    batchNum = batchNum.padEnd(9, '0');
+  } else if (batchNum.length === 0) {
+    batchNum = generate9DigitBatch();
+  }
 
   let expiryDateVal: string | null = med.expiryDate ? String(med.expiryDate).trim() : null;
   if (!expiryDateVal || expiryDateVal === '-' || expiryDateVal === 'Invalid Date') {
@@ -1008,16 +1038,23 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Medicine CRUD
   const addMedicine = async (med: Omit<Medicine, 'status'>) => {
+    const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
+    const newMed: Medicine = {
+      ...med,
+      id: med.id && med.id !== 'undefined' ? med.id : `MED-${Date.now()}`,
+      status,
+      isActive: true,
+    };
+
     if (!hasApiAccessToken() || isApiOffline) {
-      const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-      const newMed: Medicine = { ...med, status };
-      setMedicines((prev) => [newMed, ...prev]);
+      addAddedItem('pharmacy_added_medicines', newMed);
+      setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
 
       if (med.quantity > 0) {
         const movement: InventoryMovement = {
           id: `MOV-${Date.now()}`,
-          medicineId: med.id,
-          medicineName: med.name,
+          medicineId: newMed.id,
+          medicineName: newMed.name,
           type: 'Stock In',
           quantity: med.quantity,
           date: new Date().toISOString().split('T')[0],
@@ -1031,27 +1068,43 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLoading(true);
     try {
       const payload = mapFrontendMedicineToPayload(med);
+      console.log('POST /api/v1/pharmacy/medicines payload:', payload);
       const res = await createPharmacyMedicineApi(payload);
-      if (res) {
-        const newMedData = (res.data ?? res) as any;
-        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id)) {
+      console.log('POST /api/v1/pharmacy/medicines response:', res);
+
+      const resAny: any = res;
+      let createdMed: Medicine = newMed;
+      if (resAny) {
+        const newMedData = (resAny.data?.data ?? resAny.data ?? resAny) as any;
+        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
           const mappedNewMed = mapBackendMedicine(newMedData);
-          if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
-            mappedNewMed.id = med.id || `MED-${Date.now()}`;
+          if (mappedNewMed.name) {
+            createdMed = {
+              ...newMed,
+              ...mappedNewMed,
+              id: mappedNewMed.id && mappedNewMed.id !== 'undefined' ? mappedNewMed.id : newMed.id,
+            };
           }
-          addAddedItem('pharmacy_added_medicines', mappedNewMed);
-          setMedicines((prev) => [mappedNewMed, ...prev.filter((m) => m.id !== mappedNewMed.id)]);
-        } else {
-          const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-          const newMed: Medicine = { ...med, status };
-          addAddedItem('pharmacy_added_medicines', newMed);
-          setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
         }
-      } else {
-        const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-        const newMed: Medicine = { ...med, status };
-        addAddedItem('pharmacy_added_medicines', newMed);
-        setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
+      }
+
+      addAddedItem('pharmacy_added_medicines', createdMed);
+      setMedicines((prev) => [createdMed, ...prev.filter((m) => m.id !== createdMed.id)]);
+
+      // Refetch medicines list in background to sync with server while keeping createdMed
+      try {
+        const medsRes = await listPharmacyMedicinesApi({ page: 1, size: 1000 });
+        const rawItems = unwrapItems(medsRes);
+        if (Array.isArray(rawItems) && rawItems.length > 0) {
+          const freshMeds = rawItems.map(mapBackendMedicine);
+          const finalMeds = applyMedicineOverrides(freshMeds);
+          if (!finalMeds.some((m) => m.id === createdMed.id || m.name.toLowerCase().trim() === createdMed.name.toLowerCase().trim())) {
+            finalMeds.unshift(createdMed);
+          }
+          setMedicines(finalMeds);
+        }
+      } catch (refetchErr) {
+        console.warn('API refetch medicines after create failed:', refetchErr);
       }
     } catch (err: any) {
       const statusCode = err?.status ?? err?.response?.status;
@@ -1060,8 +1113,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         clearApiTokens();
         setIsApiOffline(true);
       }
-      const status = getMedicineStatus(med.quantity, med.expiryDate, med.reorderLevel);
-      const newMed: Medicine = { ...med, status };
       addAddedItem('pharmacy_added_medicines', newMed);
       setMedicines((prev) => [newMed, ...prev.filter((m) => m.id !== newMed.id)]);
     } finally {
@@ -1424,70 +1475,133 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateInvoice = async (id: string, updatedFields: Partial<Invoice>, items?: InvoiceItem[]) => {
     const invObj = invoices.find((inv) => inv.id === id);
-    const dbId = invObj?.dbId || (id.includes('INV-') ? Number(id.replace(/\D/g, '')) - 5600 : Number(id.replace(/\D/g, '')));
+    const itemsSource = items && items.length > 0 ? items : (invObj?.items || []);
 
     const targetPatientName = updatedFields.patientName || invObj?.patientName || '';
+    let realPatientId = 1;
     const matchPatient = targetPatientName.match(/#([A-Za-z0-9-]+)/);
-    const rawPatientId = matchPatient ? matchPatient[1] : (patients.length > 0 ? patients[0].id : 'P-1001');
-    let patientIdVal = 1;
-    const numId = Number(String(rawPatientId).replace(/\D/g, ''));
-    if (!isNaN(numId) && numId > 0) {
-      patientIdVal = numId >= 1000 ? numId - 1000 : numId;
+    const rawPatientId = matchPatient ? matchPatient[1] : (invObj?.patientId || (patients.length > 0 ? patients[0].id : '1'));
+    const numPId = Number(String(rawPatientId).replace(/\D/g, ''));
+    if (!isNaN(numPId) && numPId > 0) {
+      realPatientId = numPId >= 1000 ? numPId - 1000 : numPId;
     }
 
-    const itemsSource = items && items.length > 0 ? items : (invObj?.items || []);
     const itemsPayload = itemsSource
       .map((it: any) => {
-        const med = medicines.find((m) => m.id === it.medicineId);
+        const med = medicines.find(
+          (m) =>
+            String(m.id) === String(it.medicineId) ||
+            String(m.id).replace(/\D/g, '') === String(it.medicineId) ||
+            m.name.toLowerCase().trim() === String(it.medicineName || '').toLowerCase().trim()
+        );
         const rawMedId = med ? med.id : it.medicineId;
         const medId = Number(String(rawMedId).replace(/\D/g, ''));
         if (isNaN(medId) || medId <= 0) return null;
         const price = Number(it.unitPrice ?? med?.price ?? 50);
+        const qty = Math.max(1, Math.floor(it.quantity || 1));
         return {
           medicine_id: medId,
-          quantity: Math.max(1, Math.floor(it.quantity || 1)),
+          quantity: qty,
           unit_price: isNaN(price) ? 50 : price,
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
-    const discountAmount = Number(updatedFields.discount ?? invObj?.discount ?? 0);
-    const taxPercentage = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 5);
+    const subtotalVal = itemsSource.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+    const discountPercentVal = Number(updatedFields.discountPercent ?? invObj?.discountPercent ?? 0);
+    const discountAmountVal = Number(
+      updatedFields.discount !== undefined
+        ? updatedFields.discount
+        : (invObj?.discount !== undefined ? invObj.discount : (subtotalVal * discountPercentVal) / 100)
+    );
+    const taxPercentVal = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 5);
+    const taxAmountVal = (subtotalVal * taxPercentVal) / 100;
+    const computedTotalVal = Number(
+      updatedFields.totalAmount !== undefined && updatedFields.totalAmount !== null
+        ? updatedFields.totalAmount
+        : Math.max(0, subtotalVal + taxAmountVal - discountAmountVal)
+    );
 
-    if (!hasApiAccessToken() || isApiOffline || !dbId || isNaN(dbId) || dbId <= 0) {
-      setInvoices((prev) =>
-        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields, items: itemsSource } : inv))
-      );
-      return;
+    const paymentMethodVal = updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash';
+    const paymentStatusVal = updatedFields.paymentStatus || invObj?.paymentStatus || 'Paid';
+    const statusApiVal = String(paymentStatusVal).toLowerCase();
+
+    const todayStr = new Date().toISOString().split('T')[0];
+    const medicinesStr = itemsSource.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
+
+    const updatedInv: Invoice = {
+      id,
+      patientName: targetPatientName || invObj?.patientName || 'Walk-in Patient',
+      date: invObj?.date || todayStr,
+      totalAmount: computedTotalVal,
+      paidAmount: computedTotalVal,
+      discount: discountAmountVal,
+      discountPercent: discountPercentVal,
+      taxPercent: taxPercentVal,
+      taxAmount: taxAmountVal,
+      gstAmount: taxAmountVal,
+      paymentStatus: paymentStatusVal,
+      paymentMethod: paymentMethodVal,
+      medicines: medicinesStr,
+      items: itemsSource,
+      ...invObj,
+      ...updatedFields,
+    };
+
+    // Save to local storage override so edits persist across sessions & offline mode
+    setStorageOverride('pharmacy_updated_invoices', updatedInv);
+
+    // Update state
+    setInvoices((prev) => prev.map((inv) => (inv.id === id ? updatedInv : inv)));
+
+    // Determine backend dbId
+    let dbId: number | undefined = invObj?.dbId;
+    if (!dbId || isNaN(dbId) || dbId <= 0) {
+      if (id.includes('INV-')) {
+        const derived = Number(id.replace(/\D/g, '')) - 5600;
+        if (derived > 0) dbId = derived;
+      }
+      if (!dbId || isNaN(dbId) || dbId <= 0) {
+        const numeric = Number(id.replace(/\D/g, ''));
+        if (numeric > 0 && numeric < 100000) dbId = numeric;
+      }
     }
 
-    setLoading(true);
-    try {
-      const payload: any = {
-        patient_id: patientIdVal,
-        prescription_id: invObj?.prescriptionId ? Number(String(invObj.prescriptionId).replace(/\D/g, '')) : undefined,
-        payment_mode: updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash',
-        payment_method: updatedFields.paymentMethod || invObj?.paymentMethod || 'Cash',
-        discount_amount: discountAmount,
-        discount_percentage: Number(updatedFields.discountPercent ?? invObj?.discountPercent ?? 0),
-        tax_percentage: taxPercentage,
-        tax_amount: 0,
-        status: updatedFields.paymentStatus || invObj?.paymentStatus || 'Paid',
-        items: itemsPayload,
-      };
+    if (hasApiAccessToken() && !isApiOffline && dbId && !isNaN(dbId) && dbId > 0) {
+      setLoading(true);
+      try {
+        const payload: any = {
+          patient_id: realPatientId,
+          prescription_id: invObj?.prescriptionId ? Number(String(invObj.prescriptionId).replace(/\D/g, '')) : undefined,
+          payment_mode: paymentMethodVal,
+          payment_method: paymentMethodVal,
+          subtotal: subtotalVal,
+          discount_amount: discountAmountVal,
+          discount_percentage: discountPercentVal,
+          tax_percentage: taxPercentVal,
+          tax_amount: taxAmountVal,
+          gst_amount: taxAmountVal,
+          total_amount: computedTotalVal,
+          paid_amount: computedTotalVal,
+          status: statusApiVal,
+          payment_status: paymentStatusVal,
+          items: itemsPayload,
+        };
 
-      console.log('PUT /api/v1/pharmacy/invoices/' + dbId + ' payload:', payload);
-      await updateInvoiceApi(dbId, payload);
-      setInvoices((prev) =>
-        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields, items: itemsSource } : inv))
-      );
-    } catch (err: any) {
-      console.warn('API update invoice failed, falling back to local simulation:', err);
-      setInvoices((prev) =>
-        prev.map((inv) => (inv.id === id ? { ...inv, ...updatedFields, items: itemsSource } : inv))
-      );
-    } finally {
-      setLoading(false);
+        console.log('PUT /api/v1/pharmacy/invoices/' + dbId + ' payload:', payload);
+        const res: any = await updateInvoiceApi(dbId, payload);
+        if (res && (res.data || res.id || res.success)) {
+          const newInvoiceData = res.data ?? res;
+          const mappedBackend = mapBackendInvoice(newInvoiceData, medicines, patients);
+          const finalMerged: Invoice = { ...updatedInv, ...mappedBackend, id, dbId: mappedBackend.dbId || dbId };
+          setStorageOverride('pharmacy_updated_invoices', finalMerged);
+          setInvoices((prev) => prev.map((inv) => (inv.id === id ? finalMerged : inv)));
+        }
+      } catch (err: any) {
+        console.warn('API update invoice failed, falling back to local simulation:', err);
+      } finally {
+        setLoading(false);
+      }
     }
   };
 

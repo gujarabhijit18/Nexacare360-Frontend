@@ -13,7 +13,6 @@ export interface TranslationStrings {
   nav: {
     dashboard: string;
     appointments: string;
-    book: string;
     records: string;
     labReports: string;
     prescriptions: string;
@@ -53,7 +52,6 @@ export const translations: Record<PortalLanguage, TranslationStrings> = {
     nav: {
       dashboard: 'Dashboard',
       appointments: 'My Appointments',
-      book: 'Book Appointment',
       records: 'Medical Records',
       labReports: 'Lab Reports',
       prescriptions: 'Prescriptions',
@@ -91,7 +89,6 @@ export const translations: Record<PortalLanguage, TranslationStrings> = {
     nav: {
       dashboard: 'डैशबोर्ड',
       appointments: 'मेरे अपॉइंटमेंट',
-      book: 'अपॉइंटमेंट बुक करें',
       records: 'चिकित्सा रिकॉर्ड',
       labReports: 'लैब रिपोर्ट',
       prescriptions: 'नुस्खे',
@@ -129,7 +126,6 @@ export const translations: Record<PortalLanguage, TranslationStrings> = {
     nav: {
       dashboard: 'डॅशबोर्ड',
       appointments: 'माझे अपॉइंटमेंट',
-      book: 'अपॉइंटमेंट बुक करा',
       records: 'वैद्यकीय रेकॉर्ड',
       labReports: 'लॅब अहवाल',
       prescriptions: 'प्रिस्क्रिप्शन',

@@ -2,7 +2,6 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard,
   Calendar,
-  CalendarPlus,
   FileText,
   FlaskConical,
   Pill,
@@ -17,7 +16,6 @@ import { usePatientPortal } from '../context/PatientPortalContext';
 const navItems = [
   { to: '/patient/dashboard', icon: LayoutDashboard, key: 'dashboard' as const },
   { to: '/patient/appointments', icon: Calendar, key: 'appointments' as const },
-  { to: '/patient/book', icon: CalendarPlus, key: 'book' as const },
   { to: '/patient/records', icon: FileText, key: 'records' as const },
   { to: '/patient/lab-reports', icon: FlaskConical, key: 'labReports' as const },
   { to: '/patient/prescriptions', icon: Pill, key: 'prescriptions' as const },

@@ -16,16 +16,57 @@ export function appendVisitStatusToNotes(notes: string, status: VisitStatus): st
   return `${VISIT_PREFIX}${status}] ${cleaned}`.trim();
 }
 
+function getCancelledApptIdsFromStorage(): Set<string> {
+  const cancelledIds = new Set<string>();
+  try {
+    const raw = localStorage.getItem('reception_queue_tokens_v8') || localStorage.getItem('reception_queue_tokens_v2');
+    if (raw) {
+      const tokens = JSON.parse(raw);
+      if (Array.isArray(tokens)) {
+        tokens.forEach((t: any) => {
+          if (t.status === 'Cancelled' || String(t.status).toLowerCase() === 'cancelled') {
+            if (t.appointmentId) cancelledIds.add(String(t.appointmentId));
+            if (t.tokenId) cancelledIds.add(String(t.tokenId).replace(/^TK-?/i, ''));
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Error reading cancelled queue tokens:', err);
+  }
+  return cancelledIds;
+}
+
 function deriveVisitStatusFromAppointment(
   apiStatus: string,
   notes: string,
-  doctorId?: string
+  doctorId?: string,
+  isCancelledByAppt?: boolean,
+  apptId?: string
 ): VisitStatus {
+  const s = apiStatus.toLowerCase();
+  if (
+    isCancelledByAppt ||
+    s === 'cancelled' ||
+    s === 'canceled' ||
+    s === 'no_show' ||
+    s === 'no-show' ||
+    s === 'noshow'
+  ) {
+    return 'Cancelled';
+  }
+
+  if (apptId) {
+    const cleanId = String(apptId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+    const cancelledIds = getCancelledApptIdsFromStorage();
+    if (cancelledIds.has(String(apptId)) || cancelledIds.has(cleanId)) {
+      return 'Cancelled';
+    }
+  }
+
   const fromNotes = parseVisitStatusFromNotes(notes);
   if (fromNotes) return fromNotes;
 
-  const s = apiStatus.toLowerCase();
-  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
   if (s === 'completed') return 'Completed';
   if (s === 'in-progress' || s === 'in_progress') return 'In Consultation';
   if (doctorId) return 'Assigned';
@@ -34,8 +75,9 @@ function deriveVisitStatusFromAppointment(
 
 export function mapAppointmentToVisit(item: Record<string, unknown>): VisitAppointment {
   const appt = mapApiAppointmentToFrontend(item);
-  const apiStatus = String(item.appointment_status ?? item.status ?? 'Scheduled');
-  const visitStatus = deriveVisitStatusFromAppointment(apiStatus, appt.notes, appt.doctorId);
+  const apiStatus = String(item.appointment_status ?? item.status ?? appt.status ?? 'Scheduled');
+  const isCancelled = appt.status === 'Cancelled';
+  const visitStatus = deriveVisitStatusFromAppointment(apiStatus, appt.notes, appt.doctorId, isCancelled, appt.id);
 
   const appointmentNumber = String(
     item.appointment_number ??
@@ -89,16 +131,16 @@ export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
       const res = await getTodayAppointmentsApi();
       if (res?.success && res?.data) {
         const visits = unwrapAppointmentList(res.data);
-        if (visits.length > 0) return visits;
+        if (visits.length > 0) return visits.filter((v) => v.visitStatus !== 'Cancelled');
       }
       const listRes = await listAppointmentsApi({ page: 1, size: 1000 });
       if (listRes?.success && listRes?.data) {
         const visits = unwrapAppointmentList(listRes.data);
-        if (visits.length > 0) return visits;
+        if (visits.length > 0) return visits.filter((v) => v.visitStatus !== 'Cancelled');
       }
-      return getMockVisits();
+      return getMockVisits().filter((v) => v.visitStatus !== 'Cancelled');
     },
-    () => getMockVisits()
+    () => getMockVisits().filter((v) => v.visitStatus !== 'Cancelled')
   );
 }
 

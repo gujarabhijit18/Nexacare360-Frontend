@@ -64,6 +64,7 @@ import {
   deleteVendorApi,
   listWarehousesApi,
   createWarehouseApi,
+  listDepartmentsApi,
   getReorderAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
@@ -353,6 +354,7 @@ type ItemFormField =
   | 'itemPricePerUnit'
   | 'itemWarehouseId'
   | 'itemVendorId'
+  | 'itemDepartmentId'
   | 'itemDescription';
 
 type ItemFormErrors = Partial<Record<ItemFormField, string>>;
@@ -410,6 +412,11 @@ function getItemVendorError(value: number | ''): string | undefined {
   return undefined;
 }
 
+function getItemDepartmentError(value: number | ''): string | undefined {
+  if (value === '' || value === null || value === undefined) return 'Department is required.';
+  return undefined;
+}
+
 function getItemDescriptionError(value: string): string | undefined {
   if (!value.trim()) return 'Description is required.';
   return undefined;
@@ -426,13 +433,17 @@ function collectItemFormErrors(values: {
   itemPricePerUnit: number | '';
   itemWarehouseId: number | '';
   itemVendorId: number | '';
+  itemDepartmentId: number | '';
   itemDescription: string;
+  isEdit?: boolean;
 }): ItemFormErrors {
   const errors: ItemFormErrors = {};
   const nameErr = getItemNameError(values.itemName);
   if (nameErr) errors.itemName = nameErr;
-  const skuErr = getItemSkuError(values.itemSku);
-  if (skuErr) errors.itemSku = skuErr;
+  if (!values.isEdit) {
+    const skuErr = getItemSkuError(values.itemSku);
+    if (skuErr) errors.itemSku = skuErr;
+  }
   const barcodeErr = getItemBarcodeError(values.itemBarcode);
   if (barcodeErr) errors.itemBarcode = barcodeErr;
   const categoryErr = getItemCategoryError(values.itemCategory);
@@ -449,6 +460,8 @@ function collectItemFormErrors(values: {
   if (warehouseErr) errors.itemWarehouseId = warehouseErr;
   const vendorErr = getItemVendorError(values.itemVendorId);
   if (vendorErr) errors.itemVendorId = vendorErr;
+  const deptErr = getItemDepartmentError(values.itemDepartmentId);
+  if (deptErr) errors.itemDepartmentId = deptErr;
   const descErr = getItemDescriptionError(values.itemDescription);
   if (descErr) errors.itemDescription = descErr;
   return errors;
@@ -516,6 +529,7 @@ export const InventoryPage: React.FC = () => {
   const [lookupWarehouses, setLookupWarehouses] = useState<Warehouse[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [lookupVendors, setLookupVendors] = useState<Vendor[]>([]);
+  const [lookupDepartments, setLookupDepartments] = useState<any[]>([]);
   const [reorderAlerts, setReorderAlerts] = useState<any[]>([]);
   const [stockSummary, setStockSummary] = useState<StockSummary | null>(null);
   const [consumptionReport, setConsumptionReport] = useState<any[]>([]);
@@ -559,6 +573,7 @@ export const InventoryPage: React.FC = () => {
   const [itemExpiryDate, setItemExpiryDate] = useState('');
   const [itemWarehouseId, setItemWarehouseId] = useState<number | ''>('');
   const [itemVendorId, setItemVendorId] = useState<number | ''>('');
+  const [itemDepartmentId, setItemDepartmentId] = useState<number | ''>('');
   const [itemDescription, setItemDescription] = useState('');
   const [itemIsActive, setItemIsActive] = useState(true);
 
@@ -674,6 +689,13 @@ export const InventoryPage: React.FC = () => {
     const found = lookupWarehouses.find(w => String(w.id) === String(warehouseId));
     return found ? found.name : `Warehouse #${warehouseId}`;
   }, [lookupWarehouses]);
+
+  // Helper mapping helper to locate name of department
+  const getDepartmentName = useCallback((deptId?: number | string) => {
+    if (!deptId) return 'N/A';
+    const found = lookupDepartments.find(d => String(d.id ?? d.department_id) === String(deptId));
+    return found ? (found.department_name || found.name || `Dept #${deptId}`) : `Department #${deptId}`;
+  }, [lookupDepartments]);
 
   // Helper mapping helper to locate name of item
   const getItemNameFromLookup = useCallback((itemId?: number | string) => {
@@ -947,6 +969,17 @@ export const InventoryPage: React.FC = () => {
     } catch (err) {
       console.error("Failed to load items lookup:", err);
     }
+
+    // 4. Load Departments
+    try {
+      const deptsRes = await listDepartmentsApi({ page: 1, size: 100 });
+      if (deptsRes?.success && deptsRes.data) {
+        const dItems = Array.isArray(deptsRes.data.items) ? deptsRes.data.items : (Array.isArray(deptsRes.data) ? deptsRes.data : []);
+        setLookupDepartments(dItems);
+      }
+    } catch (err) {
+      console.error("Failed to load departments lookup:", err);
+    }
   }, [whTotal, vendTotal, hasVendorPermission]);
 
   // Initial sync & fetch analytics on load
@@ -997,6 +1030,14 @@ export const InventoryPage: React.FC = () => {
     }
   }, [lookupVendors, itemVendorId, itemModalMode, showItemModal]);
 
+  useEffect(() => {
+    if (lookupDepartments.length > 0 && !itemDepartmentId && itemModalMode === 'add' && showItemModal) {
+      const firstDept = lookupDepartments[0];
+      const firstId = firstDept?.id ?? firstDept?.department_id;
+      if (firstId !== undefined) setItemDepartmentId(Number(firstId));
+    }
+  }, [lookupDepartments, itemDepartmentId, itemModalMode, showItemModal]);
+
   // Auto-select first item/warehouse once loaded when opening Transaction Modal
   useEffect(() => {
     if (lookupItems.length > 0 && !txItemId && showTxModal) {
@@ -1044,6 +1085,7 @@ export const InventoryPage: React.FC = () => {
   const handleItemSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const isEdit = itemModalMode === 'edit';
     const fieldErrors = collectItemFormErrors({
       itemName,
       itemSku,
@@ -1055,7 +1097,9 @@ export const InventoryPage: React.FC = () => {
       itemPricePerUnit,
       itemWarehouseId,
       itemVendorId,
+      itemDepartmentId,
       itemDescription,
+      isEdit,
     });
     if (Object.keys(fieldErrors).length > 0) {
       setItemFormErrors(fieldErrors);
@@ -1063,33 +1107,51 @@ export const InventoryPage: React.FC = () => {
       return;
     }
 
-    const payload = {
-      name: itemName.trim(),
-      sku: itemSku.trim(),
-      barcode: itemBarcode.trim(),
-      category: itemCategory,
-      quantity: Number(itemQuantity),
-      unit: itemUnit.trim(),
-      unit_cost: Number(itemPricePerUnit),
-      reorder_level: Number(itemMinRequired),
-      expiry_date: itemExpiryDate || undefined,
-      warehouse_id: Number(itemWarehouseId),
-      vendor_id: Number(itemVendorId),
-      description: itemDescription.trim(),
-      is_active: itemIsActive
-    };
-
     setLoading(true);
     try {
       if (itemModalMode === 'add') {
-        const res = await createInventoryItemApi(payload);
+        // Create Payload matches exact POST /inventory/items schema
+        const createPayload = {
+          name: itemName.trim(),
+          sku: itemSku.trim(),
+          barcode: itemBarcode.trim(),
+          category: itemCategory,
+          quantity: Number(itemQuantity),
+          unit: itemUnit.trim(),
+          unit_cost: Number(itemPricePerUnit),
+          reorder_level: Number(itemMinRequired),
+          expiry_date: itemExpiryDate || undefined,
+          warehouse_id: Number(itemWarehouseId),
+          vendor_id: Number(itemVendorId),
+          department_id: Number(itemDepartmentId),
+          description: itemDescription.trim(),
+        };
+
+        const res = await createInventoryItemApi(createPayload);
         if (res?.success) {
           triggerToast("Inventory item registered successfully.", "success");
         } else {
           throw new Error("Server rejected creation");
         }
       } else if (selectedItem) {
-        const res = await updateInventoryItemApi(selectedItem.id, payload);
+        // Update Payload matches exact PUT /inventory/items/{id} schema
+        const updatePayload = {
+          name: itemName.trim(),
+          barcode: itemBarcode.trim(),
+          category: itemCategory,
+          quantity: Number(itemQuantity),
+          unit: itemUnit.trim(),
+          unit_cost: Number(itemPricePerUnit),
+          reorder_level: Number(itemMinRequired),
+          expiry_date: itemExpiryDate || undefined,
+          warehouse_id: Number(itemWarehouseId),
+          vendor_id: Number(itemVendorId),
+          department_id: Number(itemDepartmentId),
+          description: itemDescription.trim(),
+          is_active: itemIsActive,
+        };
+
+        const res = await updateInventoryItemApi(selectedItem.id, updatePayload);
         if (res?.success) {
           triggerToast("Inventory item updated successfully.", "success");
         } else {
@@ -1144,6 +1206,7 @@ export const InventoryPage: React.FC = () => {
         setItemExpiryDate(d.expiry_date || '');
         setItemWarehouseId(d.warehouse_id ?? '');
         setItemVendorId(d.vendor_id ?? '');
+        setItemDepartmentId(d.department_id ?? 1);
         setItemDescription(d.description || '');
         setItemIsActive(d.is_active ?? true);
         setItemFormErrors({});
@@ -1170,8 +1233,10 @@ export const InventoryPage: React.FC = () => {
     setItemPricePerUnit('');
     setItemMinRequired('');
     setItemExpiryDate('');
-    setItemWarehouseId('');
-    setItemVendorId('');
+    setItemWarehouseId(lookupWarehouses[0]?.id ? Number(lookupWarehouses[0].id) : '');
+    setItemVendorId(lookupVendors[0]?.id ? Number(lookupVendors[0].id) : '');
+    const defaultDept = lookupDepartments[0]?.id ?? lookupDepartments[0]?.department_id;
+    setItemDepartmentId(defaultDept ? Number(defaultDept) : 1);
     setItemDescription('');
     setItemIsActive(true);
     setItemFormErrors({});
@@ -2885,20 +2950,25 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
-                    SKU Code <span className="text-red-500">*</span>
+                    SKU Code {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal">(Read-only)</span>}
                   </label>
                   <input
                     type="text"
                     placeholder="e.g. MED-PARA-500"
                     value={itemSku}
+                    disabled={itemModalMode === 'edit'}
                     onChange={(e) => {
                       setItemSku(e.target.value);
                       if (itemFormErrors.itemSku && !getItemSkuError(e.target.value)) {
                         setItemFieldError('itemSku');
                       }
                     }}
-                    onBlur={() => setItemFieldError('itemSku', getItemSkuError(itemSku))}
-                    className={`${itemFieldClass('itemSku')} font-mono`}
+                    onBlur={() => {
+                      if (itemModalMode === 'add') {
+                        setItemFieldError('itemSku', getItemSkuError(itemSku));
+                      }
+                    }}
+                    className={`${itemFieldClass('itemSku')} font-mono ${itemModalMode === 'edit' ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''}`}
                   />
                   {itemFormErrors.itemSku && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemSku}</p>
@@ -3106,6 +3176,34 @@ export const InventoryPage: React.FC = () => {
                   </select>
                   {itemFormErrors.itemVendorId && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemVendorId}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Department <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={itemDepartmentId}
+                    onChange={(e) => {
+                      const val = e.target.value ? Number(e.target.value) : '';
+                      setItemDepartmentId(val);
+                      if (itemFormErrors.itemDepartmentId && !getItemDepartmentError(val)) {
+                        setItemFieldError('itemDepartmentId');
+                      }
+                    }}
+                    onBlur={() => setItemFieldError('itemDepartmentId', getItemDepartmentError(itemDepartmentId))}
+                    className={itemFieldClass('itemDepartmentId')}
+                  >
+                    <option value="">Select Department</option>
+                    {lookupDepartments.map(d => {
+                      const id = d.id ?? d.department_id;
+                      const name = d.department_name || d.name || `Department #${id}`;
+                      return <option key={id} value={id}>{name}</option>;
+                    })}
+                  </select>
+                  {itemFormErrors.itemDepartmentId && (
+                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemDepartmentId}</p>
                   )}
                 </div>
 
