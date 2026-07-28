@@ -995,6 +995,29 @@ export declare const deleteMedicineApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export declare const listPharmacyMedicinesApi: (params?: {
+  page?: number;
+  size?: number;
+  category?: string;
+}) => Promise<ApiResponse<PaginatedPharmacyMedicines>>;
+
+export declare const getPharmacyMedicineByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const createPharmacyMedicineApi: (
+  payload: CreatePharmacyMedicinePayload
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const updatePharmacyMedicineApi: (
+  id: number | string,
+  payload: Partial<CreatePharmacyMedicinePayload> & { is_active?: boolean }
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const deletePharmacyMedicineApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export declare const createSupplierApi: (
   payload: CreatePharmacySupplierPayload
 ) => Promise<ApiResponse<PharmacySupplier>>;

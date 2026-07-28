@@ -3,7 +3,7 @@ import { Pagination } from '@/components/ui/Pagination';
 
 interface Column<T> {
   key: string;
-  header: string;
+  header: React.ReactNode | string;
   render: (row: T, index?: number, rowIndex?: number) => React.ReactNode;
   className?: string;
 }

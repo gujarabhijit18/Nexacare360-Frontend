@@ -89,6 +89,7 @@ export interface Supplier {
 
 export interface PurchaseOrder {
   id: string;
+  dbId?: number;
   supplier: string;
   medicineCount: number;
   totalAmount: number;

@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { getApiErrorMessage, getMedicineByIdApi } from '@/api/api';
+import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
@@ -31,13 +31,13 @@ function mapMedicine(item: any): Medicine {
     unit: item.unit ?? 'Strip',
     batchNumber: item.batchNumber ?? item.batch_number ?? '-',
     expiryDate: item.expiryDate ?? item.expiry_date ?? '-',
-    price: toNumber(item.price ?? item.unit_price),
-    quantity: toNumber(item.quantity ?? item.stock_quantity),
-    reorderLevel: toNumber(item.reorder_level ?? item.reorderLevel ?? 20),
-    supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? '-',
+    price: toNumber(item.unit_price ?? item.price),
+    quantity: toNumber(item.stock_quantity ?? item.quantity),
+    reorderLevel: toNumber(item.reorder_level ?? item.reorderLevel, 20),
+    supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? 'Cipla',
     status: normalizeStatus(item.status),
     description: item.description ?? '',
-    imageUrl: item.imageUrl ?? item.image_url,
+    isActive: item.is_active !== false,
   };
 }
 
@@ -71,12 +71,21 @@ function parseMedicineIntId(id?: string | number, dbId?: number): number | undef
   const idStr = String(id).trim();
   if (!idStr) return undefined;
 
-  const digits = idStr.replace(/\D/g, '');
-  if (!digits) return undefined;
+  let digitsStr = '';
+  if (/^\d+$/.test(idStr)) {
+    digitsStr = idStr;
+  } else {
+    const cleaned = idStr.replace(/^MED-?/i, '');
+    if (/^\d+$/.test(cleaned)) {
+      digitsStr = cleaned;
+    }
+  }
 
-  const num = Number(digits);
-  if (!isNaN(num) && num > 0 && num < 100000000) {
-    return num;
+  if (digitsStr) {
+    const num = Number(digitsStr);
+    if (!isNaN(num) && num > 0 && num < 100000000) {
+      return num;
+    }
   }
   return undefined;
 }
@@ -97,19 +106,19 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
   const handleViewDetails = async (row: Medicine) => {
     setViewing(row);
-    // FastAPI requires medicine_id to be a valid integer in the path
-    const intId = parseMedicineIntId(row.id, row.dbId);
+    const targetId = parseMedicineIntId(row.id, row.dbId) || row.id;
 
-    if (intId && !isNaN(intId) && intId > 0) {
+    if (targetId && hasApiAccessToken()) {
       try {
-        const res = await getMedicineByIdApi(intId);
+        console.log(`Fetching GET /api/v1/pharmacy/medicines/${targetId}`);
+        const res = await (getPharmacyMedicineByIdApi ? getPharmacyMedicineByIdApi(targetId) : getMedicineByIdApi(targetId));
         const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
-        if (resData) {
+        if (resData && (resData.name || resData.id !== undefined)) {
           const detailed = mapMedicine(resData);
           setViewing((prev) => (prev ? { ...prev, ...detailed } : prev));
         }
       } catch (err) {
-        console.warn("API GET medicine details failed for ID " + intId + ":", err);
+        console.warn("API GET medicine details failed for ID " + targetId + ":", err);
       }
     }
   };

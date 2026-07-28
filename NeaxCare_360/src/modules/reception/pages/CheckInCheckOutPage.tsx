@@ -455,8 +455,30 @@ export function CheckInCheckOutPage() {
               },
               { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap font-medium text-slate-900', render: (row) => row.patientName },
               { key: 'doctor', header: 'Doctor Name', className: 'whitespace-nowrap text-slate-700', render: (row) => row.doctorName },
-              { key: 'date', header: 'Appointment Date', className: 'whitespace-nowrap text-slate-700 font-medium', render: (row) => row.appointmentDate || '—' },
-              { key: 'time', header: 'Appointment Time', className: 'whitespace-nowrap text-slate-600', render: (row) => row.appointmentTime },
+              {
+                key: 'dateTime',
+                header: (
+                  <div className="flex flex-col items-start leading-tight">
+                    <span>APPOINTMENT</span>
+                    <span className="text-[10px] tracking-wider text-slate-500 font-bold">DATE & TIME</span>
+                  </div>
+                ),
+                className: 'whitespace-nowrap',
+                render: (row) => (
+                  <div className="flex flex-col items-start gap-1 py-0.5">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-extrabold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-600 shadow-2xs">
+                      {row.appointmentDate || '—'}
+                    </span>
+                    {row.appointmentTime ? (
+                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-extrabold text-indigo-950 dark:text-indigo-100 bg-indigo-100 dark:bg-indigo-950/80 border border-indigo-300 dark:border-indigo-600 shadow-2xs">
+                        {row.appointmentTime}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-400">—</span>
+                    )}
+                  </div>
+                ),
+              },
               { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {
                 key: 'actions',

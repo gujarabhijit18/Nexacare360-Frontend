@@ -21,6 +21,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     getPurchaseOrder,
     updatePurchaseOrder,
     deletePurchaseOrder,
+    loadAllData,
     error
   } = usePharmacy();
 
@@ -30,6 +31,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [customPrice, setCustomPrice] = useState<number | ''>('');
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [orderStatus, setOrderStatus] = useState<string>('Pending');
+  const [orderNotes, setOrderNotes] = useState<string>('');
   const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
@@ -47,12 +49,16 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     setOrderItems([]);
   }, [supplierIndex]);
 
-  // Default custom price to medicine's standard price
+  // Default custom price and expiry date to medicine's configured values
   useEffect(() => {
     if (selectedMed) {
       setCustomPrice(selectedMed.price);
+      if (selectedMed.expiryDate) {
+        setExpiryDate(selectedMed.expiryDate);
+      }
     } else {
       setCustomPrice('');
+      setExpiryDate('');
     }
   }, [selectedMedicineId, supplierIndex, selectedMed]);
 
@@ -93,6 +99,18 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [editStatus, setEditStatus] = useState<string>('ordered');
   const [editOrderItems, setEditOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (editMedicineId) {
+      const med = medicines.find((m) => m.id === editMedicineId);
+      if (med) {
+        setEditPrice(med.price);
+        if (med.expiryDate) {
+          setEditExpiryDate(med.expiryDate);
+        }
+      }
+    }
+  }, [editMedicineId, medicines]);
 
   const handleAddItem = () => {
     if (!selectedMed) {
@@ -173,13 +191,16 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           price: item.price,
           expiryDate: item.expiryDate
         })),
-        orderStatus
+        orderStatus,
+        orderNotes
       );
       setOrderItems([]);
       setCustomPrice('');
       setSelectedMedicineId('');
       setExpiryDate('');
       setOrderStatus('Pending');
+      setOrderNotes('');
+      await loadAllData();
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -479,12 +500,23 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 <select
                   value={orderStatus}
                   onChange={(e) => setOrderStatus(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
                   <option value="Pending">Pending</option>
                   <option value="In Transit">In Transit</option>
                   <option value="Delivered">Delivered</option>
                 </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block sm:col-span-2 md:col-span-3 xl:col-span-6">
+                Purchase Notes / Remarks
+                <input
+                  type="text"
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  placeholder="e.g. Monthly medicine stock refill for pharmacy"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 placeholder:text-slate-600"
+                />
               </label>
             </div>
 
