@@ -158,7 +158,7 @@ function unwrapItems(response: any): any[] {
   return [];
 }
 
-const apiCallWithTimeout = async <T,>(promise: Promise<T>, timeoutMs: number = 1500): Promise<T> => {
+const apiCallWithTimeout = async <T,>(promise: Promise<T>, timeoutMs: number = 15000): Promise<T> => {
   let timeoutId: any;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
@@ -226,23 +226,13 @@ function generate9DigitBatch(): string {
 }
 
 function mapFrontendMedicineToPayload(med: Partial<Medicine>, isUpdate = false): any {
-  const digitsOnly = med.barcode ? String(med.barcode).replace(/\D/g, '').trim() : '';
-  let barcodeVal = digitsOnly;
-  if (barcodeVal.length > 13) {
-    barcodeVal = barcodeVal.slice(0, 13);
-  } else if (barcodeVal.length > 0 && barcodeVal.length < 13) {
-    barcodeVal = barcodeVal.padEnd(13, '0');
-  } else if (barcodeVal.length === 0) {
+  let barcodeVal = med.barcode ? String(med.barcode).trim() : '';
+  if (!barcodeVal || barcodeVal === '-') {
     barcodeVal = generate13DigitBarcode();
   }
 
-  const batchDigits = med.batchNumber ? String(med.batchNumber).replace(/\D/g, '').trim() : '';
-  let batchNum = batchDigits;
-  if (batchNum.length > 9) {
-    batchNum = batchNum.slice(0, 9);
-  } else if (batchNum.length > 0 && batchNum.length < 9) {
-    batchNum = batchNum.padEnd(9, '0');
-  } else if (batchNum.length === 0) {
+  let batchNum = med.batchNumber ? String(med.batchNumber).trim() : '';
+  if (!batchNum || batchNum === '-') {
     batchNum = generate9DigitBatch();
   }
 
@@ -263,19 +253,27 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine>, isUpdate = false):
   const priceVal = Math.max(0, Number(med.price ?? 0));
   const quantityVal = Math.max(0, Math.floor(Number(med.quantity ?? 0)));
   const reorderVal = Math.max(0, Math.floor(Number(med.reorderLevel ?? 10)));
+  const manufacturerVal = med.supplier && med.supplier !== '-' ? String(med.supplier).trim() : 'Cipla';
 
   const payload: any = {
     name: nameVal,
     generic_name: genericVal,
+    genericName: genericVal,
     barcode: barcodeVal,
     batch_number: batchNum,
+    batchNumber: batchNum,
     category: med.category ? String(med.category).trim() : 'General',
     unit: med.unit ? String(med.unit).trim() : 'Strip',
     unit_price: priceVal,
+    price: priceVal,
     stock_quantity: quantityVal,
+    quantity: quantityVal,
     reorder_level: reorderVal,
+    reorderLevel: reorderVal,
     expiry_date: expiryDateVal,
-    manufacturer: med.supplier ? String(med.supplier).trim() : 'Cipla',
+    expiryDate: expiryDateVal,
+    manufacturer: manufacturerVal,
+    supplier: manufacturerVal,
     description: med.description ? String(med.description).trim() : 'Pharmacy medicine stock item',
   };
 
@@ -808,7 +806,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (filterParams?.category && filterParams.category !== 'All') {
           apiParams.category = filterParams.category;
         }
-        const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi(apiParams), 1500);
+        const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi(apiParams), 15000);
         mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
         if (mappedMeds.length === 0) {
           mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
@@ -825,7 +823,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const fetchSuppliers = async () => {
       try {
-        const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 1500);
+        const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
         mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
         if (mappedSuppliers.length === 0) {
           mappedSuppliers = initialSuppliers;
@@ -844,13 +842,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.log('PharmacyContext: fetchPurchases starting... mappedSuppliers count:', mappedSuppliers.length);
       try {
         if (mappedSuppliers.length === 0) {
-          const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 1500);
+          const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
           mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
           if (mappedSuppliers.length === 0) {
             mappedSuppliers = initialSuppliers;
           }
         }
-        const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 100 }), 1500);
+        const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 100 }), 15000);
         console.log('PharmacyContext: listPurchasesApi response:', purchasesRes);
         let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
         console.log('PharmacyContext: mappedPurchases count:', mappedPurchases.length);
@@ -929,13 +927,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const fetchPrescriptions = async (patsList: any[], docsList: any[] = []) => {
       try {
         if (mappedMeds.length === 0) {
-          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 1500);
+          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 15000);
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
           if (mappedMeds.length === 0) {
             mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
           }
         }
-        const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 100 }), 1500);
+        const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 100 }), 15000);
         let mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
         if (mappedPrescriptions.length === 0) {
           mappedPrescriptions = initialPrescriptions;
@@ -951,13 +949,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const fetchInvoices = async (patsList: any[]) => {
       try {
         if (mappedMeds.length === 0) {
-          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 1500);
+          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 15000);
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
           if (mappedMeds.length === 0) {
             mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
           }
         }
-        const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 100 }), 1500);
+        const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 100 }), 15000);
         let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
         if (mappedInvoices.length === 0) {
           mappedInvoices = initialInvoices;
@@ -1120,19 +1118,30 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const updateMedicine = async (updatedMed: Medicine) => {
-    let backendId: number | undefined = updatedMed.dbId;
-    if (!backendId) {
-      const rawNum = Number(String(updatedMed.id).replace(/\D/g, ''));
-      if (!isNaN(rawNum) && rawNum > 0 && rawNum < 100000000) {
-        backendId = rawNum >= 1000 ? rawNum - 1000 : rawNum;
-      }
-    }
+function parseBackendMedicineIntId(id?: string | number, dbId?: number): number | undefined {
+  if (typeof dbId === 'number' && !isNaN(dbId) && dbId > 0 && dbId < 100000000) {
+    return dbId;
+  }
+  if (id === undefined || id === null) return undefined;
+  const idStr = String(id).trim();
+  if (!idStr) return undefined;
 
-    const isClientTempId = !backendId || String(updatedMed.id).startsWith('MED-') || String(updatedMed.id).startsWith('M-');
+  const digits = idStr.replace(/\D/g, '');
+  if (!digits) return undefined;
+
+  const num = Number(digits);
+  if (!isNaN(num) && num > 0 && num < 100000000) {
+    return num;
+  }
+  return undefined;
+}
+
+  const updateMedicine = async (updatedMed: Medicine) => {
+    const intId = parseBackendMedicineIntId(updatedMed.id, updatedMed.dbId);
+
     const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
 
-    if (!hasApiAccessToken() || isApiOffline || isClientTempId) {
+    if (!hasApiAccessToken() || isApiOffline) {
       setMedicines((prev) =>
         prev.map((m) => {
           if (m.id === updatedMed.id) {
@@ -1154,44 +1163,61 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return m;
         })
       );
-
-      if (hasApiAccessToken() && !isApiOffline && isClientTempId) {
-        try {
-          const payload = mapFrontendMedicineToPayload(updatedMed);
-          const res = await createPharmacyMedicineApi(payload);
-          if (res?.data || (res as any)?.id) {
-            const mapped = mapBackendMedicine((res.data ?? res) as any);
-            setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...mapped, id: updatedMed.id, dbId: Number(mapped.id) } : m)));
-          }
-        } catch (e) {
-          console.warn('Background sync for local medicine failed:', e);
-        }
-      }
       return;
     }
 
     setLoading(true);
     try {
+      if (!intId || isNaN(intId) || intId <= 0) {
+        console.log(`Medicine ${updatedMed.id} has no numeric backend ID. Registering via POST /api/v1/pharmacy/medicines`);
+        const payload = mapFrontendMedicineToPayload(updatedMed);
+        const res = await createPharmacyMedicineApi(payload);
+        if (res) {
+          const resAny: any = res;
+          const newMedData = (resAny.data?.data ?? resAny.data ?? resAny) as any;
+          if (newMedData && (newMedData.id !== undefined)) {
+            const mappedNewMed = mapBackendMedicine(newMedData);
+            setMedicines((prev) =>
+              prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, ...mappedNewMed, status } : m))
+            );
+            return;
+          }
+        }
+        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
+        return;
+      }
+
       const payload = mapFrontendMedicineToPayload(updatedMed, true);
-      console.log(`PUT /api/v1/pharmacy/medicines/${backendId} payload:`, payload);
-      const res = await updatePharmacyMedicineApi(backendId!, payload);
+      console.log(`PUT /api/v1/pharmacy/medicines/${intId} payload:`, payload);
+      const res = await updatePharmacyMedicineApi(intId, payload);
       if (res) {
-        const newMedData = (res.data ?? res) as any;
-        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id)) {
+        const resAny: any = res;
+        const newMedData = (resAny.data?.data ?? resAny.data ?? resAny) as any;
+        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
           const mappedNewMed = mapBackendMedicine(newMedData);
           if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
             mappedNewMed.id = updatedMed.id;
           }
-          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? mappedNewMed : m)));
+          setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
+          if (updatedMed.id && updatedMed.id !== mappedNewMed.id) {
+            setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: updatedMed.id });
+          }
+          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id || m.id === mappedNewMed.id ? { ...m, ...mappedNewMed } : m)));
         } else {
-          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, ...payload, status } : m)));
+          const updatedObj = { ...updatedMed, status };
+          setStorageOverride('pharmacy_updated_medicines', updatedObj);
+          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
         }
       } else {
-        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
+        const updatedObj = { ...updatedMed, status };
+        setStorageOverride('pharmacy_updated_medicines', updatedObj);
+        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
       }
     } catch (err: any) {
-      console.warn('API update failed, falling back to local state:', err);
-      setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
+      console.warn('API update medicine failed, applying local fallback:', err);
+      const updatedObj = { ...updatedMed, status };
+      setStorageOverride('pharmacy_updated_medicines', updatedObj);
+      setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
     } finally {
       setLoading(false);
     }
@@ -1203,14 +1229,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     removeAddedItem('pharmacy_added_medicines', id);
     setMedicines((prev) => prev.filter((m) => m.id !== id));
 
-    const isTempId = String(id).startsWith('MED-') || isNaN(Number(id));
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
+    const numId = parseBackendMedicineIntId(id);
+    if (!hasApiAccessToken() || isApiOffline || !numId) {
       return;
     }
 
     setLoading(true);
     try {
-      await deletePharmacyMedicineApi(id);
+      await deletePharmacyMedicineApi(numId);
     } catch (err: any) {
       console.warn('API delete failed, falling back to local state:', err);
     } finally {
@@ -1554,20 +1580,18 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Update state
     setInvoices((prev) => prev.map((inv) => (inv.id === id ? updatedInv : inv)));
 
-    // Determine backend dbId
-    let dbId: number | undefined = invObj?.dbId;
-    if (!dbId || isNaN(dbId) || dbId <= 0) {
-      if (id.includes('INV-')) {
-        const derived = Number(id.replace(/\D/g, '')) - 5600;
-        if (derived > 0) dbId = derived;
-      }
-      if (!dbId || isNaN(dbId) || dbId <= 0) {
-        const numeric = Number(id.replace(/\D/g, ''));
-        if (numeric > 0 && numeric < 100000) dbId = numeric;
+    // Determine backend target ID
+    let targetApiId: number | string | undefined = invObj?.dbId;
+    if (!targetApiId) {
+      const numeric = Number(id.replace(/\D/g, ''));
+      if (!isNaN(numeric) && numeric > 0 && numeric < 10000000) {
+        targetApiId = numeric;
+      } else {
+        targetApiId = id;
       }
     }
 
-    if (hasApiAccessToken() && !isApiOffline && dbId && !isNaN(dbId) && dbId > 0) {
+    if (hasApiAccessToken() && !isApiOffline && targetApiId) {
       setLoading(true);
       try {
         const payload: any = {
@@ -1588,17 +1612,18 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           items: itemsPayload,
         };
 
-        console.log('PUT /api/v1/pharmacy/invoices/' + dbId + ' payload:', payload);
-        const res: any = await updateInvoiceApi(dbId, payload);
+        console.log('PUT /api/v1/pharmacy/invoices/' + targetApiId + ' payload:', payload);
+        const res: any = await updateInvoiceApi(targetApiId as any, payload);
         if (res && (res.data || res.id || res.success)) {
           const newInvoiceData = res.data ?? res;
           const mappedBackend = mapBackendInvoice(newInvoiceData, medicines, patients);
-          const finalMerged: Invoice = { ...updatedInv, ...mappedBackend, id, dbId: mappedBackend.dbId || dbId };
+          const finalMerged: Invoice = { ...updatedInv, ...mappedBackend, id, dbId: mappedBackend.dbId || (typeof targetApiId === 'number' ? targetApiId : undefined) };
           setStorageOverride('pharmacy_updated_invoices', finalMerged);
           setInvoices((prev) => prev.map((inv) => (inv.id === id ? finalMerged : inv)));
         }
       } catch (err: any) {
-        console.warn('API update invoice failed, falling back to local simulation:', err);
+        console.error('API update invoice failed:', err);
+        throw err;
       } finally {
         setLoading(false);
       }

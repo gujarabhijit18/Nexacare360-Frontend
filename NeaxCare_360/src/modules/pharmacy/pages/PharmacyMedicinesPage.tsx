@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { getApiErrorMessage } from '@/api/api';
+import { getApiErrorMessage, getMedicineByIdApi } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
@@ -63,6 +63,24 @@ interface PharmacyMedicinesPageProps {
   hideHeader?: boolean;
 }
 
+function parseMedicineIntId(id?: string | number, dbId?: number): number | undefined {
+  if (typeof dbId === 'number' && !isNaN(dbId) && dbId > 0 && dbId < 100000000) {
+    return dbId;
+  }
+  if (id === undefined || id === null) return undefined;
+  const idStr = String(id).trim();
+  if (!idStr) return undefined;
+
+  const digits = idStr.replace(/\D/g, '');
+  if (!digits) return undefined;
+
+  const num = Number(digits);
+  if (!isNaN(num) && num > 0 && num < 100000000) {
+    return num;
+  }
+  return undefined;
+}
+
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
@@ -76,6 +94,25 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleViewDetails = async (row: Medicine) => {
+    setViewing(row);
+    // FastAPI requires medicine_id to be a valid integer in the path
+    const intId = parseMedicineIntId(row.id, row.dbId);
+
+    if (intId && !isNaN(intId) && intId > 0) {
+      try {
+        const res = await getMedicineByIdApi(intId);
+        const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+        if (resData) {
+          const detailed = mapMedicine(resData);
+          setViewing((prev) => (prev ? { ...prev, ...detailed } : prev));
+        }
+      } catch (err) {
+        console.warn("API GET medicine details failed for ID " + intId + ":", err);
+      }
+    }
+  };
 
   useEffect(() => {
     if (pageError) {
@@ -269,7 +306,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             render: (row) => (
               <div className="flex items-center gap-2">
                 <ViewActionButton
-                  onClick={() => setViewing(row)}
+                  onClick={() => handleViewDetails(row)}
                   title="View Details"
                   size={13}
                 />
