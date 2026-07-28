@@ -2415,10 +2415,7 @@ export const InventoryPage: React.FC = () => {
                             {getListSerialNumber(idx, vendPage, 10)}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
-                            <div>
-                              {vendor.name}
-                              <span className="text-[9px] text-slate-400 block font-mono">ID: {vendor.id}</span>
-                            </div>
+                            {vendor.name}
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="space-y-1">
@@ -2608,7 +2605,7 @@ export const InventoryPage: React.FC = () => {
                           <th className="py-3 px-4">TX Type</th>
                           <th className="py-3 px-4">Quantity</th>
                           <th className="py-3 px-4">Unit Cost</th>
-                          <th className="py-3 px-4">Reference</th>
+                          <th className="py-3 px-4">Reference Type</th>
                           <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
                       </thead>
