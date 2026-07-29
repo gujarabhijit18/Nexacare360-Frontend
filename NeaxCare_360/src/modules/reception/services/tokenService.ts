@@ -175,7 +175,7 @@ function mapQueueStatus(rawStatus?: string): TokenStatus {
   return 'Waiting';
 }
 
-export async function fetchTokens(doctorId?: string, departmentId?: string): Promise<QueueToken[]> {
+export async function fetchTokens(doctorId?: string, departmentId?: string, statusFilter?: string): Promise<QueueToken[]> {
   let storedTokens: QueueToken[] = [];
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -211,7 +211,10 @@ export async function fetchTokens(doctorId?: string, departmentId?: string): Pro
       }
       params.department_id = resolvedDeptId;
     }
-    const isFiltered = Boolean(params.doctor_id || params.department_id);
+    if (statusFilter && statusFilter !== 'All') {
+      params.status = statusFilter;
+    }
+    const isFiltered = Boolean(params.doctor_id || params.department_id || params.status);
 
     let apptRes: any;
     try {
@@ -267,6 +270,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string): Pro
         const departmentName = resolveDoctorDesignation(doctorName, docData?.specialization || appt.specialty, index);
         const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || docData?.departmentId || '');
         const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
+        const appointmentDate = appt.date || (item as any).appointment_date || (item as any).date || '';
 
         const apiQueueToken = (item as any).queue_token || (item as any).token_number;
         const apiQueueStatus = (item as any).queue_status;
@@ -282,6 +286,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string): Pro
           existing.doctorName = doctorName;
           existing.departmentName = departmentName;
           existing.appointmentTime = existing.appointmentTime || appointmentTime;
+          existing.appointmentDate = existing.appointmentDate || appointmentDate;
           if (apiQueueToken) {
             existing.tokenNumber = String(apiQueueToken).startsWith('T-') ? String(apiQueueToken) : `T-${apiQueueToken}`;
           }
@@ -326,6 +331,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string): Pro
             doctorName,
             departmentId: deptId || undefined,
             departmentName,
+            appointmentDate,
             appointmentTime,
             status: initialStatus,
             createdAt: new Date().toISOString(),
@@ -363,6 +369,10 @@ export async function fetchTokens(doctorId?: string, departmentId?: string): Pro
       if (t.departmentName && t.departmentName.toLowerCase().includes(String(departmentId).toLowerCase())) return true;
       return false;
     });
+  }
+
+  if (statusFilter && statusFilter !== 'All') {
+    resultTokens = resultTokens.filter((t) => t.status.toLowerCase() === statusFilter.toLowerCase());
   }
 
   const finalStored = ensureUniqueTokenNumbers(resultTokens);

@@ -40,6 +40,61 @@ const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Completed: 'Check-Out',
 };
 
+function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: string; formattedTime: string } {
+  let formattedDate = '—';
+  let formattedTime = '';
+
+  if (dateStr && dateStr.trim()) {
+    const cleanStr = dateStr.trim();
+    const ymdMatch = cleanStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymdMatch) {
+      const year = parseInt(ymdMatch[1], 10);
+      const month = parseInt(ymdMatch[2], 10) - 1;
+      const day = parseInt(ymdMatch[3], 10);
+      const date = new Date(year, month, day);
+      if (!isNaN(date.getTime())) {
+        formattedDate = new Intl.DateTimeFormat('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }).format(date);
+      }
+    } else {
+      try {
+        const d = new Date(cleanStr);
+        if (!isNaN(d.getTime())) {
+          formattedDate = new Intl.DateTimeFormat('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }).format(d);
+        }
+      } catch {
+        formattedDate = cleanStr;
+      }
+    }
+  }
+
+  if (timeStr && timeStr.trim()) {
+    formattedTime = timeStr.trim().toLowerCase();
+  } else if (dateStr && dateStr.includes('T')) {
+    try {
+      const d = new Date(dateStr);
+      if (!isNaN(d.getTime())) {
+        formattedTime = new Intl.DateTimeFormat('en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+        }).format(d).toLowerCase();
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  return { formattedDate, formattedTime };
+}
+
 function isFutureDate(dateStr?: string): boolean {
   if (!dateStr || !dateStr.trim()) return false;
   
@@ -464,20 +519,15 @@ export function CheckInCheckOutPage() {
                   </div>
                 ),
                 className: 'whitespace-nowrap',
-                render: (row) => (
-                  <div className="flex flex-col items-start gap-1 py-0.5">
-                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-extrabold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800/90 border border-slate-300 dark:border-slate-600 shadow-2xs">
-                      {row.appointmentDate || '—'}
-                    </span>
-                    {row.appointmentTime ? (
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-extrabold text-indigo-950 dark:text-indigo-100 bg-indigo-100 dark:bg-indigo-950/80 border border-indigo-300 dark:border-indigo-600 shadow-2xs">
-                        {row.appointmentTime}
-                      </span>
-                    ) : (
-                      <span className="text-xs font-semibold text-slate-400">—</span>
-                    )}
-                  </div>
-                ),
+                render: (row) => {
+                  const { formattedDate, formattedTime } = getDateTimeParts(row.appointmentDate, row.appointmentTime);
+                  return (
+                    <div className="flex flex-col items-start leading-snug text-slate-500 font-medium text-xs">
+                      <span>{formattedDate}</span>
+                      {formattedTime && <span className="text-[11px] text-slate-400">{formattedTime}</span>}
+                    </div>
+                  );
+                },
               },
               { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {
