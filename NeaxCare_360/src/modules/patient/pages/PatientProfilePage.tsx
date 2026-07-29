@@ -46,7 +46,7 @@ function InfoCell({
   accent,
 }: {
   label: string;
-  value?: string;
+  value?: React.ReactNode;
   icon?: typeof User;
   accent?: string;
 }) {
