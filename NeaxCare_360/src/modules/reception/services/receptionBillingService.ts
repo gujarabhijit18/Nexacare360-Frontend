@@ -4,7 +4,6 @@ import {
   createBillApi,
   updateBillApi,
   getPendingPaymentsApi,
-  getRevenueSummaryApi,
   getDailyReportApi,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
@@ -477,32 +476,22 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
   }
 
   try {
-    const revenueRes = await getRevenueSummaryApi();
-    if (revenueRes?.success && revenueRes?.data) {
-      const data = revenueRes.data as Record<string, unknown>;
-      todayRevenue = Number(data.today_revenue ?? data.todayRevenue ?? data.revenue ?? 0);
+    const dailyRes = await getDailyReportApi({ target_date: today });
+    if (dailyRes?.success && dailyRes?.data) {
+      const data = dailyRes.data as Record<string, unknown>;
+      todayRevenue = Number(
+        data.today_revenue ??
+        data.todayRevenue ??
+        data.total_collected ??
+        data.totalCollected ??
+        data.total_revenue ??
+        data.totalRevenue ??
+        data.revenue ??
+        0
+      );
     }
   } catch {
     // use local calc
-  }
-
-  if (!todayRevenue || isNaN(todayRevenue)) {
-    try {
-      const dailyRes = await getDailyReportApi({ target_date: today });
-      if (dailyRes?.success && dailyRes?.data) {
-        const data = dailyRes.data as Record<string, unknown>;
-        todayRevenue = Number(
-          data.total_collected ??
-          data.totalCollected ??
-          data.total_revenue ??
-          data.totalRevenue ??
-          data.revenue ??
-          0
-        );
-      }
-    } catch {
-      // use local calc
-    }
   }
 
   const pendingPayments =

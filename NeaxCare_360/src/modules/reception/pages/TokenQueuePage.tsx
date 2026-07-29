@@ -10,7 +10,7 @@ import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, generateToken, updateTokenStatus } from '../services/tokenService';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'In Consultation', 'Completed', 'Cancelled', 'No Show'];
+const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Completed', 'Cancelled', 'No Show'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -195,11 +195,11 @@ export function TokenQueuePage() {
     return options;
   }, [doctorsList, tokens]);
 
-  const loadTokens = useCallback(async (docFilter?: string, deptFilter?: string) => {
+  const loadTokens = useCallback(async (docFilter?: string, deptFilter?: string, stFilter?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTokens(docFilter, deptFilter);
+      const data = await fetchTokens(docFilter, deptFilter, stFilter);
       setTokens(data);
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -209,8 +209,8 @@ export function TokenQueuePage() {
   }, []);
 
   useEffect(() => {
-    loadTokens(doctorFilter, departmentFilter);
-  }, [loadTokens, doctorFilter, departmentFilter]);
+    loadTokens(doctorFilter, departmentFilter, statusFilter);
+  }, [loadTokens, doctorFilter, departmentFilter, statusFilter]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
@@ -221,7 +221,10 @@ export function TokenQueuePage() {
       if (departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All') {
         params.department_id = departmentFilter;
       }
-      const isFiltered = Boolean(params.doctor_id || params.department_id);
+      if (statusFilter && statusFilter !== 'All') {
+        params.status = statusFilter;
+      }
+      const isFiltered = Boolean(params.doctor_id || params.department_id || params.status);
 
       const res = isFiltered
         ? await listAppointmentsApi(params)
@@ -356,6 +359,7 @@ export function TokenQueuePage() {
         t.patientName.toLowerCase().includes(search.toLowerCase()) ||
         (t.doctorName && t.doctorName.toLowerCase().includes(search.toLowerCase())) ||
         (t.departmentName && t.departmentName.toLowerCase().includes(search.toLowerCase())) ||
+        (t.appointmentDate && t.appointmentDate.toLowerCase().includes(search.toLowerCase())) ||
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
@@ -449,7 +453,7 @@ export function TokenQueuePage() {
       } else {
         setError('No waiting patients in queue.');
       }
-      await loadTokens(doctorFilter, departmentFilter);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -462,7 +466,7 @@ export function TokenQueuePage() {
     try {
       await updateTokenStatus(tokenId, status);
       showSuccess(`Token status updated to ${status}`);
-      await loadTokens(doctorFilter, departmentFilter);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -483,7 +487,7 @@ export function TokenQueuePage() {
       showSuccess(`Token ${cancellingToken.tokenNumber} status updated to Cancelled`);
       setCancellingToken(null);
       setCancelReasonInput('');
-      await loadTokens(doctorFilter, departmentFilter);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -562,7 +566,7 @@ export function TokenQueuePage() {
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
             <button
               type="button"
-              onClick={() => loadTokens(doctorFilter, departmentFilter)}
+              onClick={() => loadTokens(doctorFilter, departmentFilter, statusFilter)}
               disabled={loading}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-slate-200 active:scale-95 transition-all duration-150 disabled:opacity-50 cursor-pointer shadow-xs"
               title="Refresh Queue"
@@ -594,6 +598,12 @@ export function TokenQueuePage() {
             rows={filtered}
             emptyText="No tokens found. Generate a token to start the queue."
             columns={[
+              {
+                key: 'srNo',
+                header: 'Sr. No.',
+                className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
+                render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
+              },
               { key: 'token', header: 'Token Number', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
               { key: 'appt', header: 'Appointment ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
               { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-900 font-semibold">{row.patientName}</span> },
@@ -627,13 +637,21 @@ export function TokenQueuePage() {
               },
               {
                 key: 'time',
-                header: 'Appointment Time',
+                header: 'Appointment Date & Time',
                 className: 'whitespace-nowrap',
-                render: (row: QueueToken) => (
-                  <span className="font-semibold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 shadow-2xs">
-                    {row.appointmentTime || '09:30 AM'}
-                  </span>
-                ),
+                render: (row: QueueToken) => {
+                  const displayDate = row.appointmentDate || new Date().toISOString().split('T')[0];
+                  return (
+                    <div className="flex flex-col items-start gap-0.5 py-0.5">
+                      <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 shadow-2xs text-xs">
+                        {row.appointmentTime || '09:30 AM'}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-500 px-0.5">
+                        {displayDate}
+                      </span>
+                    </div>
+                  );
+                },
               },
               { key: 'status', header: 'Status', className: 'whitespace-nowrap', render: (row) => <TokenStatusBadge status={row.status} /> },
               {
