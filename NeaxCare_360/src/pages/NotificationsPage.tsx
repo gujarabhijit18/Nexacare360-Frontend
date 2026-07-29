@@ -1,203 +1,555 @@
-import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
+import React, { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Bell, 
-  Check, 
-  ShieldAlert, 
-  Trash2, 
-  CheckCheck,
-  AlertTriangle,
-  Info,
-  Server,
-  Zap
+import {
+  Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
+  Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
+  Clock, Phone, Eye, Check, ChevronRight, X, Activity, Thermometer,
+  Droplets, Wind, AlertTriangle, ArrowUpDown, Archive, Volume2, VolumeX,
+  FileText, MessageSquare, Timer, CircleDot, Inbox,
 } from 'lucide-react';
+import {
+  nurseNotifications as initialNotifications,
+  CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
+  type NurseNotification, type NotificationCategory, type NotificationStatus,
+  type NotificationAction,
+} from '@/data/nurseNotifications';
 
-export const NotificationsPage: React.FC = () => {
-  const { 
-    theme, 
-    notifications, 
-    markNotificationRead, 
-    markAllNotificationsRead,
-    triggerEmergencyAlert 
-  } = useApp();
+type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
-  const [activeCategory, setActiveCategory] = useState<'All' | 'clinical' | 'system' | 'billing' | 'inventory'>('All');
-  const [customMsg, setCustomMsg] = useState('Code Blue - ICU Wing 3 (Cardiology Assistance Required)');
+const FILTER_TABS: { id: FilterTab; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'critical', label: 'Critical Alerts' },
+  { id: 'medication', label: 'Medication' },
+  { id: 'doctor', label: 'Doctor Orders' },
+  { id: 'vitals', label: 'Vitals' },
+  { id: 'patient', label: 'Patient Updates' },
+  { id: 'tasks', label: 'Tasks' },
+  { id: 'system', label: 'System' },
+  { id: 'completed', label: 'Completed' },
+  { id: 'unread', label: 'Unread' },
+];
 
-  const handleTriggerSimulatedAlert = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customMsg) return;
-    triggerEmergencyAlert(customMsg);
-    setCustomMsg('');
-  };
+const CATEGORY_ICONS: Record<string, React.ElementType> = {
+  critical: Siren, medication: Pill, doctor: Stethoscope,
+  vitals: HeartPulse, patient: User, tasks: ClipboardList, system: Server,
+};
 
-  const filteredNotifications = notifications.filter(n => {
-    return activeCategory === 'All' || n.category === activeCategory;
-  });
+const PRIORITY_SORT: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+// ─── Notification Card ─────────────────────────────────────────────
+function NotificationCard({
+  notification: n, isSelected, onSelect,
+}: {
+  notification: NurseNotification; isSelected: boolean; onSelect: (n: NurseNotification) => void;
+}) {
+  const cat = CATEGORY_CONFIG[n.category];
+  const pri = PRIORITY_CONFIG[n.priority];
+  const Icon = CATEGORY_ICONS[n.category] || Bell;
+  const isUnread = n.status === 'unread';
+  const isCritical = n.priority === 'critical';
 
   return (
-    <div className="space-y-6 text-left relative">
-      
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight">Security & Clinical Alert Center</h2>
-          <p className="text-xs text-slate-400">Review EHR logs, clinical distress alarms, and supply chain warnings</p>
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, x: -20 }}
+      transition={{ duration: 0.2 }}
+      onClick={() => onSelect(n)}
+      className={`
+        group relative flex gap-3 p-4 rounded-xl border cursor-pointer transition-all
+        ${isSelected ? 'ring-1 ring-indigo-500/50 border-indigo-500/30 bg-indigo-500/5' : ''}
+        ${isUnread
+          ? `${cat.bg} ${cat.border} hover:border-opacity-60`
+          : 'bg-white/[0.02] border-white/5 opacity-70 hover:opacity-100'
+        }
+        ${isCritical && isUnread ? 'animate-[pulse-border_2s_ease-in-out_infinite]' : ''}
+      `}
+    >
+      {/* Unread dot */}
+      {isUnread && (
+        <div className="absolute top-3 right-3">
+          <span className={`block h-2.5 w-2.5 rounded-full ${pri.dot} ${isCritical ? 'animate-ping' : ''}`} />
+          <span className={`absolute top-0 block h-2.5 w-2.5 rounded-full ${pri.dot}`} />
         </div>
-        {unreadCount > 0 && (
-          <button
-            onClick={markAllNotificationsRead}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 font-bold text-xs cursor-pointer transition-colors shadow-inner"
-          >
-            <CheckCheck size={14} />
-            Mark All Read
-          </button>
+      )}
+
+      {/* Icon */}
+      <div className={`shrink-0 h-10 w-10 rounded-xl ${cat.bg} border ${cat.border} flex items-center justify-center ${cat.color} ${isCritical && isUnread ? 'animate-pulse' : ''}`}>
+        <Icon size={18} />
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 min-w-0 space-y-1.5">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h4 className={`text-sm font-bold ${isUnread ? 'text-white' : 'text-slate-300'} truncate`}>{n.title}</h4>
+          <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${pri.bg} ${pri.color}`}>{pri.label}</span>
+        </div>
+
+        {n.patient && (
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <img src={n.patient.photo} alt="" className="h-5 w-5 rounded-full bg-slate-700" />
+            <span className="font-semibold text-slate-300">{n.patient.name}</span>
+            <span className="text-slate-500">·</span>
+            <span>{n.patient.id}</span>
+            <span className="text-slate-500">·</span>
+            <span>{n.patient.room}</span>
+          </div>
         )}
+
+        <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">{n.description}</p>
+
+        {n.medication && (
+          <div className="flex items-center gap-3 text-[10px] font-mono text-blue-300/70 mt-1">
+            <span className="flex items-center gap-1"><Pill size={10} />{n.medication.name}</span>
+            <span>{n.medication.dosage}</span>
+            <span>{n.medication.route}</span>
+            <span className="flex items-center gap-1"><Timer size={10} />{n.medication.scheduledTime}</span>
+          </div>
+        )}
+
+        <div className="flex items-center justify-between pt-1">
+          <span className="text-[10px] text-slate-500 flex items-center gap-1">
+            <Clock size={10} /> {n.relativeTime}
+          </span>
+          <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            {n.actions.slice(0, 2).map((a) => (
+              <ActionButton key={a.label} action={a} size="sm" />
+            ))}
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ─── Action Button ─────────────────────────────────────────────────
+function ActionButton({ action, size = 'md' }: { action: NotificationAction; size?: 'sm' | 'md' }) {
+  const base = size === 'sm' ? 'px-2 py-0.5 text-[9px]' : 'px-3 py-1.5 text-xs';
+  const variants: Record<string, string> = {
+    primary: 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50',
+    secondary: 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/10',
+    danger: 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50',
+    ghost: 'hover:bg-white/5 text-slate-400 border-transparent',
+  };
+  return (
+    <button
+      onClick={(e) => e.stopPropagation()}
+      className={`rounded-lg border font-semibold transition-colors cursor-pointer ${base} ${variants[action.variant]}`}
+    >
+      {action.label}
+    </button>
+  );
+}
+
+// ─── Detail Panel ──────────────────────────────────────────────────
+function DetailPanel({ notification: n, onClose }: { notification: NurseNotification; onClose: () => void }) {
+  const cat = CATEGORY_CONFIG[n.category];
+  const pri = PRIORITY_CONFIG[n.priority];
+  const statusCfg = STATUS_CONFIG[n.status];
+  const Icon = CATEGORY_ICONS[n.category] || Bell;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: 20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 20 }}
+      className="h-full flex flex-col"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between p-4 border-b border-white/5">
+        <h3 className="text-sm font-bold text-white">Notification Details</h3>
+        <button onClick={onClose} className="p-1 rounded-lg hover:bg-white/5 text-slate-400 cursor-pointer">
+          <X size={16} />
+        </button>
       </div>
 
-      {/* Category filters */}
-      <div className="flex gap-1.5 overflow-x-auto p-1 rounded-xl bg-white/[0.02] border border-white/5 w-max">
-        {(['All', 'clinical', 'system', 'billing', 'inventory'] as const).map((cat) => {
-          const isActive = activeCategory === cat;
-          return (
-            <button
-              key={cat}
-              onClick={() => setActiveCategory(cat as any)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap uppercase tracking-wider transition-colors cursor-pointer
-                ${isActive 
-                  ? 'bg-indigo-600 text-white font-bold' 
-                  : 'text-slate-400 hover:text-white hover:bg-white/5'}`}
-            >
-              {cat}
-            </button>
-          );
-        })}
-      </div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-5">
+        {/* Category + Priority */}
+        <div className="flex items-center gap-2">
+          <div className={`h-8 w-8 rounded-lg ${cat.bg} border ${cat.border} flex items-center justify-center ${cat.color}`}>
+            <Icon size={16} />
+          </div>
+          <span className={`text-xs font-bold uppercase tracking-wider ${cat.color}`}>{cat.label}</span>
+          <span className={`ml-auto text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${pri.bg} ${pri.color}`}>{pri.label}</span>
+        </div>
 
-      {/* Main Grid: list on left, simulator terminal on right */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        
-        {/* Alerts List */}
-        <div className="lg:col-span-2 space-y-3.5 max-h-[580px] overflow-y-auto pr-2">
-          {filteredNotifications.length === 0 ? (
-            <div className="text-center py-16 rounded-2xl border border-white/5 bg-[#0b0f19]/70 text-slate-500 text-xs font-medium">
-              No alarms logged in this category.
+        {/* Title */}
+        <h2 className="text-lg font-bold text-white leading-tight">{n.title}</h2>
+        <p className="text-sm text-slate-400 leading-relaxed">{n.description}</p>
+
+        {/* Patient Info */}
+        {n.patient && (
+          <div className="rounded-xl bg-white/[0.03] border border-white/5 p-4 space-y-3">
+            <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Patient Information</h4>
+            <div className="flex items-center gap-3">
+              <img src={n.patient.photo} alt="" className="h-12 w-12 rounded-xl bg-slate-700" />
+              <div>
+                <p className="text-sm font-bold text-white">{n.patient.name}</p>
+                <p className="text-xs text-slate-400">{n.patient.id} · {n.patient.room}</p>
+              </div>
             </div>
+          </div>
+        )}
+
+        {/* Medication Details */}
+        {n.medication && (
+          <div className="rounded-xl bg-blue-500/5 border border-blue-500/20 p-4 space-y-2">
+            <h4 className="text-xs font-bold text-blue-300 uppercase tracking-wider">Medication Details</h4>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div><span className="text-slate-500">Medicine:</span> <span className="text-blue-200 font-semibold">{n.medication.name}</span></div>
+              <div><span className="text-slate-500">Dosage:</span> <span className="text-blue-200 font-semibold">{n.medication.dosage}</span></div>
+              <div><span className="text-slate-500">Route:</span> <span className="text-blue-200 font-semibold">{n.medication.route}</span></div>
+              <div><span className="text-slate-500">Scheduled:</span> <span className="text-blue-200 font-semibold">{n.medication.scheduledTime}</span></div>
+            </div>
+            {n.medication.remainingMinutes <= 0 && (
+              <div className="flex items-center gap-1 text-[10px] font-bold text-rose-400 mt-1">
+                <AlertTriangle size={12} /> Overdue by {Math.abs(n.medication.remainingMinutes)} minutes
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Status + Time */}
+        <div className="flex items-center justify-between text-xs">
+          <span className={`font-semibold ${statusCfg.color}`}>{statusCfg.label}</span>
+          <span className="text-slate-500 flex items-center gap-1"><Clock size={12} />{n.relativeTime}</span>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="p-4 border-t border-white/5 space-y-2">
+        {n.actions.map((a) => (
+          <button
+            key={a.label}
+            className={`w-full rounded-xl border font-semibold text-sm py-2.5 transition-colors cursor-pointer ${
+              a.variant === 'primary' ? 'bg-indigo-600 hover:bg-indigo-700 text-white border-indigo-500/50' :
+              a.variant === 'danger' ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-500/50' :
+              a.variant === 'secondary' ? 'bg-white/5 hover:bg-white/10 text-slate-300 border-white/10' :
+              'hover:bg-white/5 text-slate-400 border-white/5'
+            }`}
+          >
+            {a.label}
+          </button>
+        ))}
+      </div>
+    </motion.div>
+  );
+}
+
+// ─── Category Sidebar ──────────────────────────────────────────────
+function CategorySidebar({
+  active, onChange, counts,
+}: {
+  active: FilterTab; onChange: (f: FilterTab) => void; counts: Record<string, number>;
+}) {
+  const items: { id: FilterTab; label: string; icon: React.ElementType; color: string }[] = [
+    { id: 'all', label: 'All', icon: Inbox, color: 'text-slate-400' },
+    { id: 'critical', label: 'Critical', icon: Siren, color: 'text-rose-400' },
+    { id: 'medication', label: 'Medication', icon: Pill, color: 'text-blue-400' },
+    { id: 'doctor', label: 'Doctors', icon: Stethoscope, color: 'text-purple-400' },
+    { id: 'vitals', label: 'Vitals', icon: HeartPulse, color: 'text-amber-400' },
+    { id: 'patient', label: 'Updates', icon: User, color: 'text-emerald-400' },
+    { id: 'tasks', label: 'Tasks', icon: ClipboardList, color: 'text-cyan-400' },
+    { id: 'system', label: 'System', icon: Server, color: 'text-slate-400' },
+    { id: 'unread', label: 'Unread', icon: CircleDot, color: 'text-blue-400' },
+    { id: 'completed', label: 'Completed', icon: Check, color: 'text-emerald-400' },
+  ];
+
+  return (
+    <div className="space-y-1">
+      {items.map((it) => {
+        const isActive = active === it.id;
+        const count = counts[it.id] || 0;
+        return (
+          <button
+            key={it.id}
+            onClick={() => onChange(it.id)}
+            className={`
+              w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer
+              ${isActive ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30' : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'}
+            `}
+          >
+            <it.icon size={14} className={isActive ? 'text-indigo-400' : it.color} />
+            <span className="flex-1 text-left">{it.label}</span>
+            {count > 0 && (
+              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${isActive ? 'bg-indigo-500/30 text-indigo-200' : 'bg-white/5 text-slate-500'}`}>
+                {count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─── Skeleton Loader ───────────────────────────────────────────────
+function SkeletonCard() {
+  return (
+    <div className="flex gap-3 p-4 rounded-xl border border-white/5 bg-white/[0.02] animate-pulse">
+      <div className="h-10 w-10 rounded-xl bg-white/5" />
+      <div className="flex-1 space-y-2">
+        <div className="h-3 w-3/4 bg-white/5 rounded" />
+        <div className="h-2 w-1/2 bg-white/5 rounded" />
+        <div className="h-2 w-full bg-white/5 rounded" />
+      </div>
+    </div>
+  );
+}
+
+// ─── Empty State ───────────────────────────────────────────────────
+function EmptyState() {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-center">
+      <div className="h-20 w-20 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-4">
+        <BellOff size={32} className="text-slate-600" />
+      </div>
+      <h3 className="text-lg font-bold text-slate-300 mb-1">No Notifications</h3>
+      <p className="text-sm text-slate-500 max-w-xs">You're all caught up. New patient alerts, medication reminders, and updates will appear here.</p>
+    </div>
+  );
+}
+
+// ─── Main Page ─────────────────────────────────────────────────────
+export const NotificationsPage: React.FC = () => {
+  const [notifications, setNotifications] = useState(initialNotifications);
+  const [activeTab, setActiveTab] = useState<FilterTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedNotification, setSelectedNotification] = useState<NurseNotification | null>(null);
+  const [sortBy, setSortBy] = useState<'time' | 'priority'>('time');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  const [showMobileDetail, setShowMobileDetail] = useState(false);
+
+  const handleMarkAllRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, status: n.status === 'unread' ? 'read' as NotificationStatus : n.status })));
+  }, []);
+
+  const handleRefresh = useCallback(() => {
+    setIsLoading(true);
+    setTimeout(() => setIsLoading(false), 1200);
+  }, []);
+
+  const handleSelect = useCallback((n: NurseNotification) => {
+    setSelectedNotification(n);
+    setShowMobileDetail(true);
+    if (n.status === 'unread') {
+      setNotifications((prev) => prev.map((x) => x.id === n.id ? { ...x, status: 'read' as NotificationStatus } : x));
+    }
+  }, []);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: notifications.length };
+    for (const n of notifications) {
+      c[n.category] = (c[n.category] || 0) + 1;
+      if (n.status === 'unread') c['unread'] = (c['unread'] || 0) + 1;
+      if (n.status === 'completed') c['completed'] = (c['completed'] || 0) + 1;
+    }
+    return c;
+  }, [notifications]);
+
+  const unreadCount = counts['unread'] || 0;
+
+  const filtered = useMemo(() => {
+    let list = [...notifications];
+
+    if (activeTab === 'unread') list = list.filter((n) => n.status === 'unread');
+    else if (activeTab === 'completed') list = list.filter((n) => n.status === 'completed');
+    else if (activeTab !== 'all') list = list.filter((n) => n.category === activeTab);
+
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      list = list.filter((n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.description.toLowerCase().includes(q) ||
+        n.patient?.name.toLowerCase().includes(q) ||
+        n.patient?.id.toLowerCase().includes(q) ||
+        n.patient?.room.toLowerCase().includes(q)
+      );
+    }
+
+    list.sort((a, b) =>
+      sortBy === 'priority'
+        ? PRIORITY_SORT[a.priority] - PRIORITY_SORT[b.priority]
+        : new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    );
+
+    return list;
+  }, [notifications, activeTab, searchQuery, sortBy]);
+
+  return (
+    <div className="space-y-5 text-left">
+      {/* ── Header ─────────────────────────────────── */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div>
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-extrabold text-white tracking-tight">Notifications</h1>
+            {unreadCount > 0 && (
+              <span className="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-bold animate-pulse">
+                {unreadCount} unread
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 mt-1">Monitor patient alerts, medication reminders, and doctor instructions.</p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Search */}
+          <div className="relative">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search notifications..."
+              className="pl-9 pr-4 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20 w-56 transition-colors"
+            />
+          </div>
+
+          <button
+            onClick={() => setSortBy(sortBy === 'time' ? 'priority' : 'time')}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-slate-400 hover:text-white hover:border-white/10 transition-colors cursor-pointer"
+            title={`Sort by ${sortBy === 'time' ? 'priority' : 'time'}`}
+          >
+            <ArrowUpDown size={13} />
+            {sortBy === 'time' ? 'Latest' : 'Priority'}
+          </button>
+
+          <button
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            className="p-2 rounded-xl bg-white/[0.03] border border-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            title={soundEnabled ? 'Mute' : 'Unmute'}
+          >
+            {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          </button>
+
+          <button
+            onClick={handleRefresh}
+            className={`p-2 rounded-xl bg-white/[0.03] border border-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer ${isLoading ? 'animate-spin' : ''}`}
+            title="Refresh"
+          >
+            <RefreshCw size={14} />
+          </button>
+
+          {unreadCount > 0 && (
+            <button
+              onClick={handleMarkAllRead}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 font-bold text-xs cursor-pointer transition-colors"
+            >
+              <CheckCheck size={13} />
+              Mark All Read
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
+      <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
+        {FILTER_TABS.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              activeTab === tab.id
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
+            }`}
+          >
+            {tab.label}
+            {(counts[tab.id] || 0) > 0 && (
+              <span className="ml-1.5 text-[9px] opacity-70">({counts[tab.id]})</span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Main Layout ─────────────────────────────── */}
+      <div className="flex gap-5 min-h-[calc(100vh-220px)]">
+        {/* Left: Category sidebar (desktop) */}
+        <div className="hidden lg:block w-48 shrink-0">
+          <div className="sticky top-4 rounded-xl bg-white/[0.02] border border-white/5 p-3">
+            <h3 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3 px-2">Categories</h3>
+            <CategorySidebar active={activeTab} onChange={setActiveTab} counts={counts} />
+          </div>
+        </div>
+
+        {/* Center: Notification list */}
+        <div className="flex-1 min-w-0">
+          {isLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
+            </div>
+          ) : filtered.length === 0 ? (
+            <EmptyState />
           ) : (
-            <AnimatePresence mode="popLayout">
-              {filteredNotifications.map((ntf) => {
-                const isEmergency = ntf.type === 'emergency';
-                const isWarning = ntf.type === 'warning';
-                
-                return (
-                  <motion.div
-                    layout
-                    key={ntf.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, x: -10 }}
-                    onClick={() => markNotificationRead(ntf.id)}
-                    className={`p-4 rounded-2xl border text-left cursor-pointer transition-all hover:translate-x-1 flex justify-between items-start gap-4
-                      ${ntf.read 
-                        ? 'bg-white/[0.01] border-white/5 opacity-60 hover:opacity-100'
-                        : (isEmergency 
-                            ? 'bg-rose-500/10 border-rose-500/30 text-rose-200' 
-                            : isWarning 
-                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' 
-                              : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-200')
-                      }`}
-                  >
-                    <div className="flex gap-3">
-                      <div className="mt-0.5 shrink-0">
-                        {isEmergency ? (
-                          <div className="h-7 w-7 rounded-lg bg-rose-500/20 flex items-center justify-center text-rose-400 border border-rose-500/30 animate-pulse">
-                            <ShieldAlert size={14} />
-                          </div>
-                        ) : isWarning ? (
-                          <div className="h-7 w-7 rounded-lg bg-amber-500/20 flex items-center justify-center text-amber-400 border border-amber-500/30">
-                            <AlertTriangle size={14} />
-                          </div>
-                        ) : (
-                          <div className="h-7 w-7 rounded-lg bg-indigo-500/20 flex items-center justify-center text-indigo-400 border border-indigo-500/30">
-                            <Info size={14} />
-                          </div>
-                        )}
-                      </div>
+            <div className="space-y-2.5 max-h-[calc(100vh-240px)] overflow-y-auto pr-1 scrollbar-thin">
+              <AnimatePresence mode="popLayout">
+                {filtered.map((n) => (
+                  <NotificationCard
+                    key={n.id}
+                    notification={n}
+                    isSelected={selectedNotification?.id === n.id}
+                    onSelect={handleSelect}
+                  />
+                ))}
+              </AnimatePresence>
 
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="font-bold text-xs text-white">{ntf.title}</h4>
-                          <span className="text-[8px] font-mono uppercase tracking-widest px-1.5 py-0.5 rounded bg-black/40 border border-white/5 font-semibold">{ntf.category}</span>
-                        </div>
-                        <p className="text-[11px] opacity-80 leading-relaxed font-sans max-w-[380px]">{ntf.message}</p>
-                      </div>
-                    </div>
-
-                    <div className="text-right space-y-2 shrink-0">
-                      <span className="text-[9px] font-mono opacity-50 block font-semibold">{ntf.time}</span>
-                      {!ntf.read && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            markNotificationRead(ntf.id);
-                          }}
-                          className="px-2 py-0.5 rounded border border-indigo-500/30 hover:border-indigo-500 text-[9px] font-bold text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                        >
-                          Mark Read
-                        </button>
-                      )}
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
+              <div className="text-center py-4">
+                <p className="text-[10px] text-slate-600">Showing {filtered.length} of {notifications.length} notifications</p>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Alarm Simulator Console - Right panel */}
-        <div className="p-6 rounded-2xl border bg-rose-950/30 border-rose-400/35 text-left flex flex-col justify-between h-fit space-y-4">
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-rose-200">
-              <Zap size={18} className="animate-bounce" />
-              <h4 className="font-bold text-sm uppercase tracking-wider">Triage T-Shell Alarm Simulator</h4>
-            </div>
-            <p className="text-xs text-rose-100 leading-relaxed font-sans">
-              Test distributed alerts routing. Transmit a code medical alarm instantly to verify that clinical personnel dashboards receive immediate push overlays.
-            </p>
-
-            <form onSubmit={handleTriggerSimulatedAlert} className="space-y-3.5 pt-2">
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-rose-200">Diagnostic Distress Alarm Payload</label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="e.g. Code Red - Fire telemetry reported in Pharmacy Refrigerator Suite B..."
-                  value={customMsg}
-                  onChange={(e) => setCustomMsg(e.target.value)}
-                  className="w-full bg-black/65 border border-rose-400/45 rounded-xl p-3 text-xs text-rose-50 placeholder-rose-300/70 outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400/30 font-sans"
+        {/* Right: Detail panel (desktop) */}
+        <div className="hidden xl:block w-80 shrink-0">
+          <div className="sticky top-4 rounded-xl bg-white/[0.02] border border-white/5 h-[calc(100vh-240px)] overflow-hidden">
+            <AnimatePresence mode="wait">
+              {selectedNotification ? (
+                <DetailPanel
+                  key={selectedNotification.id}
+                  notification={selectedNotification}
+                  onClose={() => setSelectedNotification(null)}
                 />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-700 hover:to-red-800 text-white font-bold text-xs uppercase tracking-widest transition-all shadow-xl shadow-rose-900/40 border border-rose-500/40 flex items-center justify-center gap-2 cursor-pointer"
-              >
-                Launch Alarm Payload
-              </button>
-            </form>
-          </div>
-
-          <div className="pt-3 border-t border-rose-400/35 flex gap-2 items-center text-[10px] text-rose-200 font-bold uppercase tracking-wider font-mono">
-            <Server size={12} className="shrink-0" />
-            <span>ALARM EDGE SERVER IS LIVE</span>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full text-center px-6">
+                  <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
+                    <Bell size={24} className="text-slate-600" />
+                  </div>
+                  <p className="text-xs text-slate-500">Select a notification to view details</p>
+                </div>
+              )}
+            </AnimatePresence>
           </div>
         </div>
-
       </div>
 
+      {/* ── Mobile Detail Overlay ──────────────────── */}
+      <AnimatePresence>
+        {showMobileDetail && selectedNotification && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm xl:hidden"
+            onClick={() => setShowMobileDetail(false)}
+          >
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="absolute right-0 top-0 h-full w-full max-w-md bg-[#0a0e1a] border-l border-white/5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <DetailPanel
+                notification={selectedNotification}
+                onClose={() => setShowMobileDetail(false)}
+              />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };
