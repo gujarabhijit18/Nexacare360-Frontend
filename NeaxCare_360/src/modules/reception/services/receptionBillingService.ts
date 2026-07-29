@@ -37,6 +37,7 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     consultationFee = Number(consultationItem.line_total ?? consultationItem.lineTotal ?? (uPrice * qty));
   } else {
     consultationFee = Number(
+      item.subtotal ??
       item.consultation_fee ??
       item.consultationFee ??
       itemTotalSum ??
@@ -136,10 +137,18 @@ function unwrapBillList(data: unknown): ReceptionBill[] {
 
 export async function fetchReceptionBills(params?: Record<string, unknown>): Promise<ReceptionBill[]> {
   try {
-    const res = await listBillsApi(params);
+    const queryParams = {
+      page: 1,
+      size: 20,
+      sort_by: 'created_at',
+      sort_order: 'desc',
+      ...params,
+    };
+    const res = await listBillsApi(queryParams);
     if (res?.success && res?.data) return unwrapBillList(res.data);
-  } catch {
-    // fall through to empty
+    if (res?.data) return unwrapBillList(res.data);
+  } catch (err) {
+    console.error('Failed to fetch bills from API:', err);
   }
   return [];
 }

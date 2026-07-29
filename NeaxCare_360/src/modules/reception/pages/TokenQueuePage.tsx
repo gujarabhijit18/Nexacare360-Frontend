@@ -637,18 +637,28 @@ export function TokenQueuePage() {
               },
               {
                 key: 'time',
-                header: 'Appointment Date & Time',
+                header: (
+                  <div className="flex flex-col items-start leading-tight">
+                    <span>APPOINTMENT</span>
+                    <span className="text-[10px] tracking-wider text-slate-500 font-bold">DATE & TIME</span>
+                  </div>
+                ),
                 className: 'whitespace-nowrap',
                 render: (row: QueueToken) => {
                   const displayDate = row.appointmentDate || new Date().toISOString().split('T')[0];
+                  let formattedDate = displayDate;
+                  const ymdMatch = displayDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                  if (ymdMatch) {
+                    const d = new Date(parseInt(ymdMatch[1], 10), parseInt(ymdMatch[2], 10) - 1, parseInt(ymdMatch[3], 10));
+                    if (!isNaN(d.getTime())) {
+                      formattedDate = new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+                    }
+                  }
+                  const t = (row.appointmentTime || '09:30 AM').toLowerCase();
                   return (
-                    <div className="flex flex-col items-start gap-0.5 py-0.5">
-                      <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded border border-slate-200 shadow-2xs text-xs">
-                        {row.appointmentTime || '09:30 AM'}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-500 px-0.5">
-                        {displayDate}
-                      </span>
+                    <div className="flex flex-col items-start leading-snug text-slate-500 font-medium text-xs">
+                      <span>{formattedDate}</span>
+                      <span className="text-[11px] text-slate-400">{t}</span>
                     </div>
                   );
                 },

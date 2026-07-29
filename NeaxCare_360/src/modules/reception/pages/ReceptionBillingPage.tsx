@@ -335,7 +335,7 @@ export function ReceptionBillingPage() {
       } catch (e) {
         console.warn("Failed to refresh appointments in billing page", e);
       }
-      const data = await fetchReceptionBills({ page: 1, size: 100 });
+      const data = await fetchReceptionBills({ page: 1, size: 20, sort_by: 'created_at', sort_order: 'desc' });
       setBills(data);
       const billingStats = await fetchBillingStats(data);
       setStats(billingStats);
