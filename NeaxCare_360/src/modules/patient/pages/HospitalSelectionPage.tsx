@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Search, Hospital as HospitalIcon, MapPin, ArrowRight, Activity, Calendar, ShieldCheck, Sparkles } from 'lucide-react';
@@ -147,7 +148,7 @@ export function HospitalSelectionPage() {
                     <div className="flex items-start gap-2">
                       <MapPin size={14} className="text-slate-400 shrink-0 mt-0.5" />
                       <span>
-                        {hospital.address}, <strong className="text-slate-700">{hospital.city}, {hospital.state}</strong>
+                        <ExpandableText text={`${hospital.address}, ${hospital.city}, ${hospital.state}`} maxLength={50} />
                       </span>
                     </div>
 

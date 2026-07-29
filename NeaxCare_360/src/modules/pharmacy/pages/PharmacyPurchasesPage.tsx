@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
@@ -571,7 +572,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   <tbody>
                     {orderItems.map((item) => (
                       <tr key={item.medicineId} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
-                        <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
+                        <td className="p-2.5 font-semibold text-white"><ExpandableText text={item.medicineName} maxLength={28} /></td>
                         <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                         <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                         <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
@@ -615,8 +616,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </span>
               ),
             },
-            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-slate-200">{row.supplier}</span> },
-            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[240px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
+            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-slate-200"><ExpandableText text={row.supplier} maxLength={25} /></span> },
+            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] block" title={row.medicines}><ExpandableText text={row.medicines || `Count: ${row.medicineCount}`} maxLength={35} /></span> },
             { key: 'amount', header: 'Total Amount', render: (row) => <span className="font-mono font-bold text-emerald-400">Rs. {row.totalAmount.toLocaleString()}</span> },
             { key: 'date', header: 'Order Date', render: (row) => <span className="font-mono text-slate-350">{row.orderDate}</span> },
             { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-slate-350">{row.expiryDate || '—'}</span> },
@@ -722,7 +723,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 />
                 <DetailViewField
                   label="Order Notes"
-                  value={viewingPurchase.notes || 'No notes provided for this order.'}
+                  value={<ExpandableText text={viewingPurchase.notes || 'No notes provided for this order.'} maxLength={100} />}
                   fullWidth
                 />
               </DetailViewGrid>
@@ -745,7 +746,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     <tbody>
                       {viewingPurchase.items?.map((item: any, idx: number) => (
                         <tr key={idx} className="border-b border-slate-200 text-xs text-slate-700 hover:bg-slate-100/50">
-                          <td className="p-2.5 font-semibold text-slate-900">{item.medicineName}</td>
+                          <td className="p-2.5 font-semibold text-slate-900"><ExpandableText text={item.medicineName} maxLength={28} /></td>
                           <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                           <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                           <td className="p-2.5 text-right font-mono text-indigo-600">

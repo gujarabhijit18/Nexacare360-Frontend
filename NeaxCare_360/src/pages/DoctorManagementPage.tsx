@@ -7,6 +7,7 @@ import {
   LayoutList, Grid,
 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1640,21 +1641,21 @@ export function DoctorManagementPage() {
                               )}
                               <div>
                                 <div className="font-semibold text-slate-900 group-hover:text-cyan-600 transition-colors">
-                                  {displayName(doctor)}
+                                  <ExpandableText text={displayName(doctor)} maxLength={22} />
                                 </div>
-                                <div className="text-[10px] text-slate-400">{doctor.email}</div>
+                                <div className="text-[10px] text-slate-400"><ExpandableText text={doctor.email} maxLength={25} /></div>
                               </div>
                             </div>
                           </td>
                           <td className="p-4">
                             <Badge variant="secondary" className="bg-cyan-50 text-cyan-700 border-0 rounded-full text-[10px] font-medium">
-                              {doctor.specialization || 'General'}
+                              <ExpandableText text={doctor.specialization || 'General'} maxLength={20} />
                             </Badge>
                           </td>
                           <td className="p-4">
-                            <span className="font-medium text-slate-800">{doctor.department || '—'}</span>
+                            <span className="font-medium text-slate-800"><ExpandableText text={doctor.department || '—'} maxLength={20} /></span>
                           </td>
-                          <td className="p-4 text-slate-600">{doctor.qualification || '—'}</td>
+                          <td className="p-4 text-slate-600"><ExpandableText text={doctor.qualification || '—'} maxLength={20} /></td>
                           <td className="p-4">
                             <span className="font-semibold text-slate-700">{doctor.experience ? `${doctor.experience} Years` : '—'}</span>
                           </td>
@@ -2030,7 +2031,7 @@ export function DoctorManagementPage() {
                       }
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'available'
                           ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105'
-                          : 'bg-white border border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200'
+                          : 'bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 hover:border-emerald-300'
                         }`}
                     >
                       ✓ Available
@@ -2043,7 +2044,7 @@ export function DoctorManagementPage() {
                       }
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'on_leave'
                           ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-105'
-                          : 'bg-white border border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200'
+                          : 'bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-100 hover:border-amber-300'
                         }`}
                     >
                       ⏸ On Leave
@@ -2053,7 +2054,7 @@ export function DoctorManagementPage() {
 
                 {selectedDoctor.bio && (
                   <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    {selectedDoctor.bio}
+                    <ExpandableText text={selectedDoctor.bio} maxLength={100} />
                   </p>
                 )}
 

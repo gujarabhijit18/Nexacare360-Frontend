@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Calendar, MapPin, Video, Eye } from 'lucide-react';
 import type { Appointment } from '../types';
 import { StatusBadge } from './StatusBadge';
@@ -65,7 +66,7 @@ export function UpcomingAppointmentHero({ appointment }: { appointment: Appointm
             <p><strong>Date & Time:</strong> {appointment.date} at {appointment.time}</p>
             <p><strong>Type:</strong> {appointment.consultationType}</p>
             <p><strong>Symptoms:</strong> {appointment.symptoms}</p>
-            <p><strong>Notes:</strong> {appointment.notes}</p>
+            <p><strong>Notes:</strong> <ExpandableText text={appointment.notes} maxLength={50} /></p>
           </div>
         </DialogContent>
       </Dialog>

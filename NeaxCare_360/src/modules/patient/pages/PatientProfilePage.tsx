@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Download,
   Edit,
@@ -305,7 +306,7 @@ export function PatientProfilePage() {
         <SectionCard title="Contact Information" icon={Phone} iconClass="bg-sky-50 text-sky-600">
           <InfoCell label="Mobile" value={patient.phone} icon={Phone} />
           <InfoCell label="Email" value={patient.email} icon={Mail} />
-          <InfoCell label="Address" value={patient.address} icon={MapPin} />
+          <InfoCell label="Address" value={<ExpandableText text={patient.address} maxLength={100} />} icon={MapPin} />
           <InfoCell label="City" value={patient.city} />
           <InfoCell label="State" value={patient.state} />
           <InfoCell label="Country" value={patient.country} />

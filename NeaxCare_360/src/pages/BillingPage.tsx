@@ -36,6 +36,7 @@ import {
   SheetCloseButton,
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Dialog,
@@ -2395,7 +2396,7 @@ export const BillingPage: React.FC = () => {
                 {selectedBillDetail.notes && (
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                     <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
-                    <p className="text-xs text-slate-600 italic">"{selectedBillDetail.notes}"</p>
+                    <p className="text-xs text-slate-600 italic">"<ExpandableText text={selectedBillDetail.notes} maxLength={100} />"</p>
                   </div>
                 )}
                 {selectedBillDetail.insurance && (

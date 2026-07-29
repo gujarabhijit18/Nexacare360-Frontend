@@ -20,7 +20,8 @@ export function Pagination({
   onPageChange,
   className = '',
 }: PaginationProps) {
-  if (totalItems === 0) return null;
+  // Hide pagination when there are 20 or fewer items (single page of results)
+  if (totalItems === 0 || totalItems <= pageSize || totalPages <= 1) return null;
 
   const safePage = Math.min(Math.max(1, page), totalPages);
   const canGoPrev = safePage > 1;

@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -286,12 +287,12 @@ export const InsurancePage: React.FC = () => {
                                             <td className="py-3 px-3 font-mono font-bold text-slate-900">{claim.id}</td>
                                             <td className="py-3 px-3 text-slate-500 font-mono">{activeTab === 'settlements' && claim.settlementDate ? claim.settlementDate : claim.date}</td>
                                             <td className="py-3 px-3 font-semibold text-slate-900 flex flex-col">
-                                                <span>{claim.patientName}</span>
+                                                <span><ExpandableText text={claim.patientName} maxLength={22} /></span>
                                                 <span className="text-[9px] uppercase font-mono text-slate-400 font-normal">POL: {claim.policyNumber}</span>
                                             </td>
                                             <td className="py-3 px-3">
                                                 <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                                                    {claim.provider}
+                                                    <ExpandableText text={claim.provider} maxLength={18} />
                                                 </span>
                                             </td>
                                             <td className="py-3 px-3 font-mono font-bold text-slate-700">
@@ -471,7 +472,7 @@ export const InsurancePage: React.FC = () => {
                                         {selectedClaim.notes && (
                                             <div className="mt-2">
                                                 <span className="text-[10px] uppercase font-bold text-slate-400">Notes / Reason</span>
-                                                <p className="text-xs text-slate-700 mt-1">{selectedClaim.notes}</p>
+                                                <p className="text-xs text-slate-700 mt-1"><ExpandableText text={selectedClaim.notes} maxLength={100} /></p>
                                             </div>
                                         )}
                                     </div>

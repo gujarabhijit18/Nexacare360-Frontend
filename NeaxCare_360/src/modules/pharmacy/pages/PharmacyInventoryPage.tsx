@@ -17,6 +17,7 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
@@ -406,7 +407,7 @@ export function PharmacyInventoryPage() {
                       className="bg-white rounded-xl p-3 border border-slate-200 shadow-2xs flex items-center justify-between"
                     >
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900">{item.name}</h4>
+                        <h4 className="text-xs font-bold text-slate-900"><ExpandableText text={item.name} maxLength={25} /></h4>
                         <p className="text-[10px] font-mono text-slate-400">SKU: {item.sku}</p>
                       </div>
                       <div className="flex items-center gap-3">
@@ -460,7 +461,7 @@ export function PharmacyInventoryPage() {
                       className="bg-white rounded-xl p-3 border border-slate-200 shadow-2xs flex items-center justify-between"
                     >
                       <div>
-                        <h4 className="text-xs font-bold text-slate-900">{item.name}</h4>
+                        <h4 className="text-xs font-bold text-slate-900"><ExpandableText text={item.name} maxLength={25} /></h4>
                         <p className="text-[10px] font-mono text-slate-400">Expires: {item.expiry_date}</p>
                       </div>
                       <div className="flex items-center gap-3">
@@ -528,9 +529,9 @@ export function PharmacyInventoryPage() {
                             </span>
                           </td>
                           <td className="py-3 px-3">
-                            <div className="font-semibold text-slate-900">{item.name}</div>
+                            <div className="font-semibold text-slate-900"><ExpandableText text={item.name} maxLength={28} /></div>
                             {item.generic_name && (
-                              <div className="text-[10px] text-slate-400 italic">{item.generic_name}</div>
+                              <div className="text-[10px] text-slate-400 italic"><ExpandableText text={item.generic_name} maxLength={24} /></div>
                             )}
                           </td>
                           <td className="py-3 px-3 font-mono text-[11px] text-slate-500">
@@ -661,7 +662,7 @@ export function PharmacyInventoryPage() {
                             #{item.medicine_id || idx + 1}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-900">
-                            {item.name}
+                            <ExpandableText text={item.name} maxLength={28} />
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">
                             {item.sku}
@@ -746,7 +747,7 @@ export function PharmacyInventoryPage() {
                             #{item.medicine_id || idx + 1}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-900">
-                            {item.name}
+                            <ExpandableText text={item.name} maxLength={28} />
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">
                             {item.sku}
@@ -945,7 +946,7 @@ export function PharmacyInventoryPage() {
               {
                 key: 'medicine',
                 header: 'Medicine',
-                render: (row) => <span className="text-slate-900 font-medium">{row.medicineName}</span>,
+                render: (row) => <span className="text-slate-900 font-medium"><ExpandableText text={row.medicineName} maxLength={28} /></span>,
               },
               {
                 key: 'type',

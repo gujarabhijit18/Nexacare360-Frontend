@@ -4,6 +4,7 @@ import {
   Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, RefreshCw
 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -479,7 +480,7 @@ export function DepartmentManagementPage() {
                     >
                       <td className="p-4 font-semibold text-slate-700">{serialNumber}</td>
                       <td className="p-4 font-mono text-cyan-600 font-bold">{getDisplayDepartmentCode(dept)}</td>
-                      <td className="p-4 font-semibold text-slate-900">{dept.department_name}</td>
+                      <td className="p-4 font-semibold text-slate-900"><ExpandableText text={dept.department_name} maxLength={25} /></td>
                       <td className="p-4 text-slate-500">{formatDateTime(dept.created_at)}</td>
                       <td className="p-4 text-slate-500">{formatDateTime(dept.updated_at)}</td>
                       <td className="p-4">

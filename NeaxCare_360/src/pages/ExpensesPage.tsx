@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { KpiCard } from '@/components/cards/KpiCard';
@@ -2106,7 +2107,7 @@ export const ExpensesPage: React.FC = () => {
                                 </DetailViewGrid>
                                 <div className="space-y-1">
                                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
-                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">{selectedExpense.description}</p>
+                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100"><ExpandableText text={selectedExpense.description} maxLength={100} /></p>
                                 </div>
                             </DetailViewBody>
                         ) : null}
@@ -2211,7 +2212,7 @@ export const ExpensesPage: React.FC = () => {
                                         variant="badge"
                                         badgeActive={!!selectedViewCategory.is_active}
                                     />
-                                    <DetailViewField label="Description" value={selectedViewCategory.description} fullWidth />
+                                    <DetailViewField label="Description" value={<ExpandableText text={selectedViewCategory.description} maxLength={100} />} fullWidth />
                                     <DetailViewField label="Created At" value={formatDetailDate(selectedViewCategory.created_at)} variant="mono" />
                                     <DetailViewField label="Updated At" value={formatDetailDate(selectedViewCategory.updated_at)} variant="mono" />
                                 </DetailViewGrid>
@@ -2251,7 +2252,7 @@ export const ExpensesPage: React.FC = () => {
                                     <DetailViewField label="Contact Person" value={selectedVendor.contact_person} />
                                     <DetailViewField label="Phone" value={selectedVendor.phone} variant="mono" />
                                     <DetailViewField label="Email" value={selectedVendor.email} fullWidth />
-                                    <DetailViewField label="Address" value={selectedVendor.address} fullWidth />
+                                    <DetailViewField label="Address" value={<ExpandableText text={selectedVendor.address} maxLength={100} />} fullWidth />
                                     <DetailViewField label="GST Number" value={selectedVendor.gst_number} variant="highlight" />
                                     <DetailViewField label="Service Type" value={selectedVendor.service_type} />
                                     <DetailViewField label="Created At" value={formatDetailDate(selectedVendor.created_at)} variant="mono" />

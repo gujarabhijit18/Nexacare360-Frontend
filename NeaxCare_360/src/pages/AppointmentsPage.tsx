@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, enrichAppointmentsWithNames } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
 import { BookAppointmentModal } from '@/components/appointments/BookAppointmentModal';
 import { ToastStack } from '@/components/ui/ToastStack';
@@ -1776,18 +1777,18 @@ export const AppointmentsPage: React.FC = () => {
                       <td className="py-4 px-4 font-mono font-semibold text-slate-400">#{appt.id}</td>
                       <td className="py-4 px-4">
                         <div>
-                          <span className="font-bold text-slate-900 block">{appt.patientName}</span>
+                          <span className="font-bold text-slate-900 block"><ExpandableText text={appt.patientName} maxLength={22} /></span>
                           {appt.symptoms && (
-                            <span className="text-[10px] text-rose-500 block mt-0.5 max-w-[200px] truncate" title={appt.symptoms}>
-                              🤒 {appt.symptoms}
+                            <span className="text-[10px] text-rose-500 block mt-0.5 max-w-[200px]" title={appt.symptoms}>
+                              🤒 <ExpandableText text={appt.symptoms} maxLength={20} />
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="py-4 px-4">
                         <div>
-                          <span className="font-bold text-slate-800">{appt.doctorName}</span>
-                          <span className="text-[9px] text-indigo-500 block font-semibold">{appt.specialty}</span>
+                          <span className="font-bold text-slate-800"><ExpandableText text={appt.doctorName} maxLength={22} /></span>
+                          <span className="text-[9px] text-indigo-500 block font-semibold"><ExpandableText text={appt.specialty} maxLength={20} /></span>
                         </div>
                       </td>
                       <td className="py-4 px-4">
@@ -2078,7 +2079,7 @@ export const AppointmentsPage: React.FC = () => {
               <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
                 <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
                 <p className="text-[10px] leading-relaxed font-sans text-slate-600 break-words">
-                  {reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")}
+                  <ExpandableText text={reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")} maxLength={100} />
                 </p>
               </div>
 

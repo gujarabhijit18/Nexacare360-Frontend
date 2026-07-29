@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Pill,
   AlertCircle,
@@ -1219,7 +1220,7 @@ export function NurseMedicationsPage() {
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Notes</span>
                   <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic text-xs">
-                    {selectedLogDetail.notes || 'No notes recorded.'}
+                    <ExpandableText text={selectedLogDetail.notes || 'No notes recorded.'} maxLength={100} />
                   </p>
                 </div>
               </DetailViewBody>

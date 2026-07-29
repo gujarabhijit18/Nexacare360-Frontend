@@ -1,4 +1,5 @@
 import { Loader2 } from 'lucide-react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
@@ -81,7 +82,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                     {bill!.itemsList!.map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center gap-2 min-w-0">
                         <span className="text-slate-800 capitalize font-medium break-words min-w-0 flex-1">
-                          {item.description}
+                          <ExpandableText text={item.description} maxLength={50} />
                           {item.quantity > 1 && (
                             <span className="text-[10px] text-slate-500 font-mono ml-1">
                               ({item.quantity} × Rs. {item.unitPrice.toLocaleString()})
@@ -105,7 +106,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                     <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
                     {otherCharges.map((charge, idx) => (
                       <div key={idx} className="flex justify-between items-center gap-2">
-                        <span className="text-slate-800 font-medium break-words min-w-0 flex-1">{charge.description}</span>
+                        <span className="text-slate-800 font-medium break-words min-w-0 flex-1"><ExpandableText text={charge.description} maxLength={50} /></span>
                         <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {charge.amount.toLocaleString()}</span>
                       </div>
                     ))}
@@ -130,7 +131,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
               </div>
 
               {bill.notes && (
-                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs">{bill.notes}</p>
+                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs"><ExpandableText text={bill.notes} maxLength={100} /></p>
               )}
             </div>
           ) : (

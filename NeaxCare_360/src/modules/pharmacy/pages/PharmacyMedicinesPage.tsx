@@ -8,6 +8,7 @@ import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -419,7 +420,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <DetailViewField label="Manufacturer/Supplier" value={viewing.supplier} />
                 <DetailViewField
                   label="Description"
-                  value={viewing.description || 'No description provided.'}
+                  value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
                   fullWidth
                 />
               </DetailViewGrid>

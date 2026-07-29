@@ -9,6 +9,7 @@ import {
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
@@ -736,9 +737,9 @@ export function StaffManagementPage() {
                           </div>
                           <div>
                             <div className="font-semibold text-slate-900 group-hover:text-emerald-600 transition-colors">
-                              {staff.full_name}
+                              <ExpandableText text={staff.full_name} maxLength={22} />
                             </div>
-                            <div className="text-[10px] text-slate-400">{staff.email}</div>
+                            <div className="text-[10px] text-slate-400"><ExpandableText text={staff.email} maxLength={25} /></div>
                           </div>
                         </div>
                       </td>
@@ -748,7 +749,7 @@ export function StaffManagementPage() {
                         </Badge>
                       </td>
                       <td className="p-4">
-                        <div className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</div>
+                        <div className="font-medium text-slate-800"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
                         <div className="text-[9px] text-slate-400">ID: {staff.department_id}</div>
                       </td>
                       <td className="p-4 text-slate-600">{stripCountryCode(staff.phone) || '—'}</td>

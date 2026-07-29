@@ -39,13 +39,9 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
-import {
-  DetailViewBody,
-  DetailViewField,
-  DetailViewGrid,
-  formatDetailDate,
-} from '@/components/ui/detail-view';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -2178,13 +2174,17 @@ export const InventoryPage: React.FC = () => {
                             {getListSerialNumber(idx, page)}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
-                            {item.name}
+                            <ExpandableText text={item.name} maxLength={28} />
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600">{item.category}</td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <ExpandableText text={item.category} maxLength={22} />
+                          </td>
                           <td className="py-3.5 px-4 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">{item.minRequired}</td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">${item.pricePerUnit.toFixed(2)}</td>
-                          <td className="py-3.5 px-4 text-slate-600">{item.supplier}</td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <ExpandableText text={item.supplier} maxLength={22} />
+                          </td>
                           <td className="py-3.5 px-4">
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
                               ${item.status === 'In Stock' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
@@ -2268,12 +2268,12 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
-                      <th className="py-3 px-3 w-10 text-center">Sr No</th>
-                      <th className="py-3 px-3">Warehouse Name</th>
-                      <th className="py-3 px-3">Location</th>
-                      <th className="py-3 px-3">Capacity</th>
-                      <th className="py-3 px-3 text-center">Status</th>
-                      <th className="py-3 px-3 text-right">Actions</th>
+                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
+                      <th className="py-3 px-4">Warehouse Name</th>
+                      <th className="py-3 px-4">Location</th>
+                      <th className="py-3 px-4">Capacity</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2288,29 +2288,29 @@ export const InventoryPage: React.FC = () => {
                     ) : (
                       warehouses.map((wh, idx) => (
                         <tr key={wh.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-3.5 px-3 text-center font-mono text-slate-500">
+                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
                             {getListSerialNumber(idx, whPage)}
                           </td>
-                          <td className="py-3.5 px-3 font-bold text-slate-800">
+                          <td className="py-3.5 px-4 font-bold text-slate-800">
                             <div>
-                              {wh.name}
+                              <ExpandableText text={wh.name} maxLength={28} />
                               <span className="text-[9px] text-slate-400 block font-mono">ID: {wh.id}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-3 text-slate-600">
-                            {wh.location || 'N/A'}
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <ExpandableText text={wh.location || 'N/A'} maxLength={32} />
                           </td>
-                          <td className="py-3.5 px-3 font-mono font-semibold text-slate-800">
+                          <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
                             {(wh.capacity ?? 1000).toLocaleString('en-IN')} slots
                           </td>
-                          <td className="py-3.5 px-3 text-center">
+                          <td className="py-3.5 px-4 text-center">
                             <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
                               ${wh.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
                                 'bg-rose-50 border-rose-100 text-rose-600'}`}>
                               {wh.is_active !== false ? 'Active' : 'Inactive'}
                             </span>
                           </td>
-                          <td className="py-3.5 px-3 text-right">
+                          <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
                               <ViewActionButton
                                 onClick={() => openViewWarehouse(wh.id!)}
@@ -2415,7 +2415,7 @@ export const InventoryPage: React.FC = () => {
                             {getListSerialNumber(idx, vendPage, 10)}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
-                            {vendor.name}
+                            <ExpandableText text={vendor.name} maxLength={25} />
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="space-y-1">
@@ -2423,29 +2423,33 @@ export const InventoryPage: React.FC = () => {
                                 ${vendor.vendor_type === 'inventory' ? 'bg-blue-50 border-blue-100 text-blue-600' : 'bg-amber-50 border-amber-100 text-amber-600'}`}>
                                 {vendor.vendor_type}
                               </span>
-                              <div className="text-[10px] text-slate-500 font-medium">{vendor.service_type || 'N/A'}</div>
+                              <div className="text-[10px] text-slate-500 font-medium">
+                                <ExpandableText text={vendor.service_type || 'N/A'} maxLength={20} />
+                              </div>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600 font-semibold">{vendor.contact_person || 'N/A'}</td>
+                          <td className="py-3.5 px-4 text-slate-600 font-semibold">
+                            <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={22} />
+                          </td>
                           <td className="py-3.5 px-4">
                             <div className="space-y-1 text-slate-500 font-mono text-[11px]">
                               {vendor.email && (
                                 <div className="flex items-center gap-1 text-indigo-600">
-                                  <Mail size={10} className="text-slate-400" />
-                                  {vendor.email}
+                                  <Mail size={10} className="text-slate-400 shrink-0" />
+                                  <ExpandableText text={vendor.email} maxLength={20} />
                                 </div>
                               )}
                               {vendor.phone && (
                                 <div className="flex items-center gap-1 text-slate-600">
-                                  <Phone size={10} className="text-slate-400" />
+                                  <Phone size={10} className="text-slate-400 shrink-0" />
                                   {vendor.phone}
                                 </div>
                               )}
                             </div>
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-500">{vendor.gst_number || 'N/A'}</td>
-                          <td className="py-3.5 px-4 text-slate-500 max-w-[150px] truncate" title={vendor.address}>
-                            {vendor.address || 'N/A'}
+                          <td className="py-3.5 px-4 text-slate-500 max-w-[200px]" title={vendor.address}>
+                            <ExpandableText text={vendor.address || 'N/A'} maxLength={25} />
                           </td>
                           <td className="py-3.5 px-4 text-[10px] text-slate-500 space-y-0.5 font-mono">
                             <div>Registered: {vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}</div>
@@ -2628,13 +2632,13 @@ export const InventoryPage: React.FC = () => {
                                 {tx.transaction_number || `TX-${tx.id}`}
                               </td>
                               <td className="py-3.5 px-4 font-semibold text-slate-700">
-                                {tx.item_name || getItemNameFromLookup(tx.item_id)}
+                                <ExpandableText text={tx.item_name || getItemNameFromLookup(tx.item_id)} maxLength={28} />
                               </td>
                               <td className="py-3.5 px-4 text-slate-600">
-                                {tx.warehouse_name || getWarehouseName(tx.warehouse_id)}
+                                <ExpandableText text={tx.warehouse_name || getWarehouseName(tx.warehouse_id)} maxLength={22} />
                                 {tx.transaction_type === 'TRANSFER' && tx.target_warehouse_id && (
                                   <span className="text-[10px] text-indigo-500 block font-semibold mt-0.5">
-                                    → {getWarehouseName(tx.target_warehouse_id)}
+                                    → <ExpandableText text={getWarehouseName(tx.target_warehouse_id)} maxLength={20} />
                                   </span>
                                 )}
                               </td>
@@ -2742,7 +2746,7 @@ export const InventoryPage: React.FC = () => {
                                 {idx + 1}
                               </td>
                               <td className="py-3.5 px-4 font-bold text-slate-800">
-                                {alert.item_name || getItemNameFromLookup(alert.item_id)}
+                                <ExpandableText text={alert.item_name || getItemNameFromLookup(alert.item_id)} maxLength={28} />
                               </td>
                               <td className="py-3.5 px-4 font-mono text-slate-600">
                                 {alert.sku || 'N/A'}
@@ -2836,7 +2840,7 @@ export const InventoryPage: React.FC = () => {
                                 {rep.item_id ?? '—'}
                               </td>
                               <td className="py-3.5 px-4 font-bold text-slate-700">
-                                {rep.item_name || getItemNameFromLookup(rep.item_id)}
+                                <ExpandableText text={rep.item_name || getItemNameFromLookup(rep.item_id)} maxLength={28} />
                               </td>
                               <td className="py-3.5 px-4 font-mono text-slate-500">
                                 {rep.sku || 'N/A'}
@@ -3478,7 +3482,7 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Unit Cost" value={`$${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
                   <DetailViewField label="Reference Type" value={viewTxData.reference_type} variant="mono" />
                   <DetailViewField label="Reference ID" value={viewTxData.reference_id} variant="mono" />
-                  <DetailViewField label="Notes" value={viewTxData.notes} fullWidth />
+                  <DetailViewField label="Notes" value={<ExpandableText text={viewTxData.notes} maxLength={100} />} fullWidth />
                   <DetailViewField label="Transaction Date" value={formatDetailDate(viewTxData.transaction_date)} variant="mono" />
                   <DetailViewField label="Created At" value={formatDetailDate(viewTxData.created_at)} variant="mono" />
                 </DetailViewGrid>
@@ -3714,7 +3718,7 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Email" value={viewVendorData.email} variant="highlight" />
                   <DetailViewField label="Phone" value={viewVendorData.phone} variant="mono" />
                   <DetailViewField label="GST Number" value={viewVendorData.gst_number} variant="mono" fullWidth />
-                  <DetailViewField label="Address" value={viewVendorData.address} fullWidth />
+                  <DetailViewField label="Address" value={<ExpandableText text={viewVendorData.address} maxLength={100} />} fullWidth />
                   <DetailViewField label="Created At" value={formatDetailDate(viewVendorData.created_at)} variant="mono" />
                   <DetailViewField label="Updated At" value={formatDetailDate(viewVendorData.updated_at)} variant="mono" />
                 </DetailViewGrid>

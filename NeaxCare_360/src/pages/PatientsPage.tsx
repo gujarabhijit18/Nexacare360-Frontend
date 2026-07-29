@@ -7,6 +7,7 @@ import {
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar,
 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Sheet,
   SheetContent,
@@ -1232,7 +1233,7 @@ export function PatientsPage() {
                 columns={[
                   { key: 'srNo', label: 'Sr. No.' },
                   { key: 'id', label: 'ID' },
-                  { key: 'name', label: 'Name' },
+                  { key: 'name', label: 'Name', render: (r) => <ExpandableText text={String(r.name)} maxLength={25} /> },
                   { key: 'age', label: 'Age' },
                   { key: 'gender', label: 'Gender' },
                   { key: 'phone', label: 'Phone' },
@@ -1260,7 +1261,7 @@ export function PatientsPage() {
                       );
                     },
                   },
-                  { key: 'room', label: 'City' },
+                  { key: 'room', label: 'City', render: (r) => <ExpandableText text={String(r.room)} maxLength={20} /> },
                   { key: 'doctor', label: 'Blood' },
                   { key: 'lastVisit', label: 'Registered' },
                   {
@@ -1627,7 +1628,7 @@ export function PatientsPage() {
                   />
                   <DetailViewField
                     label="Address"
-                    value={[selectedPatient.address, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ')}
+                    value={<ExpandableText text={[selectedPatient.address, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ')} maxLength={100} />}
                     fullWidth
                   />
                   <DetailViewField label="Created" value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
@@ -1658,7 +1659,7 @@ export function PatientsPage() {
                           {h.prescription && (
                             <p className="text-slate-600">Rx: {h.prescription}</p>
                           )}
-                          {h.notes && <p className="text-slate-500">{h.notes}</p>}
+                          {h.notes && <p className="text-slate-500"><ExpandableText text={h.notes} maxLength={100} /></p>}
                         </li>
                       ))}
                     </ul>

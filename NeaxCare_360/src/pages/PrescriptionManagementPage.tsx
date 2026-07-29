@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
 import { Badge } from '@/components/ui/badge';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useApp } from '@/context/AppContext';
 import {
@@ -780,8 +781,8 @@ export function PrescriptionManagementPage() {
           title=""
           columns={[
             { key: 'id', label: 'ID' },
-            { key: 'patientName', label: 'Patient Name' },
-            { key: 'medicine', label: 'Medicine' },
+            { key: 'patientName', label: 'Patient Name', render: (row: Prescription) => <ExpandableText text={row.patientName} maxLength={28} /> },
+            { key: 'medicine', label: 'Medicine', render: (row: Prescription) => <ExpandableText text={row.medicine} maxLength={28} /> },
             { key: 'dosage', label: 'Dosage' },
             { key: 'duration', label: 'Duration' },
             {
@@ -1277,7 +1278,7 @@ export function PrescriptionManagementPage() {
                           selectedPrescription.items.map((item: any, idx: number) => (
                             <tr key={idx} className="hover:bg-slate-50/50">
                               <td className="p-3 font-semibold text-slate-900">
-                                {medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`}
+                                <ExpandableText text={medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`} maxLength={28} />
                               </td>
                               <td className="p-3">{item.dosage}</td>
                               <td className="p-3">{item.frequency}</td>

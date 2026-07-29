@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Eye, Download, FileText, Stethoscope, Calendar } from 'lucide-react';
 import type { MedicalRecord } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
@@ -217,7 +218,7 @@ export function PatientRecordsPage() {
                   <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                     Notes
                   </p>
-                  <p className="mt-1 text-slate-700">{viewRecord.notes}</p>
+                  <p className="mt-1 text-slate-700"><ExpandableText text={viewRecord.notes} maxLength={100} /></p>
                 </div>
               </div>
 

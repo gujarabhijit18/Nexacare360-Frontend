@@ -7,6 +7,7 @@ import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 export function PharmacyPrescriptionsPage() {
   const { medicines, prescriptions, patients, getPrescription } = usePharmacy();
@@ -178,7 +179,7 @@ export function PharmacyPrescriptionsPage() {
               </div>
 
               <p className="text-slate-400">
-                Notes: <span className="text-white">{selected.notes || '—'}</span>
+                Notes: <span className="text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
               </p>
 
               <div className="flex items-center justify-between pt-2 border-t border-white/5">

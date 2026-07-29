@@ -9,6 +9,7 @@ import {
     SheetCloseButton,
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
     ClipboardList,
@@ -1940,7 +1941,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 Description
                                             </span>
                                             <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                                {selectedEntry.description}
+                                                <ExpandableText text={selectedEntry.description} maxLength={100} />
                                             </p>
                                         </div>
 
