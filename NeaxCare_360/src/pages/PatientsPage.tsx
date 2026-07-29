@@ -36,6 +36,11 @@ import {
   getPatientHistoryApi,
   getPatientAppointmentsApi,
   listPatientDocumentsApi,
+  viewPatientDocumentApi,
+  getPatientDocumentViewUrl,
+  deletePatientDocumentApi,
+  downloadPatientDocumentApi,
+  getPatientDocumentDownloadUrl,
   uploadPatientDocumentApi,
   listFamilyMembersApi,
   addFamilyMemberApi,
@@ -98,14 +103,30 @@ function formatDateTime(iso?: string) {
   }
 }
 
-function unwrapPaginated(res: { data?: PaginatedPatients }): PaginatedPatients {
-  const data = res?.data;
+function unwrapPaginated(res: any): PaginatedPatients {
+  if (!res) {
+    return { items: [], total: 0, page: 1, size: 20, pages: 1 };
+  }
+  const data = res?.data?.items ? res.data : res?.items ? res : res?.data ?? res;
+  let items: any[] = [];
+  if (Array.isArray(data?.items)) {
+    items = data.items;
+  } else if (Array.isArray(res?.items)) {
+    items = res.items;
+  } else if (Array.isArray(data)) {
+    items = data;
+  } else if (Array.isArray(res)) {
+    items = res;
+  } else if (data && typeof data === 'object' && (data.id || data.patient_code || data.first_name)) {
+    items = [data];
+  }
+
   return {
-    items: data?.items ?? [],
-    total: data?.total ?? 0,
-    page: data?.page ?? 1,
-    size: data?.size ?? 20,
-    pages: data?.pages ?? 1,
+    items,
+    total: data?.total ?? res?.total ?? items.length,
+    page: data?.page ?? res?.page ?? 1,
+    size: data?.size ?? res?.size ?? 20,
+    pages: data?.pages ?? res?.pages ?? 1,
   };
 }
 
@@ -242,6 +263,7 @@ export function PatientsPage() {
   const [documentUploading, setDocumentUploading] = useState(false);
   const [downloadingDocId, setDownloadingDocId] = useState<string | number | null>(null);
   const [viewingDocId, setViewingDocId] = useState<string | number | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<string | number | null>(null);
   const [patientAppointments, setPatientAppointments] = useState<PatientAppointment[]>([]);
   const [loadingAppointments, setLoadingAppointments] = useState(false);
   const [showAppointmentsView, setShowAppointmentsView] = useState(false);
@@ -280,6 +302,8 @@ export function PatientsPage() {
   const [allergies, setAllergies] = useState('');
   const [medicalHistory, setMedicalHistory] = useState('');
   const [chronicDisease, setChronicDisease] = useState('');
+  const [diagnosis, setDiagnosis] = useState('');
+  const [preferredLanguage, setPreferredLanguage] = useState('English');
   const [insuranceProvider, setInsuranceProvider] = useState('');
   const [insuranceNumber, setInsuranceNumber] = useState('');
   const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
@@ -300,32 +324,61 @@ export function PatientsPage() {
   const handleDownloadDocument = async (docId: string | number, fileUrl: string, fileName: string) => {
     setDownloadingDocId(docId);
     try {
-      const token = localStorage.getItem("access_token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
+      let blob: Blob | null = null;
+      if (selectedPatientId && docId) {
+        try {
+          const res = await downloadPatientDocumentApi(selectedPatientId, docId);
+          blob = res instanceof Blob ? res : new Blob([res as any]);
+        } catch (apiErr) {
+          console.warn('downloadPatientDocumentApi failed, falling back to view endpoint or direct fetch:', apiErr);
+          try {
+            const resView = await viewPatientDocumentApi(selectedPatientId, docId);
+            blob = resView instanceof Blob ? resView : new Blob([resView as any]);
+          } catch {
+            // fallback
+          }
+        }
       }
-      const response = await fetch(fileUrl, { headers });
-      if (!response.ok) throw new Error('Network response was not ok');
-      const blob = await response.blob();
-      const downloadUrl = URL.createObjectURL(blob);
-      const element = document.createElement("a");
-      element.href = downloadUrl;
-      element.download = fileName;
-      document.body.appendChild(element);
-      element.click();
-      document.body.removeChild(element);
-      URL.revokeObjectURL(downloadUrl);
-      showToast('Document downloaded successfully', 'success');
+
+      if (!blob && fileUrl) {
+        const token = localStorage.getItem("access_token");
+        const headers: Record<string, string> = {};
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
+        const response = await fetch(fileUrl, { headers });
+        if (!response.ok) throw new Error('Network response was not ok');
+        blob = await response.blob();
+      }
+
+      if (blob) {
+        const downloadUrl = URL.createObjectURL(blob);
+        const element = document.createElement("a");
+        element.href = downloadUrl;
+        element.download = fileName;
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+        URL.revokeObjectURL(downloadUrl);
+        showToast('Document downloaded successfully', 'success');
+      } else if (selectedPatientId && docId) {
+        const directDownloadUrl = getPatientDocumentDownloadUrl(selectedPatientId, docId);
+        const element = document.createElement("a");
+        element.href = directDownloadUrl;
+        element.download = fileName;
+        element.click();
+        showToast('Document download initiated', 'success');
+      } else {
+        throw new Error('Could not retrieve document content');
+      }
     } catch (err) {
       console.error('Failed to download document:', err);
-      // Fallback
       const element = document.createElement("a");
-      element.href = fileUrl;
+      element.href = selectedPatientId && docId ? getPatientDocumentDownloadUrl(selectedPatientId, docId) : fileUrl;
       element.target = "_blank";
       element.download = fileName;
       element.click();
-      showToast('Opened document in new tab', 'success');
+      showToast('Opened document download in new tab', 'success');
     } finally {
       setDownloadingDocId(null);
     }
@@ -339,21 +392,61 @@ export function PatientsPage() {
     }
     setViewingDocId(docId);
     try {
-      const token = localStorage.getItem("access_token");
-      const headers: Record<string, string> = {};
-      if (token) {
-        headers["Authorization"] = `Bearer ${token}`;
+      if (selectedPatientId && docId) {
+        try {
+          const res = await viewPatientDocumentApi(selectedPatientId, docId);
+          const blob = res instanceof Blob ? res : new Blob([res as any], { type: 'application/pdf' });
+          const blobUrl = URL.createObjectURL(blob);
+          newTab.location.href = blobUrl;
+          return;
+        } catch (apiErr) {
+          console.warn('viewPatientDocumentApi failed, attempting fallback URL:', apiErr);
+        }
       }
-      const response = await fetch(fileUrl, { headers });
-      if (!response.ok) throw new Error('Network response was not ok');
-      const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      newTab.location.href = blobUrl;
+
+      if (fileUrl) {
+        const token = localStorage.getItem("access_token");
+        const headers: Record<string, string> = {};
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
+        const response = await fetch(fileUrl, { headers });
+        if (!response.ok) throw new Error('Network response was not ok');
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        newTab.location.href = blobUrl;
+      } else if (selectedPatientId && docId) {
+        newTab.location.href = getPatientDocumentViewUrl(selectedPatientId, docId);
+      }
     } catch (err) {
       console.error('Failed to view document:', err);
-      newTab.location.href = fileUrl;
+      if (fileUrl) {
+        newTab.location.href = fileUrl;
+      } else if (selectedPatientId && docId) {
+        newTab.location.href = getPatientDocumentViewUrl(selectedPatientId, docId);
+      }
     } finally {
       setViewingDocId(null);
+    }
+  };
+
+  const handleDeleteDocument = async (docId: string | number) => {
+    if (!selectedPatientId) return;
+    if (!window.confirm('Are you sure you want to delete this document?')) return;
+    setDeletingDocId(docId);
+    try {
+      const res = await deletePatientDocumentApi(selectedPatientId, docId);
+      if (res?.success || res?.data?.success) {
+        showToast(res?.message || 'Document deleted successfully', 'success');
+        setDocuments((prev) => prev.filter((d, idx) => (d.id ?? idx) !== docId));
+      } else {
+        throw new Error(res?.message || 'Failed to delete document');
+      }
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      showToast(msg || 'Failed to delete document', 'error');
+    } finally {
+      setDeletingDocId(null);
     }
   };
 
@@ -391,63 +484,110 @@ export function PatientsPage() {
     setLoading(true);
     setError(null);
     try {
-      // Always load all database patients to merge and filter locally
-      const res = await listPatientsApi({
-        page: 1,
-        size: 500,
-        sort_by: sortBy,
-        sort_order: sortOrder,
-      });
+      const activeFiltersExist = hasActiveFilters(filters);
+      const searchActive = Boolean(debouncedSearch.trim());
+
+      let res;
+      let usedFilterApi = false;
+
+      if (searchActive) {
+        try {
+          res = await searchPatientsApi({
+            q: debouncedSearch.trim(),
+            page: pagination.page,
+            size: pagination.size,
+          });
+        } catch (searchErr) {
+          console.warn('searchPatientsApi error, falling back to listPatientsApi:', searchErr);
+          res = await listPatientsApi({
+            page: pagination.page,
+            size: pagination.size,
+            sort_by: sortBy,
+            sort_order: sortOrder,
+          });
+        }
+      } else if (activeFiltersExist) {
+        const filterParams: Record<string, any> = {
+          page: pagination.page,
+          size: pagination.size,
+        };
+        if (filters.gender !== 'All') filterParams.gender = filters.gender;
+        if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
+        if (filters.city.trim()) filterParams.city = filters.city.trim();
+        if (filters.state.trim()) filterParams.state = filters.state.trim();
+        if (filters.status !== 'All') filterParams.status = filters.status;
+
+        try {
+          res = await filterPatientsApi(filterParams);
+          usedFilterApi = true;
+        } catch (err) {
+          console.warn('filterPatientsApi error, falling back to listPatientsApi:', err);
+          res = await listPatientsApi({
+            page: pagination.page,
+            size: pagination.size,
+            sort_by: sortBy,
+            sort_order: sortOrder,
+          });
+        }
+      } else {
+        // Primary API call: GET /patients (List Patients API)
+        res = await listPatientsApi({
+          page: pagination.page,
+          size: pagination.size,
+          sort_by: sortBy,
+          sort_order: sortOrder,
+        });
+      }
 
       const paginated = unwrapPaginated(res);
-      const items = paginated.items.filter((p) => !p.is_deleted);
-      setAllPatients(items);
+      let items = (paginated.items || []).filter((p) => !p.is_deleted);
 
-      // Perform local search and filters
-      let filtered = [...items];
-
-      // Search filter
-      if (debouncedSearch.trim()) {
-        const query = debouncedSearch.toLowerCase().trim();
-        filtered = filtered.filter(p =>
-          `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().includes(query) ||
-          (p.phone || '').includes(query) ||
-          (p.email || '').toLowerCase().includes(query) ||
-          (p.patient_code || '').toLowerCase().includes(query)
-        );
-      }
-
-      // Dropdown filters
-      if (filters.status !== 'All') {
-        filtered = filtered.filter(p => p.status === filters.status);
-      }
-      if (filters.gender !== 'All') {
-        filtered = filtered.filter(p => p.gender?.toLowerCase() === filters.gender.toLowerCase());
-      }
-      if (filters.blood_group !== 'All') {
-        filtered = filtered.filter(p => p.blood_group === filters.blood_group);
-      }
-      if (filters.city.trim()) {
-        const cityQuery = filters.city.toLowerCase().trim();
-        filtered = filtered.filter(p => (p.city || '').toLowerCase().includes(cityQuery));
-      }
-      if (filters.state.trim()) {
-        const stateQuery = filters.state.toLowerCase().trim();
-        filtered = filtered.filter(p => (p.state || '').toLowerCase().includes(stateQuery));
+      if (!usedFilterApi && !searchActive) {
+        if (debouncedSearch.trim()) {
+          const query = debouncedSearch.toLowerCase().trim();
+          items = items.filter(
+            (p) =>
+              `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().includes(query) ||
+              (p.phone || '').includes(query) ||
+              (p.email || '').toLowerCase().includes(query) ||
+              (p.patient_code || '').toLowerCase().includes(query)
+          );
+        }
+        if (filters.status !== 'All') {
+          items = items.filter((p) => p.status?.toLowerCase() === filters.status.toLowerCase());
+        }
+        if (filters.gender !== 'All') {
+          items = items.filter((p) => p.gender?.toLowerCase() === filters.gender.toLowerCase());
+        }
+        if (filters.blood_group !== 'All') {
+          items = items.filter((p) => p.blood_group === filters.blood_group);
+        }
+        if (filters.city.trim()) {
+          const cityQuery = filters.city.toLowerCase().trim();
+          items = items.filter((p) => (p.city || '').toLowerCase().includes(cityQuery));
+        }
+        if (filters.state.trim()) {
+          const stateQuery = filters.state.toLowerCase().trim();
+          items = items.filter((p) => (p.state || '').toLowerCase().includes(stateQuery));
+        }
       }
 
-      // Paginate locally
-      const total = filtered.length;
-      const pages = Math.ceil(total / pagination.size) || 1;
-      const startIdx = (pagination.page - 1) * pagination.size;
-      const paginatedItems = filtered.slice(startIdx, startIdx + pagination.size);
-
-      setPatients(paginatedItems);
+      setPatients(items);
       setPagination((p) => ({
         ...p,
-        total,
-        pages,
+        total: paginated.total ?? items.length,
+        pages: (paginated.pages ?? Math.ceil((paginated.total ?? items.length) / pagination.size)) || 1,
       }));
+
+      // Always load all patients via GET /patients to populate metrics summary cards
+      try {
+        const allRes = await listPatientsApi({ page: 1, size: 500 });
+        const allUnwrapped = unwrapPaginated(allRes);
+        const allItems = (allUnwrapped.items || []).filter((p) => !p.is_deleted);
+        setAllPatients(allItems);
+      } catch {
+        setAllPatients((prev) => (prev.length > 0 ? prev : items));
+      }
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
@@ -501,6 +641,8 @@ export function PatientsPage() {
     setAllergies('');
     setMedicalHistory('');
     setChronicDisease('');
+    setDiagnosis('');
+    setPreferredLanguage('English');
     setInsuranceProvider('');
     setInsuranceNumber('');
     setPatientStatus('active');
@@ -525,6 +667,8 @@ export function PatientsPage() {
     allergies: allergies.trim() || undefined,
     medical_history: medicalHistory.trim() || undefined,
     chronic_disease: chronicDisease.trim() || undefined,
+    diagnosis: diagnosis.trim(),
+    preferred_language: preferredLanguage.trim() || undefined,
     insurance_provider: insuranceProvider.trim() || undefined,
     insurance_number: insuranceNumber.trim() || undefined,
     status: patientStatus,
@@ -575,6 +719,8 @@ export function PatientsPage() {
     setAllergies(patient.allergies ?? '');
     setMedicalHistory(patient.medical_history ?? '');
     setChronicDisease(patient.chronic_disease ?? '');
+    setDiagnosis(patient.diagnosis ?? '');
+    setPreferredLanguage(patient.preferred_language ?? 'English');
     setInsuranceProvider(patient.insurance_provider ?? '');
     setInsuranceNumber(patient.insurance_number ?? '');
     setPatientStatus((patient.status as PatientStatus) || 'active');
@@ -1430,6 +1576,8 @@ export function PatientsPage() {
                   <DetailViewField label="Allergies" value={selectedPatient.allergies || 'None recorded'} fullWidth />
                   <DetailViewField label="Medical History" value={selectedPatient.medical_history} fullWidth />
                   <DetailViewField label="Chronic Disease" value={selectedPatient.chronic_disease} fullWidth />
+                  <DetailViewField label="Diagnosis" value={selectedPatient.diagnosis} fullWidth />
+                  <DetailViewField label="Preferred Language" value={selectedPatient.preferred_language} />
                   <DetailViewField
                     label="Insurance"
                     value={
@@ -1582,18 +1730,59 @@ export function PatientsPage() {
                         const isViewing = viewingDocId === docId;
 
                         return (
-                          <ResponsiveLayout
-                            className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 bg-white border border-slate-200 rounded-xl p-3 shadow-sm hover:shadow-md transition-shadow"
-                            fullWidth
-                            padding="none"
+                          <div
+                            key={docId}
+                            className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition-shadow"
                           >
                             <div className="min-w-0 flex-1 pr-2">
-                              <p className="font-semibold text-slate-800 truncate" title={name}>{name}</p>
-                              <p className="text-slate-400">
+                              <p className="font-semibold text-slate-800 text-xs truncate" title={name}>{name}</p>
+                              <p className="text-[10px] text-slate-400">
                                 {formatDate(doc.created_at ?? doc.uploaded_at)}
                               </p>
                             </div>
-                          </ResponsiveLayout>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={isViewing}
+                                onClick={() => handleViewDocument(docId, url)}
+                                className="h-7 px-2 text-[10px] border-slate-200 hover:bg-slate-50"
+                              >
+                                {isViewing ? <Loader2 size={12} className="animate-spin mr-1" /> : <FileText size={12} className="mr-1 text-cyan-600" />}
+                                View
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={isDownloading}
+                                onClick={() => handleDownloadDocument(docId, url, name)}
+                                className="h-7 px-2 text-[10px] border-slate-200 hover:bg-slate-50"
+                              >
+                                {isDownloading ? <Loader2 size={12} className="animate-spin mr-1" /> : <Download size={12} className="mr-1 text-slate-600" />}
+                                Download
+                              </Button>
+                              {activeRole !== 'nurse' && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={deletingDocId === docId}
+                                  onClick={() => handleDeleteDocument(docId)}
+                                  className="h-7 px-2 text-[10px] border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300"
+                                  title="Delete Document"
+                                >
+                                  {deletingDocId === docId ? (
+                                    <Loader2 size={12} className="animate-spin mr-1" />
+                                  ) : (
+                                    <Trash2 size={12} className="mr-1 text-rose-600" />
+                                  )}
+                                  Delete
+                                </Button>
+                              )}
+                            </div>
+                          </div>
                         );
                       })}
                     </div>
@@ -2047,6 +2236,24 @@ export function PatientsPage() {
                   <Input
                     value={chronicDisease}
                     onChange={(e) => setChronicDisease(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="font-semibold text-slate-500 block mb-1">Diagnosis</label>
+                  <Input
+                    placeholder="e.g. Viral Fever, Hypertension"
+                    value={diagnosis}
+                    onChange={(e) => setDiagnosis(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-slate-500 block mb-1">Preferred Language</label>
+                  <Input
+                    placeholder="e.g. English, Hindi, Marathi"
+                    value={preferredLanguage}
+                    onChange={(e) => setPreferredLanguage(e.target.value)}
                     className="bg-slate-50 border-slate-200"
                   />
                 </div>

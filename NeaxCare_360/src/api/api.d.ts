@@ -98,6 +98,8 @@ export interface Patient {
   allergies?: string;
   medical_history?: string;
   chronic_disease?: string;
+  diagnosis?: string;
+  preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
@@ -182,6 +184,8 @@ export interface CreatePatientPayload {
   allergies?: string;
   medical_history?: string;
   chronic_disease?: string;
+  diagnosis?: string;
+  preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
@@ -373,6 +377,31 @@ export declare const listPatientDocumentsApi: (
   id: number | string,
   params?: { document_type?: string }
 ) => Promise<ApiResponse<PatientDocument[]>>;
+
+export declare const viewPatientDocumentApi: (
+  patientId: number | string,
+  documentId: number | string
+) => Promise<Blob | ApiResponse<unknown>>;
+
+export declare const getPatientDocumentViewUrl: (
+  patientId: number | string,
+  documentId: number | string
+) => string;
+
+export declare const deletePatientDocumentApi: (
+  patientId: number | string,
+  documentId: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const downloadPatientDocumentApi: (
+  patientId: number | string,
+  documentId: number | string
+) => Promise<Blob | ApiResponse<unknown>>;
+
+export declare const getPatientDocumentDownloadUrl: (
+  patientId: number | string,
+  documentId: number | string
+) => string;
 
 export declare const uploadPatientDocumentApi: (
   id: number | string,
