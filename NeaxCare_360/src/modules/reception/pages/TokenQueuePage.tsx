@@ -232,45 +232,25 @@ export function TokenQueuePage() {
           : ((res.data as Record<string, unknown>).items ?? []);
         
         if (Array.isArray(items)) {
-          const patientIds = items
-            .map(item => String(item.patient_id || item.patientId || ''))
-            .filter(Boolean);
-
           const patientsLookup: Record<string, string> = {};
+          const deletedPatientIds = new Set<string>();
           try {
-            const listRes = await listPatientsApi({ page: 1, size: 100 });
-            const pItems = Array.isArray(listRes?.data) ? listRes.data : (listRes?.data?.items ?? []);
+            const listRes = await listPatientsApi({ page: 1, size: 500 });
+            const pItems = Array.isArray(listRes?.data) ? listRes.data : ((listRes?.data as any)?.items ?? ((listRes as any)?.items ?? []));
             if (Array.isArray(pItems)) {
               pItems.forEach((p: any) => {
+                const idStr = String(p.id);
+                if (p.is_deleted || p.deleted || p.status === 'deleted') {
+                  deletedPatientIds.add(idStr);
+                }
                 const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
                 if (name) {
-                  patientsLookup[String(p.id)] = name;
+                  patientsLookup[idStr] = name;
                 }
               });
             }
           } catch (e) {
             console.warn('Failed to fetch patients batch:', e);
-          }
-
-          // Fetch missing individual patients
-          const missingIds = patientIds.filter(id => id && !patientsLookup[id] && /^\d+$/.test(id));
-          if (missingIds.length > 0) {
-            await Promise.all(
-              missingIds.map(async (id) => {
-                try {
-                  const pRes = await getPatientByIdApi(id);
-                  if (pRes?.success && pRes?.data) {
-                    const p = pRes.data;
-                    const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
-                    if (name) {
-                      patientsLookup[id] = name;
-                    }
-                  }
-                } catch (e) {
-                  console.warn(`Failed to fetch patient ${id}:`, e);
-                }
-              })
-            );
           }
 
           const doctorsLookup: Record<string, { name: string; specialization: string }> = {};
@@ -301,8 +281,16 @@ export function TokenQueuePage() {
             'dr. clinton barton': 'ENT',
           };
 
+          const activeItems = items.filter((item: any) => {
+            const pId = String(item.patient_id || item.patientId || '');
+            if (item.is_deleted || item.patient?.is_deleted || (pId && deletedPatientIds.has(pId))) {
+              return false;
+            }
+            return true;
+          });
+
           setAppointments(
-            items.map((item, idx) => {
+            activeItems.map((item, idx) => {
               const appt = mapApiAppointmentToFrontend(item);
               let patientName = appt.patientName;
               const pId = String(item.patient_id || item.patientId || '');
@@ -674,7 +662,7 @@ export function TokenQueuePage() {
                           className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_22px_rgba(59,130,246,0.65)] border border-blue-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                         >
                           <UserCheck size={12} className="stroke-[2.5]" />
-                          Checked In
+                          Check-In
                         </button>
                         <button
                           type="button"
@@ -687,18 +675,7 @@ export function TokenQueuePage() {
                         </button>
                       </>
                     )}
-                    {(row.status === 'Called' || row.status === 'Checked In') && (
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        onClick={() => handleStatusUpdate(row.tokenId, 'In Consultation')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-                      >
-                        <UserCheck size={12} className="stroke-[2.5]" />
-                        In Consultation
-                      </button>
-                    )}
-                    {row.status === 'In Consultation' && (
+                    {(row.status === 'Checked In' || row.status === 'In Consultation') && (
                       <button
                         type="button"
                         disabled={actionLoading}

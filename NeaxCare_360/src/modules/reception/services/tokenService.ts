@@ -107,18 +107,28 @@ async function fetchDoctorsLookup(): Promise<Record<string, { name: string; spec
   return lookup;
 }
 
-async function fetchPatientsLookup(patientIds: string[]): Promise<Record<string, string>> {
+async function fetchPatientsLookup(): Promise<{
+  lookup: Record<string, string>;
+  deletedPatientIds: Set<string>;
+}> {
   const lookup: Record<string, string> = {};
+  const deletedPatientIds = new Set<string>();
+
   try {
-    const res = await listPatientsApi({ page: 1, size: 100 });
+    const res = await listPatientsApi({ page: 1, size: 500 });
     const items = Array.isArray(res?.data)
       ? res.data
-      : (res?.data?.items ?? []);
+      : ((res?.data as any)?.items ?? ((res as any)?.items ?? []));
     if (Array.isArray(items)) {
       items.forEach((p: any) => {
+        const idStr = String(p.id);
+        const isDeleted = Boolean(p.is_deleted || p.deleted || p.status === 'deleted');
+        if (isDeleted) {
+          deletedPatientIds.add(idStr);
+        }
         const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
         if (name) {
-          lookup[String(p.id)] = name;
+          lookup[idStr] = name;
         }
       });
     }
@@ -126,28 +136,7 @@ async function fetchPatientsLookup(patientIds: string[]): Promise<Record<string,
     console.warn('Failed to fetch patients list for queue lookups:', err);
   }
 
-  // Fetch missing patient IDs individually
-  const missingIds = patientIds.filter(id => id && !lookup[id] && /^\d+$/.test(id));
-  if (missingIds.length > 0) {
-    await Promise.all(
-      missingIds.map(async (id) => {
-        try {
-          const res = await getPatientByIdApi(id);
-          if (res?.success && res?.data) {
-            const p = res.data;
-            const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
-            if (name) {
-              lookup[id] = name;
-            }
-          }
-        } catch (err) {
-          console.warn(`Failed to fetch individual patient details for ID ${id}:`, err);
-        }
-      })
-    );
-  }
-
-  return lookup;
+  return { lookup, deletedPatientIds };
 }
 
 async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>; byName: Record<string, string> }> {
@@ -250,22 +239,20 @@ export async function fetchTokens(doctorId?: string, departmentId?: string): Pro
     }
 
     if (Array.isArray(items) && items.length > 0) {
-      // Collect patient IDs
-      const patientIds = items
-        .map(item => String(item.patient_id || item.patientId || ''))
-        .filter(Boolean);
-      
-      const [patientsLookup, doctorsLookup] = await Promise.all([
-        fetchPatientsLookup(patientIds),
+      const [{ lookup: patientsLookup, deletedPatientIds }, doctorsLookup] = await Promise.all([
+        fetchPatientsLookup(),
         fetchDoctorsLookup(),
       ]);
       const todayTokens: QueueToken[] = [];
 
       items.forEach((item, index) => {
+        const pId = String(item.patient_id || item.patientId || '');
+        if (item.is_deleted || item.patient?.is_deleted || (pId && deletedPatientIds.has(pId))) {
+          return;
+        }
         const appt = mapApiAppointmentToFrontend(item);
         
         let patientName = appt.patientName;
-        const pId = String(item.patient_id || item.patientId || '');
         if (pId && patientsLookup[pId]) {
           patientName = patientsLookup[pId];
         }

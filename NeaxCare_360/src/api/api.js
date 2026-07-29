@@ -558,8 +558,18 @@ export const searchPatientsApi = async (params = {}) => {
   }
 };
 
-export const filterPatientsApi = async (params = {}) =>
-  handlePatientRequest(() => api.get("/patients/filter", { params }));
+export const filterPatientsApi = async (params = {}) => {
+  const cleanParams = {};
+  const allowedKeys = ["gender", "blood_group", "city", "state", "status", "page", "size"];
+  Object.keys(params).forEach((key) => {
+    if (!allowedKeys.includes(key)) return;
+    const val = params[key];
+    if (val !== undefined && val !== null && val !== "" && val !== "All") {
+      cleanParams[key] = val;
+    }
+  });
+  return handlePatientRequest(() => api.get("/patients/filter", { params: cleanParams }));
+};
 
 export const getPatientByIdApi = async (id) =>
   handlePatientRequest(() => api.get(`/patients/${id}`));
@@ -591,6 +601,49 @@ export const listPatientDocumentsApi = async (id, params = {}) =>
       params: { document_type: "general", ...params },
     })
   );
+
+export const viewPatientDocumentApi = async (patientId, documentId) =>
+  handlePatientRequest(() =>
+    api.get(`/patients/${patientId}/documents/${documentId}/view`, {
+      responseType: "blob",
+    })
+  );
+
+export const getPatientDocumentViewUrl = (patientId, documentId) => {
+  const envBase = import.meta.env.VITE_API_BASE_URL;
+  const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
+  let backendRoot = "https://api-testing.nexacare360.com/api/v1";
+  if (import.meta.env.DEV) {
+    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com/api/v1";
+  } else if (envBase && envBase.startsWith("http")) {
+    backendRoot = envBase;
+  }
+  return `${backendRoot.replace(/\/+$/, "")}/patients/${patientId}/documents/${documentId}/view`;
+};
+
+export const deletePatientDocumentApi = async (patientId, documentId) =>
+  handlePatientRequest(() =>
+    api.delete(`/patients/${patientId}/documents/${documentId}`)
+  );
+
+export const downloadPatientDocumentApi = async (patientId, documentId) =>
+  handlePatientRequest(() =>
+    api.get(`/patients/${patientId}/documents/${documentId}/download`, {
+      responseType: "blob",
+    })
+  );
+
+export const getPatientDocumentDownloadUrl = (patientId, documentId) => {
+  const envBase = import.meta.env.VITE_API_BASE_URL;
+  const envProxy = import.meta.env.VITE_API_PROXY_TARGET;
+  let backendRoot = "https://api-testing.nexacare360.com/api/v1";
+  if (import.meta.env.DEV) {
+    backendRoot = envProxy ? `${envProxy}/api/v1` : "https://api-testing.nexacare360.com/api/v1";
+  } else if (envBase && envBase.startsWith("http")) {
+    backendRoot = envBase;
+  }
+  return `${backendRoot.replace(/\/+$/, "")}/patients/${patientId}/documents/${documentId}/download`;
+};
 
 export const uploadPatientDocumentApi = async (
   id,

@@ -213,7 +213,7 @@ function handlePrintInvoice(invoice: Invoice) {
 }
 
 export function PharmacyBillingPage() {
-  const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription } = usePharmacy();
+  const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription, loadAllData } = usePharmacy();
   const location = useLocation();
 
   const [downloadingId, setDownloadingId] = useState<string | number | null>(null);
@@ -915,6 +915,10 @@ export function PharmacyBillingPage() {
 
                     if (selectedPrescriptionId) {
                       completePrescription(selectedPrescriptionId);
+                    }
+
+                    if (loadAllData) {
+                      await loadAllData();
                     }
 
                     showToast('Invoice created successfully!', 'success');

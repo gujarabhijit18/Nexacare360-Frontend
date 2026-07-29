@@ -9,12 +9,27 @@ import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyPrescriptionsPage() {
-  const { medicines, prescriptions, patients } = usePharmacy();
+  const { medicines, prescriptions, patients, getPrescription } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+
+  const handleViewDetails = async (row: Prescription) => {
+    setSelected(row);
+    if (getPrescription) {
+      try {
+        console.log(`Fetching GET /api/v1/pharmacy/prescriptions for ID: ${row.id}`);
+        const detail = await getPrescription(row.id);
+        if (detail) {
+          setSelected((prev) => (prev ? { ...prev, ...detail } : prev));
+        }
+      } catch (err) {
+        console.warn(`Failed to fetch prescription details for ID ${row.id}:`, err);
+      }
+    }
+  };
 
   const rows = prescriptions
     .filter((item) => statusFilter === 'All' || item.status === statusFilter)
@@ -107,7 +122,7 @@ export function PharmacyPrescriptionsPage() {
             header: 'Actions',
             render: (row) => (
               <ViewActionButton
-                onClick={() => setSelected(row)}
+                onClick={() => handleViewDetails(row)}
                 title="View Details"
                 size={12}
               />
