@@ -1,10 +1,4 @@
-<<<<<<< HEAD
 import React, { useState, useMemo, useCallback } from 'react';
-=======
-import React, { useState } from 'react';
-import { useApp } from '../context/AppContext';
-import { ExpandableText } from '@/components/ui/expandable-text';
->>>>>>> 8f07d909 (issue patched with impplement expandable text component)
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
@@ -19,6 +13,7 @@ import {
   type NurseNotification, type NotificationCategory, type NotificationStatus,
   type NotificationAction,
 } from '@/data/nurseNotifications';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
@@ -103,7 +98,9 @@ function NotificationCard({
           </div>
         )}
 
-        <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">{n.description}</p>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          <ExpandableText text={n.description} maxLength={80} />
+        </p>
 
         {n.medication && (
           <div className="flex items-center gap-3 text-[10px] font-mono text-blue-300/70 mt-1">
@@ -182,7 +179,9 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
 
         {/* Title */}
         <h2 className="text-lg font-bold text-white leading-tight">{n.title}</h2>
-        <p className="text-sm text-slate-400 leading-relaxed">{n.description}</p>
+        <p className="text-sm text-slate-400 leading-relaxed">
+          <ExpandableText text={n.description} maxLength={100} />
+        </p>
 
         {/* Patient Info */}
         {n.patient && (
@@ -500,40 +499,10 @@ export const NotificationsPage: React.FC = () => {
                 ))}
               </AnimatePresence>
 
-<<<<<<< HEAD
               <div className="text-center py-4">
                 <p className="text-[10px] text-slate-600">Showing {filtered.length} of {notifications.length} notifications</p>
               </div>
             </div>
-=======
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="font-bold text-xs text-white">{ntf.title}</h4>
-                          <span className="text-[8px] font-mono uppercase tracking-widest px-1.5 py-0.5 rounded bg-black/40 border border-white/5 font-semibold">{ntf.category}</span>
-                        </div>
-                        <p className="text-[11px] opacity-80 leading-relaxed font-sans max-w-[380px]"><ExpandableText text={ntf.message} maxLength={100} /></p>
-                      </div>
-                    </div>
-
-                    <div className="text-right space-y-2 shrink-0">
-                      <span className="text-[9px] font-mono opacity-50 block font-semibold">{ntf.time}</span>
-                      {!ntf.read && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            markNotificationRead(ntf.id);
-                          }}
-                          className="px-2 py-0.5 rounded border border-indigo-500/30 hover:border-indigo-500 text-[9px] font-bold text-indigo-400 hover:bg-indigo-500/10 transition-colors cursor-pointer"
-                        >
-                          Mark Read
-                        </button>
-                      )}
-                    </div>
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
->>>>>>> 8f07d909 (issue patched with impplement expandable text component)
           )}
         </div>
 

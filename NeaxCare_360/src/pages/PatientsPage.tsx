@@ -317,7 +317,6 @@ export function PatientsPage() {
   const [insuranceProvider, setInsuranceProvider] = useState('');
   const [insuranceNumber, setInsuranceNumber] = useState('');
   const [patientStatus, setPatientStatus] = useState<PatientStatus>('active');
-  const [preferredLanguage, setPreferredLanguage] = useState('');
 
   const [familyName, setFamilyName] = useState('');
   const [familyRelationship, setFamilyRelationship] = useState('Spouse');
@@ -684,7 +683,6 @@ export function PatientsPage() {
     insurance_provider: insuranceProvider.trim() || undefined,
     insurance_number: insuranceNumber.trim() || undefined,
     status: patientStatus,
-    preferred_language: preferredLanguage.trim() || undefined,
   });
 
   const openAddModal = () => {
@@ -737,7 +735,6 @@ export function PatientsPage() {
     setInsuranceProvider(patient.insurance_provider ?? '');
     setInsuranceNumber(patient.insurance_number ?? '');
     setPatientStatus((patient.status as PatientStatus) || 'active');
-    setPreferredLanguage(patient.preferred_language ?? (patient as any).preferredLanguage ?? '');
   };
 
   const openEditModal = async (patient: PatientApi) => {
