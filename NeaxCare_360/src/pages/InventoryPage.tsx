@@ -204,6 +204,17 @@ function matchesVendorSearch(vendor: Vendor, query: string): boolean {
   );
 }
 
+function matchesItemSearch(item: { name?: string; category?: string; sku?: string; barcode?: string }, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    String(item.name || '').toLowerCase().includes(q) ||
+    String(item.sku || '').toLowerCase().includes(q) ||
+    String(item.barcode || '').toLowerCase().includes(q) ||
+    String(item.category || '').toLowerCase().includes(q)
+  );
+}
+
 function getVendorNameError(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return 'Vendor name is required.';
@@ -387,6 +398,28 @@ function getItemMinRequiredError(value: number | ''): string | undefined {
   return undefined;
 }
 
+const MEASUREMENT_UNITS = [
+  'Tablets',
+  'Capsules',
+  'Strips',
+  'Bottles',
+  'Vials',
+  'Ampoules',
+  'Sachets',
+  'Tubes',
+  'Boxes',
+  'Packs',
+  'Pieces (PCS)',
+  'Units',
+  'Pairs',
+  'Rolls',
+  'IV Bags',
+  'mL',
+  'L',
+  'g',
+  'kg',
+] as const;
+
 function getItemUnitError(value: string): string | undefined {
   if (!value.trim()) return 'Measurement unit is required.';
   return undefined;
@@ -479,6 +512,7 @@ export const InventoryPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'items' | 'warehouses' | 'vendors' | 'reports'>('items');
   const [reportsSubTab, setReportsSubTab] = useState<'transactions' | 'alerts' | 'consumption'>('transactions');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [whSearch, setWhSearch] = useState('');
   const [vendSearch, setVendSearch] = useState('');
   const [reportsSearch, setReportsSearch] = useState('');
@@ -729,14 +763,18 @@ export const InventoryPage: React.FC = () => {
   const loadItemsOnly = useCallback(async () => {
     setLoading(true);
     try {
+      const searchQuery = debouncedSearch.trim();
+      const pageSize = 20;
       const params: any = {
-        page,
-        size: 20,
+        page: searchQuery ? 1 : page,
+        size: searchQuery ? 200 : pageSize,
         sort_by: sortBy,
         sort_order: sortOrder
       };
-      if (search.trim()) {
-        params.q = search.trim();
+      if (searchQuery) {
+        params.q = searchQuery;
+        params.search = searchQuery;
+        params.name = searchQuery;
       }
       if (catFilter !== 'All') {
         params.category = catFilter;
@@ -747,8 +785,9 @@ export const InventoryPage: React.FC = () => {
 
       const itemsRes = await listInventoryItemsApi(params);
       if (itemsRes?.success && itemsRes.data) {
-        const apiItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : [];
-        const mappedItems = apiItems.map((i: any) => ({
+        let apiItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : [];
+
+        const mapItem = (i: any) => ({
           id: String(i.id),
           name: i.name,
           category: i.category || 'Pharmaceuticals',
@@ -759,10 +798,26 @@ export const InventoryPage: React.FC = () => {
           pricePerUnit: Number(i.unit_cost ?? 0.0),
           supplier: getVendorName(i.vendor_id),
           status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
-        }));
-        setItems(mappedItems);
-        setTotal(Number(itemsRes.data.total ?? 0));
-        setPages(Number(itemsRes.data.pages ?? 1));
+        });
+
+        if (searchQuery) {
+          const filtered = apiItems.filter((i: any) => matchesItemSearch(i, searchQuery));
+          const totalCount = filtered.length;
+          const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+          const safePage = Math.min(page, totalPages);
+          const start = (safePage - 1) * pageSize;
+          apiItems = filtered.slice(start, start + pageSize);
+          setItems(apiItems.map(mapItem));
+          setTotal(totalCount);
+          setPages(totalPages);
+          if (safePage !== page) {
+            setPage(safePage);
+          }
+        } else {
+          setItems(apiItems.map(mapItem));
+          setTotal(Number(itemsRes.data.total ?? 0));
+          setPages(Number(itemsRes.data.pages ?? 1));
+        }
       } else {
         throw new Error("Invalid API response format");
       }
@@ -772,7 +827,7 @@ export const InventoryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortOrder, search, catFilter, warehouseFilter, getVendorName]);
+  }, [page, sortBy, sortOrder, debouncedSearch, catFilter, warehouseFilter, getVendorName]);
 
   // Load Warehouse grid (paginated)
   const loadWarehousesOnly = useCallback(async () => {
@@ -998,6 +1053,12 @@ export const InventoryPage: React.FC = () => {
     }
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [warehouseDropdownOpen]);
+
+  // Debounce item list search so typing feels smooth and filters by name properly
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 350);
+    return () => clearTimeout(t);
+  }, [search]);
 
   // Sync Items on dependencies change
   useEffect(() => {
@@ -2164,7 +2225,9 @@ export const InventoryPage: React.FC = () => {
                     {items.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
-                          No matching records found. Register a batch or change filters.
+                          {debouncedSearch.trim()
+                            ? 'No items matched your search.'
+                            : 'No matching records found. Register a batch or change filters.'}
                         </td>
                       </tr>
                     ) : (
@@ -3088,9 +3151,7 @@ export const InventoryPage: React.FC = () => {
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Measurement Unit <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Tablets, Box, Vials"
+                  <select
                     value={itemUnit}
                     onChange={(e) => {
                       setItemUnit(e.target.value);
@@ -3100,7 +3161,15 @@ export const InventoryPage: React.FC = () => {
                     }}
                     onBlur={() => setItemFieldError('itemUnit', getItemUnitError(itemUnit))}
                     className={itemFieldClass('itemUnit')}
-                  />
+                  >
+                    <option value="">Select Measurement Unit</option>
+                    {itemUnit && !(MEASUREMENT_UNITS as readonly string[]).includes(itemUnit) && (
+                      <option value={itemUnit}>{itemUnit}</option>
+                    )}
+                    {MEASUREMENT_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
+                  </select>
                   {itemFormErrors.itemUnit && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemUnit}</p>
                   )}
