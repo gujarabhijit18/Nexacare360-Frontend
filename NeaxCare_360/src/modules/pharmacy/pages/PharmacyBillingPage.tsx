@@ -564,14 +564,29 @@ export function PharmacyBillingPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-2">
         <PageHeader title="Billing & Payments" subtitle="Generate medicine invoices with tax and discount calculations" />
-        <button
-          type="button"
-          onClick={() => setShowDownloadModal(true)}
-          className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
-        >
-          <Download size={14} />
-          Download Pharmacy Invoice
-        </button>
+        <div className="flex items-center gap-2 self-start md:self-auto">
+          <button
+            type="button"
+            onClick={async () => {
+              if (loadAllData) {
+                await loadAllData();
+                showToast("Refetched invoice list from backend!", "success");
+              }
+            }}
+            title="Refetch Live Invoices"
+            className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
+          >
+            Refetch Invoices
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowDownloadModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
+          >
+            <Download size={14} />
+            Download Pharmacy Invoice
+          </button>
+        </div>
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5 shadow-sm">
@@ -940,7 +955,7 @@ export function PharmacyBillingPage() {
 
       <DataTable
         rows={invoices}
-        pageSize={5}
+        pageSize={10}
         columns={[
           {
             key: 'id',

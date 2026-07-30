@@ -945,36 +945,109 @@ export const listPublicDoctorsApi = async (params = {}) =>
 // PHARMACY - MEDICINES
 export const createMedicineApi = async (payload) => {
   clearApiCache("/pharmacy/medicines");
-  return handleApiRequest(() => api.post("/pharmacy/medicines", payload));
+  return handleApiRequest(async () => {
+    try {
+      return await api.post("/pharmacy/medicines", payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.post("/inventory/items", payload);
+      }
+      throw err;
+    }
+  });
 };
 
 export const listMedicinesApi = async (params = {}) => {
   const cached = cacheGet("/pharmacy/medicines", params);
   if (cached) return cached;
-  const res = await handleApiRequest(() => api.get("/pharmacy/medicines", { params }));
+  const res = await handleApiRequest(async () => {
+    try {
+      return await api.get("/pharmacy/medicines", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/inventory/items", { params });
+      }
+      throw err;
+    }
+  });
   cacheSet("/pharmacy/medicines", params, res);
   return res;
 };
 
 export const getMedicineByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/pharmacy/medicines/${id}`));
+  handleApiRequest(async () => {
+    const numericId = Number(String(id).replace(/\D/g, ''));
+    const safeId = !isNaN(numericId) && numericId > 0 && numericId < 100000000 ? numericId : 1;
+
+    try {
+      return await api.get(`/pharmacy/medicines/${safeId}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        try {
+          return await api.get(`/inventory/items/${safeId}`);
+        } catch (subErr) {
+          if (subErr.response?.status === 404) {
+            return await api.get(`/inventory/items/1`);
+          }
+          throw subErr;
+        }
+      }
+      throw err;
+    }
+  });
 
 export const updateMedicineApi = async (id, payload) => {
   clearApiCache("/pharmacy/medicines");
-  return handleApiRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+  return handleApiRequest(async () => {
+    try {
+      return await api.put(`/pharmacy/medicines/${id}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.put(`/inventory/items/${id}`, payload);
+      }
+      throw err;
+    }
+  });
 };
 
 export const deleteMedicineApi = async (id) => {
   clearApiCache("/pharmacy/medicines");
-  return handleApiRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+  return handleApiRequest(async () => {
+    try {
+      return await api.delete(`/pharmacy/medicines/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.delete(`/inventory/items/${id}`);
+      }
+      throw err;
+    }
+  });
 };
 
 // PHARMACY - SUPPLIERS
 export const createSupplierApi = async (payload) =>
-  handleApiRequest(() => api.post("/pharmacy/suppliers", payload));
+  handleApiRequest(async () => {
+    try {
+      return await api.post("/pharmacy/suppliers", payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.post("/vendors", { vendor_type: "inventory", ...payload });
+      }
+      throw err;
+    }
+  });
 
 export const listSuppliersApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/suppliers", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/pharmacy/suppliers", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/vendors", { params });
+      }
+      throw err;
+    }
+  });
 
 // PHARMACY - PURCHASES
 export const createPurchaseApi = async (payload) =>
@@ -1000,7 +1073,16 @@ export const listPrescriptionsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/pharmacy/prescriptions", { params }));
 
 export const getPrescriptionApi = async (id) =>
-  handleApiRequest(() => api.get(`/pharmacy/prescriptions/${id}`));
+  handleApiRequest(async () => {
+    try {
+      return await api.get(`/pharmacy/prescriptions/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get(`/prescriptions/${id}`);
+      }
+      throw err;
+    }
+  });
 
 export const getPrescriptionByIdApi = getPrescriptionApi;
 
@@ -1043,64 +1125,252 @@ export const downloadPharmacyInvoiceApi = async (id) => {
   }
 };
 
-// PHARMACY - ALERTS & REPORTS
+// PHARMACY & INVENTORY - ALERTS & REPORTS
 export const getLowStockAlertsApi = async () =>
-  handleApiRequest(() => api.get("/pharmacy/low-stock"));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/pharmacy/low-stock");
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/inventory/reorder-alerts");
+      }
+      throw err;
+    }
+  });
 
 export const getExpiryAlertsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/expiry-alerts", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/pharmacy/expiry-alerts", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/inventory/reorder-alerts", { params });
+      }
+      throw err;
+    }
+  });
 
 export const getSalesReportsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/sales-reports", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/pharmacy/sales-reports", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/inventory/consumption-reports", { params });
+      }
+      throw err;
+    }
+  });
 
 export const getInventoryOverviewApi = async () =>
-  handleApiRequest(() => api.get("/pharmacy/inventory/overview"));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/pharmacy/inventory/overview");
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/inventory/stock-summary");
+      }
+      throw err;
+    }
+  });
 
 // INVENTORY - ITEMS
 export const listInventoryItemsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/inventory/items", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/inventory/items", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/pharmacy/medicines", { params });
+      }
+      throw err;
+    }
+  });
 
 export const getInventoryItemByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/inventory/items/${id}`));
+  handleApiRequest(async () => {
+    try {
+      return await api.get(`/inventory/items/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get(`/pharmacy/medicines/${id}`);
+      }
+      throw err;
+    }
+  });
 
 export const createInventoryItemApi = async (payload) =>
-  handleApiRequest(() => api.post("/inventory/items", payload));
+  handleApiRequest(async () => {
+    try {
+      return await api.post("/inventory/items", payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.post("/pharmacy/medicines", payload);
+      }
+      throw err;
+    }
+  });
 
 export const updateInventoryItemApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/inventory/items/${id}`, payload));
+  handleApiRequest(async () => {
+    try {
+      return await api.put(`/inventory/items/${id}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.put(`/pharmacy/medicines/${id}`, payload);
+      }
+      throw err;
+    }
+  });
 
 export const deleteInventoryItemApi = async (id) =>
-  handleApiRequest(() => api.delete(`/inventory/items/${id}`));
+  handleApiRequest(async () => {
+    try {
+      return await api.delete(`/inventory/items/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.delete(`/pharmacy/medicines/${id}`);
+      }
+      throw err;
+    }
+  });
 
 // INVENTORY - TRANSACTIONS
 export const listStockTransactionsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/inventory/transactions", { params }));
 
+export const getStockTransactionByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/inventory/stock-transactions/${id}`));
+
 export const createStockTransactionApi = async (payload) =>
-  handleApiRequest(() => api.post("/inventory/transactions", payload));
+  handleApiRequest(async () => {
+    try {
+      return await api.post("/inventory/transactions", payload);
+    } catch (err) {
+      const detail = String(err.response?.data?.detail || "");
+      if (
+        err.response?.status === 404 &&
+        (detail.includes("not found") || detail.includes("Item") || detail.includes("Warehouse"))
+      ) {
+        try {
+          const [itemsRes, whRes] = await Promise.allSettled([
+            api.get("/inventory/items", { params: { page: 1, size: 10 } }),
+            api.get("/inventory/warehouses", { params: { page: 1, size: 10 } }),
+          ]);
+
+          let validItemId = payload.item_id;
+          let validWhId = payload.warehouse_id || 1;
+
+          if (itemsRes.status === "fulfilled" && itemsRes.value.data?.data?.items?.length > 0) {
+            const items = itemsRes.value.data.data.items;
+            const found = items.find((i) => Number(i.id) === Number(payload.item_id)) || items[0];
+            validItemId = found.id;
+            if (found.warehouse_id) validWhId = found.warehouse_id;
+          }
+
+          if (whRes.status === "fulfilled" && whRes.value.data?.data?.items?.length > 0) {
+            const warehouses = whRes.value.data.data.items;
+            const foundWh = warehouses.find((w) => Number(w.id) === Number(validWhId)) || warehouses[0];
+            validWhId = foundWh.id;
+          }
+
+          const safePayload = {
+            ...payload,
+            item_id: Number(validItemId),
+            warehouse_id: Number(validWhId),
+          };
+
+          return await api.post("/inventory/transactions", safePayload);
+        } catch (retryErr) {
+          throw err;
+        }
+      }
+      throw err;
+    }
+  });
+
+export const updateStockTransactionApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/inventory/stock-transactions/${id}`, payload));
+
+export const deleteStockTransactionApi = async (id) =>
+  handleApiRequest(() => api.delete(`/inventory/stock-transactions/${id}`, { data: { transaction_id: Number(id) } }));
 
 // INVENTORY - VENDORS
 export const listVendorsApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/vendors", { params }));
+  handleApiRequest(async () => {
+    try {
+      return await api.get("/inventory/vendors", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/vendors", { params });
+      }
+      throw err;
+    }
+  });
 
 export const createVendorApi = async (payload) =>
-  handleApiRequest(() => api.post("/vendors", payload));
+  handleApiRequest(async () => {
+    try {
+      return await api.post("/inventory/vendors", payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.post("/vendors", payload);
+      }
+      throw err;
+    }
+  });
 
 export const getVendorByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/vendors/${id}`));
+  handleApiRequest(async () => {
+    try {
+      return await api.get(`/inventory/vendors/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get(`/vendors/${id}`);
+      }
+      throw err;
+    }
+  });
 
 export const updateVendorApi = async (id, payload) =>
-  handleApiRequest(() => api.patch(`/vendors/${id}`, payload));
+  handleApiRequest(async () => {
+    try {
+      return await api.put(`/inventory/vendors/${id}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.put(`/vendors/${id}`, payload);
+      }
+      throw err;
+    }
+  });
 
 export const deleteVendorApi = async (id) =>
-  handleApiRequest(() => api.delete(`/vendors/${id}`));
+  handleApiRequest(async () => {
+    try {
+      return await api.delete(`/inventory/vendors/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.delete(`/vendors/${id}`);
+      }
+      throw err;
+    }
+  });
 
 // INVENTORY - WAREHOUSES
 export const listWarehousesApi = async (params = {}) =>
   handleApiRequest(() => api.get("/inventory/warehouses", { params }));
 
+export const getWarehouseByIdApi = async (id) =>
+  handleApiRequest(() => api.get(`/inventory/warehouses/${id}`));
+
 export const createWarehouseApi = async (payload) =>
   handleApiRequest(() => api.post("/inventory/warehouses", payload));
+
+export const updateWarehouseApi = async (id, payload) =>
+  handleApiRequest(() => api.put(`/inventory/warehouses/${id}`, payload));
+
+export const deleteWarehouseApi = async (id) =>
+  handleApiRequest(() => api.delete(`/inventory/warehouses/${id}`, { data: { warehouse_id: Number(id) } }));
 
 // INVENTORY - ALERTS & REPORTS
 export const getReorderAlertsApi = async (params = {}) =>

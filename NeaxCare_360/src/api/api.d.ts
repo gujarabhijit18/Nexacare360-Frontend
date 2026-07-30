@@ -1373,7 +1373,10 @@ export declare const updateInventoryItemApi: (id: number | string, payload: any)
 export declare const deleteInventoryItemApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createStockTransactionApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateStockTransactionApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteStockTransactionApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>>;
@@ -1382,7 +1385,10 @@ export declare const updateVendorApi: (id: number | string, payload: any) => Pro
 export declare const deleteVendorApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getWarehouseByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateWarehouseApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteWarehouseApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;

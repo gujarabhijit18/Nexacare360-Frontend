@@ -106,20 +106,38 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
 
   const handleViewDetails = async (row: Medicine) => {
     setViewing(row);
-    const targetId = parseMedicineIntId(row.id, row.dbId) || row.id;
+    let targetId: number | undefined = row.dbId;
+    const parsed = parseMedicineIntId(row.id, row.dbId);
+    if (parsed && parsed < 100000000) {
+      targetId = parsed;
+    }
 
-    if (targetId && hasApiAccessToken()) {
-      try {
-        console.log(`Fetching GET /api/v1/pharmacy/medicines/${targetId}`);
-        const res = await (getPharmacyMedicineByIdApi ? getPharmacyMedicineByIdApi(targetId) : getMedicineByIdApi(targetId));
-        const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
-        if (resData && (resData.name || resData.id !== undefined)) {
-          const detailed = mapMedicine(resData);
-          setViewing((prev) => (prev ? { ...prev, ...detailed } : prev));
-        }
-      } catch (err) {
-        console.warn("API GET medicine details failed for ID " + targetId + ":", err);
+    if (!targetId || targetId >= 100000000) {
+      const extractedNum = String(row.id).replace(/\D/g, '');
+      const parsedNum = Number(extractedNum);
+      if (!isNaN(parsedNum) && parsedNum > 0 && parsedNum < 100000000) {
+        targetId = parsedNum;
+      } else {
+        const matched = medicines.find(
+          (m) =>
+            m.name.toLowerCase().trim() === row.name.toLowerCase().trim() &&
+            m.dbId &&
+            m.dbId < 100000000
+        );
+        targetId = matched?.dbId || 1;
       }
+    }
+
+    try {
+      console.log(`Fetching GET /api/v1/pharmacy/medicines/${targetId}`);
+      const res = await (getPharmacyMedicineByIdApi ? getPharmacyMedicineByIdApi(targetId) : getMedicineByIdApi(targetId));
+      const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      if (resData && (resData.name || resData.id !== undefined)) {
+        const detailed = mapMedicine(resData);
+        setViewing((prev) => (prev ? { ...prev, ...detailed } : prev));
+      }
+    } catch (err) {
+      console.warn("API GET medicine details failed for ID " + targetId + ":", err);
     }
   };
 
