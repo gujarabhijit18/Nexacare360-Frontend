@@ -119,6 +119,19 @@ function formatDoctorLabel(d: any): string {
   return d.specialization ? `${name} (${d.specialization})` : name;
 }
 
+function formatPatientLabel(p: any): string {
+  const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || 'Unnamed Patient';
+  return p.phone ? `${name} (${p.phone})` : name;
+}
+
+function deriveAgeFromDob(dob?: string): number | '' {
+  if (!dob) return '';
+  const birthYear = new Date(dob).getFullYear();
+  if (isNaN(birthYear)) return '';
+  const age = new Date().getFullYear() - birthYear;
+  return age >= 0 && age <= 120 ? age : '';
+}
+
 function getMobileError(mobile: string): string | undefined {
   if (!mobile.trim()) return 'Mobile number is required.';
   if (!/^\d{10}$/.test(mobile)) return 'Mobile number must be exactly 10 digits.';
@@ -220,6 +233,39 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const doctorSearchRef = useRef<HTMLDivElement>(null);
   const dropdownListRef = useRef<HTMLDivElement>(null);
 
+  // Patient Selection Dropdown States
+  const [dbPatients, setDbPatients] = useState<any[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
+  const [patientSearch, setPatientSearch] = useState('');
+  const [showPatientDropdown, setShowPatientDropdown] = useState(false);
+  const [highlightedPatientIndex, setHighlightedPatientIndex] = useState<number>(0);
+  const [loadingPatients, setLoadingPatients] = useState(false);
+  const patientSearchRef = useRef<HTMLDivElement>(null);
+  const patientDropdownListRef = useRef<HTMLDivElement>(null);
+
+  // Fetch patient list when modal opens
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    async function loadPatients() {
+      setLoadingPatients(true);
+      try {
+        const res = await listPatientsApi({ page: 1, size: 1000 });
+        if (res?.data?.items && active) {
+          setDbPatients(res.data.items);
+        }
+      } catch (err) {
+        console.error('Failed to load patient list:', err);
+      } finally {
+        if (active) setLoadingPatients(false);
+      }
+    }
+    loadPatients();
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
   useEffect(() => {
     appointmentsListRef.current = appointmentsList;
   }, [appointmentsList]);
@@ -270,9 +316,46 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       if (doctorSearchRef.current && !doctorSearchRef.current.contains(e.target as Node)) {
         setShowDoctorDropdown(false);
       }
+      if (patientSearchRef.current && !patientSearchRef.current.contains(e.target as Node)) {
+        setShowPatientDropdown(false);
+      }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredPatients = useMemo(() => {
+    const q = patientSearch.trim().toLowerCase();
+    if (!q) return dbPatients;
+    return dbPatients.filter((p) => {
+      const name = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase();
+      const phone = String(p.phone || '').toLowerCase();
+      return name.includes(q) || phone.includes(q);
+    });
+  }, [dbPatients, patientSearch]);
+
+  const selectPatient = useCallback((p: any) => {
+    const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+    const phoneDigits = String(p.phone || '').replace(/\D/g, '').slice(-10);
+    const genderMap: Record<string, Gender> = {
+      male: 'Male',
+      female: 'Female',
+      other: 'Other',
+    };
+    const mappedGender = genderMap[String(p.gender).toLowerCase()] || 'Male';
+    const age = deriveAgeFromDob(p.dob);
+
+    setSelectedPatientId(p.id);
+    setPatientSearch(fullName);
+    setForm((prev) => ({
+      ...prev,
+      patientName: fullName,
+      mobile: phoneDigits,
+      gender: mappedGender,
+      age: age !== '' ? age : prev.age,
+    }));
+    setShowPatientDropdown(false);
+    setHighlightedPatientIndex(0);
   }, []);
 
   // Fetch date-specific doctor availability when appointment date changes
@@ -394,6 +477,9 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   const resetForm = useCallback(() => {
     setForm(initialForm());
     setDoctorSearch('');
+    setSelectedPatientId(null);
+    setPatientSearch('');
+    setShowPatientDropdown(false);
     setFormErrors({});
     setSubmitAttempted(false);
     setTouchedFields({});
@@ -697,22 +783,133 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 </span>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Patient Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={form.patientName}
-                    disabled={disabled}
-                    onChange={(e) => {
-                      const rawValue = e.target.value;
-                      const sanitized = rawValue.replace(/[^A-Za-z ]/g, '').replace(/^\s+/, '');
-                      setField('patientName', sanitized);
-                    }}
-                    onBlur={() => handleFieldBlur('patientName')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
-                    placeholder="Enter patient full name"
-                  />
+                  <div className="flex items-center justify-between">
+                    <label className="text-[9px] uppercase font-bold text-slate-400">
+                      Patient Name <span className="text-red-500">*</span>
+                    </label>
+                    {selectedPatientId && (
+                      <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                        ✓ Registered Patient
+                      </span>
+                    )}
+                  </div>
+                  <div ref={patientSearchRef} className="relative">
+                    <div className="relative">
+                      <Search size={12} className="absolute left-3 top-3 text-slate-400" />
+                      <input
+                        type="text"
+                        value={patientSearch}
+                        disabled={disabled}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPatientSearch(val);
+                          const sanitized = val.replace(/[^A-Za-z ]/g, '').replace(/^\s+/, '');
+                          setField('patientName', sanitized);
+                          setSelectedPatientId(null);
+                          setShowPatientDropdown(true);
+                        }}
+                        onFocus={() => {
+                          setShowPatientDropdown(true);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            if (!showPatientDropdown) {
+                              setShowPatientDropdown(true);
+                              setHighlightedPatientIndex(0);
+                            } else if (filteredPatients.length > 0) {
+                              setHighlightedPatientIndex((prev) =>
+                                prev < filteredPatients.length - 1 ? prev + 1 : 0
+                              );
+                            }
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            if (showPatientDropdown && filteredPatients.length > 0) {
+                              setHighlightedPatientIndex((prev) =>
+                                prev > 0 ? prev - 1 : filteredPatients.length - 1
+                              );
+                            }
+                          } else if (e.key === 'Enter') {
+                            if (filteredPatients.length > 0 && showPatientDropdown) {
+                              e.preventDefault();
+                              const targetIdx =
+                                highlightedPatientIndex >= 0 && highlightedPatientIndex < filteredPatients.length
+                                  ? highlightedPatientIndex
+                                  : 0;
+                              const pToSelect = filteredPatients[targetIdx];
+                              if (pToSelect) {
+                                selectPatient(pToSelect);
+                              }
+                            }
+                          } else if (e.key === 'Escape') {
+                            setShowPatientDropdown(false);
+                          }
+                        }}
+                        onBlur={() => handleFieldBlur('patientName')}
+                        placeholder="Search registered patient or type new patient name..."
+                        className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
+                      />
+                    </div>
+
+                    {showPatientDropdown && (
+                      <div
+                        ref={patientDropdownListRef}
+                        className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"
+                      >
+                        {loadingPatients ? (
+                          <div className="p-3 text-xs text-slate-500 flex items-center gap-2">
+                            <Loader2 size={14} className="animate-spin text-indigo-500" />
+                            Loading registered patients...
+                          </div>
+                        ) : (
+                          <>
+                            {filteredPatients.length > 0 ? (
+                              filteredPatients.map((p, index) => {
+                                const isHighlighted = index === highlightedPatientIndex;
+                                const isSelected = selectedPatientId === p.id;
+                                return (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    disabled={disabled}
+                                    onMouseEnter={() => setHighlightedPatientIndex(index)}
+                                    onClick={() => selectPatient(p)}
+                                    className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors flex items-center justify-between ${
+                                      isHighlighted || isSelected
+                                        ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                                        : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                    }`}
+                                  >
+                                    <span>{formatPatientLabel(p)}</span>
+                                    {p.gender && (
+                                      <span className="text-[10px] text-slate-400 capitalize">
+                                        {p.gender}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })
+                            ) : (
+                              <div className="p-3 text-xs text-slate-500 text-center">
+                                No matching registered patient found.
+                              </div>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedPatientId(null);
+                                setShowPatientDropdown(false);
+                              }}
+                              className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 bg-indigo-50/50 hover:bg-indigo-50 border-t border-slate-100 flex items-center justify-center gap-1"
+                            >
+                              + Book as New Patient (Register)
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {shouldShowError('patientName') && formErrors.patientName && (
                     <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.patientName}</p>
                   )}
@@ -1072,24 +1269,6 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                           {option}
                         </option>
                       ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">
-                      Priority
-                    </label>
-                    <select
-                      value={form.priority}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        setField('priority', e.target.value as 'Normal' | 'Urgent')
-                      }
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
-                    >
-                      <option value="Normal">Normal</option>
-                      <option value="Urgent">Urgent</option>
                     </select>
                   </div>
                 </div>

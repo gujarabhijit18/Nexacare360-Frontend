@@ -191,7 +191,7 @@ export const AppointmentsPage: React.FC = () => {
   };
 
   // Calendar Views Layout States
-  const [viewType, setViewType] = useState<'week' | 'month' | 'list'>('week');
+  const [viewType, setViewType] = useState<'day' | 'week' | 'month' | 'list'>('day');
   const [currentWeekStart, setCurrentWeekStart] = useState<Date>(() => getStartOfWeek(new Date()));
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(() => {
     const now = new Date();
@@ -439,7 +439,6 @@ export const AppointmentsPage: React.FC = () => {
 
   // Fetch appointments data based on current page / view Type / dates
   const fetchAppointmentsData = async () => {
-    setLoading(true);
     setError(null);
     try {
       let fetched: Appointment[] = [];
@@ -471,7 +470,10 @@ export const AppointmentsPage: React.FC = () => {
         // Calendar/grid/list views range
         let start: Date;
         let end: Date;
-        if (viewType === 'week') {
+        if (viewType === 'day') {
+          start = selectedDate;
+          end = selectedDate;
+        } else if (viewType === 'week') {
           start = currentWeekStart;
           end = new Date(currentWeekStart);
           end.setDate(end.getDate() + 6);
@@ -562,6 +564,7 @@ export const AppointmentsPage: React.FC = () => {
     fetchCounts();
   }, [
     viewType,
+    selectedDate,
     page,
     pageSize,
     currentWeekStart,
@@ -1342,7 +1345,11 @@ export const AppointmentsPage: React.FC = () => {
               <div className="flex gap-1">
                 <button
                   onClick={() => {
-                    if (viewType === 'week') {
+                    if (viewType === 'day') {
+                      const d = new Date(selectedDate);
+                      d.setDate(d.getDate() - 1);
+                      setSelectedDate(d);
+                    } else if (viewType === 'week') {
                       const d = new Date(currentWeekStart);
                       d.setDate(d.getDate() - 7);
                       setCurrentWeekStart(d);
@@ -1371,14 +1378,22 @@ export const AppointmentsPage: React.FC = () => {
                       setCurrentMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
                     }
                   }}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
+                    formatDateString(selectedDate) === formatDateString(new Date())
+                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold'
+                  }`}
                 >
                   Today
                 </button>
 
                 <button
                   onClick={() => {
-                    if (viewType === 'week') {
+                    if (viewType === 'day') {
+                      const d = new Date(selectedDate);
+                      d.setDate(d.getDate() + 1);
+                      setSelectedDate(d);
+                    } else if (viewType === 'week') {
                       const d = new Date(currentWeekStart);
                       d.setDate(d.getDate() + 7);
                       setCurrentWeekStart(d);
@@ -1398,8 +1413,17 @@ export const AppointmentsPage: React.FC = () => {
                 </button>
               </div>
 
-              <h3 className="text-sm font-black font-heading text-slate-800">
-                {viewType === 'week' ? (
+              <h3 className="text-sm font-black font-heading text-slate-800 flex items-center gap-2">
+                {viewType === 'day' ? (
+                  <>
+                    <span>{selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                    {formatDateString(selectedDate) === formatDateString(new Date()) && (
+                      <span className="bg-indigo-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow-xs">
+                        Today
+                      </span>
+                    )}
+                  </>
+                ) : viewType === 'week' ? (
                   <>
                     {currentWeekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
                     <span className="text-slate-400 mx-2">→</span>
@@ -1410,7 +1434,14 @@ export const AppointmentsPage: React.FC = () => {
                     })()}
                   </>
                 ) : viewType === 'list' ? (
-                  selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
+                  <>
+                    <span>{selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}</span>
+                    {formatDateString(selectedDate) === formatDateString(new Date()) && (
+                      <span className="bg-indigo-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full shadow-xs">
+                        Today
+                      </span>
+                    )}
+                  </>
                 ) : (
                   currentMonthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
                 )}
@@ -1438,6 +1469,7 @@ export const AppointmentsPage: React.FC = () => {
         {/* View Selection Buttons */}
         <div className="flex gap-1.5 p-1 rounded-xl bg-slate-50 border border-slate-100">
           {([
+            { id: 'day', label: 'Daily' },
             { id: 'week', label: 'Week' },
             { id: 'month', label: 'Month' },
             { id: 'list', label: 'List' }
@@ -1527,26 +1559,131 @@ export const AppointmentsPage: React.FC = () => {
         </div>
       )}
 
-      {loading && appointmentsList.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-500">
-          <RefreshCw size={24} className="animate-spin text-indigo-500 mb-2" />
-          <span className="text-xs font-bold">Loading live appointments...</span>
-        </div>
-      )}
-
       {error && (
         <div className="p-4 bg-rose-50 border border-rose-250 text-rose-800 rounded-2xl text-xs font-bold">
           ⚠️ {error}
         </div>
       )}
 
+      {/* Daily Calendar View - Single Day Hourly Schedule */}
+      {viewType === 'day' && (
+        <div className="border border-slate-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
+          <div className="min-w-[600px]">
+            {/* Grid Header */}
+            <div className="grid grid-cols-[100px_1fr] gap-2 border-b border-slate-100 pb-3 mb-2">
+              <div className="text-center font-black text-xs text-black uppercase py-3 flex items-center justify-center font-mono">
+                Hour
+              </div>
+              {(() => {
+                const isToday = formatDateString(selectedDate) === formatDateString(new Date());
+                return (
+                  <div
+                    className={`text-center py-2.5 px-3 flex flex-col items-center border rounded-xl relative transition-all ${
+                      isToday
+                        ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-400/40 shadow-sm'
+                        : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    {isToday && (
+                      <span className="bg-indigo-600 text-white text-[9.5px] font-black uppercase px-3 py-0.5 rounded-full shadow-xs mb-1">
+                        Today
+                      </span>
+                    )}
+                    <span className="text-xs uppercase font-black text-black tracking-wider">
+                      {selectedDate.toLocaleDateString('en-US', { weekday: 'long' })}
+                    </span>
+                    <span className="text-sm font-black text-black mt-0.5">
+                      {selectedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    </span>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Grid Rows */}
+            <div className="divide-y divide-slate-150 border-t border-slate-100">
+              {hours.map((hour) => {
+                const dayStr = formatDateString(selectedDate);
+                const cellAppts = filteredAppts.filter((appt) => {
+                  return appt.date === dayStr && parseAppointmentHour(appt.time) === hour;
+                });
+
+                return (
+                  <div key={hour} className="grid grid-cols-[100px_1fr] gap-0 min-h-[90px] items-stretch">
+                    {/* Hour column */}
+                    <div className="text-right pr-4 py-3 border-r border-slate-200 flex items-start justify-end bg-slate-50/20">
+                      <span className="font-mono text-xs font-black text-black uppercase">
+                        {formatHourLabel(hour)}
+                      </span>
+                    </div>
+
+                    {/* Appointments container for this hour */}
+                    <div className="p-2 border-b border-slate-200 bg-white hover:bg-slate-50/30 transition-all flex flex-wrap gap-2 items-start min-h-[90px]">
+                      {cellAppts.length === 0 ? (
+                        <span className="text-[10px] text-slate-300 italic py-2 pl-2">No appointments</span>
+                      ) : (
+                        cellAppts.map((appt) => {
+                          const isSurgery = appt.type === 'Surgery';
+                          const isLab = appt.type === 'Lab Test';
+                          const isEmergency = appt.type === 'Emergency';
+                          const isFollowUp = appt.type === 'Follow-up';
+                          const isCancelled = appt.status === 'Cancelled';
+
+                          return (
+                            <div
+                              key={appt.id}
+                              onClick={() => setSelectedApptDetails(appt)}
+                              className={`rounded-xl p-3 text-left cursor-pointer transition-all border shadow-sm flex-1 min-w-[240px] max-w-[360px] hover:shadow-md ${
+                                highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''
+                              } ${
+                                isCancelled
+                                  ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300'
+                                  : isSurgery
+                                  ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60'
+                                  : isLab
+                                  ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60'
+                                  : isEmergency
+                                  ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60'
+                                  : isFollowUp
+                                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60'
+                                  : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <div className="h-5 w-5 rounded-full bg-slate-200/60 flex items-center justify-center shrink-0">
+                                    <User size={12} className="text-slate-600 opacity-80" />
+                                  </div>
+                                  <span className="font-extrabold text-xs text-slate-900 truncate block">{appt.patientName}</span>
+                                </div>
+                                <span className="text-[10px] font-mono font-bold bg-white/80 px-2 py-0.5 rounded border border-black/5 text-slate-700 shrink-0">
+                                  {appt.time}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between mt-2 pt-2 border-t border-black/[0.04] text-[10px]">
+                                <span className="font-semibold text-slate-600 truncate">{appt.doctorName} ({appt.specialty})</span>
+                                <span className="px-2 py-0.5 rounded bg-white/90 font-bold border border-black/5 text-[9px] text-slate-800 shrink-0">{appt.type}</span>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Week Calendar View - Clean Light Clinical UI */}
-      {!loading && viewType === 'week' && (
+      {viewType === 'week' && (
         <div className="border border-slate-200 bg-white rounded-2xl p-4 overflow-x-auto shadow-sm">
           <div className="min-w-[900px]">
             {/* Grid Header */}
             <div className="grid grid-cols-8 gap-2 border-b border-slate-100 pb-3 mb-2">
-              <div className="text-center font-bold text-[10px] text-slate-400 uppercase py-3 flex items-center justify-center">
+              <div className="text-center font-black text-xs text-black uppercase py-3 flex items-center justify-center font-mono">
                 Hour
               </div>
               {weekDays.map((day, idx) => {
@@ -1559,17 +1696,25 @@ export const AppointmentsPage: React.FC = () => {
                   <div
                     key={idx}
                     onClick={() => setSelectedDate(day)}
-                    className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all hover:bg-slate-50 hover:border-indigo-400 ${isSelected
-                      ? 'border-indigo-500 bg-indigo-50/20 ring-2 ring-indigo-500/10'
-                      : 'border-slate-200 bg-white'
-                      }`}
+                    className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all relative ${
+                      isToday && isSelected
+                        ? 'border-indigo-600 bg-indigo-100/90 text-black shadow-md ring-2 ring-indigo-500'
+                        : isToday
+                        ? 'border-indigo-400 bg-indigo-50 text-black ring-2 ring-indigo-300'
+                        : isSelected
+                        ? 'border-indigo-500 bg-indigo-50/40 text-black ring-2 ring-indigo-500/20'
+                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                    }`}
                   >
-                    <span className={`text-[9px] uppercase font-extrabold tracking-wider ${isToday ? 'text-indigo-600 font-black' : 'text-slate-400'
-                      }`}>
+                    {isToday && (
+                      <span className="text-[8.5px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider mb-0.5 bg-white text-black border border-indigo-200 shadow-xs">
+                        Today
+                      </span>
+                    )}
+                    <span className="text-[9px] uppercase font-black text-black tracking-wider">
                       {dayLabel}
                     </span>
-                    <span className={`text-xs font-black mt-1 ${isToday ? 'text-indigo-600 font-black' : 'text-slate-800'
-                      }`}>
+                    <span className="text-xs font-black text-black mt-0.5">
                       {monthLabel} {day.getDate()}
                     </span>
                   </div>
@@ -1583,7 +1728,7 @@ export const AppointmentsPage: React.FC = () => {
                 <div key={hour} className="grid grid-cols-8 gap-0 min-h-[95px] items-stretch">
                   {/* Hour column */}
                   <div className="text-right pr-4 py-3 border-r border-slate-200 flex items-start justify-end bg-slate-50/20">
-                    <span className="font-mono text-[10px] font-bold text-slate-400 uppercase">
+                    <span className="font-mono text-xs font-black text-black uppercase">
                       {formatHourLabel(hour)}
                     </span>
                   </div>
@@ -1656,7 +1801,7 @@ export const AppointmentsPage: React.FC = () => {
       )}
 
       {/* Month Calendar View - Clean Bordered Individual Cards & Light UI */}
-      {!loading && viewType === 'month' && (
+      {viewType === 'month' && (
         <div className="border border-slate-200 bg-white rounded-2xl p-5 shadow-sm">
           <div className="grid grid-cols-7 gap-2 border-b border-slate-100 pb-3 mb-3">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
@@ -1747,7 +1892,7 @@ export const AppointmentsPage: React.FC = () => {
       )}
 
       {/* List (Table) View */}
-      {!loading && viewType === 'list' && (
+      {viewType === 'list' && (
         <div className="p-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
           {listAppts.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-500">
