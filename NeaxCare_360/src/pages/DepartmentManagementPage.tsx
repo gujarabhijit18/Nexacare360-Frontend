@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, RefreshCw
 } from 'lucide-react';
@@ -32,6 +31,8 @@ import {
   listStaffApi,
 } from '@/api/api';
 import type { Department, PaginatedDepartments } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 function unwrapDepartmentsPaginated(res: { data?: PaginatedDepartments }): PaginatedDepartments {
   const data = res?.data;
@@ -90,10 +91,12 @@ export function DepartmentManagementPage() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [toast, setToast] = useState<{
-    message: string;
-    type: 'success' | 'error';
-  } | null>(null);
+  const { toast } = useToast();
+
+  const showToast = useCallback((message: string, type: 'success' | 'error') => {
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
+  }, [toast]);
 
   const [showDeptModal, setShowDeptModal] = useState(false);
   const [deptModalMode, setDeptModalMode] = useState<'add' | 'edit'>('add');
@@ -109,16 +112,6 @@ export function DepartmentManagementPage() {
     id: number;
     label: string;
   } | null>(null);
-
-  const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -160,16 +153,15 @@ export function DepartmentManagementPage() {
     } catch (err) {
       setAllDepartments([]);
       const msg = getApiErrorMessage(err);
-      showToast(
-        msg.toLowerCase().includes('authenticated')
-          ? 'Please log in to view departments.'
-          : msg,
-        'error'
-      );
+      if (msg.toLowerCase().includes('authenticated')) {
+        toast.error('Please log in to view departments.');
+      } else {
+        showApiError(err);
+      }
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [toast]);
 
   useEffect(() => {
     fetchDepartments();
@@ -225,7 +217,7 @@ export function DepartmentManagementPage() {
         setDeptDetail(res.data);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDrawerLoading(false);
     }
@@ -254,7 +246,7 @@ export function DepartmentManagementPage() {
         setDeptNameInput(res.data.department_name);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -273,7 +265,7 @@ export function DepartmentManagementPage() {
           (deptModalMode === 'add' || d.department_id !== editingDeptId)
       )
     ) {
-      alert('Department Code already exists. Please use a unique code.');
+      toast.warning('Department Code already exists. Please use a unique code.');
       return;
     }
 
@@ -302,7 +294,7 @@ export function DepartmentManagementPage() {
       setShowDeptModal(false);
       await fetchDepartments();
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -311,7 +303,7 @@ export function DepartmentManagementPage() {
   const requestDeptDelete = (id: number) => {
     const staffCount = getStaffCountForDepartment(id);
     if (staffCount > 0) {
-      alert(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
+      toast.warning(`Cannot delete department. There are currently ${staffCount} staff members assigned to it. Reassign them first.`);
       return;
     }
     const dept = allDepartments.find((d) => d.department_id === id);
@@ -332,7 +324,7 @@ export function DepartmentManagementPage() {
       }
       await fetchDepartments();
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -679,22 +671,6 @@ export function DepartmentManagementPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}

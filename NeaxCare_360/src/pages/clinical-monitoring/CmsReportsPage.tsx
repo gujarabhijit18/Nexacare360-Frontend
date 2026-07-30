@@ -3,10 +3,13 @@ import { ExpandableText } from '@/components/ui/expandable-text';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { cmsReportsKpis, cmsReportTypes } from '@/data/cms';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/useToast';
 
 export function CmsReportsPage() {
+  const { toast } = useToast();
+
   const handleExport = (reportName: string, format: string) => {
-    alert(`Generating "${reportName}" as ${format}...`);
+    toast.info(`Generating "${reportName}" as ${format}...`);
   };
 
   return (

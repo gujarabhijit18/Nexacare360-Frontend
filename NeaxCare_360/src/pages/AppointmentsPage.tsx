@@ -22,7 +22,6 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
 import { BookAppointmentModal } from '@/components/appointments/BookAppointmentModal';
-import { ToastStack } from '@/components/ui/ToastStack';
 import { useToast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
@@ -57,7 +56,7 @@ export const AppointmentsPage: React.FC = () => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showBookModal, setShowBookModal] = useState(false);
   const [highlightedApptId, setHighlightedApptId] = useState<string | null>(null);
-  const { toasts, toast, dismissToast } = useToast();
+  const { toast } = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -2648,8 +2647,6 @@ export const AppointmentsPage: React.FC = () => {
         }}
         onError={(message) => toast.error(message)}
       />
-
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       {/* Success/Error Custom Status Popup Modal */}
       <AnimatePresence>

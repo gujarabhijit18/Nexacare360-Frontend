@@ -26,6 +26,8 @@ import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
   listPatientsApi,
   searchPatientsApi,
@@ -45,6 +47,8 @@ import {
   uploadPatientDocumentApi,
   listFamilyMembersApi,
   addFamilyMemberApi,
+  listDoctorsApi,
+  listAppointmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
 import type {
@@ -221,28 +225,134 @@ function getAddressError(addr: string): string | undefined {
   return undefined;
 }
 
-function hasActiveFilters(filters: {
-  gender: string;
-  blood_group: string;
-  city: string;
-  state: string;
-  status: string;
-}) {
+function hasActiveFilters(
+  filters: {
+    gender: string;
+    blood_group: string;
+    city: string;
+    state: string;
+    status: string;
+  },
+  fromDate = '',
+  toDate = ''
+) {
   return (
     filters.gender !== 'All' ||
     filters.blood_group !== 'All' ||
     filters.city.trim() !== '' ||
     filters.state.trim() !== '' ||
-    filters.status !== 'All'
+    filters.status !== 'All' ||
+    fromDate !== '' ||
+    toDate !== ''
   );
 }
 
+function isPatientInDateRange(patient: PatientApi, fromDateStr: string, toDateStr: string): boolean {
+  if (!fromDateStr && !toDateStr) return true;
+
+  const rawDate = patient.created_at || (patient as any).registered_at || (patient as any).created_date || (patient as any).date;
+  if (!rawDate) return true;
+
+  let pDateStr = '';
+  try {
+    const d = new Date(rawDate);
+    if (!isNaN(d.getTime())) {
+      pDateStr = d.toISOString().split('T')[0];
+    } else {
+      pDateStr = String(rawDate).split('T')[0];
+    }
+  } catch {
+    pDateStr = String(rawDate).split('T')[0];
+  }
+
+  if (!pDateStr) return true;
+
+  if (fromDateStr && pDateStr < fromDateStr) return false;
+  if (toDateStr && pDateStr > toDateStr) return false;
+
+  return true;
+}
+
+function isPatientAccessibleByDoctor(
+  patient: PatientApi,
+  currentUser: any,
+  doctorList: any[],
+  doctorAppointments: any[]
+): boolean {
+  if (!currentUser || (currentUser.role !== 'doctor' && currentUser.role_name !== 'doctor')) {
+    return true;
+  }
+
+  const curEmail = (currentUser.email || '').toLowerCase();
+  const curName = (currentUser.name || currentUser.full_name || '').toLowerCase().replace(/^dr\.\s*/, '');
+  const curUserId = String(currentUser.id || '');
+
+  const matchedDoc = doctorList.find(
+    (d: any) =>
+      String(d.id) === curUserId ||
+      String(d.user_id) === curUserId ||
+      (d.email || '').toLowerCase() === curEmail ||
+      `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().trim() === curName
+  );
+  const docIdStr = matchedDoc ? String(matchedDoc.id) : curUserId;
+
+  const pDocId = String((patient as any).doctor_id || (patient as any).assigned_doctor_id || '');
+  if (pDocId && pDocId === docIdStr) return true;
+
+  const pDocName = String((patient as any).doctor_name || (patient as any).doctor || (patient as any).primaryDoctor || '').toLowerCase();
+  if (pDocName && curName && (pDocName.includes(curName) || curName.includes(pDocName.replace(/^dr\.\s*/, '')))) {
+    return true;
+  }
+
+  const pIdStr = String(patient.id);
+  const hasApptWithDoc = doctorAppointments.some((appt: any) => {
+    const apptPId = String(appt.patient_id || appt.patientId || appt.patient?.id || '');
+    const apptDId = String(appt.doctor_id || appt.doctorId || appt.doctor?.id || '');
+    const apptDName = String(appt.doctor_name || appt.doctorName || '').toLowerCase();
+
+    const matchesPatient = apptPId === pIdStr || (patient.patient_code && apptPId === patient.patient_code);
+    const matchesDoc =
+      (docIdStr && apptDId === docIdStr) ||
+      (curEmail && (appt.doctor_email || '').toLowerCase() === curEmail) ||
+      (curName && apptDName && (apptDName.includes(curName) || curName.includes(apptDName.replace(/^dr\.\s*/, ''))));
+
+    return matchesPatient && matchesDoc;
+  });
+
+  if (hasApptWithDoc) return true;
+
+  if (pDocId && pDocId !== docIdStr) return false;
+
+  const hasApptWithOtherDocOnly = doctorAppointments.some((appt: any) => {
+    const apptPId = String(appt.patient_id || appt.patientId || '');
+    return apptPId === pIdStr;
+  });
+  if (!hasApptWithOtherDocOnly && (patient as any).doctor_id === undefined) {
+    return true;
+  }
+
+  return false;
+}
+
 export function PatientsPage() {
-  const { activeRole } = useApp();
+  const { activeRole, currentUser } = useApp();
   const [patients, setPatients] = useState<PatientApi[]>([]);
   const [allPatients, setAllPatients] = useState<PatientApi[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Date Range Filter States
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [appliedFromDate, setAppliedFromDate] = useState('');
+  const [appliedToDate, setAppliedToDate] = useState('');
+  const [dateError, setDateError] = useState<string | null>(null);
+
+  // Doctor-specific filtering data states
+  const [dbDoctors, setDbDoctors] = useState<any[]>([]);
+  const [dbAppointments, setDbAppointments] = useState<any[]>([]);
+  const dbDoctorsRef = useRef<any[]>([]);
+  const dbAppointmentsRef = useRef<any[]>([]);
   const [pagination, setPagination] = useState({
     page: 1,
     size: 20,
@@ -284,7 +394,7 @@ export function PatientsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { toast } = useToast();
 
   const [successPopupOpen, setSuccessPopupOpen] = useState(false);
   const [successPopupConfig, setSuccessPopupConfig] = useState<{
@@ -297,9 +407,9 @@ export function PatientsPage() {
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [gender, setGender] = useState('Male');
+  const [gender, setGender] = useState('');
   const [dob, setDob] = useState('');
-  const [bloodGroup, setBloodGroup] = useState('O+');
+  const [bloodGroup, setBloodGroup] = useState('');
   const [maritalStatus, setMaritalStatus] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -328,8 +438,9 @@ export function PatientsPage() {
   const [formErrors, setFormErrors] = useState<Record<string, string | undefined>>({});
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
+  }, [toast]);
 
   const handleDownloadDocument = async (docId: string | number, fileUrl: string, fileName: string) => {
     setDownloadingDocId(docId);
@@ -460,11 +571,25 @@ export function PatientsPage() {
     }
   };
 
+
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
+    if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
+      listDoctorsApi({ page: 1, size: 200 })
+        .then((res) => {
+          const items = unwrapPaginated(res).items || [];
+          dbDoctorsRef.current = items;
+          setDbDoctors(items);
+        })
+        .catch(() => {});
+      listAppointmentsApi({ page: 1, size: 500 })
+        .then((res) => {
+          const items = res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
+          dbAppointmentsRef.current = items;
+          setDbAppointments(items);
+        })
+        .catch(() => {});
+    }
+  }, [activeRole, currentUser?.role, currentUser?.id]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
@@ -473,7 +598,7 @@ export function PatientsPage() {
 
   useEffect(() => {
     setPagination((p) => ({ ...p, page: 1 }));
-  }, [debouncedSearch, filters]);
+  }, [debouncedSearch, filters, appliedFromDate, appliedToDate]);
 
   const tableData = useMemo(() => {
     return patients.map((p, idx) => {
@@ -494,11 +619,15 @@ export function PatientsPage() {
     setLoading(true);
     setError(null);
     try {
-      const activeFiltersExist = hasActiveFilters(filters);
+      const activeFiltersExist = hasActiveFilters(filters, appliedFromDate, appliedToDate);
       const searchActive = Boolean(debouncedSearch.trim());
 
       let res;
       let usedFilterApi = false;
+
+      const dateParams: Record<string, string> = {};
+      if (appliedFromDate) dateParams.from_date = appliedFromDate;
+      if (appliedToDate) dateParams.to_date = appliedToDate;
 
       if (searchActive) {
         try {
@@ -506,6 +635,7 @@ export function PatientsPage() {
             q: debouncedSearch.trim(),
             page: pagination.page,
             size: pagination.size,
+            ...dateParams,
           });
         } catch (searchErr) {
           console.warn('searchPatientsApi error, falling back to listPatientsApi:', searchErr);
@@ -514,12 +644,14 @@ export function PatientsPage() {
             size: pagination.size,
             sort_by: sortBy,
             sort_order: sortOrder,
+            ...dateParams,
           });
         }
       } else if (activeFiltersExist) {
         const filterParams: Record<string, any> = {
           page: pagination.page,
           size: pagination.size,
+          ...dateParams,
         };
         if (filters.gender !== 'All') filterParams.gender = filters.gender;
         if (filters.blood_group !== 'All') filterParams.blood_group = filters.blood_group;
@@ -537,6 +669,7 @@ export function PatientsPage() {
             size: pagination.size,
             sort_by: sortBy,
             sort_order: sortOrder,
+            ...dateParams,
           });
         }
       } else {
@@ -546,11 +679,24 @@ export function PatientsPage() {
           size: pagination.size,
           sort_by: sortBy,
           sort_order: sortOrder,
+          ...dateParams,
         });
       }
 
       const paginated = unwrapPaginated(res);
       let items = (paginated.items || []).filter((p) => !p.is_deleted);
+
+      // Doctor role scoping: only patients assigned to or accessible by doctor
+      const doctorsList = dbDoctorsRef.current.length ? dbDoctorsRef.current : dbDoctors;
+      const apptsList = dbAppointmentsRef.current.length ? dbAppointmentsRef.current : dbAppointments;
+      if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
+        items = items.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
+      }
+
+      // Date Range filter fallback on client side
+      if (appliedFromDate || appliedToDate) {
+        items = items.filter((p) => isPatientInDateRange(p, appliedFromDate, appliedToDate));
+      }
 
       if (!usedFilterApi && !searchActive) {
         if (debouncedSearch.trim()) {
@@ -593,7 +739,10 @@ export function PatientsPage() {
       try {
         const allRes = await listPatientsApi({ page: 1, size: 500 });
         const allUnwrapped = unwrapPaginated(allRes);
-        const allItems = (allUnwrapped.items || []).filter((p) => !p.is_deleted);
+        let allItems = (allUnwrapped.items || []).filter((p) => !p.is_deleted);
+        if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
+          allItems = allItems.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
+        }
         setAllPatients(allItems);
       } catch {
         setAllPatients((prev) => (prev.length > 0 ? prev : items));
@@ -613,6 +762,11 @@ export function PatientsPage() {
     pagination.size,
     debouncedSearch,
     filters,
+    appliedFromDate,
+    appliedToDate,
+    activeRole,
+    currentUser?.role,
+    currentUser?.id,
     sortBy,
     sortOrder,
     showToast,
@@ -622,7 +776,25 @@ export function PatientsPage() {
     fetchPatients();
   }, [fetchPatients]);
 
+  const handleApplyDateFilter = () => {
+    if (fromDate && toDate && fromDate > toDate) {
+      const msg = 'From Date cannot be greater than To Date.';
+      setDateError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    setDateError(null);
+    setAppliedFromDate(fromDate);
+    setAppliedToDate(toDate);
+    setPagination((p) => ({ ...p, page: 1 }));
+  };
+
   const resetFilters = () => {
+    setFromDate('');
+    setToDate('');
+    setAppliedFromDate('');
+    setAppliedToDate('');
+    setDateError(null);
     setFilters({
       gender: 'All',
       blood_group: 'All',
@@ -631,14 +803,15 @@ export function PatientsPage() {
       status: 'All',
     });
     setSearchQuery('');
+    setPagination((p) => ({ ...p, page: 1 }));
   };
 
   const resetForm = () => {
     setFirstName('');
     setLastName('');
-    setGender('Male');
+    setGender('');
     setDob('');
-    setBloodGroup('O+');
+    setBloodGroup('');
     setMaritalStatus('');
     setPhone('');
     setEmail('');
@@ -702,9 +875,9 @@ export function PatientsPage() {
     }
     setFirstName(fName);
     setLastName(lName);
-    setGender(patient.gender || 'Male');
+    setGender(patient.gender || '');
     setDob(patient.dob?.split('T')[0] ?? patient.dob ?? '');
-    setBloodGroup(patient.blood_group || 'O+');
+    setBloodGroup(patient.blood_group || '');
     setMaritalStatus(patient.marital_status ?? '');
     let cleanPhone = (patient.phone || '').replace(/\D/g, '');
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
@@ -813,14 +986,14 @@ export function PatientsPage() {
         openPatientDrawer(editingPatientId);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
   };
 
   const requestDelete = (id: number) => {
-    const patient = patients.find((p) => p.id === id);
+    const patient = patients.find((p) => p.id === id) || (selectedPatientId === id ? patientDetail : null);
     setDeleteConfirm({
       id,
       label: patient ? displayName(patient) : String(id),
@@ -829,10 +1002,11 @@ export function PatientsPage() {
 
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
-    const targetPatient = patients.find((p) => p.id === deleteConfirm.id);
+    const targetPatient = patients.find((p) => p.id === deleteConfirm.id) || (selectedPatientId === deleteConfirm.id ? patientDetail : null);
     try {
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
+      setAllPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
       if (selectedPatientId === deleteConfirm.id) {
         setSelectedPatientId(null);
         setPatientDetail(null);
@@ -848,7 +1022,7 @@ export function PatientsPage() {
         showToast(res?.message ?? 'Patient removed', 'success');
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -896,7 +1070,7 @@ export function PatientsPage() {
         setPatientDetail((prev) => (prev ? { ...prev, status: newStatus } : null));
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -927,7 +1101,7 @@ export function PatientsPage() {
       const family = familyRes?.data;
       setFamilyMembers(Array.isArray(family) ? family : []);
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
       setSelectedPatientId(null);
     } finally {
       setDrawerLoading(false);
@@ -966,7 +1140,7 @@ export function PatientsPage() {
       showToast('Document uploaded', 'success');
       await refreshDrawerData(selectedPatientId);
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDocumentUploading(false);
       setUploadProgress(0);
@@ -1003,7 +1177,7 @@ export function PatientsPage() {
       setFamilyFormErrors({});
       await refreshDrawerData(selectedPatientId);
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setFamilySubmitting(false);
     }
@@ -1132,6 +1306,47 @@ export function PatientsPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">From:</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => {
+                setFromDate(e.target.value);
+                if (dateError) setDateError(null);
+              }}
+              className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer"
+              title="From Registration Date"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
+            <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">To:</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => {
+                setToDate(e.target.value);
+                if (dateError) setDateError(null);
+              }}
+              className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer"
+              title="To Registration Date"
+            />
+          </div>
+
+          <Button
+            type="button"
+            onClick={handleApplyDateFilter}
+            disabled={loading}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs py-2 px-3.5 shadow-xs rounded-xl flex items-center gap-1 cursor-pointer"
+          >
+            {loading ? <Loader2 size={13} className="animate-spin" /> : <Calendar size={13} />}
+            <span>Filter</span>
+          </Button>
+        </div>
+
         <select
           className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
           value={filters.status}
@@ -1181,19 +1396,26 @@ export function PatientsPage() {
           type="button"
           variant="outline"
           onClick={resetFilters}
-          className="text-xs border-slate-200"
+          className="text-xs border-slate-200 rounded-xl"
         >
           Reset
         </Button>
         {activeRole !== 'nurse' && (
           <Button
             onClick={openAddModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto"
+            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold text-xs py-2 px-4 shadow-sm ml-auto rounded-xl"
           >
             <Plus size={14} className="mr-1" /> Add Patient
           </Button>
         )}
       </div>
+
+      {dateError && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 flex items-center gap-2 text-xs text-red-600 font-medium shadow-xs">
+          <ShieldAlert size={15} className="shrink-0 text-red-500" />
+          <span>{dateError}</span>
+        </div>
+      )}
 
       {error && (
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -1305,7 +1527,9 @@ export function PatientsPage() {
               />
               {patients.length === 0 && (
                 <p className="text-center py-12 text-slate-400 italic">
-                  {debouncedSearch.trim()
+                  {appliedFromDate || appliedToDate
+                    ? 'No patients found for the selected date range.'
+                    : debouncedSearch.trim()
                     ? 'No patients match your search.'
                     : 'No patients found.'}
                 </p>
@@ -1395,7 +1619,11 @@ export function PatientsPage() {
               ))}
               {patients.length === 0 && (
                 <div className="col-span-full text-center py-12 text-slate-400 italic">
-                  No patients found.
+                  {appliedFromDate || appliedToDate
+                    ? 'No patients found for the selected date range.'
+                    : debouncedSearch.trim()
+                    ? 'No patients match your search.'
+                    : 'No patients found.'}
                 </div>
               )}
             </div>
@@ -1473,6 +1701,15 @@ export function PatientsPage() {
                   </div>
                 </div>
               ))}
+              {patients.length === 0 && (
+                <div className="col-span-full text-center py-12 text-slate-400 italic">
+                  {appliedFromDate || appliedToDate
+                    ? 'No patients found for the selected date range.'
+                    : debouncedSearch.trim()
+                    ? 'No patients match your search.'
+                    : 'No patients found.'}
+                </div>
+              )}
             </div>
           )}
         </motion.div>
@@ -2111,10 +2348,11 @@ export function PatientsPage() {
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Gender</label>
                   <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                   >
+                    <option value="">Select Gender</option>
                     {GENDERS.map((g) => (
                       <option key={g} value={g}>
                         {g}
@@ -2125,10 +2363,11 @@ export function PatientsPage() {
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
                   <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                   >
+                    <option value="">Select Blood Group</option>
                     {BLOOD_GROUPS.map((b) => (
                       <option key={b} value={b}>
                         {b}
@@ -2337,19 +2576,6 @@ export function PatientsPage() {
         patientInfo={successPopupConfig?.patientInfo}
         onClose={() => setSuccessPopupOpen(false)}
       />
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
-          <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
-          >
-            {toast.message}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

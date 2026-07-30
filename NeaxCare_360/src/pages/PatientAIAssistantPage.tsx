@@ -55,6 +55,8 @@ import { useApp } from '../context/AppContext';
 import { listPublicDoctorsApi, listDepartmentsApi } from '../api/api';
 import type { Department } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 const PORTAL_LANG_KEY = 'nexacare_patient_portal_lang';
 const PORTAL_FONT_FAMILY = "'Inter', 'Noto Sans Devanagari', system-ui, sans-serif";
@@ -578,6 +580,7 @@ function LanguageDropdown({
 export function PatientAIAssistantPage() {
   // --- STATE MANAGEMENT ---
   const { bookAppointment, appointments: centralAppointments, updateAppointmentStatus, rescheduleAppointment, patients, addPatient } = useApp();
+  const { toast } = useToast();
 
 
 
@@ -700,9 +703,6 @@ export function PatientAIAssistantPage() {
   // Tab state for the reminder simulator widget
   const [reminderSimTab, setReminderSimTab] = useState<'whatsapp' | 'sms' | 'voice'>('whatsapp');
 
-  // Success toast indicators
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
   // Fallback for broken avatar images
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
@@ -768,14 +768,6 @@ export function PatientAIAssistantPage() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages, isChatbotTyping]);
-
-  // Auto disappear toast
-  useEffect(() => {
-    if (toastMessage) {
-      const t = setTimeout(() => setToastMessage(null), 4000);
-      return () => clearTimeout(t);
-    }
-  }, [toastMessage]);
 
   // Pre-load default WhatsApp session
   useEffect(() => {
@@ -1137,20 +1129,16 @@ export function PatientAIAssistantPage() {
 
   // --- ACTIONS ---
 
-  const triggerToast = (msg: string) => {
-    setToastMessage(msg);
-  };
-
   // Symptom Analysis Action
   const handleSymptomAnalyze = async () => {
     if (!symptomsInput.trim()) return;
     if (!patientName.trim()) {
-      triggerToast(copy.toasts.nameRequired);
+      toast.error(copy.toasts.nameRequired);
       return;
     }
     if (!patientMobile || patientMobile.length !== 10 || !/^[6-9]\d{9}$/.test(patientMobile)) {
       setMobileError(copy.booking.mobileErrorStart);
-      triggerToast(copy.toasts.mobileInvalid);
+      toast.error(copy.toasts.mobileInvalid);
       return;
     }
     setMobileError('');
@@ -1219,10 +1207,10 @@ export function PatientAIAssistantPage() {
         setSelectedSlot('10:00 AM');
       }
 
-      triggerToast(copy.toasts.symptomDone);
+      toast.success(copy.toasts.symptomDone);
     } catch (error: any) {
       console.error('Error analyzing symptoms:', error);
-      triggerToast(error.message || 'Failed to analyze symptoms');
+      showApiError(error, 'Failed to analyze symptoms');
     } finally {
       setIsAnalyzing(false);
     }
@@ -1238,12 +1226,12 @@ export function PatientAIAssistantPage() {
     skipApiCall = false
   ) => {
     if (!patientName.trim()) {
-      triggerToast(copy.toasts.nameRequired);
+      toast.error(copy.toasts.nameRequired);
       return;
     }
     if (!patientMobile || patientMobile.length !== 10 || !/^[6-9]\d{9}$/.test(patientMobile)) {
       setMobileError(copy.booking.mobileErrorStart);
-      triggerToast(copy.toasts.mobileInvalid);
+      toast.error(copy.toasts.mobileInvalid);
       return;
     }
     setMobileError('');
@@ -1297,7 +1285,7 @@ export function PatientAIAssistantPage() {
               }
             } catch (uploadErr: any) {
               console.error('Error uploading report:', uploadErr);
-              triggerToast(uploadErr.message || 'Report upload error');
+              showApiError(uploadErr, 'Report upload error');
               setIsBooking(false);
               return;
             }
@@ -1359,7 +1347,7 @@ export function PatientAIAssistantPage() {
         }
       } catch (error: any) {
         console.error('Error booking appointment:', error);
-        triggerToast(error.message || 'API Booking error');
+        showApiError(error, 'API Booking error');
         setIsBooking(false);
         return;
       }
@@ -1473,7 +1461,7 @@ export function PatientAIAssistantPage() {
     setSimpleMapping(null);
 
     setRefreshTrigger(prev => prev + 1);
-    triggerToast(copy.toasts.booked(doc.name));
+    toast.success(copy.toasts.booked(doc.name));
     setIsBooking(false);
   };
 
@@ -1495,12 +1483,12 @@ export function PatientAIAssistantPage() {
   const handleSimpleNext = () => {
     if (simpleStep === 1) {
       if (!patientName.trim()) {
-        triggerToast(copy.toasts.nameRequired);
+        toast.error(copy.toasts.nameRequired);
         return;
       }
       if (!validatePatientDetails(patientName, patientMobile)) {
         setMobileError(copy.booking.mobileErrorStart);
-        triggerToast(copy.toasts.mobileInvalid);
+        toast.error(copy.toasts.mobileInvalid);
         return;
       }
       setMobileError('');
@@ -1603,7 +1591,7 @@ export function PatientAIAssistantPage() {
       resetSimpleWizard();
     } catch (error: any) {
       console.error('Error booking appointment:', error);
-      triggerToast(error.message || 'API Booking error');
+      showApiError(error, 'API Booking error');
     } finally {
       setIsBooking(false);
     }
@@ -1649,7 +1637,7 @@ export function PatientAIAssistantPage() {
       }
     }
 
-    triggerToast(copy.toasts.cancelled);
+    toast.success(copy.toasts.cancelled);
   };
 
   // Reschedule Appointment Action
@@ -1664,7 +1652,7 @@ export function PatientAIAssistantPage() {
 
     const todayStr = new Date().toISOString().split('T')[0];
     if (newRescheduleDate < todayStr) {
-      triggerToast('Appointments can only be rescheduled to today or a future date.');
+      toast.warning('Appointments can only be rescheduled to today or a future date.');
       return;
     }
 
@@ -1705,7 +1693,7 @@ export function PatientAIAssistantPage() {
     }
 
     setReschedulingAppointment(null);
-    triggerToast(copy.toasts.rescheduled);
+    toast.success(copy.toasts.rescheduled);
   };
 
   // Chatbot Send Message Action
@@ -1772,7 +1760,7 @@ export function PatientAIAssistantPage() {
           ...prev,
           [logId]: copy.whatsappReplies.confirmed
         }));
-        triggerToast(copy.toasts.whatsappConfirmed);
+        toast.success(copy.toasts.whatsappConfirmed);
       } else if (action === 'cancel') {
         setAppointments(prev =>
           prev.map(app =>
@@ -1794,7 +1782,7 @@ export function PatientAIAssistantPage() {
           updateAppointmentStatus(matchCentral.id, 'Cancelled');
         }
 
-        triggerToast(copy.toasts.whatsappCancelled);
+        toast.success(copy.toasts.whatsappCancelled);
       } else if (action === 'reschedule') {
         const matchApp = appointments.find(a => a.doctorName === currentLog.doctorName && a.status === 'Upcoming');
         if (matchApp) {
@@ -1997,26 +1985,6 @@ export function PatientAIAssistantPage() {
       </header>
 
       <ResponsiveLayout as="main" className="px-4 sm:px-6 lg:px-10 py-5 sm:py-6 relative z-10 space-y-5 sm:space-y-6" fullWidth padding="none">
-
-        {/* --- SUCCESS TOAST NOTIFICATION --- */}
-        <AnimatePresence>
-          {toastMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -20, scale: 0.95 }}
-              className="fixed top-20 right-6 z-50 p-4 rounded-xl border border-indigo-200 bg-white/95 backdrop-blur-md shadow-2xl flex items-center gap-3 max-w-sm"
-            >
-              <div className="h-8 w-8 rounded-full bg-indigo-50 flex items-center justify-center shrink-0">
-                <Check className="h-4 w-4 text-indigo-600" />
-              </div>
-              <p className="text-base font-semibold text-slate-800 text-left">{toastMessage}</p>
-              <button onClick={() => setToastMessage(null)} className="text-slate-400 hover:text-slate-600">
-                <X className="h-4 w-4" />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         {/* --- HERO SECTION --- */}
         <section className="relative rounded-2xl overflow-hidden border border-slate-200 bg-gradient-to-br from-white via-indigo-50/30 to-cyan-50/20 p-5 md:p-7 shadow-lg backdrop-blur-md">
@@ -2680,7 +2648,7 @@ export function PatientAIAssistantPage() {
                               type="button"
                               onClick={() => {
                                 setSymptomsInput(copy.dictatedSymptomText);
-                                triggerToast(copy.toasts.dictatedAdded);
+                                toast.success(copy.toasts.dictatedAdded);
                               }}
                               className="absolute bottom-4 right-4 h-8 w-8 rounded-full bg-slate-50 border border-slate-200 hover:border-indigo-500/50 flex items-center justify-center text-slate-500 hover:text-indigo-605 transition-colors shadow-sm cursor-pointer"
                               title={copy.booking.voiceSimTitle}
@@ -2701,7 +2669,7 @@ export function PatientAIAssistantPage() {
                                   type="button"
                                   onClick={() => {
                                     setSymptomsInput(sample.text);
-                                    triggerToast(copy.toasts.sampleLoaded(sample.label));
+                                    toast.success(copy.toasts.sampleLoaded(sample.label));
                                   }}
                                   className="px-2.5 py-1.5 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 rounded-xl text-base font-semibold text-slate-600 hover:text-indigo-600 transition-all cursor-pointer shadow-sm active:scale-95 flex items-center gap-1"
                                 >
@@ -3185,7 +3153,7 @@ export function PatientAIAssistantPage() {
                                             if (e.target.files && e.target.files[0]) {
                                               setUploadedFile(e.target.files[0]);
                                               setFileName(e.target.files[0].name);
-                                              triggerToast(copy.toasts.fileUploaded(e.target.files[0].name));
+                                              toast.success(copy.toasts.fileUploaded(e.target.files[0].name));
                                             }
                                           }}
                                           className="hidden"

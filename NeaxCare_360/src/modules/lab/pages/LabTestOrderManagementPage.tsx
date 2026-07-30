@@ -18,10 +18,13 @@ import {
   DetailViewGrid,
   formatDetailDate,
 } from '@/components/ui/detail-view';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function LabTestOrderManagementPage() {
   const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
   const { patients, appointments } = useApp();
+  const { toast } = useToast();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Search & Filters
@@ -198,22 +201,14 @@ export function LabTestOrderManagementPage() {
   const [detailedOrder, setDetailedOrder] = useState<any>(null);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
-  // Toast State
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
-
   const handleRefresh = async () => {
     if (!hasApiAccessToken()) return;
     setIsRefreshing(true);
     try {
       await refreshOrders();
-      showToast('Orders refreshed successfully.', 'success');
+      toast.success('Orders refreshed successfully.');
     } catch (err) {
-      showToast('Failed to refresh orders.', 'error');
+      showApiError(err, 'Failed to refresh orders.');
     } finally {
       setIsRefreshing(false);
     }
@@ -255,7 +250,7 @@ export function LabTestOrderManagementPage() {
   const handleCreateOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!prescriptionPatientName) {
-      showToast('Patient Name is required.', 'error');
+      toast.error('Patient Name is required.');
       return;
     }
 
@@ -272,7 +267,7 @@ export function LabTestOrderManagementPage() {
         notes: finalNotes,
       });
 
-      showToast('Order created from prescription successfully.', 'success');
+      toast.success('Order created from prescription successfully.');
       setShowCreateModal(false);
       
       // Reset form
@@ -287,7 +282,7 @@ export function LabTestOrderManagementPage() {
       setPrescriptionNotes('');
       setSelectedAppointmentId('');
     } catch (err: any) {
-      showToast(err?.message || 'Failed to create order.', 'error');
+      showApiError(err, 'Failed to create order.');
     }
   };
 
@@ -295,22 +290,22 @@ export function LabTestOrderManagementPage() {
     if (!selectedOrder) return;
     try {
       cancelOrder(selectedOrder.id);
-      showToast(`Order ${selectedOrder.id} canceled.`, 'success');
+      toast.success(`Order ${selectedOrder.id} canceled.`);
       setShowCancelModal(false);
       setSelectedOrder(null);
     } catch (err) {
-      showToast('Failed to cancel order.', 'error');
+      showApiError(err, 'Failed to cancel order.');
     }
   };
 
   const handleFetchStatus = async (order: any) => {
     const idToFetch = order.dbId;
     if (!idToFetch || isNaN(Number(idToFetch))) {
-      showToast('Cannot fetch status for mock/local order.', 'error');
+      toast.error('Cannot fetch status for mock/local order.');
       return;
     }
     if (!hasApiAccessToken()) {
-      showToast('Access token not found.', 'error');
+      toast.error('Access token not found.');
       return;
     }
 
@@ -324,13 +319,13 @@ export function LabTestOrderManagementPage() {
           (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
           'Pending';
         updateOrderStatus(order.id, status);
-        showToast(`Fetched latest status from API: ${status}`, 'success');
+        toast.success(`Fetched latest status from API: ${status}`);
       } else {
-        showToast('Failed to fetch status from API.', 'error');
+        toast.error('Failed to fetch status from API.');
       }
     } catch (err) {
       console.error('Failed to fetch status from API:', err);
-      showToast('Failed to fetch status from API.', 'error');
+      showApiError(err, 'Failed to fetch status from API.');
     }
   };
 
@@ -886,17 +881,6 @@ export function LabTestOrderManagementPage() {
           </div>
         )}
       </AnimatePresence>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

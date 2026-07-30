@@ -40,7 +40,9 @@ import {
   listDepartmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
-import { getUpdateSuccessMessage, showUpdateSuccessToast, SuccessPopup } from '@/utils/updateSuccess';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
+import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
 import type {
   Doctor,
   AvailabilityStatus,
@@ -581,10 +583,7 @@ export function DoctorManagementPage() {
 
   const [staffFormErrors, setStaffFormErrors] = useState<StaffFormErrors>({});
 
-  const [toast, setToast] = useState<{
-    message: string;
-    type: 'success' | 'error';
-  } | null>(null);
+  const { toast } = useToast();
 
   const [successPopupOpen, setSuccessPopupOpen] = useState(false);
   const [successPopupConfig, setSuccessPopupConfig] = useState<{
@@ -603,13 +602,8 @@ export function DoctorManagementPage() {
   const profilePhotoInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
   }, [toast]);
 
   useEffect(() => {
@@ -1077,7 +1071,7 @@ export function DoctorManagementPage() {
         showToast(res?.message ?? 'Doctor removed', 'success');
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -1107,7 +1101,7 @@ export function DoctorManagementPage() {
       const slots = schedRes?.data;
       setDrawerSchedule(deduplicateSlots(Array.isArray(slots) ? slots : []));
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
       setSelectedDoctorId(null);
     } finally {
       setDrawerLoading(false);
@@ -1168,13 +1162,13 @@ export function DoctorManagementPage() {
 
       await updateDoctorApi(doctorId, fullPayload);
       await fetchDoctors();
-      showUpdateSuccessToast('Availability', showToast);
+      toast.success(getUpdateSuccessMessage('Availability'));
     } catch (err) {
       // Revert optimistic update on failure
       setDoctors(prevDoctors);
       setAllDoctors(prevAllDoctors);
       setDoctorDetail(prevDoctorDetail);
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -1218,7 +1212,7 @@ export function DoctorManagementPage() {
         setDrawerSchedule(deduplicated);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setScheduleSubmitting(false);
     }
@@ -1231,7 +1225,7 @@ export function DoctorManagementPage() {
       if (selectedDoctorId === doctorId) setDrawerSchedule([]);
       showToast('All schedule slots removed', 'success');
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -1263,7 +1257,7 @@ export function DoctorManagementPage() {
       }
       showToast(`${dayLabel} slot removed`, 'success');
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setScheduleDeleteConfirm(null);
     }
@@ -2708,19 +2702,6 @@ export function DoctorManagementPage() {
         doctorInfo={successPopupConfig?.doctorInfo}
         onClose={() => setSuccessPopupOpen(false)}
       />
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
-          <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
-          >
-            {toast.message}
-          </div>
-        </div>
-      )}
     </ResponsiveLayout>
   );
 }

@@ -586,7 +586,12 @@ export const updatePatientApi = async (id, payload) => {
 
 export const deletePatientApi = async (id) => {
   clearApiCache("/patients");
-  return handlePatientRequest(() => api.delete(`/patients/${id}`));
+  const numId = typeof id === "number" ? id : Number(String(id).replace(/\D/g, "")) || id;
+  return handlePatientRequest(() =>
+    api.delete(`/patients/${id}`, {
+      data: { patient_id: numId },
+    })
+  );
 };
 
 export const getPatientHistoryApi = async (id) =>

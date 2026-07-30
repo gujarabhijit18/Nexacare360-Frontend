@@ -21,6 +21,7 @@ import {
 } from '../services/receptionBillingService';
 
 import { fetchDoctors } from '../services/checkInService';
+import { toast } from '@/hooks/useToast';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue'];
 
@@ -424,7 +425,7 @@ export function ReceptionBillingPage() {
     );
 
     if (hasActiveBill) {
-      alert('This patient already has an active bill.');
+      toast.warning('This patient already has an active bill.');
       setError('This patient already has an active bill.');
       return;
     }

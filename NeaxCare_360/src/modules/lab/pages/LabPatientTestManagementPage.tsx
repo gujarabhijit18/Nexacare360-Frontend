@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/detail-view';
 import type { LabTest } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 const getStatusBadgeClass = (status: string) => {
   switch (status) {
@@ -30,6 +32,7 @@ const getStatusBadgeClass = (status: string) => {
 export function LabPatientTestManagementPage() {
   const { patients } = useApp();
   const { registerPatientTest, testOrders } = useLab();
+  const { toast } = useToast();
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -125,9 +128,6 @@ export function LabPatientTestManagementPage() {
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [selectedHistoryPatient, setSelectedHistoryPatient] = useState<any>(null);
-  
-  // Form validations & alerts
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Generate a preview Lab Test ID for the form
   const previewLabTestId = useMemo(() => {
@@ -174,15 +174,10 @@ export function LabPatientTestManagementPage() {
     setRemarks('');
   };
 
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
-
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!patientName || !patientAge || !patientContact) {
-      showToast('Please fill out all required fields.', 'error');
+      toast.error('Please fill out all required fields.');
       return;
     }
 
@@ -207,7 +202,7 @@ export function LabPatientTestManagementPage() {
         }
       );
 
-      showToast(`Test Registration Created. Order: ${orderId}`, 'success');
+      toast.success(`Test Registration Created. Order: ${orderId}`);
       
       // Auto open slip preview
       const createdOrder = {
@@ -227,7 +222,7 @@ export function LabPatientTestManagementPage() {
       setShowSlipModal(true);
       handleResetForm();
     } catch (err: any) {
-      showToast(err?.message || 'Registration failed.', 'error');
+      showApiError(err, 'Registration failed.');
     }
   };
 
@@ -712,17 +707,6 @@ export function LabPatientTestManagementPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
-        }`}>
-          {toast.message}
-        </div>
-      )}
     </ResponsiveLayout>
   );
 }

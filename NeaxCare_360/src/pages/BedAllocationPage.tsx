@@ -39,6 +39,8 @@ import type {
   Patient as ApiPatient,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
   Sheet,
   SheetContent,
@@ -353,15 +355,13 @@ export function BedAllocationPage() {
   });
 
   // --- TOAST NOTIFICATIONS ---
-  const [toasts, setToasts] = useState<{ id: string; message: string; type: 'success' | 'error' | 'info' }[]>([]);
+  const { toast } = useToast();
 
-  const addToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
-    const id = Date.now().toString();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4000);
-  };
+  const addToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    if (type === 'error') toast.error(message);
+    else if (type === 'info') toast.info(message);
+    else toast.success(message);
+  }, [toast]);
 
   const toggleFloor = (id: string) => {
     setExpandedFloors(prev => ({ ...prev, [id]: !prev[id] }));
@@ -432,7 +432,7 @@ export function BedAllocationPage() {
         refreshPatients(floorList),
       ]);
     } catch (err) {
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -443,7 +443,7 @@ export function BedAllocationPage() {
       const floorList = await refreshFloors();
       await Promise.all([refreshLogs(), refreshAnalytics(), refreshPatients(floorList)]);
     } catch (err) {
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients]);
 
@@ -680,7 +680,7 @@ export function BedAllocationPage() {
       if (createdFloorId) {
         await deleteFloorApi(createdFloorId).catch(() => {});
       }
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -746,7 +746,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - RoomSubmit] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -802,7 +802,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - BedSubmit] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -896,7 +896,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - Delete] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -965,7 +965,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - AllocateBed] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -993,7 +993,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - ReleaseBed] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -1030,7 +1030,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - TransferBed] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -1174,31 +1174,6 @@ export function BedAllocationPage() {
 
   return (
     <ResponsiveLayout className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800 pb-16" fullWidth padding="none">
-      {/* Toast notifications display */}
-      <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2 max-w-sm pointer-events-none">
-        <AnimatePresence>
-          {toasts.map(t => (
-            <motion.div
-              key={t.id}
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-              className={`p-4 rounded-xl shadow-lg text-white font-semibold flex items-center gap-2 pointer-events-auto ${t.type === 'error' ? 'bg-rose-500' : t.type === 'info' ? 'bg-blue-500' : 'bg-emerald-500'
-                }`}
-            >
-              {t.type === 'error' ? (
-                <AlertTriangle className="h-5 w-5 shrink-0" />
-              ) : t.type === 'info' ? (
-                <Info className="h-5 w-5 shrink-0" />
-              ) : (
-                <CheckCircle2 className="h-5 w-5 shrink-0" />
-              )}
-              <span>{t.message}</span>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-
       {/* --- HEADER SECTION --- */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-5">
         <div className="space-y-1">
@@ -1951,7 +1926,7 @@ export function BedAllocationPage() {
                                                           addToast(`Bed "${bed.name}" marked vacant and available`);
                                                           await refreshAfterMutation();
                                                         } catch (err) {
-                                                          addToast(getApiErrorMessage(err), 'error');
+                                                          showApiError(err);
                                                         }
                                                       }}
                                                       className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[11px] transition-all"

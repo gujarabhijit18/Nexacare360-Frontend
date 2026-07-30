@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from '@/hooks/useToast';
 import type {
   PatientProfile,
   Appointment,
@@ -86,8 +87,6 @@ interface PatientPortalContextValue {
   updateProfile: (data: Partial<PatientProfile>) => void;
   updateSettings: (data: Partial<PatientSettings>) => void;
   showToast: (message: string) => void;
-  toastMessage: string | null;
-  clearToast: () => void;
   clearHospitalPatientCache: () => void;
 }
 
@@ -121,7 +120,6 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   const [language, setLanguage] = useState<PortalLanguage>('en');
   const [otpHint, setOtpHint] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const t = translations[language];
 
@@ -147,11 +145,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const showToast = useCallback((message: string) => {
-    setToastMessage(message);
-    setTimeout(() => setToastMessage(null), 3500);
+    toast.success(message);
   }, []);
-
-  const clearToast = useCallback(() => setToastMessage(null), []);
 
   // Compute available hospitals for logged-in phone number
   const availableHospitalsForPhone = useMemo(() => {
@@ -525,19 +520,12 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     updateProfile,
     updateSettings,
     showToast,
-    toastMessage,
-    clearToast,
     clearHospitalPatientCache,
   };
 
   return (
     <PatientPortalContext.Provider value={value}>
       {children}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-[100] px-4 py-3 rounded-xl bg-slate-900 text-white text-sm shadow-xl max-w-md border border-slate-700 animate-in fade-in slide-in-from-bottom-3 duration-200">
-          {toastMessage}
-        </div>
-      )}
     </PatientPortalContext.Provider>
   );
 }

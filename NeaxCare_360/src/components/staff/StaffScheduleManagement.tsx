@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Calendar, Trash2, Clock, ShieldAlert,
   Loader2, RefreshCw, AlertCircle
@@ -24,6 +23,8 @@ import {
   getApiErrorMessage,
 } from '@/api/api';
 import type { Staff, StaffScheduleSlot } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 
@@ -149,18 +150,7 @@ export function StaffScheduleManagement({
   const [allDeleteConfirm, setAllDeleteConfirm] = useState<{ staffId: number; staffName: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Toast State
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
+  const { toast } = useToast();
 
   // Keep activeStaffId in sync if prop changes
   useEffect(() => {
@@ -198,11 +188,11 @@ export function StaffScheduleManagement({
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg || 'Unable to load schedule.');
-      showToast('Unable to load schedule. Please try again.', 'error');
+      showApiError(err, 'Unable to load schedule. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, [staffList, showToast]);
+  }, [staffList]);
 
   useEffect(() => {
     let isMounted = true;
@@ -339,12 +329,11 @@ export function StaffScheduleManagement({
         is_active: scheduleIsActive,
       });
 
-      showToast('Schedule added successfully.', 'success');
+      toast.success('Schedule added successfully.');
       setShowAddModal(false);
       await reloadStaffSchedule(modalStaffId);
     } catch (err) {
-      const msg = getApiErrorMessage(err);
-      showToast(msg || 'Failed to create schedule.', 'error');
+      showApiError(err, 'Failed to create schedule.');
     } finally {
       setSubmitting(false);
     }
@@ -353,7 +342,7 @@ export function StaffScheduleManagement({
   // Delete Individual Slot
   const requestRemoveSlot = (staffId: number, slot: StaffScheduleSlot, dayLabel: string) => {
     if (!slot.id) {
-      showToast('No removable slot found.', 'error');
+      toast.error('No removable slot found.');
       return;
     }
     setSlotDeleteConfirm({
@@ -370,11 +359,10 @@ export function StaffScheduleManagement({
     setDeleting(true);
     try {
       await deleteStaffScheduleSlotApi(staffId, slotId);
-      showToast('Schedule slot removed successfully.', 'success');
+      toast.success('Schedule slot removed successfully.');
       await reloadStaffSchedule(staffId);
     } catch (err) {
-      const msg = getApiErrorMessage(err);
-      showToast(msg || 'Failed to delete schedule.', 'error');
+      showApiError(err, 'Failed to delete schedule.');
     } finally {
       setDeleting(false);
       setSlotDeleteConfirm(null);
@@ -393,10 +381,9 @@ export function StaffScheduleManagement({
     try {
       await deleteStaffScheduleApi(staffId);
       setSchedulesByStaffId((prev) => ({ ...prev, [String(staffId)]: [] }));
-      showToast('All schedule slots removed successfully.', 'success');
+      toast.success('All schedule slots removed successfully.');
     } catch (err) {
-      const msg = getApiErrorMessage(err);
-      showToast(msg || 'Failed to delete schedule.', 'error');
+      showApiError(err, 'Failed to delete schedule.');
     } finally {
       setDeleting(false);
       setAllDeleteConfirm(null);
@@ -832,24 +819,6 @@ export function StaffScheduleManagement({
         onConfirm={handleRemoveAllConfirmed}
         onCancel={() => setAllDeleteConfirm(null)}
       />
-
-      {/* Toast Notification */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-rose-50 text-rose-800 border-rose-200'
-            }`}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

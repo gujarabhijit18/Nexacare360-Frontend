@@ -40,6 +40,8 @@ import {
   createNurseApi,
   registerApi,
 } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import type {
   Staff,
   StaffCreatePayload,
@@ -160,16 +162,11 @@ export function StaffManagementPage() {
   });
 
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { toast } = useToast();
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
   }, [toast]);
 
   // Debounce search query
@@ -244,7 +241,7 @@ export function StaffManagementPage() {
       const msg = getApiErrorMessage(err);
       setError(msg);
       setStaffList([]);
-      showToast(msg, 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -321,7 +318,7 @@ export function StaffManagementPage() {
       setStaffList((prev) =>
         prev.map((s) => (s.id === staff.id ? { ...s, status: staff.status } : s))
       );
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -439,7 +436,7 @@ export function StaffManagementPage() {
         if (updatedDetail?.data) setSelectedStaff(updatedDetail.data);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -470,7 +467,7 @@ export function StaffManagementPage() {
         setSelectedStaff(null);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -1199,23 +1196,6 @@ export function StaffManagementPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {/* Toast Messages */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Delete Confirmation */}
       <ConfirmDeleteDialog

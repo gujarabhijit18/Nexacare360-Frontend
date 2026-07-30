@@ -6,6 +6,8 @@ import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { InvoiceItem, Invoice } from '../types';
 import { getApiErrorMessage, getInvoiceByIdApi, hasApiAccessToken } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 
 function generatePharmacyInvoicePdf(
@@ -215,9 +217,9 @@ function handlePrintInvoice(invoice: Invoice) {
 export function PharmacyBillingPage() {
   const { medicines, invoices, addInvoice, updateInvoice, deleteInvoice, patients, prescriptions, completePrescription, loadAllData } = usePharmacy();
   const location = useLocation();
+  const { toast } = useToast();
 
   const [downloadingId, setDownloadingId] = useState<string | number | null>(null);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [downloadInvoiceId, setDownloadInvoiceId] = useState('');
 
@@ -234,11 +236,6 @@ export function PharmacyBillingPage() {
   // View Particular Invoice Details state
   const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
-
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
 
   const handleStartEdit = (invoice: Invoice) => {
     setEditingInvoice(invoice);
@@ -283,9 +280,9 @@ export function PharmacyBillingPage() {
     }
     try {
       await deleteInvoice(invoice.id);
-      showToast(`Invoice ${invoice.id} deleted successfully`, 'success');
+      toast.success(`Invoice ${invoice.id} deleted successfully`);
     } catch (err) {
-      showToast(getApiErrorMessage(err) || 'Failed to delete invoice', 'error');
+      showApiError(err, 'Failed to delete invoice');
     }
   };
 
@@ -423,7 +420,7 @@ export function PharmacyBillingPage() {
 
   const handleDownloadInvoice = async (invoice: Invoice) => {
     setDownloadingId(invoice.id);
-    showToast(`Initiating invoice download for ${invoice.id}...`, 'success');
+    toast.success(`Initiating invoice download for ${invoice.id}...`);
 
     let targetInvoice = { ...invoice };
     const matched = invoices.find((inv) => inv.id === invoice.id || String(inv.dbId) === String(invoice.dbId));
@@ -496,10 +493,10 @@ export function PharmacyBillingPage() {
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
-      showToast(`Invoice PDF downloaded successfully for ${targetInvoice.id}`, 'success');
+      toast.success(`Invoice PDF downloaded successfully for ${targetInvoice.id}`);
     } catch (err) {
       console.error('Invoice PDF generation failed:', err);
-      showToast('Failed to download invoice PDF', 'error');
+      showApiError(err, 'Failed to download invoice PDF');
     } finally {
       setDownloadingId(null);
     }
@@ -921,7 +918,7 @@ export function PharmacyBillingPage() {
                       await loadAllData();
                     }
 
-                    showToast('Invoice created successfully!', 'success');
+                    toast.success('Invoice created successfully!');
                     setShowPreview(true);
                   } catch (err: any) {
                     console.error('Failed to generate invoice:', err);
@@ -1269,10 +1266,10 @@ export function PharmacyBillingPage() {
                       },
                       editItems
                     );
-                    showToast(`Invoice ${editingInvoice.id} updated successfully`, 'success');
+                    toast.success(`Invoice ${editingInvoice.id} updated successfully`);
                     setEditingInvoice(null);
                   } catch (err) {
-                    showToast(getApiErrorMessage(err) || 'Failed to update invoice', 'error');
+                    showApiError(err, 'Failed to update invoice');
                   }
                 }}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
@@ -1568,17 +1565,6 @@ export function PharmacyBillingPage() {
             )}
           </div>
         </>
-      )}
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
-          {toast.message}
-        </div>
       )}
     </div>
   );

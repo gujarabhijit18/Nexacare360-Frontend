@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import axios from 'axios';
 import { useApp } from '../context/AppContext';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
   Plus,
   Search,
@@ -23,13 +24,13 @@ import {
   Eye,
   RefreshCw,
   FileSpreadsheet,
-  AlertCircle,
   Calendar,
   Activity,
   Phone,
   Mail,
   DollarSign,
-  ChevronDown
+  ChevronDown,
+  Loader2
 } from 'lucide-react';
 import {
   Sheet,
@@ -366,6 +367,63 @@ type ItemFormField =
 
 type ItemFormErrors = Partial<Record<ItemFormField, string>>;
 
+const DEFAULT_DUPLICATE_ITEM_MSG = 'This item already exists. Please enter a different item name.';
+
+function isDuplicateItemError(err: any): boolean {
+  if (!err) return false;
+
+  const status = err?.status ?? err?.response?.status;
+  if (status === 409) return true;
+
+  const rawMsg = String(
+    err?.detail ??
+    err?.message ??
+    err?.error ??
+    (typeof err === 'string' ? err : '')
+  ).toLowerCase();
+
+  if (
+    rawMsg.includes('already exists') ||
+    rawMsg.includes('already exist') ||
+    rawMsg.includes('duplicate') ||
+    rawMsg.includes('already taken') ||
+    rawMsg.includes('already registered') ||
+    rawMsg.includes('item with this name') ||
+    rawMsg.includes('item name already') ||
+    (rawMsg.includes('item') && rawMsg.includes('exist'))
+  ) {
+    return true;
+  }
+
+  if (status === 400 && (rawMsg.includes('exist') || rawMsg.includes('name') || rawMsg.includes('item'))) {
+    return true;
+  }
+
+  return false;
+}
+
+function extractDuplicateItemMessage(err: any): string {
+  const rawMsg = typeof err?.detail === 'string'
+    ? err.detail
+    : typeof err?.message === 'string'
+      ? err.message
+      : typeof err?.error === 'string'
+        ? err.error
+        : '';
+
+  if (
+    rawMsg &&
+    (rawMsg.toLowerCase().includes('exist') ||
+      rawMsg.toLowerCase().includes('duplicate') ||
+      rawMsg.toLowerCase().includes('conflict') ||
+      rawMsg.toLowerCase().includes('already'))
+  ) {
+    return rawMsg;
+  }
+
+  return DEFAULT_DUPLICATE_ITEM_MSG;
+}
+
 function getItemNameError(value: string): string | undefined {
   if (!value.trim()) return 'Item name is required.';
   return undefined;
@@ -550,7 +608,7 @@ export const InventoryPage: React.FC = () => {
 
   // API State
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const { toast } = useToast();
 
   // Core Data States
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -613,7 +671,7 @@ export const InventoryPage: React.FC = () => {
   const [txType, setTxType] = useState<'INWARD' | 'OUTWARD' | 'TRANSFER' | 'ADJUSTMENT'>('INWARD');
   const [txQty, setTxQty] = useState(10);
   const [txUnitCost, setTxUnitCost] = useState(0.0);
-  const [txRefType, setTxRefType] = useState('MANUAL');
+  const [txRefType, setTxRefType] = useState('Opening Stock');
   const [txRefId, setTxRefId] = useState('');
   const [txTargetWarehouseId, setTxTargetWarehouseId] = useState('');
   const [txNotes, setTxNotes] = useState('');
@@ -635,12 +693,6 @@ export const InventoryPage: React.FC = () => {
   const [vendorServiceType, setVendorServiceType] = useState('');
   const [vendorFormErrors, setVendorFormErrors] = useState<VendorFormErrors>({});
   const [existingVendorAddress, setExistingVendorAddress] = useState('');
-
-  // Display Toast helper
-  const triggerToast = (message: string, type: 'success' | 'error' | 'info') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  };
 
   const getWarehouseApiBaseUrl = useCallback(() => {
     const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
@@ -823,7 +875,7 @@ export const InventoryPage: React.FC = () => {
       }
     } catch (err) {
       console.error("Failed to load inventory items:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -851,7 +903,7 @@ export const InventoryPage: React.FC = () => {
       }
     } catch (err) {
       console.error("Failed to load warehouses:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -899,7 +951,7 @@ export const InventoryPage: React.FC = () => {
       }
     } catch (err) {
       console.error("Failed to load vendors:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -932,7 +984,7 @@ export const InventoryPage: React.FC = () => {
       }
     } catch (err) {
       console.error("Failed to load stock transactions:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -997,17 +1049,17 @@ export const InventoryPage: React.FC = () => {
         const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
         setLookupVendors(vItems);
         if (vItems.length === 0) {
-          triggerToast("No vendors registered. Please add a vendor in the Vendors tab.", "info");
+          toast.info("No vendors registered. Please add a vendor in the Vendors tab.");
         }
         if (vendTotal === 0) {
           setVendTotal(vItems.length);
         }
       } else {
-        triggerToast("Backend Issue: " + (vendorsRes?.message || "Failed to load vendors lookup"), "error");
+        toast.error("Backend Issue: " + (vendorsRes?.message || "Failed to load vendors lookup"));
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);
-      triggerToast("Backend Error loading vendors: " + getApiErrorMessage(err), "error");
+      toast.error("Backend Error loading vendors: " + getApiErrorMessage(err));
     }
 
     // 3. Load Items
@@ -1160,7 +1212,21 @@ export const InventoryPage: React.FC = () => {
     });
     if (Object.keys(fieldErrors).length > 0) {
       setItemFormErrors(fieldErrors);
-      triggerToast('Please fix the highlighted fields before saving.', 'error');
+      toast.error('Please fix the highlighted fields before saving.');
+      return;
+    }
+
+    // Client-side pre-validation check for duplicate item name
+    const trimmedName = itemName.trim().toLowerCase();
+    const isDuplicateLocal = items.some(
+      (item) =>
+        item.name.trim().toLowerCase() === trimmedName &&
+        (itemModalMode === 'add' || item.id !== selectedItem?.id)
+    );
+
+    if (isDuplicateLocal) {
+      setItemFieldError('itemName', DEFAULT_DUPLICATE_ITEM_MSG);
+      toast.error(DEFAULT_DUPLICATE_ITEM_MSG);
       return;
     }
 
@@ -1185,10 +1251,10 @@ export const InventoryPage: React.FC = () => {
         };
 
         const res = await createInventoryItemApi(createPayload);
-        if (res?.success) {
-          triggerToast("Inventory item registered successfully.", "success");
+        if (res?.success !== false) {
+          toast.success("Inventory item registered successfully.");
         } else {
-          throw new Error("Server rejected creation");
+          throw res;
         }
       } else if (selectedItem) {
         // Update Payload matches exact PUT /inventory/items/{id} schema
@@ -1209,17 +1275,25 @@ export const InventoryPage: React.FC = () => {
         };
 
         const res = await updateInventoryItemApi(selectedItem.id, updatePayload);
-        if (res?.success) {
-          triggerToast("Inventory item updated successfully.", "success");
+        if (res?.success !== false) {
+          toast.success("Inventory item updated successfully.");
         } else {
-          throw new Error("Server rejected update");
+          throw res;
         }
       }
       setShowItemModal(false);
       loadItemsOnly();
       loadStockSummaryOnly();
-    } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+    } catch (err: any) {
+      if (isDuplicateItemError(err)) {
+        const dupMsg = extractDuplicateItemMessage(err);
+        setItemFieldError('itemName', dupMsg);
+        toast.error(dupMsg);
+      } else {
+        const fallbackMsg = 'Something went wrong. Please try again.';
+        const apiMsg = getApiErrorMessage(err);
+        toast.error(apiMsg || fallbackMsg);
+      }
     } finally {
       setLoading(false);
     }
@@ -1237,7 +1311,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error("Failed to load item details from server.");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1272,7 +1346,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error("Failed to load item details from server.");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1307,14 +1381,14 @@ export const InventoryPage: React.FC = () => {
     try {
       const res = await deleteInventoryItemApi(id);
       if (res?.success) {
-        triggerToast("Inventory item deleted successfully.", "success");
+        toast.success("Inventory item deleted successfully.");
         loadItemsOnly();
         loadStockSummaryOnly();
       } else {
         throw new Error("Server rejected deletion");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1324,31 +1398,31 @@ export const InventoryPage: React.FC = () => {
   const handleTxSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!txItemId) {
-      triggerToast("Target item is required.", "error");
+      toast.error("Target item is required.");
       return;
     }
     if (!txWarehouseId) {
-      triggerToast("Source warehouse is required.", "error");
+      toast.error("Source warehouse is required.");
       return;
     }
     if (!txType) {
-      triggerToast("Transaction type is required.", "error");
+      toast.error("Transaction type is required.");
       return;
     }
     if (isNaN(Number(txQty)) || Number(txQty) <= 0) {
-      triggerToast("Quantity must be greater than zero.", "error");
+      toast.error("Quantity must be greater than zero.");
       return;
     }
     if (isNaN(Number(txUnitCost)) || Number(txUnitCost) < 0) {
-      triggerToast("Unit cost cannot be negative.", "error");
+      toast.error("Unit cost cannot be negative.");
       return;
     }
     if (txType === 'TRANSFER' && !txTargetWarehouseId) {
-      triggerToast("Target warehouse is required for transfer transactions.", "error");
+      toast.error("Target warehouse is required for transfer transactions.");
       return;
     }
     if (txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
-      triggerToast("Source and target warehouses cannot be the same.", "error");
+      toast.error("Source and target warehouses cannot be the same.");
       return;
     }
 
@@ -1362,14 +1436,14 @@ export const InventoryPage: React.FC = () => {
           transaction_type: txType,
           quantity: Number(txQty),
           unit_cost: Number(txUnitCost),
-          reference_type: txRefType || 'MANUAL',
+          reference_type: txRefType || 'Opening Stock',
           reference_id: txRefId ? Number(txRefId) : null,
           notes: txNotes || null,
           target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
         };
         const res = await updateStockTransactionDirectApi(selectedTransactionId, editPayload);
         if (res?.success && res.data) {
-          triggerToast(res.message || 'Stock transaction updated successfully.', 'success');
+          toast.success(res.message || 'Stock transaction updated successfully.');
           setShowTxModal(false);
           setTxModalMode('add');
           setSelectedTransactionId(null);
@@ -1388,14 +1462,14 @@ export const InventoryPage: React.FC = () => {
           transaction_type: txType,
           quantity: Number(txQty),
           unit_cost: Number(txUnitCost),
-          reference_type: txRefType || 'MANUAL',
+          reference_type: txRefType || 'Opening Stock',
           reference_id: txRefId ? Number(txRefId) : null,
           notes: txNotes || null,
           target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
         };
         const res = await createStockTransactionApi(payload);
         if (res?.success) {
-          triggerToast("Stock transaction recorded successfully.", "success");
+          toast.success("Stock transaction recorded successfully.");
           setShowTxModal(false);
 
           // Refresh all list and analytics summaries
@@ -1409,7 +1483,7 @@ export const InventoryPage: React.FC = () => {
         }
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1423,7 +1497,7 @@ export const InventoryPage: React.FC = () => {
     setTxType('INWARD');
     setTxQty(10);
     setTxUnitCost(0.0);
-    setTxRefType('MANUAL');
+    setTxRefType('Opening Stock');
     setTxRefId('');
     setTxTargetWarehouseId('');
     setTxNotes('');
@@ -1441,7 +1515,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch transaction details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1460,7 +1534,7 @@ export const InventoryPage: React.FC = () => {
         setTxType(tx.transaction_type || 'INWARD');
         setTxQty(Number(tx.quantity ?? 0));
         setTxUnitCost(Number(tx.unit_cost ?? 0));
-        setTxRefType(tx.reference_type || 'MANUAL');
+        setTxRefType(tx.reference_type || 'Opening Stock');
         setTxRefId(tx.reference_id != null ? String(tx.reference_id) : '');
         setTxTargetWarehouseId(tx.target_warehouse_id != null ? String(tx.target_warehouse_id) : '');
         setTxNotes(tx.notes || '');
@@ -1469,7 +1543,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch transaction details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1481,7 +1555,7 @@ export const InventoryPage: React.FC = () => {
     try {
       const res = await deleteStockTransactionDirectApi(transactionId);
       if (res?.success) {
-        triggerToast(res.message || 'Stock transaction deleted successfully.', 'success');
+        toast.success(res.message || 'Stock transaction deleted successfully.');
         loadItemsOnly();
         loadTransactionsOnly();
         loadStockSummaryOnly();
@@ -1491,7 +1565,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to delete stock transaction.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1509,7 +1583,7 @@ export const InventoryPage: React.FC = () => {
     });
     setWarehouseFormErrors(errors);
     if (Object.keys(errors).length > 0) {
-      triggerToast(Object.values(errors)[0] || 'Please fix the highlighted fields.', 'error');
+      toast.error(Object.values(errors)[0] || 'Please fix the highlighted fields.');
       return;
     }
 
@@ -1530,7 +1604,7 @@ export const InventoryPage: React.FC = () => {
         };
         const res = await updateWarehouseDirectApi(selectedWarehouseId, editPayload);
         if (res?.success && res.data) {
-          triggerToast(res.message || "Warehouse updated successfully.", "success");
+          toast.success(res.message || "Warehouse updated successfully.");
           setShowWarehouseModal(false);
           setWarehouseModalMode('add');
           setSelectedWarehouseId(null);
@@ -1545,7 +1619,7 @@ export const InventoryPage: React.FC = () => {
         if (!res?.success) {
           throw new Error("Server rejected warehouse creation");
         }
-        triggerToast("Warehouse unit created successfully.", "success");
+        toast.success("Warehouse unit created successfully.");
         setShowWarehouseModal(false);
         setWarehouseModalMode('add');
         setSelectedWarehouseId(null);
@@ -1561,7 +1635,7 @@ export const InventoryPage: React.FC = () => {
         loadWarehousesOnly();
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1602,7 +1676,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch warehouse details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1627,7 +1701,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch warehouse details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1639,14 +1713,14 @@ export const InventoryPage: React.FC = () => {
     try {
       const res = await deleteWarehouseDirectApi(warehouseId);
       if (res?.success) {
-        triggerToast(res.message || 'Warehouse deleted successfully.', 'success');
+        toast.success(res.message || 'Warehouse deleted successfully.');
         loadWarehousesOnly();
         loadStaticLookups();
       } else {
         throw new Error(res?.message || 'Failed to delete warehouse.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1702,7 +1776,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch vendor details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1734,7 +1808,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || "Failed to fetch vendor details.");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1747,14 +1821,14 @@ export const InventoryPage: React.FC = () => {
     try {
       const res = await deleteVendorApi(vendorId);
       if (res?.success) {
-        triggerToast(res.message || "Vendor partner deleted successfully.", "success");
+        toast.success(res.message || "Vendor partner deleted successfully.");
         loadVendorsOnly();
         loadStaticLookups();
       } else {
         throw new Error(res?.message || "Failed to delete vendor.");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1776,7 +1850,7 @@ export const InventoryPage: React.FC = () => {
       return;
     }
     if (!vendorServiceType.trim()) {
-      triggerToast("Service Type must be between 1 and 255 characters.", "error");
+      toast.error("Service Type must be between 1 and 255 characters.");
       return;
     }
 
@@ -1793,7 +1867,7 @@ export const InventoryPage: React.FC = () => {
         (v) => v.email?.trim().toLowerCase() === sanitizedEmail
       );
       if (isDuplicateEmail) {
-        triggerToast("A vendor with this email address already exists.", "error");
+        toast.error("A vendor with this email address already exists.");
         return;
       }
 
@@ -1801,7 +1875,7 @@ export const InventoryPage: React.FC = () => {
         (v) => normalizeVendorPhoneDigits(v.phone) === sanitizedPhone
       );
       if (isDuplicatePhone) {
-        triggerToast("A vendor with this mobile number already exists.", "error");
+        toast.error("A vendor with this mobile number already exists.");
         return;
       }
 
@@ -1809,7 +1883,7 @@ export const InventoryPage: React.FC = () => {
         (v) => v.gst_number?.trim().toLowerCase() === sanitizedGst.toLowerCase()
       );
       if (isDuplicateGst) {
-        triggerToast("A vendor with this GST number already exists.", "error");
+        toast.error("A vendor with this GST number already exists.");
         return;
       }
     }
@@ -1844,7 +1918,7 @@ export const InventoryPage: React.FC = () => {
         };
         const res = await updateVendorApi(selectedVendorId, editPayload);
         if (res?.success && res.data) {
-          triggerToast(res.message || "Vendor updated successfully.", "success");
+          toast.success(res.message || "Vendor updated successfully.");
           setShowVendorModal(false);
           loadStaticLookups();
           loadVendorsOnly();
@@ -1854,7 +1928,7 @@ export const InventoryPage: React.FC = () => {
       } else {
         const res = await createVendorApi(payload);
         if (res?.success) {
-          triggerToast(res.message || "Supplier profile created successfully.", "success");
+          toast.success(res.message || "Supplier profile created successfully.");
           setShowVendorModal(false);
           loadStaticLookups();
           loadVendorsOnly();
@@ -1863,7 +1937,7 @@ export const InventoryPage: React.FC = () => {
         }
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1909,26 +1983,6 @@ export const InventoryPage: React.FC = () => {
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
-
-      {/* Toast Banner */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className={`fixed top-5 right-5 z-50 p-4 rounded-xl shadow-lg border flex items-center gap-3 font-semibold text-xs min-w-[280px] bg-white
-              ${toast.type === 'success'
-                ? 'border-emerald-200 text-emerald-600'
-                : toast.type === 'error'
-                  ? 'border-rose-200 text-rose-600'
-                  : 'border-indigo-200 text-indigo-600'}`}
-          >
-            {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-            <span>{toast.message}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -3007,21 +3061,33 @@ export const InventoryPage: React.FC = () => {
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Item Name <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Paracetamol 500mg Tablet"
-                    value={itemName}
-                    onChange={(e) => {
-                      setItemName(e.target.value);
-                      if (itemFormErrors.itemName && !getItemNameError(e.target.value)) {
-                        setItemFieldError('itemName');
-                      }
-                    }}
-                    onBlur={() => setItemFieldError('itemName', getItemNameError(itemName))}
-                    className={itemFieldClass('itemName')}
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="e.g. Paracetamol 500mg Tablet"
+                      value={itemName}
+                      onChange={(e) => {
+                        setItemName(e.target.value);
+                        if (itemFormErrors.itemName) {
+                          setItemFieldError('itemName');
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!itemFormErrors.itemName || itemFormErrors.itemName === 'Item name is required.') {
+                          setItemFieldError('itemName', getItemNameError(itemName));
+                        }
+                      }}
+                      className={`${itemFieldClass('itemName')} ${itemFormErrors.itemName ? 'pr-9 border-red-500 focus:border-red-500' : ''}`}
+                    />
+                    {itemFormErrors.itemName && (
+                      <AlertTriangle className="absolute right-3 top-2.5 h-4 w-4 text-red-500 pointer-events-none shrink-0" />
+                    )}
+                  </div>
                   {itemFormErrors.itemName && (
-                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemName}</p>
+                    <p className="text-[10px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                      <AlertTriangle size={12} className="shrink-0 text-red-500" />
+                      <span>{itemFormErrors.itemName}</span>
+                    </p>
                   )}
                 </div>
 
@@ -3339,9 +3405,18 @@ export const InventoryPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                 >
-                  {loading ? 'Processing...' : 'Save Database Record'}
+                  {loading ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Processing...</span>
+                    </>
+                  ) : itemModalMode === 'add' ? (
+                    'Create Stock Item'
+                  ) : (
+                    'Save Changes'
+                  )}
                 </button>
               </div>
             </form>
@@ -3444,11 +3519,12 @@ export const InventoryPage: React.FC = () => {
                     onChange={(e) => setTxRefType(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
-                    <option value="MANUAL">MANUAL</option>
-                    <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
-                    <option value="SALES_ORDER">SALES_ORDER</option>
-                    <option value="TRANSFER_ORDER">TRANSFER_ORDER</option>
-                    <option value="ADJUSTMENT_LOG">ADJUSTMENT_LOG</option>
+                    <option value="Opening Stock">Opening Stock</option>
+                    <option value="Purchase Order">Purchase Order</option>
+                    <option value="Sales Order">Sales Order</option>
+                    <option value="Adjustment">Adjustment</option>
+                    <option value="Transfer">Transfer</option>
+                    <option value="Return">Return</option>
                   </select>
                 </div>
 
