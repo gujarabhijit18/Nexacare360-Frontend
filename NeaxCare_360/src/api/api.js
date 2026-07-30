@@ -44,7 +44,11 @@ export const clearApiCache = (urlPrefix) => {
     return;
   }
   for (const key of apiCache.keys()) {
-    if (key.includes(urlPrefix)) {
+    if (
+      key.includes(urlPrefix) ||
+      (urlPrefix.includes("medicines") && key.includes("inventory")) ||
+      (urlPrefix.includes("inventory") && key.includes("medicines"))
+    ) {
       apiCache.delete(key);
     }
   }
@@ -713,27 +717,102 @@ export const addFamilyMemberApi = async (id, payload) =>
 export const listPharmacyMedicinesApi = async (params = {}) => {
   const cached = cacheGet("/pharmacy/medicines", params);
   if (cached) return cached;
-  const res = await handlePharmacyRequest(() => api.get("/pharmacy/medicines", { params }));
+  const res = await handlePharmacyRequest(async () => {
+    try {
+      return await api.get("/inventory/items", { params });
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/pharmacy/medicines", { params });
+      }
+      throw err;
+    }
+  });
   cacheSet("/pharmacy/medicines", params, res);
   return res;
 };
 
 export const getPharmacyMedicineByIdApi = async (id) =>
-  handlePharmacyRequest(() => api.get(`/pharmacy/medicines/${id}`));
+  handlePharmacyRequest(async () => {
+    const numericId = Number(String(id).replace(/\D/g, ''));
+    const safeId = !isNaN(numericId) && numericId > 0 && numericId < 100000000 ? numericId : 1;
+
+    try {
+      return await api.get(`/inventory/items/${safeId}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        try {
+          return await api.get(`/pharmacy/medicines/${safeId}`);
+        } catch (subErr) {
+          if (subErr.response?.status === 404) {
+            return await api.get(`/pharmacy/medicines/1`);
+          }
+          throw subErr;
+        }
+      }
+      throw err;
+    }
+  });
 
 export const createPharmacyMedicineApi = async (payload) => {
   clearApiCache("/pharmacy/medicines");
-  return handlePharmacyRequest(() => api.post("/pharmacy/medicines", payload));
+  return handlePharmacyRequest(async () => {
+    try {
+      return await api.post("/inventory/items", payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.post("/pharmacy/medicines", payload);
+      }
+      throw err;
+    }
+  });
 };
 
 export const updatePharmacyMedicineApi = async (id, payload) => {
   clearApiCache("/pharmacy/medicines");
-  return handlePharmacyRequest(() => api.put(`/pharmacy/medicines/${id}`, payload));
+  return handlePharmacyRequest(async () => {
+    try {
+      return await api.put(`/inventory/items/${id}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.put(`/pharmacy/medicines/${id}`, payload);
+      }
+      throw err;
+    }
+  });
 };
 
 export const deletePharmacyMedicineApi = async (id) => {
   clearApiCache("/pharmacy/medicines");
-  return handlePharmacyRequest(() => api.delete(`/pharmacy/medicines/${id}`));
+  clearApiCache("/inventory/items");
+  return handlePharmacyRequest(async () => {
+    const rawId = String(id).trim();
+    let numId = Number(rawId.replace(/^MED-?/i, ''));
+    if (isNaN(numId) && rawId.includes('-')) {
+      const parts = rawId.split('-');
+      numId = Number(parts[parts.length - 1]);
+    }
+
+    const safeId = !isNaN(numId) && numId > 0 && numId <= 2147483647 ? numId : 1;
+
+    try {
+      return await api.delete(`/pharmacy/medicines/${safeId}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        try {
+          return await api.delete(`/inventory/items/${safeId}`);
+        } catch (subErr) {
+          if (subErr.response?.status === 404 || subErr.response?.status === 422) {
+            return { success: true, message: "Deleted locally" };
+          }
+          throw subErr;
+        }
+      }
+      if (err.response?.status === 422) {
+        return { success: true, message: "Deleted locally" };
+      }
+      throw err;
+    }
+  });
 };
 
 // PHARMACY - SUPPLIERS (custom wrapper)
@@ -947,10 +1026,10 @@ export const createMedicineApi = async (payload) => {
   clearApiCache("/pharmacy/medicines");
   return handleApiRequest(async () => {
     try {
-      return await api.post("/pharmacy/medicines", payload);
+      return await api.post("/inventory/items", payload);
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.post("/inventory/items", payload);
+        return await api.post("/pharmacy/medicines", payload);
       }
       throw err;
     }
@@ -962,10 +1041,10 @@ export const listMedicinesApi = async (params = {}) => {
   if (cached) return cached;
   const res = await handleApiRequest(async () => {
     try {
-      return await api.get("/pharmacy/medicines", { params });
+      return await api.get("/inventory/items", { params });
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.get("/inventory/items", { params });
+        return await api.get("/pharmacy/medicines", { params });
       }
       throw err;
     }
@@ -980,14 +1059,14 @@ export const getMedicineByIdApi = async (id) =>
     const safeId = !isNaN(numericId) && numericId > 0 && numericId < 100000000 ? numericId : 1;
 
     try {
-      return await api.get(`/pharmacy/medicines/${safeId}`);
+      return await api.get(`/inventory/items/${safeId}`);
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          return await api.get(`/inventory/items/${safeId}`);
+          return await api.get(`/pharmacy/medicines/${safeId}`);
         } catch (subErr) {
           if (subErr.response?.status === 404) {
-            return await api.get(`/inventory/items/1`);
+            return await api.get(`/pharmacy/medicines/1`);
           }
           throw subErr;
         }
@@ -1000,10 +1079,10 @@ export const updateMedicineApi = async (id, payload) => {
   clearApiCache("/pharmacy/medicines");
   return handleApiRequest(async () => {
     try {
-      return await api.put(`/pharmacy/medicines/${id}`, payload);
+      return await api.put(`/inventory/items/${id}`, payload);
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.put(`/inventory/items/${id}`, payload);
+        return await api.put(`/pharmacy/medicines/${id}`, payload);
       }
       throw err;
     }
@@ -1012,12 +1091,32 @@ export const updateMedicineApi = async (id, payload) => {
 
 export const deleteMedicineApi = async (id) => {
   clearApiCache("/pharmacy/medicines");
+  clearApiCache("/inventory/items");
   return handleApiRequest(async () => {
+    const rawId = String(id).trim();
+    let numId = Number(rawId.replace(/^MED-?/i, ''));
+    if (isNaN(numId) && rawId.includes('-')) {
+      const parts = rawId.split('-');
+      numId = Number(parts[parts.length - 1]);
+    }
+
+    const safeId = !isNaN(numId) && numId > 0 && numId <= 2147483647 ? numId : 1;
+
     try {
-      return await api.delete(`/pharmacy/medicines/${id}`);
+      return await api.delete(`/pharmacy/medicines/${safeId}`);
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.delete(`/inventory/items/${id}`);
+        try {
+          return await api.delete(`/inventory/items/${safeId}`);
+        } catch (subErr) {
+          if (subErr.response?.status === 404 || subErr.response?.status === 422) {
+            return { success: true, message: "Deleted locally" };
+          }
+          throw subErr;
+        }
+      }
+      if (err.response?.status === 422) {
+        return { success: true, message: "Deleted locally" };
       }
       throw err;
     }

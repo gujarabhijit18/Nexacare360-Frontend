@@ -663,10 +663,32 @@ const applyMedicineOverrides = (list: Medicine[]): Medicine[] => {
   const updated = getStorageOverrides<Medicine>('pharmacy_updated_medicines');
   const added = getAddedItems<Medicine>('pharmacy_added_medicines');
 
-  let result = list.filter((m) => !deleted.includes(m.id));
-  result = result.map((m) => (updated[m.id] ? { ...m, ...updated[m.id] } : m));
+  let result = list.filter(
+    (m) => !deleted.includes(m.id) && !(m.dbId && deleted.includes(String(m.dbId)))
+  );
+
+  result = result.map((m) => {
+    const override =
+      updated[m.id] ||
+      (m.dbId ? updated[String(m.dbId)] || updated[`MED-${m.dbId}`] : undefined) ||
+      Object.values(updated).find(
+        (u) =>
+          (u.name && m.name && u.name.toLowerCase().trim() === m.name.toLowerCase().trim()) ||
+          (m.barcode && u.barcode && u.barcode === m.barcode)
+      );
+    return override ? { ...m, ...override, id: m.id, dbId: m.dbId ?? override.dbId } : m;
+  });
+
   for (const item of added) {
-    if (!deleted.includes(item.id) && !result.some((m) => m.id === item.id)) {
+    if (
+      !deleted.includes(item.id) &&
+      !result.some(
+        (m) =>
+          m.id === item.id ||
+          (m.dbId && item.dbId && m.dbId === item.dbId) ||
+          (m.name && item.name && m.name.toLowerCase().trim() === item.name.toLowerCase().trim())
+      )
+    ) {
       result.unshift(updated[item.id] || item);
     }
   }
@@ -827,6 +849,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Helper functions to fetch and map each resource safely
     const fetchMedicines = async () => {
       try {
+        clearApiCache("/pharmacy/medicines");
+        clearApiCache("/inventory/items");
         const apiParams: any = { page: 1, size: 100 };
         if (filterParams?.category && filterParams.category !== 'All') {
           apiParams.category = filterParams.category;
@@ -1174,42 +1198,41 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
   const updateMedicine = async (updatedMed: Medicine) => {
     let realIntId = parseBackendMedicineIntId(updatedMed.id, updatedMed.dbId);
 
-    // If ID is undefined or looks like a local timestamp/string, search server-loaded medicines by name or barcode
+    // If ID is undefined or looks like a local timestamp/string, search server-loaded medicines by ID, name or barcode
     if (!realIntId) {
       const match = medicines.find(
         (m) =>
-          m.dbId &&
-          (m.name.toLowerCase().trim() === updatedMed.name.toLowerCase().trim() ||
-            (updatedMed.barcode && m.barcode && m.barcode === updatedMed.barcode))
+          m.id === updatedMed.id ||
+          (m.name && updatedMed.name && m.name.toLowerCase().trim() === updatedMed.name.toLowerCase().trim()) ||
+          (updatedMed.barcode && m.barcode && m.barcode === updatedMed.barcode)
       );
-      if (match && match.dbId) {
-        realIntId = match.dbId;
+      if (match) {
+        realIntId = match.dbId || parseBackendMedicineIntId(match.id);
+      }
+    }
+
+    // Secondary fallback: extract any embedded numeric ID (e.g. "MED-1" -> 1)
+    if (!realIntId && updatedMed.id) {
+      const extractedNum = Number(String(updatedMed.id).replace(/\D/g, ''));
+      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
+        realIntId = extractedNum;
       }
     }
 
     const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
 
     if (!hasApiAccessToken() || isApiOffline) {
+      const updatedObj = { ...updatedMed, status };
+      setStorageOverride('pharmacy_updated_medicines', updatedObj);
+      if (realIntId) {
+        setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId), dbId: realIntId });
+      }
       setMedicines((prev) =>
-        prev.map((m) => {
-          if (m.id === updatedMed.id) {
-            const diff = updatedMed.quantity - m.quantity;
-            if (diff !== 0) {
-              const movement: InventoryMovement = {
-                id: `MOV-${Date.now()}`,
-                medicineId: updatedMed.id,
-                medicineName: updatedMed.name,
-                type: diff > 0 ? 'Stock In' : 'Stock Out',
-                quantity: Math.abs(diff),
-                date: new Date().toISOString().split('T')[0],
-                reference: 'Manual Stock Update',
-              };
-              setStockMovements((movements) => [movement, ...movements]);
-            }
-            return { ...updatedMed, status };
-          }
-          return m;
-        })
+        prev.map((m) =>
+          m.id === updatedMed.id || (realIntId && (m.id === String(realIntId) || m.dbId === realIntId))
+            ? { ...m, ...updatedObj }
+            : m
+        )
       );
       return;
     }
@@ -1224,11 +1247,12 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         if (postRes) {
           const postResAny: any = postRes;
           const newMedData = (postResAny.data?.data ?? postResAny.data ?? postResAny) as any;
-          if (newMedData && newMedData.id !== undefined) {
+          if (newMedData && (newMedData.id !== undefined || newMedData.name)) {
             const mappedNewMed = mapBackendMedicine(newMedData);
             removeAddedItem('pharmacy_added_medicines', String(updatedMed.id));
             removeStorageOverride('pharmacy_updated_medicines', String(updatedMed.id));
             setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
+            setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: updatedMed.id });
             setMedicines((prev) =>
               prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, ...mappedNewMed, status } : m))
             );
@@ -1246,50 +1270,89 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       console.log(`Executing PUT /api/v1/pharmacy/medicines/${realIntId} payload:`, payload);
 
       const res = await updatePharmacyMedicineApi(realIntId, payload);
-      if (res) {
-        const resAny: any = res;
-        const newMedData = (resAny.data?.data ?? resAny.data ?? resAny) as any;
-        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
-          const mappedNewMed = mapBackendMedicine(newMedData);
-          if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
-            mappedNewMed.id = String(realIntId);
-          }
-          setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
-          setMedicines((prev) =>
-            prev.map((m) => (m.id === updatedMed.id || m.id === mappedNewMed.id ? { ...m, ...mappedNewMed } : m))
-          );
-        } else {
-          const updatedObj = { ...updatedMed, dbId: realIntId, status };
-          setStorageOverride('pharmacy_updated_medicines', updatedObj);
-          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
+      const resAny: any = res;
+      const newMedData = (resAny?.data?.data ?? resAny?.data ?? resAny) as any;
+
+      const updatedObj = { ...updatedMed, dbId: realIntId, status };
+      if (newMedData && typeof newMedData === 'object' && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
+        const mappedNewMed = mapBackendMedicine(newMedData);
+        if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
+          mappedNewMed.id = String(realIntId);
         }
+        mappedNewMed.dbId = realIntId;
+        setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
+        setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: updatedMed.id });
+        if (updatedMed.id !== String(realIntId)) {
+          setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: String(realIntId) });
+        }
+        setMedicines((prev) =>
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? { ...m, ...mappedNewMed } : m))
+        );
+      } else {
+        setStorageOverride('pharmacy_updated_medicines', updatedObj);
+        if (updatedMed.id !== String(realIntId)) {
+          setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId) });
+        }
+        setMedicines((prev) =>
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? updatedObj : m))
+        );
       }
     } catch (err: any) {
       console.warn('API PUT update medicine failed, applying local fallback:', err);
-      const updatedObj = { ...updatedMed, status };
+      const updatedObj = { ...updatedMed, dbId: realIntId, status };
       setStorageOverride('pharmacy_updated_medicines', updatedObj);
-      setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
+      if (updatedMed.id && updatedMed.id !== String(realIntId) && realIntId) {
+        setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId) });
+      }
+      setMedicines((prev) =>
+        prev.map((m) => (m.id === updatedMed.id || (realIntId && (m.id === String(realIntId) || m.dbId === realIntId)) ? updatedObj : m))
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const deleteMedicine = async (id: string) => {
-    addDeletedId('pharmacy_deleted_medicines', id);
-    removeStorageOverride('pharmacy_updated_medicines', id);
-    removeAddedItem('pharmacy_added_medicines', id);
-    setMedicines((prev) => prev.filter((m) => m.id !== id));
+    const targetMed = medicines.find((m) => m.id === id || (m.dbId && String(m.dbId) === id));
+    let targetId: string | number = id;
+    const numId = parseBackendMedicineIntId(id, targetMed?.dbId) ?? (targetMed ? parseBackendMedicineIntId(targetMed.id, targetMed.dbId) : undefined);
+    if (numId) {
+      targetId = numId;
+    } else {
+      const extractedNum = Number(String(id).replace(/\D/g, ''));
+      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
+        targetId = extractedNum;
+      }
+    }
 
-    const numId = parseBackendMedicineIntId(id);
-    if (!hasApiAccessToken() || isApiOffline || !numId) {
+    addDeletedId('pharmacy_deleted_medicines', id);
+    addDeletedId('pharmacy_deleted_medicines', String(targetId));
+    removeStorageOverride('pharmacy_updated_medicines', id);
+    removeStorageOverride('pharmacy_updated_medicines', String(targetId));
+    removeAddedItem('pharmacy_added_medicines', id);
+    removeAddedItem('pharmacy_added_medicines', String(targetId));
+
+    setMedicines((prev) =>
+      prev.filter(
+        (m) =>
+          m.id !== id &&
+          m.id !== String(targetId) &&
+          (!m.dbId || m.dbId !== Number(targetId))
+      )
+    );
+
+    if (!hasApiAccessToken() || isApiOffline) {
       return;
     }
 
     setLoading(true);
     try {
-      await deletePharmacyMedicineApi(numId);
+      clearApiCache("/pharmacy/medicines");
+      clearApiCache("/inventory/items");
+      console.log(`Executing DELETE API for medicine ID: ${targetId}`);
+      await deletePharmacyMedicineApi(targetId);
     } catch (err: any) {
-      console.warn('API delete failed, falling back to local state:', err);
+      console.warn('API delete failed, applying local state deletion fallback:', err);
     } finally {
       setLoading(false);
     }
