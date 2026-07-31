@@ -750,6 +750,95 @@ export declare const rescheduleAppointmentApi: (payload: {
   message?: string;
 }>;
 
+export declare const checkInAppointmentApi: (
+  id: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id: number;
+    appointment_number?: string;
+    check_in_time?: string;
+    appointment_status?: string;
+  };
+}>;
+
+export declare const checkOutAppointmentApi: (
+  id: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id: number;
+    appointment_number?: string;
+    check_out_time?: string;
+    appointment_status?: string;
+  };
+}>;
+
+export declare const completeQueueTokenApi: (
+  appointmentId: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    appointment_id: number;
+    queue_token?: string;
+    queue_status?: string;
+  };
+}>;
+
+export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id?: number;
+    appointment_number?: string;
+    patient_id?: number;
+    doctor_id?: number;
+    department_id?: number;
+    appointment_date?: string;
+    appointment_time?: string;
+    appointment_type?: string;
+    appointment_status?: string;
+    symptoms?: string;
+    notes?: string;
+    token_number?: number;
+    consultation_type?: string;
+    reminder_sent?: boolean;
+    created_at?: string;
+    updated_at?: string;
+    check_in_time?: string | null;
+    check_out_time?: string | null;
+    queue_token?: string;
+    queue_status?: string;
+  };
+}>;
+
+export declare const getReceptionDashboardStatsApi: (params?: {
+  date?: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    total_registered_patients?: number;
+    today_scheduled_appointments?: number;
+    checked_in_patients?: number;
+    waiting_patients?: number;
+    completed_visits?: number;
+    cancelled_appointments?: number;
+    available_doctors?: number;
+    walk_in_patients?: number;
+    pending_billing?: number;
+    rescheduled_appointments?: number;
+    total_patient_footfall?: number;
+    queue_waiting?: number;
+    queue_current?: string;
+    queue_completed?: number;
+    queue_skipped?: number;
+  };
+}>;
+
 export declare const getTodayAppointmentsApi: () => Promise<{
   success?: boolean;
   message?: string;
@@ -1389,7 +1478,10 @@ export declare const updateInventoryItemApi: (id: number | string, payload: any)
 export declare const deleteInventoryItemApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createStockTransactionApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateStockTransactionApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteStockTransactionApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>>;
@@ -1398,7 +1490,10 @@ export declare const updateVendorApi: (id: number | string, payload: any) => Pro
 export declare const deleteVendorApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getWarehouseByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateWarehouseApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteWarehouseApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;

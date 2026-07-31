@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Users, Clock, Calendar, CheckCircle,
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
@@ -72,15 +72,39 @@ export function ReceptionDashboard() {
     pending_billing?: number;
     rescheduled_appointments?: number;
     total_patient_footfall?: number;
+    queue_waiting?: number;
+    queue_current?: string;
+    queue_completed?: number;
+    queue_skipped?: number;
   } | null>(null);
   const [fetchingStats, setFetchingStats] = useState<boolean>(false);
+
+  const fetchReceptionStats = useCallback(async () => {
+    setFetchingStats(true);
+    try {
+      const res = await getReceptionDashboardStatsApi({ date: selectedDate });
+      if (res) {
+        const raw = res.data ?? res;
+        const dataObj = (raw && typeof raw === 'object' && 'data' in raw && (raw as any).data) ? (raw as any).data : raw;
+        if (dataObj && typeof dataObj === 'object') {
+          setApiStats(dataObj);
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to fetch reception dashboard stats from API:", err);
+    } finally {
+      setFetchingStats(false);
+    }
+  }, [selectedDate]);
 
   useEffect(() => {
     async function loadDoctors() {
       try {
         const response = await listDoctorsApi({ page: 1, size: 1000 });
-        if (response?.data?.items) {
-          setDoctors(response.data.items.filter(d => !d.is_deleted));
+        const raw = response?.data ?? response;
+        const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
+        if (items.length > 0) {
+          setDoctors(items.filter((d: any) => !d.is_deleted));
         }
       } catch (err) {
         console.error("Failed to fetch doctors:", err);
@@ -101,8 +125,10 @@ export function ReceptionDashboard() {
           start_date: selectedDate,
           end_date: selectedDate,
         });
-        if (res?.success && Array.isArray(res.data) && active) {
-          const mapped = res.data.map((item: any) => mapApiAppointmentToFrontend(item));
+        const raw = res?.data ?? res;
+        const items = Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : []);
+        if (items.length > 0 && active) {
+          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
           setDateApiAppointments(mapped);
         }
       } catch (err) {
@@ -119,28 +145,8 @@ export function ReceptionDashboard() {
 
   // Fetch Reception Dashboard Stats from GET /api/v1/dashboard/reception?date={selectedDate}
   useEffect(() => {
-    let active = true;
-    async function fetchReceptionStats() {
-      setFetchingStats(true);
-      try {
-        const res = await getReceptionDashboardStatsApi({ date: selectedDate });
-        if (active && res) {
-          const dataObj = res.data ?? res;
-          if (dataObj && typeof dataObj === 'object') {
-            setApiStats(dataObj);
-          }
-        }
-      } catch (err) {
-        console.warn("Failed to fetch reception dashboard stats from API:", err);
-      } finally {
-        if (active) setFetchingStats(false);
-      }
-    }
     fetchReceptionStats();
-    return () => {
-      active = false;
-    };
-  }, [selectedDate]);
+  }, [fetchReceptionStats]);
 
   // Queue state
   const [queue] = useState<QueueItem[]>(() => {
@@ -152,13 +158,7 @@ export function ReceptionDashboard() {
         // Fallback
       }
     }
-    // Seed initial queue
-    return [
-      { id: 'Q-1', tokenNo: 'TK-01', patientId: 'P-1001', patientName: 'Eleanor Vance', visitType: 'Emergency', doctorName: 'Dr. Alexander Ross', waitTime: '2 min', status: 'In Consultation', checkInTime: '18:10', room: 'Room 302' },
-      { id: 'Q-2', tokenNo: 'TK-02', patientId: 'P-1002', patientName: 'Arthur Dent', visitType: 'Consultation', doctorName: 'Dr. Sarah Vance', waitTime: '15 min', status: 'Waiting', checkInTime: '18:15', room: 'Room 105' },
-      { id: 'Q-3', tokenNo: 'TK-03', patientId: 'P-1003', patientName: 'Sarah Connor', visitType: 'Follow-up', doctorName: 'Dr. Alexander Ross', waitTime: '22 min', status: 'Waiting', checkInTime: '18:18', room: 'Room 302' },
-      { id: 'Q-4', tokenNo: 'TK-04', patientId: 'P-1004', patientName: 'Bruce Wayne', visitType: 'Lab Test', doctorName: 'Dr. Emily Chen', waitTime: '8 min', status: 'Waiting', checkInTime: '18:20', room: 'Room 102' }
-    ];
+    return [];
   });
 
   // Bills list state
@@ -220,13 +220,19 @@ export function ReceptionDashboard() {
     return isTodaySelected ? `${dateStr} (Today)` : dateStr;
   }, [selectedDate, isTodaySelected]);
 
+  const safePatients = patients || [];
+  const safeAppointments = appointments || [];
+  const safeDoctors = doctors || [];
+  const safeQueue = queue || [];
+  const safeBills = bills || [];
+
   // Combine context appointments and date-specific API appointments
   const combinedAppointments = useMemo(() => {
     const map = new Map<string, Appointment>();
-    appointments.forEach((a) => map.set(a.id, a));
-    dateApiAppointments.forEach((a) => map.set(a.id, a));
+    safeAppointments.forEach((a) => map.set(a.id, a));
+    (dateApiAppointments || []).forEach((a) => map.set(a.id, a));
     return Array.from(map.values());
-  }, [appointments, dateApiAppointments]);
+  }, [safeAppointments, dateApiAppointments]);
 
   // Filter appointments for the selected date
   const dateAppointments = useMemo(
@@ -255,18 +261,57 @@ export function ReceptionDashboard() {
     });
   }, [dateAppointments, apptSearch]);
 
-  // Statistics counters for selected date (prefers API stats when available)
-  const totalRegisteredPatients = apiStats?.total_registered_patients ?? patients.length;
-  const dateScheduledAppts = apiStats?.today_scheduled_appointments ?? dateAppointments.length;
-  const checkedInCount = apiStats?.checked_in_patients ?? (isTodaySelected ? queue.length : dateAppointments.filter(a => a.status === 'In-Progress' || a.status === 'Completed').length);
-  const waitingCount = apiStats?.waiting_patients ?? (isTodaySelected ? queue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
-  const completedCount = apiStats?.completed_visits ?? dateAppointments.filter(a => a.status === 'Completed').length;
-  const cancelledCount = apiStats?.cancelled_appointments ?? dateAppointments.filter(a => a.status === 'Cancelled').length;
-  const availableDocs = apiStats?.available_doctors ?? doctors.filter(d => d.availability_status === 'available').length;
-  const walkinCount = apiStats?.walk_in_patients ?? dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
-  const pendingBillingCount = apiStats?.pending_billing ?? bills.filter(b => b.payment_status === 'Pending').length;
-  const rescheduledCount = apiStats?.rescheduled_appointments ?? dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
-  const totalPatientFootfall = apiStats?.total_patient_footfall ?? dateAppointments.length;
+  // Statistics counters for selected date (prefers API stats when non-zero, falls back to dateAppointments)
+  const totalRegisteredPatients = (apiStats?.total_registered_patients && apiStats.total_registered_patients > 0)
+    ? apiStats.total_registered_patients
+    : safePatients.length;
+
+  const dateScheduledAppts = (apiStats?.today_scheduled_appointments && apiStats.today_scheduled_appointments > 0)
+    ? apiStats.today_scheduled_appointments
+    : dateAppointments.length;
+
+  const checkedInCount = (apiStats?.checked_in_patients && apiStats.checked_in_patients > 0)
+    ? apiStats.checked_in_patients
+    : (isTodaySelected ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || a.status === 'Checked In' || a.status === 'Completed').length);
+
+  const waitingCount = (apiStats?.waiting_patients && apiStats.waiting_patients > 0)
+    ? apiStats.waiting_patients
+    : (isTodaySelected ? safeQueue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
+
+  const completedCount = (apiStats?.completed_visits && apiStats.completed_visits > 0)
+    ? apiStats.completed_visits
+    : dateAppointments.filter(a => a.status === 'Completed').length;
+
+  const cancelledCount = (apiStats?.cancelled_appointments && apiStats.cancelled_appointments > 0)
+    ? apiStats.cancelled_appointments
+    : dateAppointments.filter(a => a.status === 'Cancelled').length;
+
+  const availableDocs = (apiStats?.available_doctors && apiStats.available_doctors > 0)
+    ? apiStats.available_doctors
+    : safeDoctors.filter(d => d.availability_status === 'available').length;
+
+  const walkinCount = (apiStats?.walk_in_patients && apiStats.walk_in_patients > 0)
+    ? apiStats.walk_in_patients
+    : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
+
+  const pendingBillingCount = (apiStats?.pending_billing && apiStats.pending_billing > 0)
+    ? apiStats.pending_billing
+    : safeBills.filter(b => b.payment_status === 'Pending').length;
+
+  const rescheduledCount = (apiStats?.rescheduled_appointments && apiStats.rescheduled_appointments > 0)
+    ? apiStats.rescheduled_appointments
+    : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
+
+  const totalPatientFootfall = (apiStats?.total_patient_footfall && apiStats.total_patient_footfall > 0)
+    ? apiStats.total_patient_footfall
+    : dateAppointments.length;
+
+  const queueWaitingCount = apiStats?.queue_waiting ?? safeQueue.filter(q => q.status === 'Waiting').length;
+  const queueCurrentToken = (apiStats?.queue_current && apiStats.queue_current !== 'None')
+    ? apiStats.queue_current
+    : (safeQueue.find(q => q.status === 'In Consultation' || q.status === 'Calling')?.tokenNo || 'None');
+  const queueCompletedCount = apiStats?.queue_completed ?? safeQueue.filter(q => q.status === 'Completed').length;
+  const queueSkippedCount = apiStats?.queue_skipped ?? safeQueue.filter(q => q.status === 'Absent').length;
 
   return (
     <div className="space-y-6 text-left relative">
@@ -319,6 +364,16 @@ export function ReceptionDashboard() {
             </div>
           </div>
 
+          <button
+            type="button"
+            onClick={fetchReceptionStats}
+            disabled={fetchingStats}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer transition-all disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={fetchingStats ? "animate-spin text-indigo-400" : ""} />
+            Re-fetch API
+          </button>
+
           <Button variant="secondary" onClick={handleResetQueue} className="flex items-center gap-2 text-xs font-bold">
             <RefreshCw size={12} />
             Reset Board
@@ -357,6 +412,10 @@ export function ReceptionDashboard() {
         <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Total Patient Footfall" value={`${totalPatientFootfall}`} change={`Footfall on ${selectedDate}`} icon={Activity} color="blue" />
+        <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
+        <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="indigo" />
+        <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
+        <KpiCard title="Queue Skipped" value={`${queueSkippedCount}`} change="Tokens skipped" icon={Ban} color="rose" />
       </div>
 
       {/* Main Workspace Panels */}
@@ -466,19 +525,19 @@ export function ReceptionDashboard() {
                 <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
                 Loading doctors...
               </div>
-            ) : doctors.length === 0 ? (
+            ) : safeDoctors.length === 0 ? (
               <div className="col-span-full text-center py-8 text-xs text-slate-500">
                 No doctors found.
               </div>
             ) : (
-              doctors.map(doc => {
-                const name = `${doc.first_name} ${doc.last_name}`.trim();
+              safeDoctors.map(doc => {
+                const name = `${doc.first_name || ''} ${doc.last_name || ''}`.trim();
                 const displayName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
                 const initials = `${doc.first_name?.[0] ?? ''}${doc.last_name?.[0] ?? ''}`.toUpperCase() || 'DR';
                 const status = doc.availability_status;
 
                 return (
-                  <div key={doc.id} className="flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200">
+                  <div key={doc.id || doc.first_name} className="flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200">
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 rounded-lg bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-xs">
                         {initials}

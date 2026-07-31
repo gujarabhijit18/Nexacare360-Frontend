@@ -53,14 +53,20 @@ import {
   updateInventoryItemApi,
   deleteInventoryItemApi,
   listStockTransactionsApi,
+  getStockTransactionByIdApi,
   createStockTransactionApi,
+  updateStockTransactionApi,
+  deleteStockTransactionApi,
   listVendorsApi,
   createVendorApi,
   getVendorByIdApi,
   updateVendorApi,
   deleteVendorApi,
   listWarehousesApi,
+  getWarehouseByIdApi,
   createWarehouseApi,
+  updateWarehouseApi,
+  deleteWarehouseApi,
   listDepartmentsApi,
   getReorderAlertsApi,
   getStockSummaryApi,
@@ -700,63 +706,12 @@ export const InventoryPage: React.FC = () => {
     return import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1';
   }, []);
 
-  const warehouseRequestConfig = useCallback(() => {
-    const token = localStorage.getItem('access_token');
-    return token
-      ? {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        }
-      }
-      : {
-        headers: {
-          'Content-Type': 'application/json',
-        }
-      };
-  }, []);
+  // Display Toast helper
+  const triggerToast = (message: string, type: 'success' | 'error' | 'info') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
 
-  const getWarehouseByIdDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.get(`${baseUrl}/inventory/warehouses/${id}`, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const updateWarehouseDirectApi = useCallback(async (id: number | string, payload: any) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.put(`${baseUrl}/inventory/warehouses/${id}`, payload, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const deleteWarehouseDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.delete(`${baseUrl}/inventory/warehouses/${id}`, {
-      ...warehouseRequestConfig(),
-      data: { warehouse_id: Number(id) }
-    });
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const getStockTransactionByIdDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.get(`${baseUrl}/inventory/stock-transactions/${id}`, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const updateStockTransactionDirectApi = useCallback(async (id: number | string, payload: any) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.put(`${baseUrl}/inventory/stock-transactions/${id}`, payload, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const deleteStockTransactionDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.delete(`${baseUrl}/inventory/stock-transactions/${id}`, {
-      ...warehouseRequestConfig(),
-      data: { transaction_id: Number(id) }
-    });
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
 
   // Helper mapping helper to locate name of vendor
   const getVendorName = useCallback((vendorId?: number | string) => {
@@ -1441,7 +1396,7 @@ export const InventoryPage: React.FC = () => {
           notes: txNotes || null,
           target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
         };
-        const res = await updateStockTransactionDirectApi(selectedTransactionId, editPayload);
+        const res = await updateStockTransactionApi(selectedTransactionId, editPayload);
         if (res?.success && res.data) {
           toast.success(res.message || 'Stock transaction updated successfully.');
           setShowTxModal(false);
@@ -1507,7 +1462,7 @@ export const InventoryPage: React.FC = () => {
   const openViewTransaction = async (transactionId: number | string) => {
     setLoading(true);
     try {
-      const res = await getStockTransactionByIdDirectApi(transactionId);
+      const res = await getStockTransactionByIdApi(transactionId);
       if (res?.success && res.data) {
         setViewTxData(res.data);
         setShowViewTxModal(true);
@@ -1524,7 +1479,7 @@ export const InventoryPage: React.FC = () => {
   const openEditTransaction = async (transactionId: number | string) => {
     setLoading(true);
     try {
-      const res = await getStockTransactionByIdDirectApi(transactionId);
+      const res = await getStockTransactionByIdApi(transactionId);
       if (res?.success && res.data) {
         const tx = res.data;
         setTxModalMode('edit');
@@ -1553,7 +1508,7 @@ export const InventoryPage: React.FC = () => {
     if (!window.confirm('Are you sure you want to delete this stock transaction?')) return;
     setLoading(true);
     try {
-      const res = await deleteStockTransactionDirectApi(transactionId);
+      const res = await deleteStockTransactionApi(transactionId);
       if (res?.success) {
         toast.success(res.message || 'Stock transaction deleted successfully.');
         loadItemsOnly();
@@ -1602,7 +1557,7 @@ export const InventoryPage: React.FC = () => {
           ...payload,
           is_active: warehouseIsActive,
         };
-        const res = await updateWarehouseDirectApi(selectedWarehouseId, editPayload);
+        const res = await updateWarehouseApi(selectedWarehouseId, editPayload);
         if (res?.success && res.data) {
           toast.success(res.message || "Warehouse updated successfully.");
           setShowWarehouseModal(false);
@@ -1668,7 +1623,7 @@ export const InventoryPage: React.FC = () => {
   const openViewWarehouse = async (warehouseId: number | string) => {
     setLoading(true);
     try {
-      const res = await getWarehouseByIdDirectApi(warehouseId);
+      const res = await getWarehouseByIdApi(warehouseId);
       if (res?.success && res.data) {
         setViewWarehouseData(res.data);
         setShowViewWarehouseModal(true);
@@ -1685,7 +1640,7 @@ export const InventoryPage: React.FC = () => {
   const openEditWarehouse = async (warehouseId: number | string) => {
     setLoading(true);
     try {
-      const res = await getWarehouseByIdDirectApi(warehouseId);
+      const res = await getWarehouseByIdApi(warehouseId);
       if (res?.success && res.data) {
         const wh = res.data;
         setWarehouseModalMode('edit');
@@ -1711,7 +1666,7 @@ export const InventoryPage: React.FC = () => {
     if (!window.confirm('Are you sure you want to delete this warehouse?')) return;
     setLoading(true);
     try {
-      const res = await deleteWarehouseDirectApi(warehouseId);
+      const res = await deleteWarehouseApi(warehouseId);
       if (res?.success) {
         toast.success(res.message || 'Warehouse deleted successfully.');
         loadWarehousesOnly();

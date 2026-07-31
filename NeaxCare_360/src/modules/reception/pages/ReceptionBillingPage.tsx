@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, FileText, IndianRupee, Loader2, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
@@ -336,7 +336,7 @@ export function ReceptionBillingPage() {
       } catch (e) {
         console.warn("Failed to refresh appointments in billing page", e);
       }
-      const data = await fetchReceptionBills({ page: 1, size: 20, sort_by: 'created_at', sort_order: 'desc' });
+      const data = await fetchReceptionBills({ page: 1, size: 1000, sort_by: 'created_at', sort_order: 'desc' });
       setBills(data);
       const billingStats = await fetchBillingStats(data);
       setStats(billingStats);
@@ -349,7 +349,7 @@ export function ReceptionBillingPage() {
 
   useEffect(() => {
     loadBills();
-  }, []);
+  }, [loadBills]);
 
   const filtered = useMemo(() => {
     return bills
@@ -581,6 +581,7 @@ export function ReceptionBillingPage() {
         ) : (
           <DataTable
             rows={filtered}
+            pageSize={10}
             emptyText="No bills found. Generate a bill summary to get started."
             columns={[
               {
@@ -803,16 +804,24 @@ export function ReceptionBillingPage() {
 
             <div className="space-y-3.5 text-xs text-slate-700">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Consultation Fee (Rs.) *</label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="500"
-                  value={editFee}
-                  onKeyDown={blockInvalidNumberKeys}
-                  onChange={(e) => handleEditFeeChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white"
-                />
+                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center justify-between mb-1">
+                  <span>Consultation Fee (Rs.) *</span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200 font-semibold normal-case">
+                    <Lock size={10} className="text-amber-600" />
+                    Locked
+                  </span>
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={editFee}
+                    className="w-full bg-slate-100/90 border border-slate-200 rounded-lg pl-3 pr-8 py-2 text-xs font-semibold text-slate-600 cursor-not-allowed select-none focus:outline-none"
+                  />
+                  <Lock size={13} className="absolute right-2.5 top-2.5 text-slate-400 pointer-events-none" />
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1 font-medium">Locked (set from doctor's fixed consultation fee).</p>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
