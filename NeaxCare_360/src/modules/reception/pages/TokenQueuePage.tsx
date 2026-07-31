@@ -425,7 +425,7 @@ export function TokenQueuePage() {
   const stats = useMemo(
     () => ({
       total: statsTokens.length,
-      waiting: statsTokens.filter((t) => t.status === 'Waiting' || t.status === 'Calling' || t.status === 'In Consultation').length,
+      waiting: statsTokens.filter((t) => t.status === 'Waiting' || (t.status as string) === 'Calling' || t.status === 'In Consultation').length,
       cancelled: statsTokens.filter((t) => t.status === 'Cancelled').length,
       completed: statsTokens.filter((t) => t.status === 'Completed').length,
     }),

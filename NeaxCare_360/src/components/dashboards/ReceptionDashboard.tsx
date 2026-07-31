@@ -102,7 +102,8 @@ export function ReceptionDashboard() {
       try {
         const response = await listDoctorsApi({ page: 1, size: 1000 });
         const raw = response?.data ?? response;
-        const items = Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw) ? raw : []);
+        const rawObj = raw as any;
+        const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
         if (items.length > 0) {
           setDoctors(items.filter((d: any) => !d.is_deleted));
         }
@@ -126,7 +127,8 @@ export function ReceptionDashboard() {
           end_date: selectedDate,
         });
         const raw = res?.data ?? res;
-        const items = Array.isArray(raw) ? raw : (Array.isArray(raw?.items) ? raw.items : []);
+        const rawObj = raw as any;
+        const items = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : []);
         if (items.length > 0 && active) {
           const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
           setDateApiAppointments(mapped);
@@ -272,7 +274,7 @@ export function ReceptionDashboard() {
 
   const checkedInCount = (apiStats?.checked_in_patients && apiStats.checked_in_patients > 0)
     ? apiStats.checked_in_patients
-    : (isTodaySelected ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || a.status === 'Checked In' || a.status === 'Completed').length);
+    : (isTodaySelected ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || (a.status as string) === 'Checked In' || a.status === 'Completed').length);
 
   const waitingCount = (apiStats?.waiting_patients && apiStats.waiting_patients > 0)
     ? apiStats.waiting_patients
@@ -413,7 +415,7 @@ export function ReceptionDashboard() {
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Total Patient Footfall" value={`${totalPatientFootfall}`} change={`Footfall on ${selectedDate}`} icon={Activity} color="blue" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
-        <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="indigo" />
+        <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="purple" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
         <KpiCard title="Queue Skipped" value={`${queueSkippedCount}`} change="Tokens skipped" icon={Ban} color="rose" />
       </div>

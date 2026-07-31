@@ -567,7 +567,7 @@ export function PharmacyBillingPage() {
             onClick={async () => {
               if (loadAllData) {
                 await loadAllData();
-                showToast("Refetched invoice list from backend!", "success");
+                toast.success("Refetched invoice list from backend!");
               }
             }}
             title="Refetch Live Invoices"

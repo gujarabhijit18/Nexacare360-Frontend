@@ -1,5 +1,5 @@
 import type { QueueToken, TokenStatus } from '../types';
-import { getTodayAppointmentsApi, listAppointmentsApi, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, generateQueueTokenApi, cancelAppointmentApi, getTodayQueueApi, getCurrentQueueApi } from '@/api/api';
+import { getTodayAppointmentsApi, listAppointmentsApi, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, generateQueueTokenApi, cancelAppointmentApi, getTodayQueueApi, getCurrentQueueApi, completeQueueTokenApi, checkOutAppointmentApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
 
@@ -221,9 +221,10 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     try {
       const qRes = await getTodayQueueApi(params);
       const rawQ = qRes?.data ?? qRes;
+      const rawQObj = rawQ as any;
       const qItems = Array.isArray(rawQ)
         ? rawQ
-        : (Array.isArray(rawQ?.items) ? rawQ.items : (Array.isArray(rawQ?.data) ? rawQ.data : (Array.isArray(rawQ?.queue) ? rawQ.queue : null)));
+        : (Array.isArray(rawQObj?.items) ? rawQObj.items : (Array.isArray(rawQObj?.data) ? rawQObj.data : (Array.isArray(rawQObj?.queue) ? rawQObj.queue : null)));
       
       if (qItems && qItems.length > 0) {
         apptRes = { success: true, data: qItems };
@@ -556,7 +557,8 @@ export async function getCurrentQueueToken(): Promise<QueueToken | null> {
   try {
     const res = await getCurrentQueueApi();
     const raw = res?.data ?? res;
-    const item = (raw && typeof raw === 'object' && 'id' in raw) ? raw : (raw?.data ?? null);
+    const rawObj = raw as any;
+    const item = (rawObj && typeof rawObj === 'object' && 'id' in rawObj) ? rawObj : (rawObj?.data ?? null);
     if (item && item.id) {
       const appt = mapApiAppointmentToFrontend(item);
       const queueToken = item.queue_token || item.token_number || `T-${item.token_number || item.id}`;

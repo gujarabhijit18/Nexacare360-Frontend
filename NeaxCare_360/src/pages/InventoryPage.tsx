@@ -706,11 +706,7 @@ export const InventoryPage: React.FC = () => {
     return import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1';
   }, []);
 
-  // Display Toast helper
-  const triggerToast = (message: string, type: 'success' | 'error' | 'info') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  };
+
 
 
   // Helper mapping helper to locate name of vendor

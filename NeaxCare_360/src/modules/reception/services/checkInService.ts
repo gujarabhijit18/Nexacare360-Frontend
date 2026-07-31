@@ -294,7 +294,7 @@ export async function advanceVisitStatus(
           await updateAppointmentApi(targetId, {
             notes: appendVisitStatusToNotes(extra?.notes ?? '', newStatus),
             appointment_status: 'Checked-In',
-          });
+          } as any);
         } catch {
           // Fallback gracefully on backend error
         }
@@ -319,7 +319,7 @@ export async function advanceVisitStatus(
         await updateAppointmentApi(targetId, {
           notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Completed'),
           appointment_status: 'Checked-Out',
-        });
+        } as any);
       } catch {
         // Fallback
       }
