@@ -28,16 +28,14 @@ import {
   fetchDoctors,
   fetchTodayVisits,
   getNextVisitStatus,
+  isTodayDate,
   searchVisits,
 } from '../services/checkInService';
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
-  Scheduled: 'Mark Arrival',
-  Arrived: 'Check-In',
-  'Checked In': 'Assign Doctor',
-  Assigned: 'Start Consultation',
-  'In Consultation': 'Complete Consultation',
-  Completed: 'Check-Out',
+  Scheduled: 'Check-In',
+  'Checked In': 'Start Consultation',
+  'In Consultation': 'Check-Out',
 };
 
 function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: string; formattedTime: string } {
@@ -165,8 +163,10 @@ export function CheckInCheckOutPage() {
   }, []);
 
   const enrichedVisits = useMemo(() => {
-    return visits.map((v) => {
-      let pName = v.patientName;
+    return visits
+      .filter((v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled')
+      .map((v) => {
+        let pName = v.patientName;
       const p = patients.find(
         (pat) =>
           String(pat.id).toLowerCase() === String(v.patientId).toLowerCase() ||
@@ -253,16 +253,21 @@ export function CheckInCheckOutPage() {
     [enrichedVisits]
   );
 
+  const todayVisitsOnly = useMemo(
+    () => activeVisits.filter((v) => isTodayDate(v.appointmentDate)),
+    [activeVisits]
+  );
+
   const stats = useMemo(
     () => ({
-      today: activeVisits.length,
-      checkedIn: activeVisits.filter((v) =>
+      today: todayVisitsOnly.length,
+      checkedIn: todayVisitsOnly.filter((v) =>
         ['Checked In', 'Assigned', 'In Consultation', 'Completed', 'Checked Out'].includes(v.visitStatus)
       ).length,
-      inConsultation: activeVisits.filter((v) => v.visitStatus === 'In Consultation').length,
-      checkedOut: activeVisits.filter((v) => v.visitStatus === 'Checked Out').length,
+      inConsultation: todayVisitsOnly.filter((v) => v.visitStatus === 'In Consultation').length,
+      checkedOut: todayVisitsOnly.filter((v) => v.visitStatus === 'Checked Out').length,
     }),
-    [activeVisits]
+    [todayVisitsOnly]
   );
 
   const showSuccess = (msg: string) => {
@@ -278,8 +283,8 @@ export function CheckInCheckOutPage() {
     const next = getNextVisitStatus(visit.visitStatus);
     if (!next) return;
 
-    if ((next === 'Arrived' || visit.visitStatus === 'Scheduled') && isFutureDate(visit.appointmentDate)) {
-      setError("Mark Arrival is only active for current day's appointments.");
+    if ((next === 'Checked In' || visit.visitStatus === 'Scheduled') && isFutureDate(visit.appointmentDate)) {
+      setError("Check-In is only active for current day's appointments.");
       return;
     }
 
@@ -320,8 +325,8 @@ export function CheckInCheckOutPage() {
   const handleStatusChange = async (visit: VisitAppointment, targetStatus: VisitStatus) => {
     if (targetStatus === visit.visitStatus) return;
 
-    if ((targetStatus === 'Arrived' || targetStatus === 'Checked In') && isFutureDate(visit.appointmentDate)) {
-      setError("Mark Arrival is only active for current day's appointments.");
+    if (targetStatus === 'Checked In' && isFutureDate(visit.appointmentDate)) {
+      setError("Check-In is only active for current day's appointments.");
       return;
     }
 
@@ -467,9 +472,7 @@ export function CheckInCheckOutPage() {
               >
                 <option value="ALL">All Status</option>
                 <option value="Scheduled">Scheduled</option>
-                <option value="Arrived">Arrived</option>
                 <option value="Checked In">Checked In</option>
-                <option value="Assigned">Assigned</option>
                 <option value="In Consultation">In Consultation</option>
                 <option value="Completed">Completed</option>
                 <option value="Checked Out">Checked Out</option>
@@ -538,17 +541,14 @@ export function CheckInCheckOutPage() {
                   const next = getNextVisitStatus(row.visitStatus);
                   const label = ACTION_LABELS[row.visitStatus] ?? next;
                   const isFuture = isFutureDate(row.appointmentDate);
-                  const isMarkArrivalDisabled = (row.visitStatus === 'Scheduled' || label === 'Mark Arrival') && isFuture;
+                  const isCheckInDisabled = (row.visitStatus === 'Scheduled' || label === 'Check-In') && isFuture;
 
                   const allStatuses: VisitStatus[] = [
                     'Scheduled',
-                    'Arrived',
                     'Checked In',
-                    'Assigned',
                     'In Consultation',
                     'Completed',
                     'Checked Out',
-                    'Cancelled',
                   ];
 
                   return (
@@ -556,8 +556,8 @@ export function CheckInCheckOutPage() {
                       {next ? (
                         <button
                           type="button"
-                          disabled={actionLoading || isMarkArrivalDisabled}
-                          title={isMarkArrivalDisabled ? "Mark Arrival is only active for current day's appointments" : undefined}
+                          disabled={actionLoading || isCheckInDisabled}
+                          title={isCheckInDisabled ? "Check-In is only active for current day's appointments" : undefined}
                           onClick={() => handleSimpleAdvance(row)}
                           className="w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-50"
                         >
@@ -577,7 +577,7 @@ export function CheckInCheckOutPage() {
                           <option
                             key={st}
                             value={st}
-                            disabled={isFuture && (st === 'Arrived' || st === 'Checked In' || st === 'In Consultation' || st === 'Completed' || st === 'Checked Out')}
+                            disabled={isFuture && (st === 'Checked In' || st === 'In Consultation' || st === 'Completed' || st === 'Checked Out')}
                           >
                             {st}
                           </option>

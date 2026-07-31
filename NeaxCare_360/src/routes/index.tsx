@@ -150,6 +150,7 @@ export function AppRoutes() {
       >
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<RoleDashboard />} />
+        <Route path="reception-dashboard" element={<RoleDashboard />} />
         <Route path="pharmacy-dashboard" element={<PharmacyDashboardPage />} />
         <Route path="pharmacy-medicines" element={<PharmacyMedicinesPage />} />
         <Route path="pharmacy-inventory" element={<PharmacyInventoryPage />} />
@@ -165,8 +166,14 @@ export function AppRoutes() {
         <Route path="nurse-communication" element={<NurseCommunicationPage />} />
         <Route path="nurse-shifts" element={<NurseShiftsPage />} />
         <Route path="reception-token-queue" element={<TokenQueuePage />} />
+        <Route path="token-queue" element={<TokenQueuePage />} />
+        <Route path="queue" element={<TokenQueuePage />} />
         <Route path="reception-billing" element={<ReceptionBillingPage />} />
         <Route path="reception-check-in" element={<CheckInCheckOutPage />} />
+        <Route path="check-in" element={<CheckInCheckOutPage />} />
+        <Route path="check-out" element={<CheckInCheckOutPage />} />
+        <Route path="checkin" element={<CheckInCheckOutPage />} />
+        <Route path="checkout" element={<CheckInCheckOutPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="doctor-management" element={<DoctorManagementPage />} />
         <Route path="department-management" element={<DepartmentManagementPage />} />
@@ -200,7 +207,6 @@ export function AppRoutes() {
         <Route path="ai-faq" element={<AIFAQSupportBotPage />} />
         <Route path="ai-insights" element={<AIDashboardInsightsPage />} />
         <Route path="ai-revenue-forecast" element={<AIRevenueForecastPage />} />
-        <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />
         <Route path="cms-icu-dashboard" element={<CmsICUDashboardPage />} />
         <Route path="cms-live-monitoring" element={<CmsLiveMonitoringPage />} />
         <Route path="cms-critical-alerts" element={<CmsCriticalAlertsPage />} />

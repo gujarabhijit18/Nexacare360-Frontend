@@ -335,7 +335,7 @@ export function ReceptionBillingPage() {
       } catch (e) {
         console.warn("Failed to refresh appointments in billing page", e);
       }
-      const data = await fetchReceptionBills({ page: 1, size: 20, sort_by: 'created_at', sort_order: 'desc' });
+      const data = await fetchReceptionBills({ page: 1, size: 1000, sort_by: 'created_at', sort_order: 'desc' });
       setBills(data);
       const billingStats = await fetchBillingStats(data);
       setStats(billingStats);
@@ -348,7 +348,7 @@ export function ReceptionBillingPage() {
 
   useEffect(() => {
     loadBills();
-  }, []);
+  }, [loadBills]);
 
   const filtered = useMemo(() => {
     return bills
@@ -580,6 +580,7 @@ export function ReceptionBillingPage() {
         ) : (
           <DataTable
             rows={filtered}
+            pageSize={10}
             emptyText="No bills found. Generate a bill summary to get started."
             columns={[
               {

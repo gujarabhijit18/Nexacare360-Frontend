@@ -873,6 +873,16 @@ export const rescheduleAppointmentApi = async (payload) => {
   return handleApiRequest(() => api.post("/appointments/reschedule", payload));
 };
 
+export const checkInAppointmentApi = async (id) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.patch(`/appointments/${id}/check-in`));
+};
+
+export const checkOutAppointmentApi = async (id) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.patch(`/appointments/${id}/check-out`));
+};
+
 export const getTodayAppointmentsApi = async () =>
   handleApiRequest(() => api.get("/appointments/today"));
 
@@ -885,11 +895,19 @@ export const getCalendarAppointmentsApi = async (params = {}) =>
 export const getTodayQueueApi = async (params = {}) =>
   handleApiRequest(() => api.get("/appointments/queue", { params }));
 
+export const getCurrentQueueApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/appointments/queue/current", { params }));
+
 export const getAppointmentQueueApi = getTodayQueueApi;
 
 export const generateQueueTokenApi = async (id) => {
   clearApiCache("/appointments");
   return handleApiRequest(() => api.post(`/appointments/${id}/generate-token`));
+};
+
+export const completeQueueTokenApi = async (appointmentId) => {
+  clearApiCache("/appointments");
+  return handleApiRequest(() => api.patch(`/appointments/queue/${appointmentId}/complete`));
 };
 
 export const generateAppointmentTokenApi = generateQueueTokenApi;

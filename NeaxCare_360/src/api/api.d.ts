@@ -734,6 +734,95 @@ export declare const rescheduleAppointmentApi: (payload: {
   message?: string;
 }>;
 
+export declare const checkInAppointmentApi: (
+  id: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id: number;
+    appointment_number?: string;
+    check_in_time?: string;
+    appointment_status?: string;
+  };
+}>;
+
+export declare const checkOutAppointmentApi: (
+  id: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id: number;
+    appointment_number?: string;
+    check_out_time?: string;
+    appointment_status?: string;
+  };
+}>;
+
+export declare const completeQueueTokenApi: (
+  appointmentId: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    appointment_id: number;
+    queue_token?: string;
+    queue_status?: string;
+  };
+}>;
+
+export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id?: number;
+    appointment_number?: string;
+    patient_id?: number;
+    doctor_id?: number;
+    department_id?: number;
+    appointment_date?: string;
+    appointment_time?: string;
+    appointment_type?: string;
+    appointment_status?: string;
+    symptoms?: string;
+    notes?: string;
+    token_number?: number;
+    consultation_type?: string;
+    reminder_sent?: boolean;
+    created_at?: string;
+    updated_at?: string;
+    check_in_time?: string | null;
+    check_out_time?: string | null;
+    queue_token?: string;
+    queue_status?: string;
+  };
+}>;
+
+export declare const getReceptionDashboardStatsApi: (params?: {
+  date?: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    total_registered_patients?: number;
+    today_scheduled_appointments?: number;
+    checked_in_patients?: number;
+    waiting_patients?: number;
+    completed_visits?: number;
+    cancelled_appointments?: number;
+    available_doctors?: number;
+    walk_in_patients?: number;
+    pending_billing?: number;
+    rescheduled_appointments?: number;
+    total_patient_footfall?: number;
+    queue_waiting?: number;
+    queue_current?: string;
+    queue_completed?: number;
+    queue_skipped?: number;
+  };
+}>;
+
 export declare const getTodayAppointmentsApi: () => Promise<{
   success?: boolean;
   message?: string;

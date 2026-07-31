@@ -8,7 +8,7 @@ import { getTodayAppointmentsApi, listAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus } from '../services/tokenService';
+import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken } from '../services/tokenService';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Completed', 'Cancelled', 'No Show'];
 
@@ -18,6 +18,8 @@ export function TokenQueuePage() {
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const paramApptId = location.state?.appointmentId || searchParams.get('appointment_id') || searchParams.get('appointmentId');
   const [tokens, setTokens] = useState<QueueToken[]>([]);
+  const [allTokens, setAllTokens] = useState<QueueToken[]>([]);
+  const [currentToken, setCurrentToken] = useState<QueueToken | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -199,8 +201,27 @@ export function TokenQueuePage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTokens(docFilter, deptFilter, stFilter);
+      const isFiltered = Boolean(
+        (docFilter && docFilter !== 'All Doctors' && docFilter !== 'All') ||
+        (deptFilter && deptFilter !== 'All Departments' && deptFilter !== 'All') ||
+        (stFilter && stFilter !== 'All')
+      );
+
+      const [data, allData, curToken] = await Promise.all([
+        fetchTokens(docFilter, deptFilter, stFilter),
+        isFiltered ? fetchTokens() : Promise.resolve([]),
+        getCurrentQueueToken(),
+      ]);
+
       setTokens(data);
+      if (curToken) {
+        setCurrentToken(curToken);
+      }
+      if (allData.length > 0) {
+        setAllTokens(allData);
+      } else if (!isFiltered) {
+        setAllTokens(data);
+      }
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -327,10 +348,7 @@ export function TokenQueuePage() {
       }
     } catch (err) {
       console.error(err);
-      setAppointments([
-        { id: 'APT-301', patientName: 'Steve Rogers (ID: 301)', doctorName: 'Dr. Sarah Vance', departmentName: 'Cardiology', appointmentTime: '09:30 AM' },
-        { id: 'APT-302', patientName: 'Natasha Romanoff (ID: 302)', doctorName: 'Dr. Alexander Ross', departmentName: 'Neurology', appointmentTime: '10:15 AM' },
-      ]);
+      setAppointments([]);
     }
   }, [doctorFilter, departmentFilter]);
 
@@ -398,14 +416,20 @@ export function TokenQueuePage() {
     });
   }, [tokens, search, statusFilter, departmentFilter, doctorFilter, doctorsList, departmentsList]);
 
+  const activeCurrentToken = useMemo(() => {
+    if (currentToken) return currentToken;
+    return (allTokens.length > 0 ? allTokens : tokens).find((t) => t.status === 'Called' || t.status === 'In Consultation') || null;
+  }, [currentToken, allTokens, tokens]);
+
+  const statsTokens = allTokens.length > 0 ? allTokens : tokens;
   const stats = useMemo(
     () => ({
-      total: tokens.length,
-      waiting: tokens.filter((t) => t.status === 'Waiting').length,
-      called: tokens.filter((t) => t.status === 'Called').length,
-      completed: tokens.filter((t) => t.status === 'Completed').length,
+      total: statsTokens.length,
+      waiting: statsTokens.filter((t) => t.status === 'Waiting' || t.status === 'Calling' || t.status === 'In Consultation').length,
+      cancelled: statsTokens.filter((t) => t.status === 'Cancelled').length,
+      completed: statsTokens.filter((t) => t.status === 'Completed').length,
     }),
-    [tokens]
+    [statsTokens]
   );
 
   const showSuccess = (msg: string) => {
@@ -506,6 +530,24 @@ export function TokenQueuePage() {
         subtitle="Manage patient queue and token flow for today's consultations"
       />
 
+      {activeCurrentToken && (
+        <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-indigo-600/10 border border-indigo-500/30 text-xs text-indigo-200">
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold">
+              <PhoneCall size={16} />
+            </div>
+            <div>
+              <span className="font-bold text-white">Current Serving Queue Token: </span>
+              <span className="font-mono font-extrabold text-indigo-300 text-sm ml-1">{activeCurrentToken.tokenNumber}</span>
+              <span className="ml-3 text-slate-300">({activeCurrentToken.patientName} &bull; {activeCurrentToken.doctorName})</span>
+            </div>
+          </div>
+          <span className="inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 uppercase tracking-wider">
+            {activeCurrentToken.status}
+          </span>
+        </div>
+      )}
+
       {successMsg && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-300">
           <CheckCircle2 size={14} />
@@ -528,7 +570,7 @@ export function TokenQueuePage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Total Tokens" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
         <StatCard title="Waiting" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
-        <StatCard title="Called" value={`${stats.called}`} hint="Awaiting consultation" icon={PhoneCall} />
+        <StatCard title="Cancelled" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={XCircle} />
         <StatCard title="Completed" value={`${stats.completed}`} hint="Finished consultations" icon={CheckCircle2} />
       </div>
 
