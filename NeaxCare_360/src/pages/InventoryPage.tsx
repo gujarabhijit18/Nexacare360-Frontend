@@ -442,6 +442,9 @@ function getItemSkuError(value: string): string | undefined {
 
 function getItemBarcodeError(value: string): string | undefined {
   if (!value.trim()) return 'Barcode is required.';
+  if (!/^[A-Za-z]{3}\d{5}$/.test(value.trim())) {
+    return 'Barcode must be 3 characters followed by 5 digits (e.g. MED12345).';
+  }
   return undefined;
 }
 

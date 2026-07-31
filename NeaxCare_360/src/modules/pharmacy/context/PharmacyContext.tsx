@@ -212,31 +212,37 @@ function mapBackendMedicine(item: any): Medicine {
   };
 }
 
-function generate13DigitBarcode(): string {
-  const timestampStr = String(Date.now()); // 13 digits e.g. 1785139806496
-  if (timestampStr.length === 13 && /^\d{13}$/.test(timestampStr)) {
-    return timestampStr;
-  }
-  const rand10 = Math.floor(1000000000 + Math.random() * 9000000000);
-  return `890${rand10}`;
+function generate3Char5DigitsBarcode(): string {
+  const rand5 = Math.floor(10000 + Math.random() * 90000);
+  return `MED${rand5}`;
 }
 
-function generate9DigitBatch(): string {
-  const ts = String(Date.now()); // 13 digits
-  const randNum = Math.floor(100 + Math.random() * 900); // 3 digits
-  return `${ts.slice(-6)}${randNum}`; // 6 + 3 = 9 digits
+function generate3Char5DigitsBatch(): string {
+  const rand5 = Math.floor(10000 + Math.random() * 90000);
+  return `BAT${rand5}`;
+}
+
+function formatApiBarcode(rawBarcode: string): string {
+  const digits = (rawBarcode || '').replace(/\D/g, '');
+  if (digits.length === 13) {
+    return digits;
+  }
+  const rand10 = String(Math.floor(1000000000 + Math.random() * 9000000000));
+  return `890${rand10}`;
 }
 
 function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, any>, isUpdate = false): any {
   let barcodeVal = med.barcode ? String(med.barcode).trim() : '';
-  if (!barcodeVal || barcodeVal === '-') {
-    barcodeVal = generate13DigitBarcode();
+  if (!barcodeVal || barcodeVal === '-' || !/^[A-Za-z]{3}\d{5}$/.test(barcodeVal)) {
+    barcodeVal = generate3Char5DigitsBarcode();
   }
 
   let batchNum = med.batchNumber || med.batch_number ? String(med.batchNumber || med.batch_number).trim() : '';
-  if (!batchNum || batchNum === '-') {
-    batchNum = generate9DigitBatch();
+  if (!batchNum || batchNum === '-' || !/^[A-Za-z]{3}\d{5}$/.test(batchNum)) {
+    batchNum = generate3Char5DigitsBatch();
   }
+
+  const apiBarcode = formatApiBarcode(barcodeVal);
 
   let expiryDateVal: string | null = med.expiryDate || med.expiry_date ? String(med.expiryDate || med.expiry_date).trim() : null;
   if (!expiryDateVal || expiryDateVal === '-' || expiryDateVal === 'Invalid Date') {
@@ -266,7 +272,7 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     name: nameVal,
     generic_name: genericVal,
     genericName: genericVal,
-    barcode: barcodeVal,
+    barcode: apiBarcode,
     batch_number: batchNum,
     batchNumber: batchNum,
     category: med.category ? String(med.category).trim() : 'General',
@@ -1276,17 +1282,17 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       const updatedObj = { ...updatedMed, dbId: realIntId, status };
       if (newMedData && typeof newMedData === 'object' && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
         const mappedNewMed = mapBackendMedicine(newMedData);
-        if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
-          mappedNewMed.id = String(realIntId);
+        const finalUpdatedObj = { ...mappedNewMed, ...updatedMed, dbId: realIntId, status };
+        if (!finalUpdatedObj.id || finalUpdatedObj.id === 'undefined') {
+          finalUpdatedObj.id = String(realIntId);
         }
-        mappedNewMed.dbId = realIntId;
-        setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
-        setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: updatedMed.id });
+        setStorageOverride('pharmacy_updated_medicines', finalUpdatedObj);
+        setStorageOverride('pharmacy_updated_medicines', { ...finalUpdatedObj, id: updatedMed.id });
         if (updatedMed.id !== String(realIntId)) {
-          setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: String(realIntId) });
+          setStorageOverride('pharmacy_updated_medicines', { ...finalUpdatedObj, id: String(realIntId) });
         }
         setMedicines((prev) =>
-          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? { ...m, ...mappedNewMed } : m))
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? { ...m, ...finalUpdatedObj } : m))
         );
       } else {
         setStorageOverride('pharmacy_updated_medicines', updatedObj);

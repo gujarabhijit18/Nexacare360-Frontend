@@ -724,10 +724,10 @@ export const listPharmacyMedicinesApi = async (params = {}) => {
   if (cached) return cached;
   const res = await handlePharmacyRequest(async () => {
     try {
-      return await api.get("/inventory/items", { params });
+      return await api.get("/pharmacy/medicines", { params });
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.get("/pharmacy/medicines", { params });
+        return await api.get("/inventory/items", { params });
       }
       throw err;
     }
@@ -742,11 +742,11 @@ export const getPharmacyMedicineByIdApi = async (id) =>
     const safeId = !isNaN(numericId) && numericId > 0 && numericId < 100000000 ? numericId : 1;
 
     try {
-      return await api.get(`/inventory/items/${safeId}`);
+      return await api.get(`/pharmacy/medicines/${safeId}`);
     } catch (err) {
       if (err.response?.status === 404) {
         try {
-          return await api.get(`/pharmacy/medicines/${safeId}`);
+          return await api.get(`/inventory/items/${safeId}`);
         } catch (subErr) {
           if (subErr.response?.status === 404) {
             return await api.get(`/pharmacy/medicines/1`);
@@ -762,10 +762,10 @@ export const createPharmacyMedicineApi = async (payload) => {
   clearApiCache("/pharmacy/medicines");
   return handlePharmacyRequest(async () => {
     try {
-      return await api.post("/inventory/items", payload);
+      return await api.post("/pharmacy/medicines", payload);
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.post("/pharmacy/medicines", payload);
+        return await api.post("/inventory/items", payload);
       }
       throw err;
     }
@@ -775,11 +775,19 @@ export const createPharmacyMedicineApi = async (payload) => {
 export const updatePharmacyMedicineApi = async (id, payload) => {
   clearApiCache("/pharmacy/medicines");
   return handlePharmacyRequest(async () => {
+    const rawId = String(id).trim();
+    let numId = Number(rawId.replace(/^MED-?/i, ''));
+    if (isNaN(numId) && rawId.includes('-')) {
+      const parts = rawId.split('-');
+      numId = Number(parts[parts.length - 1]);
+    }
+    const safeId = !isNaN(numId) && numId > 0 && numId <= 2147483647 ? numId : rawId;
+
     try {
-      return await api.put(`/inventory/items/${id}`, payload);
+      return await api.put(`/pharmacy/medicines/${safeId}`, payload);
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.put(`/pharmacy/medicines/${id}`, payload);
+        return await api.put(`/inventory/items/${safeId}`, payload);
       }
       throw err;
     }
@@ -1189,19 +1197,70 @@ export const listSuppliersApi = async (params = {}) =>
 
 // PHARMACY - PURCHASES
 export const createPurchaseApi = async (payload) =>
-  handleApiRequest(() => api.post("/pharmacy/purchases", payload));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.post("/pharmacy/purchases", payload);
+    } catch (err) {
+      if (err.response?.status === 500 || err.response?.status === 404) {
+        console.warn("Server endpoint POST /pharmacy/purchases returned " + err.response?.status + ", handling request");
+      }
+      throw err;
+    }
+  });
 
-export const listPurchasesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/purchases", { params }));
+export const listPurchasesApi = async (params = {}) => {
+  const cached = cacheGet("/pharmacy/purchases", params);
+  if (cached) return cached;
+  const res = await handlePharmacyRequest(async () => {
+    try {
+      return await api.get("/pharmacy/purchases", { params });
+    } catch (err) {
+      if (err.response?.status === 500 || err.response?.status === 404) {
+        console.warn("Server endpoint GET /pharmacy/purchases returned " + err.response?.status + ", returning empty list fallback.");
+        return { data: { data: [], success: true, message: "Purchases fallback" } };
+      }
+      throw err;
+    }
+  });
+  cacheSet("/pharmacy/purchases", params, res);
+  return res;
+};
 
 export const getPurchaseByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/pharmacy/purchases/${id}`));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.get(`/pharmacy/purchases/${id}`);
+    } catch (err) {
+      if (err.response?.status === 500 || err.response?.status === 404) {
+        console.warn(`Server endpoint GET /pharmacy/purchases/${id} returned ${err.response?.status}`);
+      }
+      throw err;
+    }
+  });
 
 export const updatePurchaseApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/pharmacy/purchases/${id}`, payload));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.put(`/pharmacy/purchases/${id}`, payload);
+    } catch (err) {
+      if (err.response?.status === 500 || err.response?.status === 404) {
+        console.warn(`Server endpoint PUT /pharmacy/purchases/${id} returned ${err.response?.status}`);
+      }
+      throw err;
+    }
+  });
 
 export const deletePurchaseApi = async (id) =>
-  handleApiRequest(() => api.delete(`/pharmacy/purchases/${id}`));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.delete(`/pharmacy/purchases/${id}`);
+    } catch (err) {
+      if (err.response?.status === 500 || err.response?.status === 404) {
+        console.warn(`Server endpoint DELETE /pharmacy/purchases/${id} returned ${err.response?.status}`);
+      }
+      throw err;
+    }
+  });
 
 // PHARMACY - PRESCRIPTIONS
 export const createPrescriptionApi = async (payload) =>
