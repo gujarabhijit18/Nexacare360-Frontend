@@ -5,6 +5,7 @@ import {
   ChevronLeft, ChevronRight, Search, Loader2
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
+import { useRoleNav } from '@/hooks/useRoleNav';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,7 @@ const dateMatches = (apptDate?: string, targetDate?: string) => {
 };
 
 export function ReceptionDashboard() {
+  const { goTo } = useRoleNav();
   const { appointments, patients } = useApp();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
@@ -376,6 +378,11 @@ export function ReceptionDashboard() {
             Re-fetch API
           </button>
 
+          <Button variant="secondary" onClick={() => goTo('reception-billing')} className="flex items-center gap-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white border-0 shadow-sm cursor-pointer">
+            <Receipt size={13} />
+            Basic Billing Information
+          </Button>
+
           <Button variant="secondary" onClick={handleResetQueue} className="flex items-center gap-2 text-xs font-bold">
             <RefreshCw size={12} />
             Reset Board
@@ -411,7 +418,9 @@ export function ReceptionDashboard() {
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available right now" icon={Stethoscope} color="cyan" />
         <KpiCard title="Walk-in Patients" value={`${walkinCount}`} change={`Walk-ins on ${selectedDate}`} icon={UserPlus} color="purple" />
-        <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices" icon={Receipt} color="rose" />
+        <div onClick={() => goTo('reception-billing')} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
+          <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
+        </div>
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Total Patient Footfall" value={`${totalPatientFootfall}`} change={`Footfall on ${selectedDate}`} icon={Activity} color="blue" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />

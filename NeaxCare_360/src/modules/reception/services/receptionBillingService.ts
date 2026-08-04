@@ -223,7 +223,9 @@ export async function generateBillSummary(payload: {
   const discountPercent = payload.discountPercent !== undefined
     ? payload.discountPercent
     : (fee > 0 ? (discount / fee) * 100 : 0);
-  const total = fee - discount;
+  const netAmount = Math.max(0, fee - discount);
+  const gstAmount = (netAmount * gstRate) / 100;
+  const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   const today = new Date().toISOString().split('T')[0];
 
@@ -317,7 +319,9 @@ export async function updateReceptionBill(
     const gstRate = payload.tax ?? payload.gstRate ?? 0;
     const discount = payload.discount ?? 0;
     const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
-    const total = Math.max(0, fee - discount);
+    const netAmount = Math.max(0, fee - discount);
+    const gstAmount = (netAmount * gstRate) / 100;
+    const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
     const updatePayload: Record<string, any> = {
       consultation_fee: fee,

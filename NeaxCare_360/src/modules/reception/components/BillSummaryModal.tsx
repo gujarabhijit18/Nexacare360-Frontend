@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,9 +9,10 @@ interface BillSummaryModalProps {
   loading: boolean;
   bill: BillSummaryDetail | null;
   onClose: () => void;
+  onSendToBilling?: (billId: string) => void;
 }
 
-export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryModalProps) {
+export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling }: BillSummaryModalProps) {
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -140,7 +141,24 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
         </div>
 
         {/* Pinned Fixed Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex justify-end shrink-0 sticky bottom-0 z-20">
+        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
+          <div>
+            {bill?.sentToBilling ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <CheckCircle2 size={12} />
+                Sent to Billing Dept
+              </span>
+            ) : onSendToBilling && bill ? (
+              <button
+                type="button"
+                onClick={() => onSendToBilling(bill.billId)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer active:scale-95"
+              >
+                <Send size={12} />
+                Send to Billing Department
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={onClose}
