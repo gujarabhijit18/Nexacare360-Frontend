@@ -71,6 +71,7 @@ import {
   getReorderAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
+  getInventoryDashboardApi,
   getApiErrorMessage
 } from '@/api/api';
 
@@ -631,6 +632,7 @@ export const InventoryPage: React.FC = () => {
   const [stockSummary, setStockSummary] = useState<StockSummary | null>(null);
   const [consumptionReport, setConsumptionReport] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<StockTransaction[]>([]);
+  const [dashboardData, setDashboardData] = useState<any | null>(null);
 
   // Modals Visibility
   const [showItemModal, setShowItemModal] = useState(false);
@@ -980,6 +982,18 @@ export const InventoryPage: React.FC = () => {
     }
   }, []);
 
+  // Load Inventory Dashboard metrics (GET /inventory/dashboard)
+  const loadInventoryDashboardOnly = useCallback(async () => {
+    try {
+      const res = await getInventoryDashboardApi();
+      if (res?.success && res.data) {
+        setDashboardData(res.data);
+      }
+    } catch (err) {
+      console.error("Failed to load inventory dashboard:", err);
+    }
+  }, []);
+
   // Fetch Lookups (Warehouses & Vendors & Items)
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
@@ -1045,7 +1059,8 @@ export const InventoryPage: React.FC = () => {
     loadStockSummaryOnly();
     loadReorderAlertsOnly();
     loadConsumptionReportsOnly();
-  }, [loadStaticLookups, loadStockSummaryOnly, loadReorderAlertsOnly, loadConsumptionReportsOnly]);
+    loadInventoryDashboardOnly();
+  }, [loadStaticLookups, loadStockSummaryOnly, loadReorderAlertsOnly, loadConsumptionReportsOnly, loadInventoryDashboardOnly]);
 
   // Close warehouse dropdown on outside click
   useEffect(() => {

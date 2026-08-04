@@ -1170,6 +1170,10 @@ export declare const listPurchasesApi: (params?: {
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyPurchases>>;
 
+export declare const receivePurchaseOrderApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
+
 export declare const getPurchaseByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<PharmacyPurchase>>;
@@ -1471,6 +1475,7 @@ export declare const updateTokenStatusApi: (
 ) => Promise<ApiResponse<any>>;
 
 // Inventory, Warehouse, Vendor API declarations
+export declare const getInventoryDashboardApi: () => Promise<ApiResponse<any>>;
 export declare const listInventoryItemsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getInventoryItemByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;

@@ -29,6 +29,7 @@ export function PharmacyInventoryPage() {
     invoices,
     stockMovements,
     addStockMovement,
+    deleteMedicine,
     inventoryOverview,
     fetchInventoryOverview,
     lowStockAlerts,
@@ -67,7 +68,7 @@ export function PharmacyInventoryPage() {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
-  // Active overview data dynamically computed from API response or live medicines state
+  // Active overview data dynamically computed from live medicines state & API response
   const activeOverview: InventoryOverview = useMemo(() => {
     const liveInStock = medicines.filter((m) => m.status === 'In Stock').length;
     const liveLowStock = medicines.filter((m) => m.status === 'Low Stock').length;
@@ -75,69 +76,84 @@ export function PharmacyInventoryPage() {
     const liveExpiring = medicines.filter((m) => m.status === 'Expiring Soon' || m.status === 'Expired').length;
 
     return {
-      in_stock_medicines: inventoryOverview?.in_stock_medicines ?? liveInStock,
-      low_stock_medicines: inventoryOverview?.low_stock_medicines ?? liveLowStock,
-      out_of_stock_medicines: inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock,
-      expiring_medicines: inventoryOverview?.expiring_medicines ?? liveExpiring,
+      in_stock_medicines: medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock),
+      low_stock_medicines: medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock),
+      out_of_stock_medicines: medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock),
+      expiring_medicines: medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring),
       daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
       most_selling_medicines: inventoryOverview?.most_selling_medicines || [],
       date_wise_medicines: inventoryOverview?.date_wise_medicines || [],
     };
   }, [inventoryOverview, medicines]);
 
-  // Active low stock alerts dynamically fetched from API
+  // Active low stock alerts dynamically computed from live medicines state & API response
   const activeLowStockAlerts: LowStockAlertItem[] = useMemo(() => {
-    if (lowStockAlerts && lowStockAlerts.length > 0) {
-      return lowStockAlerts;
-    }
-    return medicines
-      .filter((m) => m.quantity <= (m.reorderLevel ?? 10))
-      .map((m) => ({
-        medicine_id: Number(m.id) || 0,
-        name: m.name,
-        sku: m.barcode || `MED-${m.id}`,
-        stock_quantity: m.quantity,
-        reorder_level: m.reorderLevel ?? 10,
-      }));
-  }, [lowStockAlerts, medicines]);
-
-  // Active expiry alerts dynamically fetched from API
-  const activeExpiryAlerts: ExpiryAlertItem[] = useMemo(() => {
-    if (expiryAlerts && expiryAlerts.length > 0) {
-      return expiryAlerts;
-    }
-    const now = new Date();
-    return medicines
-      .filter((m) => m.expiryDate)
-      .map((m) => {
-        const expDate = new Date(m.expiryDate);
-        const diffTime = expDate.getTime() - now.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        return {
-          medicine_id: Number(m.id) || 0,
+    if (medicines && medicines.length > 0) {
+      return medicines
+        .filter((m) => m.quantity <= (m.reorderLevel ?? 10))
+        .map((m) => ({
+          medicine_id: !isNaN(Number(m.id)) ? Number(m.id) : (m.dbId ?? 0),
           name: m.name,
           sku: m.barcode || `MED-${m.id}`,
-          expiry_date: m.expiryDate,
           stock_quantity: m.quantity,
-          days_until_expiry: diffDays,
-        };
-      })
-      .filter((m) => m.days_until_expiry <= 90);
+          reorder_level: m.reorderLevel ?? 10,
+        }));
+    }
+    return lowStockAlerts || [];
+  }, [lowStockAlerts, medicines]);
+
+  // Active expiry alerts dynamically computed from live medicines state & API response
+  const activeExpiryAlerts: ExpiryAlertItem[] = useMemo(() => {
+    if (medicines && medicines.length > 0) {
+      const now = new Date();
+      return medicines
+        .filter((m) => m.expiryDate)
+        .map((m) => {
+          const expDate = new Date(m.expiryDate);
+          const diffTime = expDate.getTime() - now.getTime();
+          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          return {
+            medicine_id: !isNaN(Number(m.id)) ? Number(m.id) : (m.dbId ?? 0),
+            name: m.name,
+            sku: m.barcode || `MED-${m.id}`,
+            expiry_date: m.expiryDate,
+            stock_quantity: m.quantity,
+            days_until_expiry: diffDays,
+          };
+        })
+        .filter((m) => m.days_until_expiry <= 90);
+    }
+    return expiryAlerts || [];
   }, [expiryAlerts, medicines]);
 
-  // Active sales report dynamically fetched from API
+  // Active sales report dynamically fetched from API or computed from live invoices
   const activeSalesReport: SalesReportData = useMemo(() => {
-    if (salesReport) {
+    if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
       return salesReport;
     }
     const liveSales = invoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
     const liveCount = invoices.length;
 
+    const medMap = new Map<string, { medicine_name: string; quantity_sold: number; total_revenue: number }>();
+    invoices.forEach((inv) => {
+      if (Array.isArray(inv.items)) {
+        inv.items.forEach((item) => {
+          const name = item.medicineName || `Medicine #${item.medicineId}`;
+          const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+          existing.quantity_sold += Number(item.quantity || 1);
+          existing.total_revenue += Number(item.totalPrice || item.lineTotal || (Number(item.quantity || 1) * Number(item.unitPrice || 0)));
+          medMap.set(name, existing);
+        });
+      }
+    });
+
+    const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
+
     return {
       period: selectedPeriod,
       total_sales: liveSales,
       invoice_count: liveCount,
-      top_medicines: [],
+      top_medicines: topMeds,
     };
   }, [salesReport, invoices, selectedPeriod]);
 
@@ -223,9 +239,16 @@ export function PharmacyInventoryPage() {
   };
 
   const handleQuickReorder = (item: LowStockAlertItem) => {
-    const match = medicines.find((m) => m.name.toLowerCase() === item.name.toLowerCase() || m.id === String(item.medicine_id));
+    const match = medicines.find(
+      (m) =>
+        m.name.toLowerCase().trim() === item.name.toLowerCase().trim() ||
+        String(m.id) === String(item.medicine_id) ||
+        (m.dbId && Number(m.dbId) === Number(item.medicine_id))
+    );
     if (match) {
       setSelectedMedId(match.id);
+    } else if (medicines.length > 0) {
+      setSelectedMedId(medicines[0].id);
     }
     setMovementType('Stock In');
     setQty(item.reorder_level ? Math.max(item.reorder_level - item.stock_quantity, 10) : 20);
@@ -233,15 +256,22 @@ export function PharmacyInventoryPage() {
     setModalOpen(true);
   };
 
-  const handleQuickDispose = (item: ExpiryAlertItem) => {
-    const match = medicines.find((m) => m.name.toLowerCase() === item.name.toLowerCase() || m.id === String(item.medicine_id));
-    if (match) {
-      setSelectedMedId(match.id);
+  const handleQuickDispose = async (item: ExpiryAlertItem) => {
+    const match = medicines.find(
+      (m) =>
+        m.name.toLowerCase().trim() === item.name.toLowerCase().trim() ||
+        String(m.id) === String(item.medicine_id) ||
+        (m.dbId && Number(m.dbId) === Number(item.medicine_id))
+    );
+    const targetId = match ? match.id : String(item.medicine_id);
+
+    if (window.confirm(`Are you sure you want to dispose "${item.name}"? This will permanently delete the expired batch from the database and remove it from inventory UI.`)) {
+      try {
+        await deleteMedicine(targetId);
+      } catch (err) {
+        console.error('Failed to dispose medicine:', err);
+      }
     }
-    setMovementType('Stock Out');
-    setQty(item.stock_quantity || 1);
-    setRefStr(`Dispose expired/expiring batch of ${item.name} (Expiry: ${item.expiry_date})`);
-    setModalOpen(true);
   };
 
   return (
