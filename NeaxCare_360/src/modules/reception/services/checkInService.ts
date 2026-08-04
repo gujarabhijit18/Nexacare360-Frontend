@@ -253,11 +253,7 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
     // fallback
   }
 
-  return [
-    { id: 'D-01', name: 'Dr. Sarah Vance', specialization: 'Cardiology', consultation_fee: 800 },
-    { id: 'D-02', name: 'Dr. Alexander Ross', specialization: 'General Medicine', consultation_fee: 500 },
-    { id: 'D-03', name: 'Dr. Bruce Banner', specialization: 'Radiology', consultation_fee: 600 },
-  ];
+  return [];
 }
 
 const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {

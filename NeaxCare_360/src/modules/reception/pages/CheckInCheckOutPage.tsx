@@ -258,16 +258,40 @@ export function CheckInCheckOutPage() {
     [activeVisits]
   );
 
+  const targetVisits = useMemo(() => {
+    if (todayVisitsOnly.length > 0) return todayVisitsOnly;
+    return activeVisits;
+  }, [todayVisitsOnly, activeVisits]);
+
   const stats = useMemo(
     () => ({
-      today: todayVisitsOnly.length,
-      checkedIn: todayVisitsOnly.filter((v) =>
-        ['Checked In', 'Assigned', 'In Consultation', 'Completed', 'Checked Out'].includes(v.visitStatus)
-      ).length,
-      inConsultation: todayVisitsOnly.filter((v) => v.visitStatus === 'In Consultation').length,
-      checkedOut: todayVisitsOnly.filter((v) => v.visitStatus === 'Checked Out').length,
+      today: targetVisits.length,
+      checkedIn: targetVisits.filter((v) => {
+        const s = String(v.visitStatus || '').toLowerCase();
+        return (
+          ['checked in', 'assigned', 'in consultation', 'completed', 'checked out', 'checked-in', 'checked_in', 'checked-out', 'checked_out'].includes(s) ||
+          s.includes('check') ||
+          s === 'completed'
+        );
+      }).length,
+      inConsultation: targetVisits.filter((v) => {
+        const s = String(v.visitStatus || '').toLowerCase();
+        return s === 'in consultation' || s.includes('consultation') || s === 'in-progress' || s === 'in_progress';
+      }).length,
+      checkedOut: targetVisits.filter((v) => {
+        const s = String(v.visitStatus || '').toLowerCase();
+        return (
+          s === 'checked out' ||
+          s === 'checked-out' ||
+          s === 'checked_out' ||
+          s === 'completed' ||
+          s.includes('out') ||
+          s === 'done' ||
+          s === 'finished'
+        );
+      }).length,
     }),
-    [todayVisitsOnly]
+    [targetVisits]
   );
 
   const showSuccess = (msg: string) => {

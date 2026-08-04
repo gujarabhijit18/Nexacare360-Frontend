@@ -50,7 +50,7 @@ const dateMatches = (apptDate?: string, targetDate?: string) => {
 
 export function ReceptionDashboard() {
   const { goTo } = useRoleNav();
-  const { appointments, patients } = useApp();
+  const { appointments, patients, refreshAppointments, refreshPatients } = useApp();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
 
@@ -83,21 +83,63 @@ export function ReceptionDashboard() {
 
   const fetchReceptionStats = useCallback(async () => {
     setFetchingStats(true);
+    setFetchingDateAppts(true);
+    setLoadingDoctors(true);
     try {
-      const res = await getReceptionDashboardStatsApi({ date: selectedDate });
-      if (res) {
-        const raw = res.data ?? res;
-        const dataObj = (raw && typeof raw === 'object' && 'data' in raw && (raw as any).data) ? (raw as any).data : raw;
-        if (dataObj && typeof dataObj === 'object') {
-          setApiStats(dataObj);
-        }
-      }
-    } catch (err) {
-      console.warn("Failed to fetch reception dashboard stats from API:", err);
+      await Promise.allSettled([
+        (async () => {
+          try {
+            const res = await getReceptionDashboardStatsApi({ date: selectedDate });
+            if (res) {
+              const raw = res.data ?? res;
+              const dataObj = (raw && typeof raw === 'object' && 'data' in raw && (raw as any).data) ? (raw as any).data : raw;
+              if (dataObj && typeof dataObj === 'object') {
+                setApiStats(dataObj);
+              }
+            }
+          } catch (err) {
+            console.warn("Failed to fetch reception dashboard stats from API:", err);
+          }
+        })(),
+        (async () => {
+          try {
+            const res = await getCalendarAppointmentsApi({
+              start_date: selectedDate,
+              end_date: selectedDate,
+            });
+            const raw = res?.data ?? res;
+            const rawObj = raw as any;
+            const items = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : []);
+            if (items.length > 0) {
+              const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+              setDateApiAppointments(mapped);
+            }
+          } catch (err) {
+            console.warn("Failed to fetch calendar appointments for date:", err);
+          }
+        })(),
+        (async () => {
+          try {
+            const response = await listDoctorsApi({ page: 1, size: 1000 });
+            const raw = response?.data ?? response;
+            const rawObj = raw as any;
+            const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+            if (items.length > 0) {
+              setDoctors(items.filter((d: any) => !d.is_deleted));
+            }
+          } catch (err) {
+            console.error("Failed to fetch doctors:", err);
+          }
+        })(),
+        refreshAppointments ? refreshAppointments() : Promise.resolve(),
+        refreshPatients ? refreshPatients() : Promise.resolve(),
+      ]);
     } finally {
       setFetchingStats(false);
+      setFetchingDateAppts(false);
+      setLoadingDoctors(false);
     }
-  }, [selectedDate]);
+  }, [selectedDate, refreshAppointments, refreshPatients]);
 
   useEffect(() => {
     async function loadDoctors() {
@@ -244,10 +286,56 @@ export function ReceptionDashboard() {
     [combinedAppointments, selectedDate]
   );
 
+  const enrichedDateAppointments = useMemo(() => {
+    return dateAppointments.map((appt) => {
+      let pName = appt.patientName;
+      if (!pName || pName.startsWith('Patient #') || pName === 'Unknown Patient' || /^\d+$/.test(pName.trim())) {
+        const found = safePatients.find(
+          (p) =>
+            String(p.id).toLowerCase() === String(appt.patientId).toLowerCase() ||
+            (p.dbId && String(p.dbId) === String(appt.patientId)) ||
+            String(p.id).toLowerCase() === String(appt.id).toLowerCase()
+        );
+        if (found && found.name) {
+          pName = found.name;
+        }
+      }
+
+      let dName = appt.doctorName;
+      if (!dName || dName.startsWith('Doctor #') || dName === 'Unknown Doctor' || dName === 'Dr. ' || /^(Dr\.\s*)?\d+$/.test(dName.trim())) {
+        const foundDoc = safeDoctors.find(
+          (d: any) =>
+            String(d.id).toLowerCase() === String(appt.doctorId).toLowerCase() ||
+            String(d.id).toLowerCase() === String(appt.doctorId).replace(/^D-?/i, '')
+        );
+        if (foundDoc) {
+          const docRaw = foundDoc.name || `${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
+          if (docRaw) {
+            dName = docRaw.toLowerCase().startsWith('dr.') ? docRaw : `Dr. ${docRaw}`;
+          }
+        }
+      }
+
+      let rawCategory = String(appt.type || 'Consultation').trim();
+      if (rawCategory.toLowerCase() === 'string' || rawCategory.toLowerCase() === 'undefined' || !rawCategory) {
+        rawCategory = 'Consultation';
+      } else {
+        rawCategory = rawCategory.charAt(0).toUpperCase() + rawCategory.slice(1);
+      }
+
+      return {
+        ...appt,
+        patientName: pName && !pName.startsWith('Patient #') ? pName : (appt.patientName || `Patient #${appt.patientId}`),
+        doctorName: dName && !dName.startsWith('Doctor #') ? dName : (appt.doctorName || `Doctor #${appt.doctorId}`),
+        type: rawCategory as any,
+      };
+    });
+  }, [dateAppointments, safePatients, safeDoctors]);
+
   const filteredDateAppointments = useMemo(() => {
     const q = apptSearch.trim().toLowerCase();
-    if (!q) return dateAppointments;
-    return dateAppointments.filter((a) => {
+    if (!q) return enrichedDateAppointments;
+    return enrichedDateAppointments.filter((a) => {
       const pName = (a.patientName || '').toLowerCase();
       const dName = (a.doctorName || '').toLowerCase();
       const type = (a.type || '').toLowerCase();
@@ -263,7 +351,7 @@ export function ReceptionDashboard() {
         time.includes(q)
       );
     });
-  }, [dateAppointments, apptSearch]);
+  }, [enrichedDateAppointments, apptSearch]);
 
   // Statistics counters for selected date (prefers API stats when non-zero, falls back to dateAppointments)
   const totalRegisteredPatients = (apiStats?.total_registered_patients && apiStats.total_registered_patients > 0)
@@ -371,17 +459,12 @@ export function ReceptionDashboard() {
           <button
             type="button"
             onClick={fetchReceptionStats}
-            disabled={fetchingStats}
+            disabled={fetchingStats || fetchingDateAppts || loadingDoctors}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer transition-all disabled:opacity-50"
           >
-            <RefreshCw size={13} className={fetchingStats ? "animate-spin text-indigo-400" : ""} />
-            Re-fetch API
+            <RefreshCw size={13} className={(fetchingStats || fetchingDateAppts || loadingDoctors) ? "animate-spin text-indigo-400" : ""} />
+            Refresh Stats
           </button>
-
-          <Button variant="secondary" onClick={() => goTo('reception-billing')} className="flex items-center gap-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white border-0 shadow-sm cursor-pointer">
-            <Receipt size={13} />
-            Basic Billing Information
-          </Button>
 
           <Button variant="secondary" onClick={handleResetQueue} className="flex items-center gap-2 text-xs font-bold">
             <RefreshCw size={12} />
@@ -440,7 +523,7 @@ export function ReceptionDashboard() {
                   Appointments Overview
                 </h4>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  {dateAppointments.length} Scheduled
+                  {dateAppointments.filter(a => a.status === 'Scheduled').length} Scheduled ({dateAppointments.length} Total)
                 </span>
               </div>
               <p className="text-[10px] text-slate-500 mt-0.5">
