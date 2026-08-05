@@ -1101,10 +1101,12 @@ export const InventoryPage: React.FC = () => {
     return () => clearTimeout(t);
   }, [search]);
 
-  // Sync Items on dependencies change
+  // Sync Items on dependencies change and activeTab change
   useEffect(() => {
-    loadItemsOnly();
-  }, [loadItemsOnly]);
+    if (activeTab === 'items') {
+      loadItemsOnly();
+    }
+  }, [activeTab, loadItemsOnly]);
 
   // Centralized effect to fetch lookups whenever the Item or Transaction modals are opened
   useEffect(() => {

@@ -1835,6 +1835,11 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
   const getPrescription = async (id: string | number): Promise<any> => {
     const presObj = prescriptions.find((p) => p.id === String(id) || String(p.dbId) === String(id));
+
+    if (!hasApiAccessToken() || isApiOffline) {
+      return presObj || null;
+    }
+
     const extractedNum = String(id).replace(/\D/g, '');
     const targetId = presObj?.dbId || (extractedNum ? Number(extractedNum) : (typeof id === 'number' ? id : 1));
 
@@ -1848,8 +1853,13 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         return mapped;
       }
       return presObj || null;
-    } catch (err) {
-      console.warn('API get prescription failed, falling back to local state:', err);
+    } catch (err: any) {
+      const statusCode = err?.status ?? err?.response?.status;
+      if (statusCode === 401) {
+        console.warn('API get prescription returned 401 Unauthorized, using cached local prescription:', err);
+      } else {
+        console.warn('API get prescription failed, falling back to local state:', err);
+      }
       const cached = prescriptions.find((p) => p.id === String(id));
       return cached || null;
     } finally {
