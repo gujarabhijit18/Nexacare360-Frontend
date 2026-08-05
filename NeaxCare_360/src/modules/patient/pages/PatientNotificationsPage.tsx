@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Bell,
   Search,
@@ -435,7 +436,7 @@ export function PatientNotificationsPage() {
               </div>
 
               <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                <p className="text-sm leading-relaxed text-slate-700">{viewNotif.description}</p>
+                <p className="text-sm leading-relaxed text-slate-700"><ExpandableText text={viewNotif.description} maxLength={100} /></p>
                 <p className="mt-3 text-[11px] text-slate-400">{formatDateTime(viewNotif.date)}</p>
               </div>
 

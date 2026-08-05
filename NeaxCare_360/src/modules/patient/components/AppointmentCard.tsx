@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Calendar, MapPin, Eye, X, RefreshCw, Download } from 'lucide-react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import type { Appointment } from '../types';
 import { StatusBadge } from './StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -70,7 +71,7 @@ export function AppointmentCard({ appointment }: AppointmentCardProps) {
             <p><strong>Status:</strong> {appointment.status}</p>
             <p><strong>Consultation:</strong> {appointment.consultationType}</p>
             <p><strong>Symptoms:</strong> {appointment.symptoms}</p>
-            <p><strong>Notes:</strong> {appointment.notes}</p>
+            <p><strong>Notes:</strong> <ExpandableText text={appointment.notes} maxLength={50} /></p>
           </div>
         </DialogContent>
       </Dialog>

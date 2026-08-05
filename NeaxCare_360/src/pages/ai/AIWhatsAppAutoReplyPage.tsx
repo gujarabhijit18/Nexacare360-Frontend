@@ -37,14 +37,17 @@ import {
   WhatsappMessage,
   DeliveryStatusDetail
 } from '@/api/whatsapp';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function AIWhatsAppAutoReplyPage() {
+  const { toast } = useToast();
+
   // Navigation tabs
   const [activeTab, setActiveTab] = useState<'dashboard' | 'send' | 'history'>('dashboard');
 
   // Global settings & UI states
   const [autoReply, setAutoReply] = useState(true);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Common dropdown data
   const [patients, setPatients] = useState<any[]>([]);
@@ -111,14 +114,6 @@ export function AIWhatsAppAutoReplyPage() {
   const [campSchedule, setCampSchedule] = useState('');
   const [submittingCamp, setSubmittingCamp] = useState(false);
   const [showCampConfirm, setShowCampConfirm] = useState(false);
-
-  // Show toast notification helper
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 4000);
-  };
 
   // Fetch patients on mount
   const fetchPatients = useCallback(async () => {
@@ -224,7 +219,7 @@ export function AIWhatsAppAutoReplyPage() {
   const handleSendTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tplPhone.trim() || !tplName.trim()) {
-      showToast('Phone number and template name are required.', 'error');
+      toast.error('Phone number and template name are required.');
       return;
     }
 
@@ -247,7 +242,7 @@ export function AIWhatsAppAutoReplyPage() {
 
       const res = await sendTemplateApi(payload);
       if (res?.success) {
-        showToast(res.message || 'Template message dispatched successfully!', 'success');
+        toast.success(res.message || 'Template message dispatched successfully!');
         setTplPatientId('');
         setTplPhone('');
         setTplVariables([
@@ -256,10 +251,10 @@ export function AIWhatsAppAutoReplyPage() {
         ]);
         fetchMessages();
       } else {
-        showToast('Failed to dispatch template.', 'error');
+        toast.error('Failed to dispatch template.');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Error occurred while sending template.', 'error');
+      showApiError(err, 'Error occurred while sending template.');
     } finally {
       setSubmittingTpl(false);
     }
@@ -282,7 +277,7 @@ export function AIWhatsAppAutoReplyPage() {
   const handleSendMedia = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mediaPhone.trim() || !mediaUrl.trim()) {
-      showToast('Phone and Media URL are required.', 'error');
+      toast.error('Phone and Media URL are required.');
       return;
     }
 
@@ -290,7 +285,7 @@ export function AIWhatsAppAutoReplyPage() {
     try {
       new URL(mediaUrl);
     } catch {
-      showToast('Invalid URL format. Please provide a valid HTTP/HTTPS media link.', 'error');
+      toast.error('Invalid URL format. Please provide a valid HTTP/HTTPS media link.');
       return;
     }
 
@@ -306,17 +301,17 @@ export function AIWhatsAppAutoReplyPage() {
 
       const res = await sendMediaApi(payload);
       if (res?.success) {
-        showToast(res.message || 'Media message dispatched successfully!', 'success');
+        toast.success(res.message || 'Media message dispatched successfully!');
         setMediaPatientId('');
         setMediaPhone('');
         setMediaUrl('');
         setMediaCaption('');
         fetchMessages();
       } else {
-        showToast('Failed to dispatch media message.', 'error');
+        toast.error('Failed to dispatch media message.');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Error occurred while sending media.', 'error');
+      showApiError(err, 'Error occurred while sending media.');
     } finally {
       setSubmittingMedia(false);
     }
@@ -357,7 +352,7 @@ export function AIWhatsAppAutoReplyPage() {
   const handleSendReminder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!remPatientId || !remApptId || !remPhone.trim()) {
-      showToast('Patient, Appointment ID, and Phone Number are required.', 'error');
+      toast.error('Patient, Appointment ID, and Phone Number are required.');
       return;
     }
 
@@ -371,17 +366,17 @@ export function AIWhatsAppAutoReplyPage() {
 
       const res = await sendReminderApi(payload);
       if (res?.success) {
-        showToast(res.message || 'WhatsApp appointment reminder dispatched successfully!', 'success');
+        toast.success(res.message || 'WhatsApp appointment reminder dispatched successfully!');
         setRemPatientId('');
         setRemApptId('');
         setRemPhone('');
         setPatientAppointments([]);
         fetchMessages();
       } else {
-        showToast('Failed to dispatch reminder.', 'error');
+        toast.error('Failed to dispatch reminder.');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Error occurred while sending reminder.', 'error');
+      showApiError(err, 'Error occurred while sending reminder.');
     } finally {
       setSubmittingRem(false);
     }
@@ -391,7 +386,7 @@ export function AIWhatsAppAutoReplyPage() {
   const addCampaignPhone = () => {
     if (!newCampPhone.trim()) return;
     if (campPhones.includes(newCampPhone.trim())) {
-      showToast('Phone number already added.', 'error');
+      toast.error('Phone number already added.');
       return;
     }
     setCampPhones([...campPhones, newCampPhone.trim()]);
@@ -405,7 +400,7 @@ export function AIWhatsAppAutoReplyPage() {
   // Submit Campaign Broadcast
   const handleSendCampaign = async () => {
     if (!campName.trim() || campPhones.length === 0) {
-      showToast('Campaign Name and at least one phone number are required.', 'error');
+      toast.error('Campaign Name and at least one phone number are required.');
       return;
     }
 
@@ -422,7 +417,7 @@ export function AIWhatsAppAutoReplyPage() {
 
       const res = await broadcastCampaignApi(payload);
       if (res?.success) {
-        showToast(res.message || 'Broadcast campaign launched successfully!', 'success');
+        toast.success(res.message || 'Broadcast campaign launched successfully!');
         setCampName('');
         setCampContent('');
         setCampTemplate('');
@@ -430,10 +425,10 @@ export function AIWhatsAppAutoReplyPage() {
         setCampSchedule('');
         fetchMessages();
       } else {
-        showToast('Failed to launch broadcast campaign.', 'error');
+        toast.error('Failed to launch broadcast campaign.');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Error occurred while launching campaign.', 'error');
+      showApiError(err, 'Error occurred while launching campaign.');
     } finally {
       setSubmittingCamp(false);
     }
@@ -450,7 +445,7 @@ export function AIWhatsAppAutoReplyPage() {
       }
     } catch (err: any) {
       console.error('Failed to load status details', err);
-      showToast(err?.message || 'Failed to fetch status details', 'error');
+      showApiError(err, 'Failed to fetch status details');
       setStatusModalId(null);
     } finally {
       setLoadingStatusDetail(false);
@@ -1263,25 +1258,6 @@ export function AIWhatsAppAutoReplyPage() {
             )}
           </div>
         }
-        sidebar={
-          <>
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Auto-Reply Settings</h3>
-              <label className="flex items-center justify-between gap-4 cursor-pointer">
-                <span className="text-sm font-medium text-slate-700">Enable auto-reply</span>
-                <input
-                  type="checkbox"
-                  checked={autoReply}
-                  onChange={(e) => setAutoReply(e.target.checked)}
-                  className="rounded text-emerald-600 focus:ring-emerald-500"
-                />
-              </label>
-              <p className="text-xs text-slate-500 mt-3">AI responds to common queries within 1.2s average.</p>
-            </div>
-            <AIRecommendationPanel recommendations={whatsappRecommendations} />
-            <AIActivityFeed items={whatsappActivity} />
-          </>
-        }
       />
 
       {/* CONFIRMATION DIALOG FOR BROADCAST */}
@@ -1446,20 +1422,6 @@ export function AIWhatsAppAutoReplyPage() {
         </div>
       )}
 
-      {/* Global Toast component */}
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none">
-          <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold transition-all duration-300 ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
-          >
-            {toast.message}
-          </div>
-        </div>
-      )}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { User, demoUsers } from '../data/users';
 import { ROLE_CREDENTIALS, ROLE_LABELS, type UserRole } from '../data/roles';
 import { Patient, demoPatients } from '../data/patients';
@@ -137,6 +137,7 @@ interface AppContextType {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   refreshAppointments: () => Promise<void>;
+  refreshPatients: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -227,7 +228,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return initial;
   });
 
-  const refreshAppointments = async () => {
+  const refreshAppointments = useCallback(async () => {
     if (!hasApiAccessToken()) {
       setAppointments(demoAppointments);
       return;
@@ -248,9 +249,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (error) {
       console.error('Failed to refresh appointments in context:', error);
     }
-  };
+  }, [currentUser]);
 
-  const refreshPatients = async () => {
+  const refreshPatients = useCallback(async () => {
     if (!hasApiAccessToken()) return;
     try {
       const res = await listPatientsApi({ page: 1, size: 500 });
@@ -299,7 +300,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (error) {
       console.error('Failed to refresh patients in context:', error);
     }
-  };
+  }, []);
 
   const resolveNurseId = async (): Promise<number> => {
     return 11;
@@ -772,7 +773,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toggleLabSample,
       theme,
       toggleTheme,
-      refreshAppointments
+      refreshAppointments,
+      refreshPatients
     }}>
       {children}
     </AppContext.Provider>

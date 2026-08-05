@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
@@ -21,6 +22,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     getPurchaseOrder,
     updatePurchaseOrder,
     deletePurchaseOrder,
+    loadAllData,
     error
   } = usePharmacy();
 
@@ -30,6 +32,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [customPrice, setCustomPrice] = useState<number | ''>('');
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [orderStatus, setOrderStatus] = useState<string>('Pending');
+  const [orderNotes, setOrderNotes] = useState<string>('');
   const [orderItems, setOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const quantityWarning = quantity !== '' && Number(quantity) <= 0 ? 'Please add only positive values for Quantity.' : null;
 
@@ -47,12 +50,16 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
     setOrderItems([]);
   }, [supplierIndex]);
 
-  // Default custom price to medicine's standard price
+  // Default custom price and expiry date to medicine's configured values
   useEffect(() => {
     if (selectedMed) {
       setCustomPrice(selectedMed.price);
+      if (selectedMed.expiryDate) {
+        setExpiryDate(selectedMed.expiryDate);
+      }
     } else {
       setCustomPrice('');
+      setExpiryDate('');
     }
   }, [selectedMedicineId, supplierIndex, selectedMed]);
 
@@ -93,6 +100,18 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   const [editStatus, setEditStatus] = useState<string>('ordered');
   const [editOrderItems, setEditOrderItems] = useState<{ medicineId: string; medicineName: string; quantity: number; price: number; expiryDate?: string }[]>([]);
   const [editError, setEditError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (editMedicineId) {
+      const med = medicines.find((m) => m.id === editMedicineId);
+      if (med) {
+        setEditPrice(med.price);
+        if (med.expiryDate) {
+          setEditExpiryDate(med.expiryDate);
+        }
+      }
+    }
+  }, [editMedicineId, medicines]);
 
   const handleAddItem = () => {
     if (!selectedMed) {
@@ -173,13 +192,16 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           price: item.price,
           expiryDate: item.expiryDate
         })),
-        orderStatus
+        orderStatus,
+        orderNotes
       );
       setOrderItems([]);
       setCustomPrice('');
       setSelectedMedicineId('');
       setExpiryDate('');
       setOrderStatus('Pending');
+      setOrderNotes('');
+      await loadAllData();
     } catch (err) {
       setPageError(getApiErrorMessage(err));
     }
@@ -479,12 +501,23 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 <select
                   value={orderStatus}
                   onChange={(e) => setOrderStatus(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
                 >
                   <option value="Pending">Pending</option>
                   <option value="In Transit">In Transit</option>
                   <option value="Delivered">Delivered</option>
                 </select>
+              </label>
+
+              <label className="text-[10px] text-slate-400 uppercase font-bold block sm:col-span-2 md:col-span-3 xl:col-span-6">
+                Purchase Notes / Remarks
+                <input
+                  type="text"
+                  value={orderNotes}
+                  onChange={(e) => setOrderNotes(e.target.value)}
+                  placeholder="e.g. Monthly medicine stock refill for pharmacy"
+                  className="mt-1 w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 placeholder:text-slate-600"
+                />
               </label>
             </div>
 
@@ -539,7 +572,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                   <tbody>
                     {orderItems.map((item) => (
                       <tr key={item.medicineId} className="border-b border-white/5 text-xs text-slate-350 hover:bg-white/5">
-                        <td className="p-2.5 font-semibold text-white">{item.medicineName}</td>
+                        <td className="p-2.5 font-semibold text-white"><ExpandableText text={item.medicineName} maxLength={28} /></td>
                         <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                         <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                         <td className="p-2.5 text-right font-mono text-indigo-300">Rs. {(item.price * item.quantity).toLocaleString()}</td>
@@ -583,8 +616,8 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 </span>
               ),
             },
-            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-slate-200">{row.supplier}</span> },
-            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[240px] truncate block" title={row.medicines}>{row.medicines || `Count: ${row.medicineCount}`}</span> },
+            { key: 'supplier', header: 'Supplier', render: (row) => <span className="font-semibold text-slate-200"><ExpandableText text={row.supplier} maxLength={25} /></span> },
+            { key: 'medicines', header: 'Ordered Medicines', render: (row) => <span className="text-slate-350 max-w-[280px] block" title={row.medicines}><ExpandableText text={row.medicines || `Count: ${row.medicineCount}`} maxLength={35} /></span> },
             { key: 'amount', header: 'Total Amount', render: (row) => <span className="font-mono font-bold text-emerald-400">Rs. {row.totalAmount.toLocaleString()}</span> },
             { key: 'date', header: 'Order Date', render: (row) => <span className="font-mono text-slate-350">{row.orderDate}</span> },
             { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-slate-350">{row.expiryDate || '—'}</span> },
@@ -690,7 +723,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                 />
                 <DetailViewField
                   label="Order Notes"
-                  value={viewingPurchase.notes || 'No notes provided for this order.'}
+                  value={<ExpandableText text={viewingPurchase.notes || 'No notes provided for this order.'} maxLength={100} />}
                   fullWidth
                 />
               </DetailViewGrid>
@@ -713,7 +746,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
                     <tbody>
                       {viewingPurchase.items?.map((item: any, idx: number) => (
                         <tr key={idx} className="border-b border-slate-200 text-xs text-slate-700 hover:bg-slate-100/50">
-                          <td className="p-2.5 font-semibold text-slate-900">{item.medicineName}</td>
+                          <td className="p-2.5 font-semibold text-slate-900"><ExpandableText text={item.medicineName} maxLength={28} /></td>
                           <td className="p-2.5 text-right font-mono">Rs. {item.price.toLocaleString()}</td>
                           <td className="p-2.5 text-right font-mono">{item.quantity}</td>
                           <td className="p-2.5 text-right font-mono text-indigo-600">

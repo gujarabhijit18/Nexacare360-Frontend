@@ -1,4 +1,5 @@
 import { Calendar, FlaskConical, Pill, FileText, Bell } from 'lucide-react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import type { ActivityItem } from '../types';
 import { patientCard } from '../styles';
 
@@ -24,7 +25,7 @@ export function RecentActivityList({ items }: { items: ActivityItem[] }) {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                <p className="text-xs text-slate-500 mt-0.5">{item.description}</p>
+                <p className="text-xs text-slate-500 mt-0.5"><ExpandableText text={item.description} maxLength={50} /></p>
                 <p className="text-[10px] text-slate-400 mt-1">
                   {new Date(item.timestamp).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                 </p>

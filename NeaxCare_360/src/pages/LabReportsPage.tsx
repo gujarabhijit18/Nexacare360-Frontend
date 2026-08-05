@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, X, AlertCircle, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
+import { Search, X, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
@@ -16,9 +16,10 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, getApiErrorMessage, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, downloadLabReportApi, listLabReportsApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   DetailViewBody,
   DetailViewField,
@@ -26,6 +27,8 @@ import {
 } from '@/components/ui/detail-view';
 import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 interface TestOrder {
   id: number;
@@ -206,17 +209,11 @@ export function LabReportsPage() {
     pages: 1,
   });
 
-  // Toast
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { toast } = useToast();
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
   }, [toast]);
 
   const loadOrderDropdownData = useCallback(async () => {
@@ -472,7 +469,7 @@ export function LabReportsPage() {
         showToast(res?.message || 'Failed to delete order', 'error');
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err) || 'Failed to delete order', 'error');
+      showApiError(err, 'Failed to delete order');
     } finally {
       setDeleteOrderConfirm(null);
     }
@@ -828,7 +825,7 @@ export function LabReportsPage() {
       }
     } catch (err) {
       console.error('Failed to order lab test:', err);
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmittingOrder(false);
     }
@@ -918,7 +915,7 @@ export function LabReportsPage() {
       }
     } catch (err) {
       console.error('Failed to load test order details:', err);
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoadingDetail(false);
     }
@@ -987,7 +984,7 @@ export function LabReportsPage() {
         showToast(`Lab report ${newStatus ? 'activated' : 'deactivated'}.`, 'success');
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err) || 'Failed to update status.', 'error');
+      showApiError(err, 'Failed to update status.');
     } finally {
       setTogglingStatusId(null);
     }
@@ -1041,7 +1038,7 @@ export function LabReportsPage() {
         }
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -1059,7 +1056,7 @@ export function LabReportsPage() {
       }
     } catch (err) {
       console.error('Failed to delete test order:', err);
-      showToast(getApiErrorMessage(err) || 'Failed to delete test order', 'error');
+      showApiError(err, 'Failed to delete test order');
     } finally {
       setDeleteConfirm(null);
     }
@@ -1167,7 +1164,7 @@ export function LabReportsPage() {
                   label: 'Test Name',
                   render: (row: LabTest) => (
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      {row.test_name}
+                      <ExpandableText text={row.test_name} maxLength={25} />
                     </span>
                   )
                 },
@@ -1315,9 +1312,10 @@ export function LabReportsPage() {
                   label: 'Patient',
                   render: (row: TestOrder) => {
                     const pat = patientsList.find(p => p.id === row.patient_id);
+                    const name = pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : row.patient_name || `Patient #${row.patient_id}`;
                     return (
                       <span className="font-semibold text-slate-900">
-                        {pat ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() : row.patient_name || `Patient #${row.patient_id}`}
+                        <ExpandableText text={name} maxLength={22} />
                       </span>
                     );
                   }
@@ -1327,7 +1325,7 @@ export function LabReportsPage() {
                   label: 'Lab Report',
                   render: (row: TestOrder) => (
                     <span className="font-medium text-slate-700">
-                      {row.lab_test_name}
+                      <ExpandableText text={row.lab_test_name} maxLength={25} />
                     </span>
                   )
                 },
@@ -1336,9 +1334,10 @@ export function LabReportsPage() {
                   label: 'Referring Doctor',
                   render: (row: TestOrder) => {
                     const doc = doctorsList.find(d => d.id === row.doctor_id);
+                    const name = doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : row.doctor_name || (row.doctor_id ? `Doctor #${row.doctor_id}` : '—');
                     return (
                       <span className="text-slate-600">
-                        {doc ? `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim() : row.doctor_name || (row.doctor_id ? `Doctor #${row.doctor_id}` : '—')}
+                        <ExpandableText text={name} maxLength={22} />
                       </span>
                     );
                   }
@@ -1515,7 +1514,7 @@ export function LabReportsPage() {
                 <div className="space-y-1 border-t border-slate-100 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Clinical Notes</span>
                   <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    {selectedOrder.notes || 'No notes provided.'}
+                    <ExpandableText text={selectedOrder.notes || 'No notes provided.'} maxLength={100} />
                   </p>
                 </div>
               </DetailViewBody>
@@ -1619,12 +1618,12 @@ export function LabReportsPage() {
                 <div className="space-y-1 border-t border-slate-100 pt-3">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Clinical Notes</span>
                   <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100 mb-4">
-                    {selectedTest.notes || 'No notes provided.'}
+                    <ExpandableText text={selectedTest.notes || 'No notes provided.'} maxLength={100} />
                   </p>
 
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Description</span>
                   <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-line bg-slate-50 p-3 rounded-lg border border-slate-100">
-                    {selectedTest.lab_test?.description || selectedTest.description || 'No description available for this report.'}
+                    <ExpandableText text={selectedTest.lab_test?.description || selectedTest.description || 'No description available for this report.'} maxLength={100} />
                   </p>
                 </div>
               </DetailViewBody>
@@ -1993,16 +1992,6 @@ export function LabReportsPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
-          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
-          : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
-          }`}>
-          {toast.type === 'error' && <AlertCircle size={14} />}
-          <span>{toast.message}</span>
-        </div>
-      )}
     </div>
   );
 }

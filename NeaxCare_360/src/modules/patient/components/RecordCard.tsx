@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Eye, Download } from 'lucide-react';
 import type { MedicalRecord } from '../types';
 import { Button } from '@/components/ui/button';
@@ -38,7 +39,7 @@ export function RecordCard({ record }: { record: MedicalRecord }) {
             <p><strong>Diagnosis:</strong> {record.diagnosis}</p>
             <p><strong>Treatment:</strong> {record.treatment}</p>
             <p><strong>Prescription:</strong> {record.prescription}</p>
-            <p><strong>Notes:</strong> {record.notes}</p>
+            <p><strong>Notes:</strong> <ExpandableText text={record.notes} maxLength={50} /></p>
           </div>
         </DialogContent>
       </Dialog>

@@ -1,4 +1,5 @@
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
@@ -8,9 +9,10 @@ interface BillSummaryModalProps {
   loading: boolean;
   bill: BillSummaryDetail | null;
   onClose: () => void;
+  onSendToBilling?: (billId: string) => void;
 }
 
-export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryModalProps) {
+export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling }: BillSummaryModalProps) {
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -81,7 +83,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                     {bill!.itemsList!.map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center gap-2 min-w-0">
                         <span className="text-slate-800 capitalize font-medium break-words min-w-0 flex-1">
-                          {item.description}
+                          <ExpandableText text={item.description} maxLength={50} />
                           {item.quantity > 1 && (
                             <span className="text-[10px] text-slate-500 font-mono ml-1">
                               ({item.quantity} × Rs. {item.unitPrice.toLocaleString()})
@@ -105,7 +107,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
                     <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
                     {otherCharges.map((charge, idx) => (
                       <div key={idx} className="flex justify-between items-center gap-2">
-                        <span className="text-slate-800 font-medium break-words min-w-0 flex-1">{charge.description}</span>
+                        <span className="text-slate-800 font-medium break-words min-w-0 flex-1"><ExpandableText text={charge.description} maxLength={50} /></span>
                         <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {charge.amount.toLocaleString()}</span>
                       </div>
                     ))}
@@ -130,7 +132,7 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
               </div>
 
               {bill.notes && (
-                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs">{bill.notes}</p>
+                <p className="text-slate-500 italic border-t border-slate-200 pt-2 break-words text-xs"><ExpandableText text={bill.notes} maxLength={100} /></p>
               )}
             </div>
           ) : (
@@ -139,7 +141,24 @@ export function BillSummaryModal({ open, loading, bill, onClose }: BillSummaryMo
         </div>
 
         {/* Pinned Fixed Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex justify-end shrink-0 sticky bottom-0 z-20">
+        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
+          <div>
+            {bill?.sentToBilling ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <CheckCircle2 size={12} />
+                Sent to Billing Dept
+              </span>
+            ) : onSendToBilling && bill ? (
+              <button
+                type="button"
+                onClick={() => onSendToBilling(bill.billId)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer active:scale-95"
+              >
+                <Send size={12} />
+                Send to Billing Department
+              </button>
+            ) : null}
+          </div>
           <button
             type="button"
             onClick={onClose}

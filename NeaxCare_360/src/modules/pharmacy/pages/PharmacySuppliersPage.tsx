@@ -8,6 +8,7 @@ import { pharmacySuppliers } from '../data';
 import type { Supplier, SupplierStatus } from '../types';
 import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 const emptySupplier: Supplier = {
   id: '',
@@ -346,7 +347,7 @@ export function PharmacySuppliersPage() {
             { key: 'contactPerson', header: 'Contact Person', render: (row) => row.contactPerson ?? '-' },
             { key: 'contact', header: 'Contact', render: (row) => row.contact },
             { key: 'email', header: 'Email', render: (row) => row.email },
-            { key: 'address', header: 'Address', render: (row) => row.address },
+            { key: 'address', header: 'Address', render: (row) => <ExpandableText text={row.address} maxLength={30} /> },
             { key: 'gstNumber', header: 'GST Number', render: (row) => <span className="font-mono">{row.gstNumber ?? '-'}</span> },
             {
               key: 'actions',
@@ -490,7 +491,7 @@ export function PharmacySuppliersPage() {
                 <DetailViewField label="Contact Phone" value={viewingSupplier.contact} />
                 <DetailViewField label="Email" value={viewingSupplier.email} />
                 <DetailViewField label="GST Number" value={viewingSupplier.gstNumber} variant="highlight" />
-                <DetailViewField label="Address" value={viewingSupplier.address} fullWidth />
+                <DetailViewField label="Address" value={<ExpandableText text={viewingSupplier.address} maxLength={100} />} fullWidth />
                 <DetailViewField
                   label="Status"
                   value={viewingSupplier.status}

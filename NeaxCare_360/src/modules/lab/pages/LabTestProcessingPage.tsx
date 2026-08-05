@@ -7,9 +7,12 @@ import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 import { hasApiAccessToken } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function LabTestProcessingPage() {
   const { testOrders, testResults, saveTestResult, submitForApproval, getTestResult, updateTestResult, refreshOrders, loading } = useLab();
+  const { toast } = useToast();
 
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'processed'>('pending');
@@ -31,9 +34,6 @@ export function LabTestProcessingPage() {
   // Attachment state (mock)
   const [uploadedFiles, setUploadedFiles] = useState<Array<{ name: string; type: 'pdf' | 'image' | 'scan'; url: string }>>([]);
 
-  // Toast
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
   useEffect(() => {
     const initLoad = async () => {
       if (hasApiAccessToken()) {
@@ -46,11 +46,6 @@ export function LabTestProcessingPage() {
     };
     initLoad();
   }, []);
-
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
 
   const handleOpenForm = async (order: any) => {
     setSelectedOrder(order);
@@ -138,7 +133,7 @@ export function LabTestProcessingPage() {
       };
 
       setUploadedFiles(prev => [...prev, newFile]);
-      showToast(`Attachment ${file.name} uploaded successfully!`, 'success');
+      toast.success(`Attachment ${file.name} uploaded successfully!`);
     }
   };
 
@@ -170,15 +165,15 @@ export function LabTestProcessingPage() {
           attachments: uploadedFiles,
         });
       }
-      showToast('Result draft saved successfully.', 'success');
+      toast.success('Result draft saved successfully.');
     } catch (err) {
-      showToast('Failed to save result.', 'error');
+      showApiError(err, 'Failed to save result.');
     }
   };
 
   const handleSubmitApproval = async () => {
     if (!selectedOrder || !resultValue) {
-      showToast('Result value must be filled before submitting.', 'error');
+      toast.error('Result value must be filled before submitting.');
       return;
     }
 
@@ -199,13 +194,12 @@ export function LabTestProcessingPage() {
 
       // Submit for clinical review
       await submitForApproval(selectedOrder.id);
-      showToast('Results submitted for doctor review and approval.', 'success');
+      toast.success('Results submitted for doctor review and approval.');
       setShowResultForm(false);
       setSelectedOrder(null);
     } catch (err: any) {
       console.error(err);
-      const msg = err?.message || 'Failed to submit results.';
-      showToast(msg, 'error');
+      showApiError(err, 'Failed to submit results.');
     }
   };
 
@@ -575,16 +569,6 @@ export function LabTestProcessingPage() {
           </div>
         )}
       </AnimatePresence>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-          }`}>
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

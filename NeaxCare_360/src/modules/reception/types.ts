@@ -9,6 +9,7 @@ export interface QueueToken {
   doctorName?: string;
   departmentId?: string;
   departmentName?: string;
+  appointmentDate?: string;
   appointmentTime?: string;
   status: TokenStatus;
   createdAt: string;

@@ -1,4 +1,5 @@
 import { Calendar, FlaskConical, Pill, Receipt, Bell, Info, Trash2, Check } from 'lucide-react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import type { NotificationItem } from '../types';
 import { Button } from '@/components/ui/button';
 import { usePatientPortal } from '../context/PatientPortalContext';
@@ -36,7 +37,7 @@ export function NotificationCard({ notification }: { notification: NotificationI
             </div>
             {!notification.read && <span className="h-2 w-2 rounded-full bg-indigo-500 shrink-0 mt-1.5" />}
           </div>
-          <p className="text-xs text-slate-500 mt-1">{notification.description}</p>
+          <p className="text-xs text-slate-500 mt-1"><ExpandableText text={notification.description} maxLength={50} /></p>
           <p className="text-[10px] text-slate-400 mt-2">
             {new Date(notification.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
           </p>

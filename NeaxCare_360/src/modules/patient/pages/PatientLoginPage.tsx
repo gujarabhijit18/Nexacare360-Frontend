@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -384,7 +385,7 @@ export function PatientLoginPage() {
                           {sc.name}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{sc.description}</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5"><ExpandableText text={sc.description} maxLength={50} /></p>
                       <span className="inline-block mt-1 text-[10px] font-bold text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-md">
                         {sc.tag}
                       </span>

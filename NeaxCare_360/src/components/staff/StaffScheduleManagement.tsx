@@ -1,0 +1,848 @@
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import {
+  Plus, Calendar, Trash2, Clock, ShieldAlert,
+  Loader2, RefreshCw, AlertCircle
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
+} from '@/components/ui/sheet';
+import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
+import {
+  getStaffScheduleApi,
+  addStaffScheduleApi,
+  deleteStaffScheduleApi,
+  deleteStaffScheduleSlotApi,
+  getApiErrorMessage,
+} from '@/api/api';
+import type { Staff, StaffScheduleSlot } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
+
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+
+const DAY_FULL_NAMES: Record<string, string> = {
+  Mon: 'Monday',
+  Tue: 'Tuesday',
+  Wed: 'Wednesday',
+  Thu: 'Thursday',
+  Fri: 'Friday',
+  Sat: 'Saturday',
+  Sun: 'Sunday',
+};
+
+const DAY_TO_API: Record<string, number> = {
+  Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7,
+};
+
+function formatShiftTime(timeValue?: string): string {
+  if (!timeValue) return '—';
+  if (timeValue.includes('T')) {
+    try {
+      const date = new Date(timeValue);
+      if (!isNaN(date.getTime())) {
+        return new Intl.DateTimeFormat('en-US', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+          timeZone: 'UTC',
+        }).format(date);
+      }
+    } catch {
+      // fallback
+    }
+  }
+  const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return timeValue;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const period = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
+}
+
+function formatShiftRange(slot: StaffScheduleSlot): string {
+  return `${formatShiftTime(slot.start_time)} - ${formatShiftTime(slot.end_time)}`;
+}
+
+function formatScheduleTime(timeValue: string): string {
+  const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  if (!match) {
+    throw new Error(`Invalid time: ${timeValue}`);
+  }
+  const hours = match[1].padStart(2, '0');
+  const minutes = match[2].padStart(2, '0');
+  const seconds = (match[3] ?? '00').padStart(2, '0');
+  return `${hours}:${minutes}:${seconds}.000Z`;
+}
+
+function timeToMinutes(timeValue: string): number {
+  const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return 0;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function deduplicateSlots(slots: StaffScheduleSlot[]): StaffScheduleSlot[] {
+  const seen = new Set<string>();
+  return slots.filter((slot) => {
+    const start = slot.start_time ? slot.start_time.trim().substring(0, 5) : '';
+    const end = slot.end_time ? slot.end_time.trim().substring(0, 5) : '';
+    const key = `${slot.day_of_week}-${start}-${end}-${slot.slot_duration_minutes}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+function getSlotsForDay(slots: StaffScheduleSlot[], dayLabel: string) {
+  const apiDay = DAY_TO_API[dayLabel];
+  return slots.filter((s) => s.day_of_week === apiDay);
+}
+
+interface StaffScheduleManagementProps {
+  staffList: Staff[];
+  selectedStaffId?: number | null;
+  onSelectStaff?: (staffId: number) => void;
+  isAdmin?: boolean;
+}
+
+export function StaffScheduleManagement({
+  staffList,
+  selectedStaffId: initialStaffId,
+  onSelectStaff,
+  isAdmin = true,
+}: StaffScheduleManagementProps) {
+  const [activeStaffId, setActiveStaffId] = useState<number | null>(
+    initialStaffId ?? (staffList.length > 0 ? staffList[0].id : null)
+  );
+
+  const [schedulesByStaffId, setSchedulesByStaffId] = useState<Record<string, StaffScheduleSlot[]>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Add Slot Modal State
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [modalStaffId, setModalStaffId] = useState<number | null>(null);
+  const [scheduleDay, setScheduleDay] = useState<number>(1);
+  const [scheduleStart, setScheduleStart] = useState('09:00');
+  const [scheduleEnd, setScheduleEnd] = useState('17:00');
+  const [scheduleSlotMinutes, setScheduleSlotMinutes] = useState(30);
+  const [scheduleIsActive, setScheduleIsActive] = useState(true);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  // Confirmation Modals State
+  const [slotDeleteConfirm, setSlotDeleteConfirm] = useState<{
+    staffId: number;
+    slotId: number;
+    dayLabel: string;
+    slotLabel: string;
+  } | null>(null);
+  const [allDeleteConfirm, setAllDeleteConfirm] = useState<{ staffId: number; staffName: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const { toast } = useToast();
+
+  // Keep activeStaffId in sync if prop changes
+  useEffect(() => {
+    if (initialStaffId !== undefined && initialStaffId !== null) {
+      Promise.resolve().then(() => setActiveStaffId(initialStaffId));
+    } else if (staffList.length > 0) {
+      Promise.resolve().then(() => {
+        setActiveStaffId((prev) => (prev === null ? staffList[0].id : prev));
+      });
+    }
+  }, [initialStaffId, staffList]);
+
+  // Fetch Schedules for all staff members
+  const fetchAllSchedules = useCallback(async () => {
+    if (staffList.length === 0) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const results = await Promise.all(
+        staffList.map(async (s) => {
+          try {
+            const res = await getStaffScheduleApi(s.id);
+            const slots = Array.isArray(res?.data) ? res.data : [];
+            return { id: s.id, slots: deduplicateSlots(slots) };
+          } catch {
+            return { id: s.id, slots: [] };
+          }
+        })
+      );
+      const newMap: Record<string, StaffScheduleSlot[]> = {};
+      results.forEach((r) => {
+        newMap[String(r.id)] = r.slots;
+      });
+      setSchedulesByStaffId(newMap);
+    } catch (err) {
+      const msg = getApiErrorMessage(err);
+      setError(msg || 'Unable to load schedule.');
+      showApiError(err, 'Unable to load schedule. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [staffList]);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (staffList.length === 0) return;
+    
+    Promise.resolve().then(() => {
+      if (isMounted) {
+        fetchAllSchedules();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [fetchAllSchedules, staffList]);
+
+  // Reload single staff schedule
+  const reloadStaffSchedule = async (staffId: number) => {
+    try {
+      const res = await getStaffScheduleApi(staffId);
+      const slots = Array.isArray(res?.data) ? res.data : [];
+      const deduplicated = deduplicateSlots(slots);
+      setSchedulesByStaffId((prev) => ({ ...prev, [String(staffId)]: deduplicated }));
+    } catch (err) {
+      console.error('Failed to reload schedule for staff', staffId, err);
+    }
+  };
+
+  // Active Staff object
+  const currentStaff = useMemo(
+    () => staffList.find((s) => s.id === activeStaffId) || null,
+    [staffList, activeStaffId]
+  );
+
+  const activeStaffSlots = useMemo(
+    () => (activeStaffId ? schedulesByStaffId[String(activeStaffId)] ?? [] : []),
+    [schedulesByStaffId, activeStaffId]
+  );
+
+  // Group active staff schedule by day (1..7)
+  const activeStaffScheduleByDay = useMemo(() => {
+    const map = new Map<number, StaffScheduleSlot[]>();
+    for (let day = 1; day <= 7; day++) {
+      map.set(day, []);
+    }
+    for (const slot of activeStaffSlots) {
+      const list = map.get(slot.day_of_week) ?? [];
+      list.push(slot);
+      map.set(slot.day_of_week, list);
+    }
+    return map;
+  }, [activeStaffSlots]);
+
+  // Open Add Schedule Modal
+  const openAddModal = (staffId: number, dayLabel?: string) => {
+    setModalStaffId(staffId);
+    if (dayLabel && DAY_TO_API[dayLabel]) {
+      setScheduleDay(DAY_TO_API[dayLabel]);
+    } else {
+      setScheduleDay(1);
+    }
+    setScheduleStart('09:00');
+    setScheduleEnd('17:00');
+    setScheduleSlotMinutes(30);
+    setScheduleIsActive(true);
+    setFormErrors({});
+    setShowAddModal(true);
+  };
+
+  // Add Schedule Submit & Validations
+  const handleAddScheduleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (modalStaffId === null) return;
+
+    const errors: Record<string, string> = {};
+
+    if (!scheduleDay || scheduleDay < 1 || scheduleDay > 7) {
+      errors.day_of_week = 'Day is not selected.';
+    }
+    if (!scheduleStart) {
+      errors.start_time = 'Start Time missing.';
+    }
+    if (!scheduleEnd) {
+      errors.end_time = 'End Time missing.';
+    }
+    if (!scheduleSlotMinutes || scheduleSlotMinutes <= 0) {
+      errors.slot_duration_minutes = 'Slot Duration missing.';
+    }
+
+    const startMins = timeToMinutes(scheduleStart);
+    const endMins = timeToMinutes(scheduleEnd);
+
+    if (scheduleStart && scheduleEnd && endMins <= startMins) {
+      errors.end_time = 'End Time must be after Start Time.';
+    }
+
+    // Check duplicate or overlapping slots for same staff on same day
+    const existingSlots = schedulesByStaffId[String(modalStaffId)] ?? [];
+    const daySlots = existingSlots.filter((s) => s.day_of_week === scheduleDay);
+
+    for (const s of daySlots) {
+      const sStart = timeToMinutes(formatShiftTime(s.start_time));
+      const sEnd = timeToMinutes(formatShiftTime(s.end_time));
+
+      // Duplicate check
+      if (sStart === startMins && sEnd === endMins) {
+        errors.duplicate = 'Duplicate schedule slot exists for same day and time.';
+        break;
+      }
+
+      // Overlap check
+      if (
+        (startMins >= sStart && startMins < sEnd) ||
+        (endMins > sStart && endMins <= sEnd) ||
+        (startMins <= sStart && endMins >= sEnd)
+      ) {
+        errors.overlap = 'Invalid overlapping slots exist for this time period.';
+        break;
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await addStaffScheduleApi(modalStaffId, {
+        day_of_week: scheduleDay,
+        start_time: formatScheduleTime(scheduleStart),
+        end_time: formatScheduleTime(scheduleEnd),
+        slot_duration_minutes: scheduleSlotMinutes,
+        is_active: scheduleIsActive,
+      });
+
+      toast.success('Schedule added successfully.');
+      setShowAddModal(false);
+      await reloadStaffSchedule(modalStaffId);
+    } catch (err) {
+      showApiError(err, 'Failed to create schedule.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Delete Individual Slot
+  const requestRemoveSlot = (staffId: number, slot: StaffScheduleSlot, dayLabel: string) => {
+    if (!slot.id) {
+      toast.error('No removable slot found.');
+      return;
+    }
+    setSlotDeleteConfirm({
+      staffId,
+      slotId: slot.id,
+      dayLabel,
+      slotLabel: formatShiftRange(slot),
+    });
+  };
+
+  const handleRemoveSlotConfirmed = async () => {
+    if (!slotDeleteConfirm) return;
+    const { staffId, slotId } = slotDeleteConfirm;
+    setDeleting(true);
+    try {
+      await deleteStaffScheduleSlotApi(staffId, slotId);
+      toast.success('Schedule slot removed successfully.');
+      await reloadStaffSchedule(staffId);
+    } catch (err) {
+      showApiError(err, 'Failed to delete schedule.');
+    } finally {
+      setDeleting(false);
+      setSlotDeleteConfirm(null);
+    }
+  };
+
+  // Delete All Slots for a Staff Member
+  const requestRemoveAll = (staffId: number, staffName: string) => {
+    setAllDeleteConfirm({ staffId, staffName });
+  };
+
+  const handleRemoveAllConfirmed = async () => {
+    if (!allDeleteConfirm) return;
+    const { staffId } = allDeleteConfirm;
+    setDeleting(true);
+    try {
+      await deleteStaffScheduleApi(staffId);
+      setSchedulesByStaffId((prev) => ({ ...prev, [String(staffId)]: [] }));
+      toast.success('All schedule slots removed successfully.');
+    } catch (err) {
+      showApiError(err, 'Failed to delete schedule.');
+    } finally {
+      setDeleting(false);
+      setAllDeleteConfirm(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Header & Selector */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-wrap justify-between items-center gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Calendar className="text-emerald-600 h-5 w-5" />
+            <h2 className="text-lg font-bold text-slate-900">Staff Schedule</h2>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Weekly Availability • Configure work shifts, slot durations and availability slots
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {/* Staff Selector */}
+          {staffList.length > 0 && (
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold text-slate-500">Staff Member:</label>
+              <select
+                className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-500"
+                value={activeStaffId ?? ''}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  setActiveStaffId(id);
+                  if (onSelectStaff) onSelectStaff(id);
+                }}
+              >
+                {staffList.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.full_name} ({s.staff_code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <Button
+            type="button"
+            onClick={fetchAllSchedules}
+            disabled={loading}
+            variant="outline"
+            className="text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw size={13} className={`mr-1.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
+          </Button>
+
+          {isAdmin && activeStaffId && (
+            <Button
+              type="button"
+              onClick={() => openAddModal(activeStaffId)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs py-2 px-3.5 shadow-sm"
+            >
+              <Plus size={14} className="mr-1" /> Add Schedule Slot
+            </Button>
+          )}
+        </div>
+      </div>
+
+
+
+
+
+      {/* Weekly Availability Matrix */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
+        <div className="flex justify-between items-center border-b border-slate-100 pb-3">
+          <div>
+            <h3 className="font-extrabold text-sm text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Calendar size={16} className="text-emerald-600" /> Weekly Availability Matrix
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">Overview of staff schedule shifts across the week</p>
+          </div>
+        </div>
+
+        {loading ? (
+          <MatrixSkeleton />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[700px]">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                  <th className="p-4">Staff Member</th>
+                  {DAYS.map((d) => (
+                    <th key={d} className="p-4 text-center">
+                      {d}
+                    </th>
+                  ))}
+                  <th className="p-4 text-center">Status</th>
+                  <th className="p-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                {staffList.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="p-8 text-center text-slate-400 italic">
+                      No staff members registered.
+                    </td>
+                  </tr>
+                ) : (
+                  staffList.map((staff) => {
+                    const slots = schedulesByStaffId[String(staff.id)] ?? [];
+                    const isActiveSelected = staff.id === activeStaffId;
+
+                    return (
+                      <tr
+                        key={staff.id}
+                        onClick={() => {
+                          setActiveStaffId(staff.id);
+                          if (onSelectStaff) onSelectStaff(staff.id);
+                        }}
+                        className={`hover:bg-slate-50/50 transition-colors cursor-pointer ${
+                          isActiveSelected ? 'bg-emerald-50/30' : ''
+                        }`}
+                      >
+                        <td className="p-4">
+                          <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                            {isActiveSelected && <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" />}
+                            {staff.full_name}
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-mono">
+                            {staff.staff_code} • {staff.role_name}
+                          </div>
+                        </td>
+
+                        {DAYS.map((d) => {
+                          const daySlots = getSlotsForDay(slots, d);
+                          return (
+                            <td key={d} className="p-3 text-center align-top min-w-[110px] relative group/cell">
+                              {daySlots.length === 0 ? (
+                                <button
+                                  type="button"
+                                  title={`Add slot for ${d}`}
+                                  disabled={!isAdmin}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openAddModal(staff.id, d);
+                                  }}
+                                  className="inline-flex items-center justify-center rounded-lg border border-transparent px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600 disabled:opacity-50 disabled:pointer-events-none"
+                                >
+                                  Off
+                                </button>
+                              ) : (
+                                <div className="flex flex-col gap-1 items-stretch">
+                                  {daySlots.map((slot) => (
+                                    <div
+                                      key={slot.id ?? `${slot.start_time}-${slot.end_time}`}
+                                      className="group/slot flex items-center gap-1"
+                                    >
+                                      <button
+                                        type="button"
+                                        title={`Add another slot for ${d}`}
+                                        disabled={!isAdmin}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openAddModal(staff.id, d);
+                                        }}
+                                        className="min-w-0 flex-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-[10px] font-semibold text-emerald-700 leading-tight whitespace-normal break-words hover:bg-emerald-500/20 hover:border-emerald-500/50 disabled:opacity-50 disabled:pointer-events-none"
+                                      >
+                                        ✓ {formatShiftRange(slot)}
+                                      </button>
+                                      {isAdmin && (
+                                        <button
+                                          type="button"
+                                          title={`Remove ${formatShiftRange(slot)}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            requestRemoveSlot(staff.id, slot, DAY_FULL_NAMES[d]);
+                                          }}
+                                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-colors hover:bg-rose-50 hover:border-rose-300"
+                                        >
+                                          <Trash2 size={10} />
+                                        </button>
+                                      )}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+
+                        <td className="p-4 text-center">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border ${
+                              staff.status === 1
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                : 'bg-slate-100 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {staff.status === 1 ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+
+                        <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
+                          {slots.length > 0 && isAdmin ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="text-[10px] h-7 border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300"
+                              onClick={() => requestRemoveAll(staff.id, staff.full_name)}
+                            >
+                              <Trash2 size={11} className="mr-0.5" /> Delete All
+                            </Button>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 italic">No schedule</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Modal: Add Schedule Slot */}
+      <Sheet open={showAddModal} onOpenChange={(open) => { if (!open) setShowAddModal(false); }}>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Add Staff Schedule</SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            <form noValidate onSubmit={handleAddScheduleSubmit} className="space-y-4 text-xs">
+              {/* Day of Week */}
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">
+                  Day of Week <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${
+                    formErrors.day_of_week ? 'border-rose-400' : 'border-slate-200'
+                  }`}
+                  value={scheduleDay}
+                  onChange={(e) => {
+                    setScheduleDay(Number(e.target.value));
+                    if (formErrors.day_of_week) {
+                      setFormErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.day_of_week;
+                        return next;
+                      });
+                    }
+                  }}
+                >
+                  {DAYS.map((d) => (
+                    <option key={d} value={DAY_TO_API[d]}>
+                      {DAY_FULL_NAMES[d]} ({d})
+                    </option>
+                  ))}
+                </select>
+                {formErrors.day_of_week && (
+                  <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.day_of_week}</p>
+                )}
+              </div>
+
+              {/* Start & End Times */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">
+                    Start Time <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    type="time"
+                    value={scheduleStart}
+                    onChange={(e) => {
+                      setScheduleStart(e.target.value);
+                      if (formErrors.start_time || formErrors.end_time) {
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.start_time;
+                          delete next.end_time;
+                          return next;
+                        });
+                      }
+                    }}
+                    className={`bg-slate-50 ${
+                      formErrors.start_time ? 'border-rose-400' : 'border-slate-200'
+                    }`}
+                    required
+                  />
+                  {formErrors.start_time && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.start_time}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">
+                    End Time <span className="text-rose-500">*</span>
+                  </label>
+                  <Input
+                    type="time"
+                    value={scheduleEnd}
+                    onChange={(e) => {
+                      setScheduleEnd(e.target.value);
+                      if (formErrors.end_time) {
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.end_time;
+                          return next;
+                        });
+                      }
+                    }}
+                    className={`bg-slate-50 ${
+                      formErrors.end_time ? 'border-rose-400' : 'border-slate-200'
+                    }`}
+                    required
+                  />
+                  {formErrors.end_time && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">{formErrors.end_time}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Slot Duration & Active Status */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">
+                    Slot Duration (Minutes) <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 focus:outline-none focus:border-emerald-500 ${
+                      formErrors.slot_duration_minutes ? 'border-rose-400' : 'border-slate-200'
+                    }`}
+                    value={scheduleSlotMinutes}
+                    onChange={(e) => {
+                      setScheduleSlotMinutes(Number(e.target.value));
+                      if (formErrors.slot_duration_minutes) {
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.slot_duration_minutes;
+                          return next;
+                        });
+                      }
+                    }}
+                  >
+                    <option value={15}>15 Minutes</option>
+                    <option value={30}>30 Minutes</option>
+                    <option value={45}>45 Minutes</option>
+                    <option value={60}>60 Minutes</option>
+                  </select>
+                  {formErrors.slot_duration_minutes && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">
+                      {formErrors.slot_duration_minutes}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Active Toggle</label>
+                  <div className="pt-1.5 flex items-center gap-3">
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={scheduleIsActive}
+                        onChange={(e) => setScheduleIsActive(e.target.checked)}
+                        className="sr-only peer"
+                      />
+                      <div className="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600" />
+                    </label>
+                    <span className="text-xs font-semibold text-slate-700">
+                      {scheduleIsActive ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Overlap / Duplicate Error Alerts */}
+              {formErrors.duplicate && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle size={16} className="shrink-0 text-rose-600" />
+                  <span>{formErrors.duplicate}</span>
+                </div>
+              )}
+              {formErrors.overlap && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle size={16} className="shrink-0 text-rose-600" />
+                  <span>{formErrors.overlap}</span>
+                </div>
+              )}
+
+              {/* Buttons */}
+              <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowAddModal(false)}
+                  className="border-slate-200 text-slate-700"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={submitting}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5"
+                >
+                  {submitting && <Loader2 size={12} className="animate-spin" />}
+                  {submitting ? 'Saving...' : 'Save Schedule'}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
+      {/* Confirmation Dialog: Delete Individual Slot */}
+      <ConfirmDeleteDialog
+        open={slotDeleteConfirm !== null}
+        title="Delete Schedule Slot?"
+        description="This slot will be permanently removed."
+        itemLabel={slotDeleteConfirm ? `${slotDeleteConfirm.dayLabel}: ${slotDeleteConfirm.slotLabel}` : undefined}
+        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+        onConfirm={handleRemoveSlotConfirmed}
+        onCancel={() => setSlotDeleteConfirm(null)}
+      />
+
+      {/* Confirmation Dialog: Delete All Schedules */}
+      <ConfirmDeleteDialog
+        open={allDeleteConfirm !== null}
+        title="Delete All Schedule?"
+        description="This action will permanently remove every schedule slot for this staff member."
+        itemLabel={allDeleteConfirm?.staffName}
+        confirmLabel={deleting ? 'Deleting...' : 'Delete All'}
+        onConfirm={handleRemoveAllConfirmed}
+        onCancel={() => setAllDeleteConfirm(null)}
+      />
+    </div>
+  );
+}
+
+function ScheduleSkeleton() {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-pulse">
+      {[...Array(6)].map((_, i) => (
+        <div key={i} className="h-32 bg-slate-100 rounded-2xl p-4 space-y-3">
+          <div className="h-4 bg-slate-200 rounded w-1/3" />
+          <div className="h-3 bg-slate-200 rounded w-2/3" />
+          <div className="h-3 bg-slate-200 rounded w-1/2" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MatrixSkeleton() {
+  return (
+    <div className="space-y-3 animate-pulse">
+      {[...Array(4)].map((_, i) => (
+        <div key={i} className="h-10 bg-slate-100 rounded-xl" />
+      ))}
+    </div>
+  );
+}

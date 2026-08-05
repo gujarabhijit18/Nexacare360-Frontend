@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Pill,
   AlertCircle,
@@ -28,6 +29,8 @@ import {
 } from '@/components/ui/detail-view';
 import axios from 'axios';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 const localApi = axios.create({
   baseURL: 'https://api-testing.nexacare360.com/api/v1',
@@ -177,11 +180,11 @@ const initialMedications: Medication[] = [
 
 export function NurseMedicationsPage() {
   const { patients, nurseMeds, markMedicationGiven, currentUser } = useApp();
+  const { toast } = useToast();
 
   const [medications, setMedications] = useState<any[]>([]);
   const [apiSchedules, setApiSchedules] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const [activeTab, setActiveTab] = useState<'schedule' | 'ehr'>('schedule');
   const [search, setSearch] = useState('');
@@ -256,12 +259,6 @@ export function NurseMedicationsPage() {
     }
   }, [patients]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
-
   const enrichedMeds = apiSchedules;
 
   const dueCount = enrichedMeds.filter(m => m.status === 'Due').length;
@@ -328,11 +325,11 @@ export function NurseMedicationsPage() {
         time_of_day_slot: sched.time_of_day_slot,
         notes: "Quick Administered"
       });
-      setToast({ message: "Medication marked as given!", type: "success" });
+      toast.success("Medication marked as given!");
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error("Failed to log medication:", err);
-      setToast({ message: "Failed to mark medication as given.", type: "error" });
+      showApiError(err, "Failed to mark medication as given.");
     }
   };
 
@@ -345,11 +342,11 @@ export function NurseMedicationsPage() {
         time_of_day_slot: sched.time_of_day_slot,
         notes: "Marked as missed"
       });
-      setToast({ message: "Medication marked as missed!", type: "success" });
+      toast.success("Medication marked as missed!");
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error("Failed to log medication:", err);
-      setToast({ message: "Failed to mark medication as missed.", type: "error" });
+      showApiError(err, "Failed to mark medication as missed.");
     }
   };
 
@@ -358,22 +355,22 @@ export function NurseMedicationsPage() {
     if (!sched || !sched.log_id) return;
     try {
       await deleteNurseMedicationLogApi(sched.prescription_db_id, sched.log_id);
-      setToast({ message: "Medication status reset successfully!", type: "success" });
+      toast.success("Medication status reset successfully!");
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error("Failed to delete log:", err);
-      setToast({ message: "Failed to reset status.", type: "error" });
+      showApiError(err, "Failed to reset status.");
     }
   };
 
   const handleDeletePrescription = async (id: number) => {
     try {
       await deleteNursePrescriptionApi(id);
-      setToast({ message: "Prescription deleted successfully!", type: "success" });
+      toast.success("Prescription deleted successfully!");
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error("Failed to delete prescription:", err);
-      setToast({ message: "Failed to delete prescription.", type: "error" });
+      showApiError(err, "Failed to delete prescription.");
     }
   };
 
@@ -392,13 +389,13 @@ export function NurseMedicationsPage() {
         time_of_day_slot: "Morning",
         notes: logForm.notes
       });
-      setToast({ message: "Medication successfully logged!", type: "success" });
+      toast.success("Medication successfully logged!");
       setShowLogModal(false);
       setLogForm({ medicationId: '', nurseId: 'NUR-002', status: 'Administered', notes: '' });
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error("Failed to log medication:", err);
-      setToast({ message: "Failed to log medication.", type: "error" });
+      showApiError(err, "Failed to log medication.");
     }
   };
 
@@ -474,7 +471,7 @@ export function NurseMedicationsPage() {
 
     try {
       await createNursePrescriptionApi(payload);
-      setToast({ message: "Prescription successfully recorded!", type: "success" });
+      toast.success("Prescription successfully recorded!");
       setShowAddMedModal(false);
 
       setPrescriptionForm({
@@ -502,7 +499,7 @@ export function NurseMedicationsPage() {
       fetchPrescriptionsAndSchedules();
     } catch (err) {
       console.error("Failed to create prescription:", err);
-      setToast({ message: "Failed to record prescription.", type: "error" });
+      showApiError(err, "Failed to record prescription.");
     }
   };
 
@@ -1219,7 +1216,7 @@ export function NurseMedicationsPage() {
                 <div className="space-y-1">
                   <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Notes</span>
                   <p className="text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic text-xs">
-                    {selectedLogDetail.notes || 'No notes recorded.'}
+                    <ExpandableText text={selectedLogDetail.notes || 'No notes recorded.'} maxLength={100} />
                   </p>
                 </div>
               </DetailViewBody>
@@ -1227,15 +1224,6 @@ export function NurseMedicationsPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {toast && (
-        <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
-            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-            : 'bg-rose-50 text-rose-800 border-rose-200'
-          }`}>
-          {toast.message}
-        </div>
-      )}
 
     </div>
   );

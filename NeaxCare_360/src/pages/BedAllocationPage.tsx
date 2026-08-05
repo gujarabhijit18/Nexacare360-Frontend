@@ -39,6 +39,8 @@ import type {
   Patient as ApiPatient,
 } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
   Sheet,
   SheetContent,
@@ -49,6 +51,7 @@ import {
 } from '@/components/ui/sheet';
 import { AddDeviceModal } from '@/components/bed-allocation/AddDeviceModal';
 import { BedDeviceInfo } from '@/components/bed-allocation/BedDeviceInfo';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { useIcuDeviceMap } from '@/hooks/useIcuDevices';
 import type { BedDeviceContext, IcuDevice } from '@/types/icuDevice';
 
@@ -105,8 +108,41 @@ interface FloorRoomDraft {
 type FloorFormErrors = {
   floorName?: string;
   floorNum?: string;
+  description?: string;
   rooms?: Partial<Record<number, { number?: string; name?: string; bedCount?: string }>>;
 };
+
+const FLOOR_DESCRIPTION_MAX = 250;
+
+/** Collapse whitespace and trim for floor description validation/storage. */
+function normalizeFloorDescription(value: string): string {
+  return value.trim().replace(/\s+/g, ' ');
+}
+
+/** Optional field: empty is valid; otherwise enforce length and allowed characters. */
+function validateFloorDescription(value: string): string {
+  if (!value) return '';
+
+  const text = normalizeFloorDescription(value);
+
+  if (!text.length) {
+    return 'Description cannot contain only spaces.';
+  }
+
+  if (text.length < 10) {
+    return 'Description must be at least 10 characters.';
+  }
+
+  if (text.length > FLOOR_DESCRIPTION_MAX) {
+    return 'Description cannot exceed 250 characters.';
+  }
+
+  if (!/^[A-Za-z0-9\s.,\-()/&:]+$/.test(text)) {
+    return 'Only letters, numbers, spaces and . , - / ( ) & : are allowed.';
+  }
+
+  return '';
+}
 
 const EMPTY_ROOM_DRAFT = (): FloorRoomDraft => ({
   number: '',
@@ -319,15 +355,13 @@ export function BedAllocationPage() {
   });
 
   // --- TOAST NOTIFICATIONS ---
-  const [toasts, setToasts] = useState<{ id: string; message: string; type: 'success' | 'error' | 'info' }[]>([]);
+  const { toast } = useToast();
 
-  const addToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
-    const id = Date.now().toString();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4000);
-  };
+  const addToast = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    if (type === 'error') toast.error(message);
+    else if (type === 'info') toast.info(message);
+    else toast.success(message);
+  }, [toast]);
 
   const toggleFloor = (id: string) => {
     setExpandedFloors(prev => ({ ...prev, [id]: !prev[id] }));
@@ -398,7 +432,7 @@ export function BedAllocationPage() {
         refreshPatients(floorList),
       ]);
     } catch (err) {
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -409,7 +443,7 @@ export function BedAllocationPage() {
       const floorList = await refreshFloors();
       await Promise.all([refreshLogs(), refreshAnalytics(), refreshPatients(floorList)]);
     } catch (err) {
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   }, [refreshFloors, refreshLogs, refreshAnalytics, refreshPatients]);
 
@@ -542,6 +576,11 @@ export function BedAllocationPage() {
       errors.floorName = 'Floor name already exists.';
     }
 
+    const descriptionError = validateFloorDescription(floorDesc);
+    if (descriptionError) {
+      errors.description = descriptionError;
+    }
+
     if (floorModal?.mode === 'add') {
       const roomErrors: NonNullable<FloorFormErrors['rooms']> = {};
       for (let i = 0; i < floorRoomsDraft.length; i++) {
@@ -556,7 +595,7 @@ export function BedAllocationPage() {
     }
 
     const hasErrors =
-      Boolean(errors.floorName || errors.floorNum) ||
+      Boolean(errors.floorName || errors.floorNum || errors.description) ||
       Boolean(errors.rooms && Object.keys(errors.rooms).length > 0);
     if (hasErrors) {
       setFloorFormErrors(errors);
@@ -572,11 +611,12 @@ export function BedAllocationPage() {
     }
     setFloorFormErrors({});
 
+    const normalizedDescription = normalizeFloorDescription(floorDesc);
     const payload = {
       number: Number(floorNum),
       name: floorName.trim(),
       type: floorType,
-      description: floorDesc.trim() || undefined,
+      description: normalizedDescription || undefined,
     };
     console.log('[BedAllocation - FloorSubmit] Request payload:', payload);
 
@@ -640,7 +680,7 @@ export function BedAllocationPage() {
       if (createdFloorId) {
         await deleteFloorApi(createdFloorId).catch(() => {});
       }
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -706,7 +746,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - RoomSubmit] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -762,7 +802,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - BedSubmit] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -856,7 +896,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - Delete] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -925,7 +965,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - AllocateBed] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -953,7 +993,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - ReleaseBed] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -990,7 +1030,7 @@ export function BedAllocationPage() {
       await refreshAfterMutation();
     } catch (err) {
       console.error('[BedAllocation - TransferBed] Error response:', err);
-      addToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -1134,31 +1174,6 @@ export function BedAllocationPage() {
 
   return (
     <ResponsiveLayout className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-slate-800 pb-16" fullWidth padding="none">
-      {/* Toast notifications display */}
-      <div className="fixed top-5 right-5 z-[100] flex flex-col gap-2 max-w-sm pointer-events-none">
-        <AnimatePresence>
-          {toasts.map(t => (
-            <motion.div
-              key={t.id}
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.2 } }}
-              className={`p-4 rounded-xl shadow-lg text-white font-semibold flex items-center gap-2 pointer-events-auto ${t.type === 'error' ? 'bg-rose-500' : t.type === 'info' ? 'bg-blue-500' : 'bg-emerald-500'
-                }`}
-            >
-              {t.type === 'error' ? (
-                <AlertTriangle className="h-5 w-5 shrink-0" />
-              ) : t.type === 'info' ? (
-                <Info className="h-5 w-5 shrink-0" />
-              ) : (
-                <CheckCircle2 className="h-5 w-5 shrink-0" />
-              )}
-              <span>{t.message}</span>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
-
       {/* --- HEADER SECTION --- */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-5">
         <div className="space-y-1">
@@ -1617,7 +1632,7 @@ export function BedAllocationPage() {
                             </span>
                             <h3 className="text-lg font-black text-slate-800">{floor.name}</h3>
                           </div>
-                          <p className="text-xs text-slate-400 font-bold mt-1">{floor.description || 'No description provided'}</p>
+                          <p className="text-xs text-slate-400 font-bold mt-1"><ExpandableText text={floor.description || 'No description provided'} maxLength={50} /></p>
                         </div>
                       </div>
 
@@ -1707,7 +1722,7 @@ export function BedAllocationPage() {
                                             {room.type} Room
                                           </span>
                                         </div>
-                                        <p className="text-xs text-slate-400 font-bold mt-1">{room.description || 'No description provided'}</p>
+                                        <p className="text-xs text-slate-400 font-bold mt-1"><ExpandableText text={room.description || 'No description provided'} maxLength={50} /></p>
                                       </div>
 
                                       <div className="flex items-center gap-3.5">
@@ -1911,7 +1926,7 @@ export function BedAllocationPage() {
                                                           addToast(`Bed "${bed.name}" marked vacant and available`);
                                                           await refreshAfterMutation();
                                                         } catch (err) {
-                                                          addToast(getApiErrorMessage(err), 'error');
+                                                          showApiError(err);
                                                         }
                                                       }}
                                                       className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-[11px] transition-all"
@@ -2046,19 +2061,53 @@ export function BedAllocationPage() {
               <div>
                 <label className="text-xs uppercase font-bold text-slate-400 block mb-1">Description</label>
                 <textarea
-                  placeholder="Enter short description of department/floor purpose..."
+                  placeholder="e.g. General patient ward with 20 rooms, nursing station, and emergency access."
                   value={floorDesc}
+                  maxLength={FLOOR_DESCRIPTION_MAX}
                   onChange={(e) => {
                     const val = e.target.value;
-                    setFloorDesc(val.startsWith(' ') ? val.trimStart() : val);
+                    const next = val.startsWith(' ') ? val.trimStart() : val;
+                    setFloorDesc(next);
+                    const err = validateFloorDescription(next);
+                    setFloorFormErrors((prev) => {
+                      if (!err && !prev.description) return prev;
+                      const { description: _removed, ...rest } = prev;
+                      return err ? { ...rest, description: err } : rest;
+                    });
+                  }}
+                  onBlur={() => {
+                    const normalized = normalizeFloorDescription(floorDesc);
+                    if (normalized !== floorDesc) {
+                      setFloorDesc(normalized);
+                    }
+                    const err = validateFloorDescription(normalized);
+                    setFloorFormErrors((prev) => {
+                      const { description: _removed, ...rest } = prev;
+                      return err ? { ...rest, description: err } : rest;
+                    });
                   }}
                   onKeyDown={(e) => {
                     if (e.key === ' ' && (e.currentTarget.value.length === 0 || e.currentTarget.selectionStart === 0)) {
                       e.preventDefault();
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none"
+                  className={`w-full bg-slate-50 border rounded-xl px-3 py-2 text-sm focus:outline-none h-20 resize-none ${
+                    floorFormErrors.description
+                      ? 'border-red-500 focus:border-red-500'
+                      : 'border-slate-200 focus:border-[#5B2D6E]'
+                  }`}
                 />
+                <div className="mt-1 flex items-start justify-between gap-2">
+                  <p className="text-[10px] text-slate-400 font-semibold">
+                    Briefly describe the purpose or facilities available on this floor.
+                  </p>
+                  <span className="text-[10px] text-slate-400 font-mono shrink-0 tabular-nums">
+                    {floorDesc.length} / {FLOOR_DESCRIPTION_MAX}
+                  </span>
+                </div>
+                {floorFormErrors.description && (
+                  <p className="text-[10px] text-red-600 font-medium mt-0.5">{floorFormErrors.description}</p>
+                )}
               </div>
 
               {floorModal?.mode === 'add' && (

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
     Sheet,
     SheetContent,
@@ -10,12 +10,12 @@ import {
     SheetCloseButton,
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
     ClipboardList,
     Search,
     Check,
-    AlertCircle,
     TrendingUp,
     TrendingDown,
     ShieldCheck,
@@ -31,6 +31,8 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
     getTransactionHistorySummaryApi,
     listTransactionHistoriesApi,
@@ -463,12 +465,12 @@ export const TransactionHistoryPage: React.FC = () => {
     const [selectedEntry, setSelectedEntry] = useState<AuditLogEntry | null>(null);
     const [loadingDetail, setLoadingDetail] = useState(false);
     const [deletingTxnId, setDeletingTxnId] = useState<string | null>(null);
-    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+    const { toast } = useToast();
 
-    const triggerToast = (message: string, type: 'success' | 'error') => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
-    };
+    const showToast = useCallback((message: string, type: 'success' | 'error') => {
+        if (type === 'success') toast.success(message);
+        else toast.error(message);
+    }, [toast]);
 
     // ── Fetch Live Transactions List (GET /api/v1/transactions) ───────────────
     const fetchTransactions = useCallback(async () => {
@@ -538,7 +540,7 @@ export const TransactionHistoryPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to fetch transaction detail by ID:', err);
-            triggerToast('Failed to load live transaction detail.', 'error');
+            showApiError(err, 'Failed to load live transaction detail.');
         } finally {
             setLoadingTxnDetail(false);
         }
@@ -549,7 +551,7 @@ export const TransactionHistoryPage: React.FC = () => {
         e.preventDefault();
 
         if (!validateCreateHistoryForm()) {
-            triggerToast('Please fix the validation errors before submitting', 'error');
+            showToast('Please fix the validation errors before submitting', 'error');
             return;
         }
 
@@ -570,7 +572,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
             const res = await createTransactionHistoryApi(payload);
             if (res?.success) {
-                triggerToast(res?.message || 'Transaction history entry created successfully', 'success');
+                showToast(res?.message || 'Transaction history entry created successfully', 'success');
                 setShowCreateHistoryModal(false);
                 resetHistoryForm();
                 fetchTransactionHistories();
@@ -582,7 +584,7 @@ export const TransactionHistoryPage: React.FC = () => {
                     apiError: apiErr.message,
                     ...(apiErr.fieldErrors || {}),
                 }));
-                triggerToast(apiErr.message, 'error');
+                showToast(apiErr.message || 'Failed to create transaction history entry', 'error');
             }
         } catch (err: any) {
             console.error('Failed to create transaction history entry:', err);
@@ -592,7 +594,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 apiError: apiErr.message,
                 ...(apiErr.fieldErrors || {}),
             }));
-            triggerToast(apiErr.message, 'error');
+            showApiError(err, apiErr.message || 'An error occurred while creating transaction history entry');
         } finally {
             setSubmittingCreateHistory(false);
         }
@@ -603,7 +605,7 @@ export const TransactionHistoryPage: React.FC = () => {
         e.preventDefault();
 
         if (!validateCreateTxnForm()) {
-            triggerToast('Please fix the validation errors before submitting', 'error');
+            showToast('Please fix the validation errors before submitting', 'error');
             return;
         }
 
@@ -624,7 +626,7 @@ export const TransactionHistoryPage: React.FC = () => {
 
             const res = await createTransactionApi(payload);
             if (res?.success) {
-                triggerToast(res?.message || 'Transaction created successfully', 'success');
+                showToast(res?.message || 'Transaction created successfully', 'success');
                 setShowCreateTxnModal(false);
                 resetCreateTxnForm();
                 fetchTransactions();
@@ -635,7 +637,7 @@ export const TransactionHistoryPage: React.FC = () => {
                     apiError: apiErr.message,
                     ...(apiErr.fieldErrors || {}),
                 }));
-                triggerToast(apiErr.message, 'error');
+                showToast(apiErr.message || 'Failed to create transaction', 'error');
             }
         } catch (err: any) {
             console.error('Failed to create transaction:', err);
@@ -645,7 +647,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 apiError: apiErr.message,
                 ...(apiErr.fieldErrors || {}),
             }));
-            triggerToast(apiErr.message, 'error');
+            showApiError(err, apiErr.message || 'An error occurred while creating the transaction.');
         } finally {
             setSubmittingCreate(false);
         }
@@ -660,17 +662,17 @@ export const TransactionHistoryPage: React.FC = () => {
         try {
             const res = await deleteTransactionApi(txnId);
             if (res?.success) {
-                triggerToast(res?.message || 'Transaction deleted successfully', 'success');
+                showToast(res?.message || 'Transaction deleted successfully', 'success');
                 if (selectedTxn && selectedTxn.id === txnId) {
                     setSelectedTxn(null);
                 }
                 fetchTransactions();
             } else {
-                triggerToast(res?.message || 'Failed to delete transaction', 'error');
+                showToast(res?.message || 'Failed to delete transaction', 'error');
             }
         } catch (err) {
             console.error('Failed to delete transaction:', err);
-            triggerToast('An error occurred while deleting the transaction.', 'error');
+            showApiError(err, 'An error occurred while deleting the transaction.');
         } finally {
             setDeletingTxnTabId(null);
         }
@@ -707,18 +709,18 @@ export const TransactionHistoryPage: React.FC = () => {
 
             const res = await updateTransactionApi(editingTxn.id, payload);
             if (res?.success) {
-                triggerToast(res?.message || 'Transaction updated successfully', 'success');
+                showToast(res?.message || 'Transaction updated successfully', 'success');
                 setEditingTxn(null);
                 if (selectedTxn && selectedTxn.id === editingTxn.id) {
                     setSelectedTxn(res.data || { ...editingTxn, ...payload });
                 }
                 fetchTransactions();
             } else {
-                triggerToast(res?.message || 'Failed to update transaction', 'error');
+                showToast(res?.message || 'Failed to update transaction', 'error');
             }
         } catch (err) {
             console.error('Failed to update transaction:', err);
-            triggerToast('An error occurred while updating the transaction.', 'error');
+            showApiError(err, 'An error occurred while updating the transaction.');
         } finally {
             setSubmittingUpdate(false);
         }
@@ -732,7 +734,7 @@ export const TransactionHistoryPage: React.FC = () => {
         setTxnStartDate('');
         setTxnEndDate('');
         setTxnPage(1);
-        triggerToast('Transaction filters cleared', 'success');
+        showToast('Transaction filters cleared', 'success');
     };
 
     // Transactions KPI Summary
@@ -846,7 +848,7 @@ export const TransactionHistoryPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to fetch transaction detail by ID:', err);
-            triggerToast('Failed to load transaction details.', 'error');
+            showApiError(err, 'Failed to load transaction details.');
         } finally {
             setLoadingDetail(false);
         }
@@ -860,16 +862,16 @@ export const TransactionHistoryPage: React.FC = () => {
         try {
             const res = await deleteTransactionApi(txnId);
             if (res?.success) {
-                triggerToast(res?.message || 'Transaction deleted successfully', 'success');
+                showToast(res?.message || 'Transaction deleted successfully', 'success');
                 setSelectedEntry(null);
                 fetchSummary();
                 fetchTransactionHistories();
             } else {
-                triggerToast(res?.message || 'Failed to delete transaction', 'error');
+                showToast(res?.message || 'Failed to delete transaction', 'error');
             }
         } catch (err) {
             console.error('Failed to delete transaction:', err);
-            triggerToast('An error occurred while deleting the transaction.', 'error');
+            showApiError(err, 'An error occurred while deleting the transaction.');
         } finally {
             setDeletingTxnId(null);
         }
@@ -904,7 +906,7 @@ export const TransactionHistoryPage: React.FC = () => {
         setPage(1);
         fetchSummary();
         fetchTransactionHistories();
-        triggerToast('Filters cleared', 'success');
+        showToast('Filters cleared', 'success');
     };
 
     const handleManualRefresh = useCallback(() => {
@@ -914,7 +916,7 @@ export const TransactionHistoryPage: React.FC = () => {
             fetchSummary();
             fetchTransactionHistories();
         }
-        triggerToast('Data refreshed', 'success');
+        showToast('Data refreshed', 'success');
     }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories]);
 
     return (
@@ -2459,7 +2461,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 Description
                                             </span>
                                             <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">
-                                                {selectedEntry.description}
+                                                <ExpandableText text={selectedEntry.description} maxLength={100} />
                                             </p>
                                         </div>
 
@@ -2501,24 +2503,6 @@ export const TransactionHistoryPage: React.FC = () => {
                 </motion.div>
             )}
 
-            {/* ── Toast Notifications ────────────────────────────────────────────── */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 50, scale: 0.95 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                        className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${
-                            toast.type === 'success'
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                : 'bg-rose-50 border-rose-200 text-rose-700'
-                        }`}
-                    >
-                        {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-                        <span>{toast.message}</span>
-                    </motion.div>
-                )}
-            </AnimatePresence>
         </div>
     );
 };

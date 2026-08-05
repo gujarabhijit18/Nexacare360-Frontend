@@ -1,5 +1,6 @@
 import type { Supplier } from '../types';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 interface SupplierCardProps {
   supplier: Supplier;
@@ -30,7 +31,7 @@ export function SupplierCard({ supplier, onView, onToggleStatus, toggling }: Sup
             </button>
           )}
         </div>
-        <p className="text-xs text-slate-400">{supplier.address}</p>
+        <p className="text-xs text-slate-400"><ExpandableText text={supplier.address} maxLength={50} /></p>
         <p className="text-xs text-slate-300">{supplier.contact}</p>
         <p className="text-xs text-indigo-300">{supplier.email}</p>
       </div>

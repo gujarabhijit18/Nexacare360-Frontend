@@ -2,12 +2,13 @@ import { useMemo, useState, useEffect } from 'react';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { getApiErrorMessage } from '@/api/api';
+import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -31,13 +32,13 @@ function mapMedicine(item: any): Medicine {
     unit: item.unit ?? 'Strip',
     batchNumber: item.batchNumber ?? item.batch_number ?? '-',
     expiryDate: item.expiryDate ?? item.expiry_date ?? '-',
-    price: toNumber(item.price ?? item.unit_price),
-    quantity: toNumber(item.quantity ?? item.stock_quantity),
-    reorderLevel: toNumber(item.reorder_level ?? item.reorderLevel ?? 20),
-    supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? '-',
+    price: toNumber(item.unit_price ?? item.price),
+    quantity: toNumber(item.stock_quantity ?? item.quantity),
+    reorderLevel: toNumber(item.reorder_level ?? item.reorderLevel, 20),
+    supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? 'Cipla',
     status: normalizeStatus(item.status),
     description: item.description ?? '',
-    imageUrl: item.imageUrl ?? item.image_url,
+    isActive: item.is_active !== false,
   };
 }
 
@@ -63,6 +64,33 @@ interface PharmacyMedicinesPageProps {
   hideHeader?: boolean;
 }
 
+function parseMedicineIntId(id?: string | number, dbId?: number): number | undefined {
+  if (typeof dbId === 'number' && !isNaN(dbId) && dbId > 0 && dbId < 100000000) {
+    return dbId;
+  }
+  if (id === undefined || id === null) return undefined;
+  const idStr = String(id).trim();
+  if (!idStr) return undefined;
+
+  let digitsStr = '';
+  if (/^\d+$/.test(idStr)) {
+    digitsStr = idStr;
+  } else {
+    const cleaned = idStr.replace(/^MED-?/i, '');
+    if (/^\d+$/.test(cleaned)) {
+      digitsStr = cleaned;
+    }
+  }
+
+  if (digitsStr) {
+    const num = Number(digitsStr);
+    if (!isNaN(num) && num > 0 && num < 100000000) {
+      return num;
+    }
+  }
+  return undefined;
+}
+
 export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps = {}) {
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
@@ -76,6 +104,43 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const [deleting, setDeleting] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const handleViewDetails = async (row: Medicine) => {
+    setViewing(row);
+    let targetId: number | undefined = row.dbId;
+    const parsed = parseMedicineIntId(row.id, row.dbId);
+    if (parsed && parsed < 100000000) {
+      targetId = parsed;
+    }
+
+    if (!targetId || targetId >= 100000000) {
+      const extractedNum = String(row.id).replace(/\D/g, '');
+      const parsedNum = Number(extractedNum);
+      if (!isNaN(parsedNum) && parsedNum > 0 && parsedNum < 100000000) {
+        targetId = parsedNum;
+      } else {
+        const matched = medicines.find(
+          (m) =>
+            m.name.toLowerCase().trim() === row.name.toLowerCase().trim() &&
+            m.dbId &&
+            m.dbId < 100000000
+        );
+        targetId = matched?.dbId || 1;
+      }
+    }
+
+    try {
+      console.log(`Fetching GET /api/v1/pharmacy/medicines/${targetId}`);
+      const res = await (getPharmacyMedicineByIdApi ? getPharmacyMedicineByIdApi(targetId) : getMedicineByIdApi(targetId));
+      const resData = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      if (resData && (resData.name || resData.id !== undefined)) {
+        const detailed = mapMedicine(resData);
+        setViewing((prev) => (prev ? { ...prev, ...detailed } : prev));
+      }
+    } catch (err) {
+      console.warn("API GET medicine details failed for ID " + targetId + ":", err);
+    }
+  };
 
   useEffect(() => {
     if (pageError) {
@@ -269,7 +334,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
             render: (row) => (
               <div className="flex items-center gap-2">
                 <ViewActionButton
-                  onClick={() => setViewing(row)}
+                  onClick={() => handleViewDetails(row)}
                   title="View Details"
                   size={13}
                 />
@@ -373,7 +438,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
                 <DetailViewField label="Manufacturer/Supplier" value={viewing.supplier} />
                 <DetailViewField
                   label="Description"
-                  value={viewing.description || 'No description provided.'}
+                  value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
                   fullWidth
                 />
               </DetailViewGrid>

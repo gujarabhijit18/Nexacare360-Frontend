@@ -14,10 +14,13 @@ import {
   DetailViewGrid,
 } from '@/components/ui/detail-view';
 import { hasApiAccessToken } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function LabReportApprovalPage() {
   const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport, refreshOrders, loading } = useLab();
   const { currentUser } = useApp();
+  const { toast } = useToast();
 
   // State
   const [activeTab, setActiveTab] = useState<'pending' | 'decided'>('pending');
@@ -48,9 +51,6 @@ export function LabReportApprovalPage() {
   const [editSummary, setEditSummary] = useState('');
   const [editingReport, setEditingReport] = useState<any>(null);
 
-  // Toast
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
   useEffect(() => {
     const initLoad = async () => {
       if (hasApiAccessToken()) {
@@ -64,24 +64,19 @@ export function LabReportApprovalPage() {
     initLoad();
   }, []);
 
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
-
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingReport) return;
     try {
       updateReportSummary(editingReport.id, editSummary);
-      showToast('Report summary updated successfully.', 'success');
+      toast.success('Report summary updated successfully.');
       setShowEditModal(false);
       setEditingReport(null);
       if (selectedReport && selectedReport.id === editingReport.id) {
         setSelectedReport((prev: any) => ({ ...prev, resultSummary: editSummary }));
       }
     } catch (err: any) {
-      showToast(err?.message || 'Failed to update report summary.', 'error');
+      showApiError(err, 'Failed to update report summary.');
     }
   };
 
@@ -89,32 +84,30 @@ export function LabReportApprovalPage() {
     if (!selectedReport) return;
     try {
       await approveReport(selectedReport.id, reviewerName);
-      showToast(`Report ${selectedReport.id} successfully approved by ${reviewerName}.`, 'success');
+      toast.success(`Report ${selectedReport.id} successfully approved by ${reviewerName}.`);
       setShowReviewModal(false);
       setSelectedReport(null);
     } catch (err: any) {
       console.error(err);
-      const msg = err?.message || 'Failed to approve report.';
-      showToast(msg, 'error');
+      showApiError(err, 'Failed to approve report.');
     }
   };
 
   const handleReject = async () => {
     if (!selectedReport || !rejectionRemarks) {
-      showToast('Rejection remarks are required.', 'error');
+      toast.error('Rejection remarks are required.');
       return;
     }
     try {
       await rejectReport(selectedReport.id, reviewerName, rejectionRemarks);
-      showToast(`Report ${selectedReport.id} rejected.`, 'success');
+      toast.success(`Report ${selectedReport.id} rejected.`);
       setShowRejectModal(false);
       setShowReviewModal(false);
       setSelectedReport(null);
       setRejectionRemarks('');
     } catch (err: any) {
       console.error(err);
-      const msg = err?.message || 'Failed to reject report.';
-      showToast(msg, 'error');
+      showApiError(err, 'Failed to reject report.');
     }
   };
 
@@ -127,12 +120,11 @@ export function LabReportApprovalPage() {
 
   const handleDownload = async (report: any) => {
     try {
-      showToast(`Downloading report ${report.id}...`, 'success');
+      toast.success(`Downloading report ${report.id}...`);
       await downloadReport(report.id);
     } catch (err: any) {
       console.error(err);
-      const msg = err?.message || 'Failed to download report.';
-      showToast(msg, 'error');
+      showApiError(err, 'Failed to download report.');
     }
   };
 
@@ -516,17 +508,6 @@ export function LabReportApprovalPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

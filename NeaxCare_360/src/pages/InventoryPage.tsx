@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import axios from 'axios';
 import { useApp } from '../context/AppContext';
-import { motion, AnimatePresence } from 'framer-motion';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
   Plus,
   Search,
@@ -23,13 +23,13 @@ import {
   Eye,
   RefreshCw,
   FileSpreadsheet,
-  AlertCircle,
   Calendar,
   Activity,
   Phone,
   Mail,
   DollarSign,
-  ChevronDown
+  ChevronDown,
+  Loader2
 } from 'lucide-react';
 import {
   Sheet,
@@ -39,13 +39,9 @@ import {
   SheetBody,
   SheetCloseButton,
 } from '@/components/ui/sheet';
-import {
-  DetailViewBody,
-  DetailViewField,
-  DetailViewGrid,
-  formatDetailDate,
-} from '@/components/ui/detail-view';
+import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { InventoryItem } from '../data/inventory';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -56,18 +52,25 @@ import {
   updateInventoryItemApi,
   deleteInventoryItemApi,
   listStockTransactionsApi,
+  getStockTransactionByIdApi,
   createStockTransactionApi,
+  updateStockTransactionApi,
+  deleteStockTransactionApi,
   listVendorsApi,
   createVendorApi,
   getVendorByIdApi,
   updateVendorApi,
   deleteVendorApi,
   listWarehousesApi,
+  getWarehouseByIdApi,
   createWarehouseApi,
+  updateWarehouseApi,
+  deleteWarehouseApi,
   listDepartmentsApi,
   getReorderAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
+  getInventoryDashboardApi,
   getApiErrorMessage
 } from '@/api/api';
 
@@ -205,6 +208,54 @@ function matchesVendorSearch(vendor: Vendor, query: string): boolean {
     (vendor.email || '').toLowerCase().includes(q) ||
     (vendor.phone || '').toLowerCase().includes(q) ||
     (queryDigits.length > 0 && vendorPhoneDigits.includes(queryDigits))
+  );
+}
+
+function matchesItemSearch(item: { name?: string; category?: string; sku?: string; barcode?: string }, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return (
+    String(item.name || '').toLowerCase().includes(q) ||
+    String(item.sku || '').toLowerCase().includes(q) ||
+    String(item.barcode || '').toLowerCase().includes(q) ||
+    String(item.category || '').toLowerCase().includes(q)
+  );
+}
+
+function StatusToggle({
+  active,
+  disabled,
+  onToggle,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={disabled}
+      title={`Mark as ${active ? 'Inactive' : 'Active'}`}
+      className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      <span
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${active ? 'bg-emerald-600' : 'bg-slate-300'
+          }`}
+        aria-hidden
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white border border-slate-200 shadow-sm transition-transform ${active ? 'translate-x-4' : 'translate-x-0'
+            }`}
+        />
+      </span>
+      <span
+        className={`text-[10px] font-bold uppercase tracking-wide ${active ? 'text-emerald-600' : 'text-slate-500'
+          }`}
+      >
+        {active ? 'Active' : 'Inactive'}
+      </span>
+    </button>
   );
 }
 
@@ -359,6 +410,63 @@ type ItemFormField =
 
 type ItemFormErrors = Partial<Record<ItemFormField, string>>;
 
+const DEFAULT_DUPLICATE_ITEM_MSG = 'This item already exists. Please enter a different item name.';
+
+function isDuplicateItemError(err: any): boolean {
+  if (!err) return false;
+
+  const status = err?.status ?? err?.response?.status;
+  if (status === 409) return true;
+
+  const rawMsg = String(
+    err?.detail ??
+    err?.message ??
+    err?.error ??
+    (typeof err === 'string' ? err : '')
+  ).toLowerCase();
+
+  if (
+    rawMsg.includes('already exists') ||
+    rawMsg.includes('already exist') ||
+    rawMsg.includes('duplicate') ||
+    rawMsg.includes('already taken') ||
+    rawMsg.includes('already registered') ||
+    rawMsg.includes('item with this name') ||
+    rawMsg.includes('item name already') ||
+    (rawMsg.includes('item') && rawMsg.includes('exist'))
+  ) {
+    return true;
+  }
+
+  if (status === 400 && (rawMsg.includes('exist') || rawMsg.includes('name') || rawMsg.includes('item'))) {
+    return true;
+  }
+
+  return false;
+}
+
+function extractDuplicateItemMessage(err: any): string {
+  const rawMsg = typeof err?.detail === 'string'
+    ? err.detail
+    : typeof err?.message === 'string'
+      ? err.message
+      : typeof err?.error === 'string'
+        ? err.error
+        : '';
+
+  if (
+    rawMsg &&
+    (rawMsg.toLowerCase().includes('exist') ||
+      rawMsg.toLowerCase().includes('duplicate') ||
+      rawMsg.toLowerCase().includes('conflict') ||
+      rawMsg.toLowerCase().includes('already'))
+  ) {
+    return rawMsg;
+  }
+
+  return DEFAULT_DUPLICATE_ITEM_MSG;
+}
+
 function getItemNameError(value: string): string | undefined {
   if (!value.trim()) return 'Item name is required.';
   return undefined;
@@ -371,6 +479,9 @@ function getItemSkuError(value: string): string | undefined {
 
 function getItemBarcodeError(value: string): string | undefined {
   if (!value.trim()) return 'Barcode is required.';
+  if (!/^[A-Za-z]{3}\d{5}$/.test(value.trim())) {
+    return 'Barcode must be 3 characters followed by 5 digits (e.g. MED12345).';
+  }
   return undefined;
 }
 
@@ -390,6 +501,28 @@ function getItemMinRequiredError(value: number | ''): string | undefined {
   if (Number(value) < 0) return 'Min Target cannot be negative.';
   return undefined;
 }
+
+const MEASUREMENT_UNITS = [
+  'Tablets',
+  'Capsules',
+  'Strips',
+  'Bottles',
+  'Vials',
+  'Ampoules',
+  'Sachets',
+  'Tubes',
+  'Boxes',
+  'Packs',
+  'Pieces (PCS)',
+  'Units',
+  'Pairs',
+  'Rolls',
+  'IV Bags',
+  'mL',
+  'L',
+  'g',
+  'kg',
+] as const;
 
 function getItemUnitError(value: string): string | undefined {
   if (!value.trim()) return 'Measurement unit is required.';
@@ -483,6 +616,7 @@ export const InventoryPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'items' | 'warehouses' | 'vendors' | 'reports'>('items');
   const [reportsSubTab, setReportsSubTab] = useState<'transactions' | 'alerts' | 'consumption'>('transactions');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [whSearch, setWhSearch] = useState('');
   const [vendSearch, setVendSearch] = useState('');
   const [reportsSearch, setReportsSearch] = useState('');
@@ -520,7 +654,8 @@ export const InventoryPage: React.FC = () => {
 
   // API State
   const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [statusTogglingKey, setStatusTogglingKey] = useState<string | null>(null);
+  const { toast } = useToast();
 
   // Core Data States
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -534,6 +669,7 @@ export const InventoryPage: React.FC = () => {
   const [stockSummary, setStockSummary] = useState<StockSummary | null>(null);
   const [consumptionReport, setConsumptionReport] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<StockTransaction[]>([]);
+  const [dashboardData, setDashboardData] = useState<any | null>(null);
 
   // Modals Visibility
   const [showItemModal, setShowItemModal] = useState(false);
@@ -583,7 +719,7 @@ export const InventoryPage: React.FC = () => {
   const [txType, setTxType] = useState<'INWARD' | 'OUTWARD' | 'TRANSFER' | 'ADJUSTMENT'>('INWARD');
   const [txQty, setTxQty] = useState(10);
   const [txUnitCost, setTxUnitCost] = useState(0.0);
-  const [txRefType, setTxRefType] = useState('MANUAL');
+  const [txRefType, setTxRefType] = useState('Opening Stock');
   const [txRefId, setTxRefId] = useState('');
   const [txTargetWarehouseId, setTxTargetWarehouseId] = useState('');
   const [txNotes, setTxNotes] = useState('');
@@ -605,76 +741,6 @@ export const InventoryPage: React.FC = () => {
   const [vendorServiceType, setVendorServiceType] = useState('');
   const [vendorFormErrors, setVendorFormErrors] = useState<VendorFormErrors>({});
   const [existingVendorAddress, setExistingVendorAddress] = useState('');
-
-  // Display Toast helper
-  const triggerToast = (message: string, type: 'success' | 'error' | 'info') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
-  };
-
-  const getWarehouseApiBaseUrl = useCallback(() => {
-    const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
-    if (envBase) return envBase;
-    return import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1';
-  }, []);
-
-  const warehouseRequestConfig = useCallback(() => {
-    const token = localStorage.getItem('access_token');
-    return token
-      ? {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        }
-      }
-      : {
-        headers: {
-          'Content-Type': 'application/json',
-        }
-      };
-  }, []);
-
-  const getWarehouseByIdDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.get(`${baseUrl}/inventory/warehouses/${id}`, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const updateWarehouseDirectApi = useCallback(async (id: number | string, payload: any) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.put(`${baseUrl}/inventory/warehouses/${id}`, payload, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const deleteWarehouseDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.delete(`${baseUrl}/inventory/warehouses/${id}`, {
-      ...warehouseRequestConfig(),
-      data: { warehouse_id: Number(id) }
-    });
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const getStockTransactionByIdDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.get(`${baseUrl}/inventory/stock-transactions/${id}`, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const updateStockTransactionDirectApi = useCallback(async (id: number | string, payload: any) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.put(`${baseUrl}/inventory/stock-transactions/${id}`, payload, warehouseRequestConfig());
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
-
-  const deleteStockTransactionDirectApi = useCallback(async (id: number | string) => {
-    const baseUrl = getWarehouseApiBaseUrl();
-    const res = await axios.delete(`${baseUrl}/inventory/stock-transactions/${id}`, {
-      ...warehouseRequestConfig(),
-      data: { transaction_id: Number(id) }
-    });
-    return res.data;
-  }, [getWarehouseApiBaseUrl, warehouseRequestConfig]);
 
   // Helper mapping helper to locate name of vendor
   const getVendorName = useCallback((vendorId?: number | string) => {
@@ -733,14 +799,18 @@ export const InventoryPage: React.FC = () => {
   const loadItemsOnly = useCallback(async () => {
     setLoading(true);
     try {
+      const searchQuery = debouncedSearch.trim();
+      const pageSize = 20;
       const params: any = {
-        page,
-        size: 20,
+        page: searchQuery ? 1 : page,
+        size: searchQuery ? 200 : pageSize,
         sort_by: sortBy,
         sort_order: sortOrder
       };
-      if (search.trim()) {
-        params.q = search.trim();
+      if (searchQuery) {
+        params.q = searchQuery;
+        params.search = searchQuery;
+        params.name = searchQuery;
       }
       if (catFilter !== 'All') {
         params.category = catFilter;
@@ -749,34 +819,81 @@ export const InventoryPage: React.FC = () => {
         params.warehouse_id = warehouseFilter;
       }
 
-      const itemsRes = await listInventoryItemsApi(params);
-      if (itemsRes?.success && itemsRes.data) {
-        const apiItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : [];
-        const mappedItems = apiItems.map((i: any) => ({
+      const itemsRes: any = await listInventoryItemsApi(params);
+
+      let rawItems: any[] = [];
+      let totalCount = 0;
+      let pageCount = 1;
+
+      if (Array.isArray(itemsRes)) {
+        rawItems = itemsRes;
+        totalCount = itemsRes.length;
+        pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (Array.isArray(itemsRes?.items)) {
+        rawItems = itemsRes.items;
+        totalCount = itemsRes.total ?? itemsRes.items.length;
+        pageCount = itemsRes.pages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (Array.isArray(itemsRes?.data?.items)) {
+        rawItems = itemsRes.data.items;
+        totalCount = itemsRes.data.total ?? itemsRes.data.items.length;
+        pageCount = itemsRes.data.pages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (Array.isArray(itemsRes?.data)) {
+        rawItems = itemsRes.data;
+        totalCount = itemsRes.total ?? itemsRes.data.length;
+        pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (itemsRes?.data && typeof itemsRes.data === 'object') {
+        if (Array.isArray(itemsRes.data.items)) {
+          rawItems = itemsRes.data.items;
+        } else if (Array.isArray(itemsRes.data.data)) {
+          rawItems = itemsRes.data.data;
+        }
+        totalCount = itemsRes.data.total ?? rawItems.length;
+        pageCount = itemsRes.data.pages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+      }
+
+      if (rawItems.length > 0 || totalCount >= 0) {
+        const mapItem = (i: any) => ({
           id: String(i.id),
-          name: i.name,
+          name: i.name || i.medicine_name || 'Unnamed Item',
           category: i.category || 'Pharmaceuticals',
-          quantity: Number(i.quantity ?? 0),
-          minRequired: Number(i.reorder_level ?? 10),
+          quantity: Number(i.quantity ?? i.stock_quantity ?? 0),
+          minRequired: Number(i.reorder_level ?? i.reorderLevel ?? 10),
           unit: i.unit || 'Units',
-          expiryDate: i.expiry_date,
-          pricePerUnit: Number(i.unit_cost ?? 0.0),
+          expiryDate: i.expiry_date || i.expiryDate,
+          pricePerUnit: Number(i.unit_cost ?? i.unit_price ?? i.price ?? 0.0),
           supplier: getVendorName(i.vendor_id),
+          is_active: i.is_active !== false,
           status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
-        }));
-        setItems(mappedItems);
-        setTotal(Number(itemsRes.data.total ?? 0));
-        setPages(Number(itemsRes.data.pages ?? 1));
+        });
+
+        if (searchQuery) {
+          const filtered = rawItems.filter((i: any) => matchesItemSearch(i, searchQuery));
+          const searchTotal = filtered.length;
+          const searchPages = Math.max(1, Math.ceil(searchTotal / pageSize));
+          const safePage = Math.min(page, searchPages);
+          const start = (safePage - 1) * pageSize;
+          const paginated = filtered.slice(start, start + pageSize);
+          setItems(paginated.map(mapItem));
+          setTotal(searchTotal);
+          setPages(searchPages);
+          if (safePage !== page) {
+            setPage(safePage);
+          }
+        } else {
+          setItems(rawItems.map(mapItem));
+          setTotal(totalCount);
+          setPages(pageCount);
+        }
       } else {
         throw new Error("Invalid API response format");
       }
     } catch (err) {
       console.error("Failed to load inventory items:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
-  }, [page, sortBy, sortOrder, search, catFilter, warehouseFilter, getVendorName]);
+  }, [page, sortBy, sortOrder, debouncedSearch, catFilter, warehouseFilter, getVendorName]);
 
   // Load Warehouse grid (paginated)
   const loadWarehousesOnly = useCallback(async () => {
@@ -789,18 +906,15 @@ export const InventoryPage: React.FC = () => {
       if (whSearch.trim()) {
         params.q = whSearch.trim();
       }
-      const whRes = await listWarehousesApi(params);
-      if (whRes?.success && whRes.data) {
-        const whItems = Array.isArray(whRes.data.items) ? whRes.data.items : [];
-        setWarehouses(whItems);
-        setWhTotal(Number(whRes.data.total ?? 0));
-        setWhPages(Number(whRes.data.pages ?? 1));
-      } else {
-        throw new Error("Invalid warehouse API response");
-      }
+      const whRes: any = await listWarehousesApi(params);
+      const whData = whRes?.data ?? whRes;
+      const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
+      setWarehouses(whItems);
+      setWhTotal(Number(whData?.total ?? whItems.length));
+      setWhPages(Number(whData?.pages ?? 1));
     } catch (err) {
       console.error("Failed to load warehouses:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -821,34 +935,31 @@ export const InventoryPage: React.FC = () => {
         size: searchQuery ? 200 : pageSize,
       };
 
-      const vendorsRes = await listVendorsApi(params);
-      if (vendorsRes?.success && vendorsRes.data) {
-        let vItems: Vendor[] = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
+      const vendorsRes: any = await listVendorsApi(params);
+      const vData = vendorsRes?.data ?? vendorsRes;
+      let vItems: Vendor[] = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData) ? vData : []);
 
-        if (searchQuery) {
-          const filtered = vItems.filter((vendor) => matchesVendorSearch(vendor, searchQuery));
-          const total = filtered.length;
-          const pages = Math.max(1, Math.ceil(total / pageSize));
-          const safePage = Math.min(vendPage, pages);
-          const start = (safePage - 1) * pageSize;
-          vItems = filtered.slice(start, start + pageSize);
-          setVendors(vItems);
-          setVendTotal(total);
-          setVendPages(pages);
-          if (safePage !== vendPage) {
-            setVendPage(safePage);
-          }
-        } else {
-          setVendors(vItems);
-          setVendTotal(Number(vendorsRes.data.total ?? 0));
-          setVendPages(Number(vendorsRes.data.pages ?? 1));
+      if (searchQuery) {
+        const filtered = vItems.filter((vendor) => matchesVendorSearch(vendor, searchQuery));
+        const total = filtered.length;
+        const pages = Math.max(1, Math.ceil(total / pageSize));
+        const safePage = Math.min(vendPage, pages);
+        const start = (safePage - 1) * pageSize;
+        vItems = filtered.slice(start, start + pageSize);
+        setVendors(vItems);
+        setVendTotal(total);
+        setVendPages(pages);
+        if (safePage !== vendPage) {
+          setVendPage(safePage);
         }
       } else {
-        throw new Error("Invalid vendor API response");
+        setVendors(vItems);
+        setVendTotal(Number(vData?.total ?? vItems.length));
+        setVendPages(Number(vData?.pages ?? 1));
       }
     } catch (err) {
       console.error("Failed to load vendors:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -871,17 +982,14 @@ export const InventoryPage: React.FC = () => {
       if (reportsSearch.trim()) {
         params.q = reportsSearch.trim();
       }
-      const res = await listStockTransactionsApi(params);
-      if (res?.success && res.data) {
-        setTransactions(Array.isArray(res.data.items) ? res.data.items : []);
-        setTxTotal(Number(res.data.total ?? 0));
-        setTxPages(Number(res.data.pages ?? 1));
-      } else {
-        throw new Error("Invalid transactions response");
-      }
+      const res: any = await listStockTransactionsApi(params);
+      const resData = res?.data ?? res;
+      setTransactions(Array.isArray(resData?.items) ? resData.items : (Array.isArray(resData) ? resData : []));
+      setTxTotal(Number(resData?.total ?? 0));
+      setTxPages(Number(resData?.pages ?? 1));
     } catch (err) {
       console.error("Failed to load stock transactions:", err);
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -890,10 +998,9 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res = await getReorderAlertsApi({ page: 1, size: 50 });
-      if (res?.success && res.data) {
-        setReorderAlerts(Array.isArray(res.data) ? res.data : (Array.isArray(res.data.items) ? res.data.items : []));
-      }
+      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const resData = res?.data ?? res;
+      setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
     } catch (err) {
       console.error("Failed to load reorder alerts:", err);
     }
@@ -902,9 +1009,10 @@ export const InventoryPage: React.FC = () => {
   // Load Consumption Reports list
   const loadConsumptionReportsOnly = useCallback(async () => {
     try {
-      const res = await getConsumptionReportsApi({ period: consumptionPeriod });
-      if (res?.success && Array.isArray(res.data)) {
-        setConsumptionReport(res.data);
+      const res: any = await getConsumptionReportsApi({ period: consumptionPeriod });
+      const resData = res?.data ?? res;
+      if (Array.isArray(resData)) {
+        setConsumptionReport(resData);
       }
     } catch (err) {
       console.error("Failed to load consumption reports:", err);
@@ -914,12 +1022,26 @@ export const InventoryPage: React.FC = () => {
   // Load Stock Summary metrics
   const loadStockSummaryOnly = useCallback(async () => {
     try {
-      const res = await getStockSummaryApi();
-      if (res?.success && res.data) {
-        setStockSummary(res.data);
+      const res: any = await getStockSummaryApi();
+      const resData = res?.data ?? res;
+      if (resData && typeof resData === 'object') {
+        setStockSummary(resData);
       }
     } catch (err) {
       console.error("Failed to load stock summary:", err);
+    }
+  }, []);
+
+  // Load Inventory Dashboard metrics (GET /inventory/dashboard)
+  const loadInventoryDashboardOnly = useCallback(async () => {
+    try {
+      const res: any = await getInventoryDashboardApi();
+      const resData = res?.data ?? res;
+      if (resData && typeof resData === 'object') {
+        setDashboardData(resData);
+      }
+    } catch (err) {
+      console.error("Failed to load inventory dashboard:", err);
     }
   }, []);
 
@@ -927,13 +1049,12 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes = await listWarehousesApi({ page: 1, size: 1000 });
-      if (whRes?.success && whRes.data) {
-        const whItems = Array.isArray(whRes.data.items) ? whRes.data.items : (Array.isArray(whRes.data) ? whRes.data : []);
+      const whRes: any = await listWarehousesApi({ page: 1, size: 1000 });
+      const whData = whRes?.data ?? whRes;
+      const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
+      if (whItems.length > 0) {
         setLookupWarehouses(whItems);
-        if (whTotal === 0) {
-          setWhTotal(whItems.length);
-        }
+        if (whTotal === 0) setWhTotal(whItems.length);
       }
     } catch (err) {
       console.error("Failed to load warehouses lookup:", err);
@@ -941,29 +1062,23 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes = await listVendorsApi({ page: 1, size: 20 });
-      if (vendorsRes?.success && vendorsRes.data) {
-        const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
+      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000 });
+      const vData = vendorsRes?.data ?? vendorsRes;
+      const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData) ? vData : []);
+      if (vItems.length > 0) {
         setLookupVendors(vItems);
-        if (vItems.length === 0) {
-          triggerToast("No vendors registered. Please add a vendor in the Vendors tab.", "info");
-        }
-        if (vendTotal === 0) {
-          setVendTotal(vItems.length);
-        }
-      } else {
-        triggerToast("Backend Issue: " + (vendorsRes?.message || "Failed to load vendors lookup"), "error");
+        if (vendTotal === 0) setVendTotal(vItems.length);
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);
-      triggerToast("Backend Error loading vendors: " + getApiErrorMessage(err), "error");
     }
 
     // 3. Load Items
     try {
-      const itemsRes = await listInventoryItemsApi({ page: 1, size: 1000 });
-      if (itemsRes?.success && itemsRes.data) {
-        const iItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : (Array.isArray(itemsRes.data) ? itemsRes.data : []);
+      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 1000 });
+      const iData = itemsRes?.data ?? itemsRes;
+      const iItems = Array.isArray(iData?.items) ? iData.items : (Array.isArray(iData) ? iData : []);
+      if (iItems.length > 0) {
         setLookupItems(iItems);
       }
     } catch (err) {
@@ -972,15 +1087,16 @@ export const InventoryPage: React.FC = () => {
 
     // 4. Load Departments
     try {
-      const deptsRes = await listDepartmentsApi({ page: 1, size: 100 });
-      if (deptsRes?.success && deptsRes.data) {
-        const dItems = Array.isArray(deptsRes.data.items) ? deptsRes.data.items : (Array.isArray(deptsRes.data) ? deptsRes.data : []);
+      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 100 });
+      const dData = deptsRes?.data ?? deptsRes;
+      const dItems = Array.isArray(dData?.items) ? dData.items : (Array.isArray(dData) ? dData : []);
+      if (dItems.length > 0) {
         setLookupDepartments(dItems);
       }
     } catch (err) {
       console.error("Failed to load departments lookup:", err);
     }
-  }, [whTotal, vendTotal, hasVendorPermission]);
+  }, [whTotal, vendTotal]);
 
   // Initial sync & fetch analytics on load
   useEffect(() => {
@@ -988,7 +1104,8 @@ export const InventoryPage: React.FC = () => {
     loadStockSummaryOnly();
     loadReorderAlertsOnly();
     loadConsumptionReportsOnly();
-  }, [loadStaticLookups, loadStockSummaryOnly, loadReorderAlertsOnly, loadConsumptionReportsOnly]);
+    loadInventoryDashboardOnly();
+  }, [loadStaticLookups, loadStockSummaryOnly, loadReorderAlertsOnly, loadConsumptionReportsOnly, loadInventoryDashboardOnly]);
 
   // Close warehouse dropdown on outside click
   useEffect(() => {
@@ -1003,10 +1120,18 @@ export const InventoryPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [warehouseDropdownOpen]);
 
-  // Sync Items on dependencies change
+  // Debounce item list search so typing feels smooth and filters by name properly
   useEffect(() => {
-    loadItemsOnly();
-  }, [loadItemsOnly]);
+    const t = setTimeout(() => setDebouncedSearch(search), 350);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  // Sync Items on dependencies change and activeTab change
+  useEffect(() => {
+    if (activeTab === 'items') {
+      loadItemsOnly();
+    }
+  }, [activeTab, loadItemsOnly]);
 
   // Centralized effect to fetch lookups whenever the Item or Transaction modals are opened
   useEffect(() => {
@@ -1103,7 +1228,21 @@ export const InventoryPage: React.FC = () => {
     });
     if (Object.keys(fieldErrors).length > 0) {
       setItemFormErrors(fieldErrors);
-      triggerToast('Please fix the highlighted fields before saving.', 'error');
+      toast.error('Please fix the highlighted fields before saving.');
+      return;
+    }
+
+    // Client-side pre-validation check for duplicate item name
+    const trimmedName = itemName.trim().toLowerCase();
+    const isDuplicateLocal = items.some(
+      (item) =>
+        item.name.trim().toLowerCase() === trimmedName &&
+        (itemModalMode === 'add' || item.id !== selectedItem?.id)
+    );
+
+    if (isDuplicateLocal) {
+      setItemFieldError('itemName', DEFAULT_DUPLICATE_ITEM_MSG);
+      toast.error(DEFAULT_DUPLICATE_ITEM_MSG);
       return;
     }
 
@@ -1125,13 +1264,14 @@ export const InventoryPage: React.FC = () => {
           vendor_id: Number(itemVendorId),
           department_id: Number(itemDepartmentId),
           description: itemDescription.trim(),
+          is_active: itemIsActive,
         };
 
         const res = await createInventoryItemApi(createPayload);
-        if (res?.success) {
-          triggerToast("Inventory item registered successfully.", "success");
+        if (res?.success !== false) {
+          toast.success("Inventory item registered successfully.");
         } else {
-          throw new Error("Server rejected creation");
+          throw res;
         }
       } else if (selectedItem) {
         // Update Payload matches exact PUT /inventory/items/{id} schema
@@ -1152,20 +1292,46 @@ export const InventoryPage: React.FC = () => {
         };
 
         const res = await updateInventoryItemApi(selectedItem.id, updatePayload);
-        if (res?.success) {
-          triggerToast("Inventory item updated successfully.", "success");
+        if (res?.success !== false) {
+          toast.success("Inventory item updated successfully.");
+          if (showViewItemModal && viewItemData && String(viewItemData.id) === String(selectedItem.id)) {
+            setViewItemData((prev: any) => (prev ? { ...prev, ...updatePayload, is_active: itemIsActive } : prev));
+          }
         } else {
-          throw new Error("Server rejected update");
+          throw res;
         }
       }
       setShowItemModal(false);
       loadItemsOnly();
       loadStockSummaryOnly();
-    } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+    } catch (err: any) {
+      if (isDuplicateItemError(err)) {
+        const dupMsg = extractDuplicateItemMessage(err);
+        setItemFieldError('itemName', dupMsg);
+        toast.error(dupMsg);
+      } else {
+        const fallbackMsg = 'Something went wrong. Please try again.';
+        const apiMsg = getApiErrorMessage(err);
+        toast.error(apiMsg || fallbackMsg);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  // Helper function to extract item object from API response
+  const extractSingleItemData = (res: any): any => {
+    if (!res) return null;
+    if (res.data?.data && typeof res.data.data === 'object' && (res.data.data.name || res.data.data.id !== undefined)) {
+      return res.data.data;
+    }
+    if (res.data && typeof res.data === 'object' && (res.data.name || res.data.id !== undefined)) {
+      return res.data;
+    }
+    if (res.name || res.id !== undefined) {
+      return res;
+    }
+    return null;
   };
 
   // View item details from single item GET API
@@ -1173,14 +1339,13 @@ export const InventoryPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await getInventoryItemByIdApi(item.id);
-      if (res?.success && res.data) {
-        setViewItemData(res.data);
-        setShowViewItemModal(true);
-      } else {
-        throw new Error("Failed to load item details from server.");
-      }
+      const d = extractSingleItemData(res) || item;
+      setViewItemData(d);
+      setShowViewItemModal(true);
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      // Fallback to table item data if GET by ID fails or 404s
+      setViewItemData(item);
+      setShowViewItemModal(true);
     } finally {
       setLoading(false);
     }
@@ -1191,31 +1356,45 @@ export const InventoryPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await getInventoryItemByIdApi(item.id);
-      if (res?.success && res.data) {
-        const d = res.data;
-        setSelectedItem(item);
-        setItemModalMode('edit');
-        setItemName(d.name || '');
-        setItemSku(d.sku || '');
-        setItemBarcode(d.barcode || '');
-        setItemCategory(d.category || 'Pharmaceuticals');
-        setItemQuantity(d.quantity ?? 0);
-        setItemUnit(d.unit || 'Units');
-        setItemPricePerUnit(d.unit_cost ?? 0.0);
-        setItemMinRequired(d.reorder_level ?? 10);
-        setItemExpiryDate(d.expiry_date || '');
-        setItemWarehouseId(d.warehouse_id ?? '');
-        setItemVendorId(d.vendor_id ?? '');
-        setItemDepartmentId(d.department_id ?? 1);
-        setItemDescription(d.description || '');
-        setItemIsActive(d.is_active ?? true);
-        setItemFormErrors({});
-        setShowItemModal(true);
-      } else {
-        throw new Error("Failed to load item details from server.");
-      }
+      const d = extractSingleItemData(res) || item;
+      setSelectedItem(item);
+      setItemModalMode('edit');
+      setItemName(d.name || item.name || '');
+      setItemSku(d.sku || item.sku || '');
+      setItemBarcode(d.barcode || item.barcode || '');
+      setItemCategory(d.category || item.category || 'Pharmaceuticals');
+      setItemQuantity(d.quantity ?? item.quantity ?? 0);
+      setItemUnit(d.unit || item.unit || 'Units');
+      setItemPricePerUnit(d.unit_cost ?? d.price ?? item.pricePerUnit ?? 0.0);
+      setItemMinRequired(d.reorder_level ?? item.minRequired ?? 10);
+      setItemExpiryDate(d.expiry_date || item.expiryDate || '');
+      setItemWarehouseId(d.warehouse_id ?? item.warehouse_id ?? '');
+      setItemVendorId(d.vendor_id ?? item.vendor_id ?? '');
+      setItemDepartmentId(d.department_id ?? item.department_id ?? 1);
+      setItemDescription(d.description || item.description || '');
+      setItemIsActive(d.is_active ?? item.is_active ?? true);
+      setItemFormErrors({});
+      setShowItemModal(true);
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      // Fallback to table item data if GET by ID fails or 404s
+      setSelectedItem(item);
+      setItemModalMode('edit');
+      setItemName(item.name || '');
+      setItemSku(item.sku || '');
+      setItemBarcode(item.barcode || '');
+      setItemCategory(item.category || 'Pharmaceuticals');
+      setItemQuantity(item.quantity ?? 0);
+      setItemUnit(item.unit || 'Units');
+      setItemPricePerUnit(item.pricePerUnit ?? 0.0);
+      setItemMinRequired(item.minRequired ?? 10);
+      setItemExpiryDate(item.expiryDate || '');
+      setItemWarehouseId(item.warehouse_id ?? '');
+      setItemVendorId(item.vendor_id ?? '');
+      setItemDepartmentId(item.department_id ?? 1);
+      setItemDescription(item.description || '');
+      setItemIsActive(item.is_active ?? true);
+      setItemFormErrors({});
+      setShowItemModal(true);
     } finally {
       setLoading(false);
     }
@@ -1250,48 +1429,165 @@ export const InventoryPage: React.FC = () => {
     try {
       const res = await deleteInventoryItemApi(id);
       if (res?.success) {
-        triggerToast("Inventory item deleted successfully.", "success");
+        toast.success("Inventory item deleted successfully.");
         loadItemsOnly();
         loadStockSummaryOnly();
       } else {
         throw new Error("Server rejected deletion");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleToggleItemStatus = async (item: InventoryItem) => {
+    const toggleKey = `item:${item.id}`;
+    if (statusTogglingKey) return;
+
+    const previousStatus = item.is_active !== false;
+    const updatedStatus = !previousStatus;
+
+    setStatusTogglingKey(toggleKey);
+    setItems((prev) =>
+      prev.map((row) => (String(row.id) === String(item.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    if (showViewItemModal && viewItemData && String(viewItemData.id) === String(item.id)) {
+      setViewItemData((prev: any) => (prev ? { ...prev, is_active: updatedStatus } : prev));
+    }
+
+    try {
+      const res = await updateInventoryItemApi(item.id, { is_active: updatedStatus });
+      if (res?.success || res?.data) {
+        toast.success(`Item marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      } else {
+        throw new Error('Failed to update status');
+      }
+    } catch (err) {
+      setItems((prev) =>
+        prev.map((row) => (String(row.id) === String(item.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      if (showViewItemModal && viewItemData && String(viewItemData.id) === String(item.id)) {
+        setViewItemData((prev: any) => (prev ? { ...prev, is_active: previousStatus } : prev));
+      }
+      showApiError(err);
+    } finally {
+      setStatusTogglingKey(null);
+    }
+  };
+
+  const handleToggleWarehouseStatus = async (wh: Warehouse) => {
+    if (!wh.id || statusTogglingKey) return;
+
+    const toggleKey = `warehouse:${wh.id}`;
+    const previousStatus = wh.is_active !== false;
+    const updatedStatus = !previousStatus;
+
+    setStatusTogglingKey(toggleKey);
+    setWarehouses((prev) =>
+      prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    setLookupWarehouses((prev) =>
+      prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    if (showViewWarehouseModal && viewWarehouseData && String(viewWarehouseData.id) === String(wh.id)) {
+      setViewWarehouseData((prev) => (prev ? { ...prev, is_active: updatedStatus } : prev));
+    }
+
+    try {
+      const res = await updateWarehouseApi(wh.id, { is_active: updatedStatus });
+      if (res?.success || (res as any)?.id || res?.data) {
+        toast.success(`Warehouse marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      } else {
+        throw new Error('Failed to update status');
+      }
+    } catch (err) {
+      setWarehouses((prev) =>
+        prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      setLookupWarehouses((prev) =>
+        prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      if (showViewWarehouseModal && viewWarehouseData && String(viewWarehouseData.id) === String(wh.id)) {
+        setViewWarehouseData((prev) => (prev ? { ...prev, is_active: previousStatus } : prev));
+      }
+      showApiError(err);
+    } finally {
+      setStatusTogglingKey(null);
+    }
+  };
+
+  const handleToggleVendorStatus = async (vendor: Vendor) => {
+    if (!vendor.id || statusTogglingKey) return;
+
+    const toggleKey = `vendor:${vendor.id}`;
+    const previousStatus = vendor.is_active !== false;
+    const updatedStatus = !previousStatus;
+
+    setStatusTogglingKey(toggleKey);
+    setVendors((prev) =>
+      prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    setLookupVendors((prev) =>
+      prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    if (showViewVendorModal && viewVendorData && String(viewVendorData.id) === String(vendor.id)) {
+      setViewVendorData((prev) => (prev ? { ...prev, is_active: updatedStatus } : prev));
+    }
+
+    try {
+      const res = await updateVendorApi(vendor.id, { is_active: updatedStatus });
+      if (res?.success || res?.data) {
+        toast.success(`Vendor marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      } else {
+        throw new Error('Failed to update status');
+      }
+    } catch (err) {
+      setVendors((prev) =>
+        prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      setLookupVendors((prev) =>
+        prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      if (showViewVendorModal && viewVendorData && String(viewVendorData.id) === String(vendor.id)) {
+        setViewVendorData((prev) => (prev ? { ...prev, is_active: previousStatus } : prev));
+      }
+      showApiError(err);
+    } finally {
+      setStatusTogglingKey(null);
     }
   };
 
   // Handle Transaction Create / Update
   const handleTxSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (txModalMode === 'add' && !txItemId) {
-      triggerToast("Target item is required.", "error");
+    if (!txItemId) {
+      toast.error("Target item is required.");
       return;
     }
-    if (txModalMode === 'add' && !txWarehouseId) {
-      triggerToast("Source warehouse is required.", "error");
+    if (!txWarehouseId) {
+      toast.error("Source warehouse is required.");
       return;
     }
-    if (txModalMode === 'add' && !txType) {
-      triggerToast("Transaction type is required.", "error");
+    if (!txType) {
+      toast.error("Transaction type is required.");
       return;
     }
     if (isNaN(Number(txQty)) || Number(txQty) <= 0) {
-      triggerToast("Quantity must be greater than zero.", "error");
+      toast.error("Quantity must be greater than zero.");
       return;
     }
     if (isNaN(Number(txUnitCost)) || Number(txUnitCost) < 0) {
-      triggerToast("Unit cost cannot be negative.", "error");
+      toast.error("Unit cost cannot be negative.");
       return;
     }
-    if (txModalMode === 'add' && txType === 'TRANSFER' && !txTargetWarehouseId) {
-      triggerToast("Target warehouse is required for transfer transactions.", "error");
+    if (txType === 'TRANSFER' && !txTargetWarehouseId) {
+      toast.error("Target warehouse is required for transfer transactions.");
       return;
     }
-    if (txModalMode === 'add' && txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
-      triggerToast("Source and target warehouses cannot be the same.", "error");
+    if (txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
+      toast.error("Source and target warehouses cannot be the same.");
       return;
     }
 
@@ -1300,15 +1596,19 @@ export const InventoryPage: React.FC = () => {
       if (txModalMode === 'edit') {
         if (!selectedTransactionId) throw new Error('Invalid transaction ID');
         const editPayload = {
+          item_id: txItemId ? Number(txItemId) : undefined,
+          warehouse_id: txWarehouseId ? Number(txWarehouseId) : undefined,
+          transaction_type: txType,
           quantity: Number(txQty),
           unit_cost: Number(txUnitCost),
-          reference_type: txRefType || 'MANUAL',
+          reference_type: txRefType || 'Opening Stock',
           reference_id: txRefId ? Number(txRefId) : null,
           notes: txNotes || null,
+          target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
         };
-        const res = await updateStockTransactionDirectApi(selectedTransactionId, editPayload);
+        const res = await updateStockTransactionApi(selectedTransactionId, editPayload);
         if (res?.success && res.data) {
-          triggerToast(res.message || 'Stock transaction updated successfully.', 'success');
+          toast.success(res.message || 'Stock transaction updated successfully.');
           setShowTxModal(false);
           setTxModalMode('add');
           setSelectedTransactionId(null);
@@ -1327,14 +1627,14 @@ export const InventoryPage: React.FC = () => {
           transaction_type: txType,
           quantity: Number(txQty),
           unit_cost: Number(txUnitCost),
-          reference_type: txRefType || 'MANUAL',
+          reference_type: txRefType || 'Opening Stock',
           reference_id: txRefId ? Number(txRefId) : null,
           notes: txNotes || null,
           target_warehouse_id: txType === 'TRANSFER' && txTargetWarehouseId ? Number(txTargetWarehouseId) : null
         };
         const res = await createStockTransactionApi(payload);
         if (res?.success) {
-          triggerToast("Stock transaction recorded successfully.", "success");
+          toast.success("Stock transaction recorded successfully.");
           setShowTxModal(false);
 
           // Refresh all list and analytics summaries
@@ -1348,7 +1648,7 @@ export const InventoryPage: React.FC = () => {
         }
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1362,7 +1662,7 @@ export const InventoryPage: React.FC = () => {
     setTxType('INWARD');
     setTxQty(10);
     setTxUnitCost(0.0);
-    setTxRefType('MANUAL');
+    setTxRefType('Opening Stock');
     setTxRefId('');
     setTxTargetWarehouseId('');
     setTxNotes('');
@@ -1372,7 +1672,7 @@ export const InventoryPage: React.FC = () => {
   const openViewTransaction = async (transactionId: number | string) => {
     setLoading(true);
     try {
-      const res = await getStockTransactionByIdDirectApi(transactionId);
+      const res = await getStockTransactionByIdApi(transactionId);
       if (res?.success && res.data) {
         setViewTxData(res.data);
         setShowViewTxModal(true);
@@ -1380,7 +1680,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch transaction details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1389,7 +1689,7 @@ export const InventoryPage: React.FC = () => {
   const openEditTransaction = async (transactionId: number | string) => {
     setLoading(true);
     try {
-      const res = await getStockTransactionByIdDirectApi(transactionId);
+      const res = await getStockTransactionByIdApi(transactionId);
       if (res?.success && res.data) {
         const tx = res.data;
         setTxModalMode('edit');
@@ -1399,7 +1699,7 @@ export const InventoryPage: React.FC = () => {
         setTxType(tx.transaction_type || 'INWARD');
         setTxQty(Number(tx.quantity ?? 0));
         setTxUnitCost(Number(tx.unit_cost ?? 0));
-        setTxRefType(tx.reference_type || 'MANUAL');
+        setTxRefType(tx.reference_type || 'Opening Stock');
         setTxRefId(tx.reference_id != null ? String(tx.reference_id) : '');
         setTxTargetWarehouseId(tx.target_warehouse_id != null ? String(tx.target_warehouse_id) : '');
         setTxNotes(tx.notes || '');
@@ -1408,7 +1708,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch transaction details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1418,9 +1718,9 @@ export const InventoryPage: React.FC = () => {
     if (!window.confirm('Are you sure you want to delete this stock transaction?')) return;
     setLoading(true);
     try {
-      const res = await deleteStockTransactionDirectApi(transactionId);
+      const res = await deleteStockTransactionApi(transactionId);
       if (res?.success) {
-        triggerToast(res.message || 'Stock transaction deleted successfully.', 'success');
+        toast.success(res.message || 'Stock transaction deleted successfully.');
         loadItemsOnly();
         loadTransactionsOnly();
         loadStockSummaryOnly();
@@ -1430,7 +1730,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to delete stock transaction.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1448,7 +1748,7 @@ export const InventoryPage: React.FC = () => {
     });
     setWarehouseFormErrors(errors);
     if (Object.keys(errors).length > 0) {
-      triggerToast(Object.values(errors)[0] || 'Please fix the highlighted fields.', 'error');
+      toast.error(Object.values(errors)[0] || 'Please fix the highlighted fields.');
       return;
     }
 
@@ -1457,6 +1757,7 @@ export const InventoryPage: React.FC = () => {
       code: whCode.trim().toUpperCase(),
       location: whLocation.trim(),
       capacity: Number(whCapacity),
+      is_active: warehouseIsActive,
     };
 
     setLoading(true);
@@ -1467,9 +1768,12 @@ export const InventoryPage: React.FC = () => {
           ...payload,
           is_active: warehouseIsActive,
         };
-        const res = await updateWarehouseDirectApi(selectedWarehouseId, editPayload);
+        const res = await updateWarehouseApi(selectedWarehouseId, editPayload);
         if (res?.success && res.data) {
-          triggerToast(res.message || "Warehouse updated successfully.", "success");
+          toast.success(res.message || "Warehouse updated successfully.");
+          if (showViewWarehouseModal && viewWarehouseData && String(viewWarehouseData.id) === String(selectedWarehouseId)) {
+            setViewWarehouseData((prev) => (prev ? { ...prev, ...editPayload, is_active: warehouseIsActive } : prev));
+          }
           setShowWarehouseModal(false);
           setWarehouseModalMode('add');
           setSelectedWarehouseId(null);
@@ -1484,7 +1788,7 @@ export const InventoryPage: React.FC = () => {
         if (!res?.success) {
           throw new Error("Server rejected warehouse creation");
         }
-        triggerToast("Warehouse unit created successfully.", "success");
+        toast.success("Warehouse unit created successfully.");
         setShowWarehouseModal(false);
         setWarehouseModalMode('add');
         setSelectedWarehouseId(null);
@@ -1500,7 +1804,7 @@ export const InventoryPage: React.FC = () => {
         loadWarehousesOnly();
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1533,7 +1837,7 @@ export const InventoryPage: React.FC = () => {
   const openViewWarehouse = async (warehouseId: number | string) => {
     setLoading(true);
     try {
-      const res = await getWarehouseByIdDirectApi(warehouseId);
+      const res = await getWarehouseByIdApi(warehouseId);
       if (res?.success && res.data) {
         setViewWarehouseData(res.data);
         setShowViewWarehouseModal(true);
@@ -1541,7 +1845,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch warehouse details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1550,7 +1854,7 @@ export const InventoryPage: React.FC = () => {
   const openEditWarehouse = async (warehouseId: number | string) => {
     setLoading(true);
     try {
-      const res = await getWarehouseByIdDirectApi(warehouseId);
+      const res = await getWarehouseByIdApi(warehouseId);
       if (res?.success && res.data) {
         const wh = res.data;
         setWarehouseModalMode('edit');
@@ -1566,7 +1870,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch warehouse details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1576,16 +1880,16 @@ export const InventoryPage: React.FC = () => {
     if (!window.confirm('Are you sure you want to delete this warehouse?')) return;
     setLoading(true);
     try {
-      const res = await deleteWarehouseDirectApi(warehouseId);
+      const res = await deleteWarehouseApi(warehouseId);
       if (res?.success) {
-        triggerToast(res.message || 'Warehouse deleted successfully.', 'success');
+        toast.success(res.message || 'Warehouse deleted successfully.');
         loadWarehousesOnly();
         loadStaticLookups();
       } else {
         throw new Error(res?.message || 'Failed to delete warehouse.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1641,7 +1945,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || 'Failed to fetch vendor details.');
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1673,7 +1977,7 @@ export const InventoryPage: React.FC = () => {
         throw new Error(res?.message || "Failed to fetch vendor details.");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1686,14 +1990,14 @@ export const InventoryPage: React.FC = () => {
     try {
       const res = await deleteVendorApi(vendorId);
       if (res?.success) {
-        triggerToast(res.message || "Vendor partner deleted successfully.", "success");
+        toast.success(res.message || "Vendor partner deleted successfully.");
         loadVendorsOnly();
         loadStaticLookups();
       } else {
         throw new Error(res?.message || "Failed to delete vendor.");
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1715,7 +2019,7 @@ export const InventoryPage: React.FC = () => {
       return;
     }
     if (!vendorServiceType.trim()) {
-      triggerToast("Service Type must be between 1 and 255 characters.", "error");
+      toast.error("Service Type must be between 1 and 255 characters.");
       return;
     }
 
@@ -1732,7 +2036,7 @@ export const InventoryPage: React.FC = () => {
         (v) => v.email?.trim().toLowerCase() === sanitizedEmail
       );
       if (isDuplicateEmail) {
-        triggerToast("A vendor with this email address already exists.", "error");
+        toast.error("A vendor with this email address already exists.");
         return;
       }
 
@@ -1740,7 +2044,7 @@ export const InventoryPage: React.FC = () => {
         (v) => normalizeVendorPhoneDigits(v.phone) === sanitizedPhone
       );
       if (isDuplicatePhone) {
-        triggerToast("A vendor with this mobile number already exists.", "error");
+        toast.error("A vendor with this mobile number already exists.");
         return;
       }
 
@@ -1748,7 +2052,7 @@ export const InventoryPage: React.FC = () => {
         (v) => v.gst_number?.trim().toLowerCase() === sanitizedGst.toLowerCase()
       );
       if (isDuplicateGst) {
-        triggerToast("A vendor with this GST number already exists.", "error");
+        toast.error("A vendor with this GST number already exists.");
         return;
       }
     }
@@ -1763,7 +2067,8 @@ export const InventoryPage: React.FC = () => {
       email: sanitizedEmail,
       address: sanitizedAddress,
       gst_number: sanitizedGst,
-      service_type: vendorServiceType.trim()
+      service_type: vendorServiceType.trim(),
+      is_active: vendorIsActive,
     };
 
     setLoading(true);
@@ -1783,7 +2088,10 @@ export const InventoryPage: React.FC = () => {
         };
         const res = await updateVendorApi(selectedVendorId, editPayload);
         if (res?.success && res.data) {
-          triggerToast(res.message || "Vendor updated successfully.", "success");
+          toast.success(res.message || "Vendor updated successfully.");
+          if (showViewVendorModal && viewVendorData && String(viewVendorData.id) === String(selectedVendorId)) {
+            setViewVendorData((prev) => (prev ? { ...prev, ...editPayload, is_active: vendorIsActive } : prev));
+          }
           setShowVendorModal(false);
           loadStaticLookups();
           loadVendorsOnly();
@@ -1793,7 +2101,7 @@ export const InventoryPage: React.FC = () => {
       } else {
         const res = await createVendorApi(payload);
         if (res?.success) {
-          triggerToast(res.message || "Supplier profile created successfully.", "success");
+          toast.success(res.message || "Supplier profile created successfully.");
           setShowVendorModal(false);
           loadStaticLookups();
           loadVendorsOnly();
@@ -1802,7 +2110,7 @@ export const InventoryPage: React.FC = () => {
         }
       }
     } catch (err) {
-      triggerToast(getApiErrorMessage(err), "error");
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -1848,26 +2156,6 @@ export const InventoryPage: React.FC = () => {
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative min-h-screen bg-slate-50/50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
-
-      {/* Toast Banner */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -20, scale: 0.95 }}
-            className={`fixed top-5 right-5 z-50 p-4 rounded-xl shadow-lg border flex items-center gap-3 font-semibold text-xs min-w-[280px] bg-white
-              ${toast.type === 'success'
-                ? 'border-emerald-200 text-emerald-600'
-                : toast.type === 'error'
-                  ? 'border-rose-200 text-rose-600'
-                  : 'border-indigo-200 text-indigo-600'}`}
-          >
-            {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-            <span>{toast.message}</span>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -2164,7 +2452,9 @@ export const InventoryPage: React.FC = () => {
                     {items.length === 0 ? (
                       <tr>
                         <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
-                          No matching records found. Register a batch or change filters.
+                          {debouncedSearch.trim()
+                            ? 'No items matched your search.'
+                            : 'No matching records found. Register a batch or change filters.'}
                         </td>
                       </tr>
                     ) : (
@@ -2174,20 +2464,23 @@ export const InventoryPage: React.FC = () => {
                             {getListSerialNumber(idx, page)}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
-                            {item.name}
+                            <ExpandableText text={item.name} maxLength={28} />
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600">{item.category}</td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <ExpandableText text={item.category} maxLength={22} />
+                          </td>
                           <td className="py-3.5 px-4 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">{item.minRequired}</td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">${item.pricePerUnit.toFixed(2)}</td>
-                          <td className="py-3.5 px-4 text-slate-600">{item.supplier}</td>
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <ExpandableText text={item.supplier} maxLength={22} />
+                          </td>
                           <td className="py-3.5 px-4">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
-                              ${item.status === 'In Stock' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                                item.status === 'Low Stock' ? 'bg-amber-50 border-amber-100 text-amber-600' :
-                                  'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {item.status}
-                            </span>
+                            <StatusToggle
+                              active={item.is_active !== false}
+                              disabled={statusTogglingKey === `item:${item.id}`}
+                              onToggle={() => handleToggleItemStatus(item)}
+                            />
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
@@ -2264,12 +2557,12 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
-                      <th className="py-3 px-3 w-10 text-center">Sr No</th>
-                      <th className="py-3 px-3">Warehouse Name</th>
-                      <th className="py-3 px-3">Location</th>
-                      <th className="py-3 px-3">Capacity</th>
-                      <th className="py-3 px-3 text-center">Status</th>
-                      <th className="py-3 px-3 text-right">Actions</th>
+                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
+                      <th className="py-3 px-4">Warehouse Name</th>
+                      <th className="py-3 px-4">Location</th>
+                      <th className="py-3 px-4">Capacity</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -2284,29 +2577,31 @@ export const InventoryPage: React.FC = () => {
                     ) : (
                       warehouses.map((wh, idx) => (
                         <tr key={wh.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-3.5 px-3 text-center font-mono text-slate-500">
+                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
                             {getListSerialNumber(idx, whPage)}
                           </td>
-                          <td className="py-3.5 px-3 font-bold text-slate-800">
+                          <td className="py-3.5 px-4 font-bold text-slate-800">
                             <div>
-                              {wh.name}
+                              <ExpandableText text={wh.name} maxLength={28} />
                               <span className="text-[9px] text-slate-400 block font-mono">ID: {wh.id}</span>
                             </div>
                           </td>
-                          <td className="py-3.5 px-3 text-slate-600">
-                            {wh.location || 'N/A'}
+                          <td className="py-3.5 px-4 text-slate-600">
+                            <ExpandableText text={wh.location || 'N/A'} maxLength={32} />
                           </td>
-                          <td className="py-3.5 px-3 font-mono font-semibold text-slate-800">
+                          <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
                             {(wh.capacity ?? 1000).toLocaleString('en-IN')} slots
                           </td>
-                          <td className="py-3.5 px-3 text-center">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
-                              ${wh.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                                'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {wh.is_active !== false ? 'Active' : 'Inactive'}
-                            </span>
+                          <td className="py-3.5 px-4 text-center">
+                            <div className="inline-flex justify-center">
+                              <StatusToggle
+                                active={wh.is_active !== false}
+                                disabled={statusTogglingKey === `warehouse:${wh.id}`}
+                                onToggle={() => handleToggleWarehouseStatus(wh)}
+                              />
+                            </div>
                           </td>
-                          <td className="py-3.5 px-3 text-right">
+                          <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
                               <ViewActionButton
                                 onClick={() => openViewWarehouse(wh.id!)}
@@ -2411,10 +2706,7 @@ export const InventoryPage: React.FC = () => {
                             {getListSerialNumber(idx, vendPage, 10)}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-800">
-                            <div>
-                              {vendor.name}
-                              <span className="text-[9px] text-slate-400 block font-mono">ID: {vendor.id}</span>
-                            </div>
+                            <ExpandableText text={vendor.name} maxLength={25} />
                           </td>
                           <td className="py-3.5 px-4">
                             <div className="space-y-1">
@@ -2422,29 +2714,33 @@ export const InventoryPage: React.FC = () => {
                                 ${vendor.vendor_type === 'inventory' ? 'bg-blue-50 border-blue-100 text-blue-600' : 'bg-amber-50 border-amber-100 text-amber-600'}`}>
                                 {vendor.vendor_type}
                               </span>
-                              <div className="text-[10px] text-slate-500 font-medium">{vendor.service_type || 'N/A'}</div>
+                              <div className="text-[10px] text-slate-500 font-medium">
+                                <ExpandableText text={vendor.service_type || 'N/A'} maxLength={20} />
+                              </div>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600 font-semibold">{vendor.contact_person || 'N/A'}</td>
+                          <td className="py-3.5 px-4 text-slate-600 font-semibold">
+                            <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={22} />
+                          </td>
                           <td className="py-3.5 px-4">
                             <div className="space-y-1 text-slate-500 font-mono text-[11px]">
                               {vendor.email && (
                                 <div className="flex items-center gap-1 text-indigo-600">
-                                  <Mail size={10} className="text-slate-400" />
-                                  {vendor.email}
+                                  <Mail size={10} className="text-slate-400 shrink-0" />
+                                  <ExpandableText text={vendor.email} maxLength={20} />
                                 </div>
                               )}
                               {vendor.phone && (
                                 <div className="flex items-center gap-1 text-slate-600">
-                                  <Phone size={10} className="text-slate-400" />
+                                  <Phone size={10} className="text-slate-400 shrink-0" />
                                   {vendor.phone}
                                 </div>
                               )}
                             </div>
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-500">{vendor.gst_number || 'N/A'}</td>
-                          <td className="py-3.5 px-4 text-slate-500 max-w-[150px] truncate" title={vendor.address}>
-                            {vendor.address || 'N/A'}
+                          <td className="py-3.5 px-4 text-slate-500 max-w-[200px]" title={vendor.address}>
+                            <ExpandableText text={vendor.address || 'N/A'} maxLength={25} />
                           </td>
                           <td className="py-3.5 px-4 text-[10px] text-slate-500 space-y-0.5 font-mono">
                             <div>Registered: {vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}</div>
@@ -2453,11 +2749,13 @@ export const InventoryPage: React.FC = () => {
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
-                              ${vendor.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                                'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {vendor.is_active !== false ? 'Active' : 'Inactive'}
-                            </span>
+                            <div className="inline-flex justify-center">
+                              <StatusToggle
+                                active={vendor.is_active !== false}
+                                disabled={statusTogglingKey === `vendor:${vendor.id}`}
+                                onToggle={() => handleToggleVendorStatus(vendor)}
+                              />
+                            </div>
                           </td>
                           {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
                             <td className="py-3.5 px-4 text-right">
@@ -2604,7 +2902,7 @@ export const InventoryPage: React.FC = () => {
                           <th className="py-3 px-4">TX Type</th>
                           <th className="py-3 px-4">Quantity</th>
                           <th className="py-3 px-4">Unit Cost</th>
-                          <th className="py-3 px-4">Reference</th>
+                          <th className="py-3 px-4">Reference Type</th>
                           <th className="py-3 px-4 text-right">Actions</th>
                         </tr>
                       </thead>
@@ -2627,13 +2925,13 @@ export const InventoryPage: React.FC = () => {
                                 {tx.transaction_number || `TX-${tx.id}`}
                               </td>
                               <td className="py-3.5 px-4 font-semibold text-slate-700">
-                                {tx.item_name || getItemNameFromLookup(tx.item_id)}
+                                <ExpandableText text={tx.item_name || getItemNameFromLookup(tx.item_id)} maxLength={28} />
                               </td>
                               <td className="py-3.5 px-4 text-slate-600">
-                                {tx.warehouse_name || getWarehouseName(tx.warehouse_id)}
+                                <ExpandableText text={tx.warehouse_name || getWarehouseName(tx.warehouse_id)} maxLength={22} />
                                 {tx.transaction_type === 'TRANSFER' && tx.target_warehouse_id && (
                                   <span className="text-[10px] text-indigo-500 block font-semibold mt-0.5">
-                                    → {getWarehouseName(tx.target_warehouse_id)}
+                                    → <ExpandableText text={getWarehouseName(tx.target_warehouse_id)} maxLength={20} />
                                   </span>
                                 )}
                               </td>
@@ -2741,7 +3039,7 @@ export const InventoryPage: React.FC = () => {
                                 {idx + 1}
                               </td>
                               <td className="py-3.5 px-4 font-bold text-slate-800">
-                                {alert.item_name || getItemNameFromLookup(alert.item_id)}
+                                <ExpandableText text={alert.item_name || getItemNameFromLookup(alert.item_id)} maxLength={28} />
                               </td>
                               <td className="py-3.5 px-4 font-mono text-slate-600">
                                 {alert.sku || 'N/A'}
@@ -2835,7 +3133,7 @@ export const InventoryPage: React.FC = () => {
                                 {rep.item_id ?? '—'}
                               </td>
                               <td className="py-3.5 px-4 font-bold text-slate-700">
-                                {rep.item_name || getItemNameFromLookup(rep.item_id)}
+                                <ExpandableText text={rep.item_name || getItemNameFromLookup(rep.item_id)} maxLength={28} />
                               </td>
                               <td className="py-3.5 px-4 font-mono text-slate-500">
                                 {rep.sku || 'N/A'}
@@ -2890,14 +3188,23 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Unit Cost" value={`$${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
                   <DetailViewField label="Reorder Level" value={viewItemData.reorder_level} variant="mono" />
                   <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
-                  <DetailViewField label="Warehouse ID" value={viewItemData.warehouse_id} variant="mono" />
-                  <DetailViewField label="Vendor ID" value={viewItemData.vendor_id} variant="mono" />
-                  <DetailViewField label="Department ID" value={viewItemData.department_id} variant="mono" />
+                  <DetailViewField
+                    label="Warehouse"
+                    value={viewItemData.warehouse_name || getWarehouseName(viewItemData.warehouse_id)}
+                  />
+                  <DetailViewField
+                    label="Vendor"
+                    value={viewItemData.vendor_name || getVendorName(viewItemData.vendor_id)}
+                  />
+                  <DetailViewField
+                    label="Department"
+                    value={viewItemData.department_name || getDepartmentName(viewItemData.department_id)}
+                  />
                   <DetailViewField
                     label="Status"
-                    value={viewItemData.is_active ? 'Active' : 'Inactive'}
+                    value={viewItemData.is_active !== false ? 'Active' : 'Inactive'}
                     variant="badge"
-                    badgeActive={!!viewItemData.is_active}
+                    badgeActive={viewItemData.is_active !== false}
                   />
                   <DetailViewField label="Created At" value={formatDetailDate(viewItemData.created_at)} variant="mono" />
                   <DetailViewField label="Updated At" value={formatDetailDate(viewItemData.updated_at)} variant="mono" />
@@ -2930,21 +3237,33 @@ export const InventoryPage: React.FC = () => {
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Item Name <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Paracetamol 500mg Tablet"
-                    value={itemName}
-                    onChange={(e) => {
-                      setItemName(e.target.value);
-                      if (itemFormErrors.itemName && !getItemNameError(e.target.value)) {
-                        setItemFieldError('itemName');
-                      }
-                    }}
-                    onBlur={() => setItemFieldError('itemName', getItemNameError(itemName))}
-                    className={itemFieldClass('itemName')}
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="e.g. Paracetamol 500mg Tablet"
+                      value={itemName}
+                      onChange={(e) => {
+                        setItemName(e.target.value);
+                        if (itemFormErrors.itemName) {
+                          setItemFieldError('itemName');
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!itemFormErrors.itemName || itemFormErrors.itemName === 'Item name is required.') {
+                          setItemFieldError('itemName', getItemNameError(itemName));
+                        }
+                      }}
+                      className={`${itemFieldClass('itemName')} ${itemFormErrors.itemName ? 'pr-9 border-red-500 focus:border-red-500' : ''}`}
+                    />
+                    {itemFormErrors.itemName && (
+                      <AlertTriangle className="absolute right-3 top-2.5 h-4 w-4 text-red-500 pointer-events-none shrink-0" />
+                    )}
+                  </div>
                   {itemFormErrors.itemName && (
-                    <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemName}</p>
+                    <p className="text-[10px] text-red-600 font-medium mt-1 flex items-center gap-1">
+                      <AlertTriangle size={12} className="shrink-0 text-red-500" />
+                      <span>{itemFormErrors.itemName}</span>
+                    </p>
                   )}
                 </div>
 
@@ -3074,9 +3393,7 @@ export const InventoryPage: React.FC = () => {
                   <label className="text-[9px] uppercase font-bold text-slate-500">
                     Measurement Unit <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Tablets, Box, Vials"
+                  <select
                     value={itemUnit}
                     onChange={(e) => {
                       setItemUnit(e.target.value);
@@ -3086,7 +3403,15 @@ export const InventoryPage: React.FC = () => {
                     }}
                     onBlur={() => setItemFieldError('itemUnit', getItemUnitError(itemUnit))}
                     className={itemFieldClass('itemUnit')}
-                  />
+                  >
+                    <option value="">Select Measurement Unit</option>
+                    {itemUnit && !(MEASUREMENT_UNITS as readonly string[]).includes(itemUnit) && (
+                      <option value={itemUnit}>{itemUnit}</option>
+                    )}
+                    {MEASUREMENT_UNITS.map((unit) => (
+                      <option key={unit} value={unit}>{unit}</option>
+                    ))}
+                  </select>
                   {itemFormErrors.itemUnit && (
                     <p className="text-[10px] text-red-600 font-medium mt-0.5">{itemFormErrors.itemUnit}</p>
                   )}
@@ -3207,20 +3532,20 @@ export const InventoryPage: React.FC = () => {
                   )}
                 </div>
 
-                {itemModalMode === 'edit' && (
-                  <div className="space-y-1 col-span-2 flex items-center gap-2 py-1">
-                    <input
-                      type="checkbox"
-                      id="itemIsActive"
-                      checked={itemIsActive}
-                      onChange={(e) => setItemIsActive(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <label htmlFor="itemIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                      Is Item Active
-                    </label>
-                  </div>
-                )}
+                <div className="space-y-1 col-span-2">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Status <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={itemIsActive ? 'true' : 'false'}
+                    onChange={(e) => setItemIsActive(e.target.value === 'true')}
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                  >
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                  </select>
+                </div>
 
                 <div className="space-y-1 col-span-2">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
@@ -3256,9 +3581,18 @@ export const InventoryPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                 >
-                  {loading ? 'Processing...' : 'Save Database Record'}
+                  {loading ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Processing...</span>
+                    </>
+                  ) : itemModalMode === 'add' ? (
+                    'Create Stock Item'
+                  ) : (
+                    'Save Changes'
+                  )}
                 </button>
               </div>
             </form>
@@ -3289,9 +3623,8 @@ export const InventoryPage: React.FC = () => {
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
-                  required={txModalMode === 'add'}
-                  disabled={txModalMode === 'edit'}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                 >
                   <option value="">Select Target Item</option>
                   {lookupItems.map(i => (
@@ -3306,9 +3639,8 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
-                    required={txModalMode === 'add'}
-                    disabled={txModalMode === 'edit'}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">Select Source Depot</option>
                     {lookupWarehouses.map(w => (
@@ -3322,8 +3654,7 @@ export const InventoryPage: React.FC = () => {
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
-                    disabled={txModalMode === 'edit'}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold disabled:bg-slate-50 disabled:text-slate-500"
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
                     <option value="INWARD">INWARD</option>
                     <option value="OUTWARD">OUTWARD</option>
@@ -3364,11 +3695,12 @@ export const InventoryPage: React.FC = () => {
                     onChange={(e) => setTxRefType(e.target.value)}
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
                   >
-                    <option value="MANUAL">MANUAL</option>
-                    <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
-                    <option value="SALES_ORDER">SALES_ORDER</option>
-                    <option value="TRANSFER_ORDER">TRANSFER_ORDER</option>
-                    <option value="ADJUSTMENT_LOG">ADJUSTMENT_LOG</option>
+                    <option value="Opening Stock">Opening Stock</option>
+                    <option value="Purchase Order">Purchase Order</option>
+                    <option value="Sales Order">Sales Order</option>
+                    <option value="Adjustment">Adjustment</option>
+                    <option value="Transfer">Transfer</option>
+                    <option value="Return">Return</option>
                   </select>
                 </div>
 
@@ -3384,23 +3716,24 @@ export const InventoryPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
-                  Target Warehouse {txType === 'TRANSFER' && <span className="text-indigo-600 font-bold">(Required)</span>}
-                </label>
-                <select
-                  value={txTargetWarehouseId}
-                  onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                  required={txModalMode === 'add' && txType === 'TRANSFER'}
-                  disabled={txModalMode === 'edit'}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-500"
-                >
-                  <option value="">Select Target Depot</option>
-                  {lookupWarehouses.map(w => (
-                    <option key={w.id} value={w.id?.toString()}>{w.name}</option>
-                  ))}
-                </select>
-              </div>
+              {txType === 'TRANSFER' && (
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Target Warehouse <span className="text-indigo-600 font-bold">(Required)</span>
+                  </label>
+                  <select
+                    value={txTargetWarehouseId}
+                    onChange={(e) => setTxTargetWarehouseId(e.target.value)}
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select Target Depot</option>
+                    {lookupWarehouses.map(w => (
+                      <option key={w.id} value={w.id?.toString()}>{w.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
@@ -3472,7 +3805,7 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Unit Cost" value={`$${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
                   <DetailViewField label="Reference Type" value={viewTxData.reference_type} variant="mono" />
                   <DetailViewField label="Reference ID" value={viewTxData.reference_id} variant="mono" />
-                  <DetailViewField label="Notes" value={viewTxData.notes} fullWidth />
+                  <DetailViewField label="Notes" value={<ExpandableText text={viewTxData.notes} maxLength={100} />} fullWidth />
                   <DetailViewField label="Transaction Date" value={formatDetailDate(viewTxData.transaction_date)} variant="mono" />
                   <DetailViewField label="Created At" value={formatDetailDate(viewTxData.created_at)} variant="mono" />
                 </DetailViewGrid>
@@ -3601,20 +3934,20 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              {warehouseModalMode === 'edit' && (
-                <div className="flex items-center gap-2 py-1">
-                  <input
-                    type="checkbox"
-                    id="warehouseIsActive"
-                    checked={warehouseIsActive}
-                    onChange={(e) => setWarehouseIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <label htmlFor="warehouseIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                    Active Warehouse Status
-                  </label>
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Status <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={warehouseIsActive ? 'true' : 'false'}
+                  onChange={(e) => setWarehouseIsActive(e.target.value === 'true')}
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
 
               <div className="flex gap-3 justify-end pt-4">
                 <button
@@ -3708,7 +4041,7 @@ export const InventoryPage: React.FC = () => {
                   <DetailViewField label="Email" value={viewVendorData.email} variant="highlight" />
                   <DetailViewField label="Phone" value={viewVendorData.phone} variant="mono" />
                   <DetailViewField label="GST Number" value={viewVendorData.gst_number} variant="mono" fullWidth />
-                  <DetailViewField label="Address" value={viewVendorData.address} fullWidth />
+                  <DetailViewField label="Address" value={<ExpandableText text={viewVendorData.address} maxLength={100} />} fullWidth />
                   <DetailViewField label="Created At" value={formatDetailDate(viewVendorData.created_at)} variant="mono" />
                   <DetailViewField label="Updated At" value={formatDetailDate(viewVendorData.updated_at)} variant="mono" />
                 </DetailViewGrid>
@@ -3891,20 +4224,20 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              {vendorModalMode === 'edit' && (
-                <div className="flex items-center gap-2 py-1">
-                  <input
-                    type="checkbox"
-                    id="vendorIsActive"
-                    checked={vendorIsActive}
-                    onChange={(e) => setVendorIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <label htmlFor="vendorIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                    Active Partner Status
-                  </label>
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Status <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={vendorIsActive ? 'true' : 'false'}
+                  onChange={(e) => setVendorIsActive(e.target.value === 'true')}
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
 
               <div className="flex gap-3 justify-end pt-4">
                 <button

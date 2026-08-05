@@ -21,7 +21,7 @@ interface AIModulePageShellProps {
   onQuickAction?: () => void;
   kpis: AIModuleKpi[];
   main: ReactNode;
-  sidebar: ReactNode;
+  sidebar?: ReactNode;
   empty?: boolean;
   emptyMessage?: string;
   mainColSpan?: string;
@@ -149,8 +149,8 @@ export function AIModulePageShell({
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className={`${mainColSpan} space-y-6`}>{main}</div>
-          <div className={`${sidebarColSpan} space-y-6`}>{sidebar}</div>
+          <div className={`${sidebar ? mainColSpan : 'lg:col-span-12'} space-y-6`}>{main}</div>
+          {sidebar && <div className={`${sidebarColSpan} space-y-6`}>{sidebar}</div>}
         </div>
       )}
     </div>

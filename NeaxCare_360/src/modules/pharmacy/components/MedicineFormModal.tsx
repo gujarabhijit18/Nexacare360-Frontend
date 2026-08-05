@@ -16,15 +16,18 @@ const emptyMedicine: Medicine = {
   id: '',
   name: '',
   genericName: '',
+  sku: '',
   barcode: '',
   category: 'General',
-  unit: 'Strip',
+  unit: 'Box',
   batchNumber: '',
   expiryDate: '',
   price: 0,
   quantity: 0,
   reorderLevel: 20,
   supplier: '',
+  warehouseId: 1,
+  vendorId: 1,
   status: 'In Stock',
   description: '',
   isActive: true,
@@ -76,8 +79,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'barcode',
       label: 'Barcode',
       type: 'text',
-      maxLength: 13,
-      placeholder: 'e.g. 8901234567890 (must be 13 digits, auto-generated if blank)'
+      maxLength: 8,
+      placeholder: 'e.g. MED12345 (3 chars + 5 digits)'
     },
     { key: 'category', label: 'Category', type: 'text' },
     { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
@@ -85,8 +88,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       key: 'batchNumber',
       label: 'Batch Number',
       type: 'text',
-      maxLength: 9,
-      placeholder: 'e.g. 000965651 (must be 9 digits, auto-generated if blank)'
+      maxLength: 8,
+      placeholder: 'e.g. BAT12345 (3 chars + 5 digits)'
     },
     {
       key: 'expiryDate',
@@ -118,6 +121,9 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       step: '1',
       placeholder: 'e.g. 20'
     },
+    { key: 'warehouseId', label: 'Warehouse ID', type: 'number', min: '1', step: '1', placeholder: 'e.g. 1' },
+    { key: 'vendorId', label: 'Vendor ID', type: 'number', min: '1', step: '1', placeholder: 'e.g. 1' },
+    { key: 'sku', label: 'SKU Code', type: 'text', placeholder: 'e.g. MED-PARA-500-001' },
     { key: 'supplier', label: 'Supplier / Manufacturer', type: 'text' },
     { key: 'description', label: 'Description', type: 'text' },
   ];
@@ -125,14 +131,14 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
   const getFieldWarning = (key: string, value: any): string | null => {
     if (key === 'barcode') {
       const str = String(value ?? '').trim();
-      if (str && str.length < 3) {
-        return 'Barcode should be at least 3 characters if provided.';
+      if (str && !/^[A-Za-z]{3}\d{5}$/.test(str)) {
+        return 'Barcode must be 3 characters followed by 5 digits (e.g. MED12345).';
       }
     }
     if (key === 'batchNumber') {
       const str = String(value ?? '').trim();
-      if (str && str.length < 3) {
-        return 'Batch Number should be at least 3 characters if provided.';
+      if (str && !/^[A-Za-z]{3}\d{5}$/.test(str)) {
+        return 'Batch Number must be 3 characters followed by 5 digits (e.g. BAT12345).';
       }
     }
     if (key === 'expiryDate') {
@@ -191,12 +197,12 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
               const expiryDate = form.expiryDate ?? '';
 
               // Validation checks
-              if (barcode && barcode.length !== 13) {
-                setLocalError('Barcode must be exactly 13 digits (e.g. 8901234567890).');
+              if (barcode && !/^[A-Za-z]{3}\d{5}$/.test(barcode)) {
+                setLocalError('Barcode must be 3 characters followed by 5 digits (e.g. MED12345).');
                 return;
               }
-              if (batchNumber && batchNumber.length !== 9) {
-                setLocalError('Batch Number must be exactly 9 digits (e.g. 000965651).');
+              if (batchNumber && !/^[A-Za-z]{3}\d{5}$/.test(batchNumber)) {
+                setLocalError('Batch Number must be 3 characters followed by 5 digits (e.g. BAT12345).');
                 return;
               }
               if (expiryDate && expiryDate < todayStr) {
@@ -243,10 +249,8 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                       value={String(form[field.key as keyof Medicine] ?? '')}
                       onChange={(e) => {
                         let val: any = e.target.value;
-                        if (field.key === 'barcode') {
-                          val = e.target.value.replace(/\D/g, '').slice(0, 13);
-                        } else if (field.key === 'batchNumber') {
-                          val = e.target.value.replace(/\D/g, '').slice(0, 9);
+                        if (field.key === 'barcode' || field.key === 'batchNumber') {
+                          val = e.target.value;
                         } else if (field.type === 'number') {
                           if (field.key === 'quantity' || field.key === 'reorderLevel') {
                             val = e.target.value === '' ? '' : Number(e.target.value.split('.')[0]);
@@ -261,7 +265,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
                         }));
                       }}
                       onKeyDown={(e) => {
-                        if (field.key === 'barcode' || (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel'))) {
+                        if (field.type === 'number' && (field.key === 'quantity' || field.key === 'reorderLevel')) {
                           if (e.key === '.' || e.key === 'e' || e.key === 'E' || e.key === '-' || e.key === '+') {
                             e.preventDefault();
                           }

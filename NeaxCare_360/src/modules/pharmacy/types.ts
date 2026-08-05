@@ -9,15 +9,22 @@ export interface Medicine {
   dbId?: number;
   name: string;
   genericName?: string;
+  sku?: string;
   barcode?: string;
   category: string;
   unit?: string;
   batchNumber: string;
   expiryDate: string;
   price: number;
+  unitCost?: number;
+  unit_cost?: number;
   quantity: number;
   reorderLevel?: number;
   supplier: string;
+  warehouseId?: number;
+  warehouse_id?: number;
+  vendorId?: number;
+  vendor_id?: number;
   status: MedicineStatus;
   description?: string;
   imageUrl?: string;
@@ -89,6 +96,7 @@ export interface Supplier {
 
 export interface PurchaseOrder {
   id: string;
+  dbId?: number;
   supplier: string;
   medicineCount: number;
   totalAmount: number;

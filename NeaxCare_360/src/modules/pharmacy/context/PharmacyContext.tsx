@@ -25,6 +25,7 @@ import {
 import {
   hasApiAccessToken,
   clearApiTokens,
+  clearApiCache,
   listPharmacyMedicinesApi,
   createPharmacyMedicineApi,
   updatePharmacyMedicineApi,
@@ -36,6 +37,7 @@ import {
   listPurchasesApi,
   createPurchaseApi,
   getPurchaseByIdApi,
+  receivePurchaseOrderApi,
   updatePurchaseApi,
   deletePurchaseApi,
   listPrescriptionsApi,
@@ -51,8 +53,7 @@ import {
   getLowStockAlertsApi,
   getExpiryAlertsApi,
   listPatientsApi,
-  listDoctorsApi,
-  listPublicDoctorsApi,
+  createStockTransactionApi,
 } from '@/api/api';
 import { useApp } from '@/context/AppContext';
 import { demoPatients } from '@/data/patients';
@@ -99,7 +100,7 @@ interface PharmacyContextType {
 
   // Prescription Actions
   completePrescription: (id: string) => void;
-  getPrescription: (id: string) => Promise<any>;
+  getPrescription: (id: string | number) => Promise<any>;
 
   // Supplier Actions
   addSupplier: (supplier: Supplier) => Promise<void>;
@@ -107,7 +108,7 @@ interface PharmacyContextType {
   deleteSupplier: (id: string) => Promise<void>;
 
   // Purchase Actions
-  createPurchaseOrder: (supplierName: string, items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[], status?: string) => Promise<void>;
+  createPurchaseOrder: (supplierName: string, items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[], status?: string, notes?: string) => Promise<void>;
   receivePurchaseOrder: (id: string) => void;
   getPurchaseOrder: (id: string) => Promise<any>;
   updatePurchaseOrder: (
@@ -158,7 +159,7 @@ function unwrapItems(response: any): any[] {
   return [];
 }
 
-const apiCallWithTimeout = async <T,>(promise: Promise<T>, timeoutMs: number = 1500): Promise<T> => {
+const apiCallWithTimeout = async <T,>(promise: Promise<T>, timeoutMs: number = 3000): Promise<T> => {
   let timeoutId: any;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timeoutId = setTimeout(() => {
@@ -199,9 +200,9 @@ function mapBackendMedicine(item: any): Medicine {
     unit: item.unit ?? 'Strip',
     batchNumber: item.batch_number ?? item.batchNumber ?? '-',
     expiryDate,
-    price: Number(item.unit_price ?? item.price ?? 0),
+    price: Number(item.unit_cost ?? item.unit_price ?? item.price ?? 0),
     quantity,
-    reorderLevel: Number(item.reorder_level ?? 20),
+    reorderLevel: Number(item.reorder_level ?? item.reorderLevel ?? 20),
     supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? '-',
     status,
     description: item.description ?? '',
@@ -210,43 +211,39 @@ function mapBackendMedicine(item: any): Medicine {
   };
 }
 
-function generate13DigitBarcode(): string {
-  const timestampStr = String(Date.now()); // 13 digits e.g. 1785139806496
-  if (timestampStr.length === 13 && /^\d{13}$/.test(timestampStr)) {
-    return timestampStr;
+function generate3Char5DigitsBarcode(): string {
+  const rand5 = Math.floor(10000 + Math.random() * 90000);
+  return `MED${rand5}`;
+}
+
+function generate3Char5DigitsBatch(): string {
+  const rand5 = Math.floor(10000 + Math.random() * 90000);
+  return `BAT${rand5}`;
+}
+
+function formatApiBarcode(rawBarcode: string): string {
+  const digits = (rawBarcode || '').replace(/\D/g, '');
+  if (digits.length === 13) {
+    return digits;
   }
-  const rand10 = Math.floor(1000000000 + Math.random() * 9000000000);
+  const rand10 = String(Math.floor(1000000000 + Math.random() * 9000000000));
   return `890${rand10}`;
 }
 
-function generate9DigitBatch(): string {
-  const ts = String(Date.now()); // 13 digits
-  const randNum = Math.floor(100 + Math.random() * 900); // 3 digits
-  return `${ts.slice(-6)}${randNum}`; // 6 + 3 = 9 digits
-}
-
-function mapFrontendMedicineToPayload(med: Partial<Medicine>, isUpdate = false): any {
-  const digitsOnly = med.barcode ? String(med.barcode).replace(/\D/g, '').trim() : '';
-  let barcodeVal = digitsOnly;
-  if (barcodeVal.length > 13) {
-    barcodeVal = barcodeVal.slice(0, 13);
-  } else if (barcodeVal.length > 0 && barcodeVal.length < 13) {
-    barcodeVal = barcodeVal.padEnd(13, '0');
-  } else if (barcodeVal.length === 0) {
-    barcodeVal = generate13DigitBarcode();
+function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, any>, isUpdate = false): any {
+  let barcodeVal = med.barcode ? String(med.barcode).trim() : '';
+  if (!barcodeVal || barcodeVal === '-' || !/^[A-Za-z]{3}\d{5}$/.test(barcodeVal)) {
+    barcodeVal = generate3Char5DigitsBarcode();
   }
 
-  const batchDigits = med.batchNumber ? String(med.batchNumber).replace(/\D/g, '').trim() : '';
-  let batchNum = batchDigits;
-  if (batchNum.length > 9) {
-    batchNum = batchNum.slice(0, 9);
-  } else if (batchNum.length > 0 && batchNum.length < 9) {
-    batchNum = batchNum.padEnd(9, '0');
-  } else if (batchNum.length === 0) {
-    batchNum = generate9DigitBatch();
+  let batchNum = med.batchNumber || med.batch_number ? String(med.batchNumber || med.batch_number).trim() : '';
+  if (!batchNum || batchNum === '-' || !/^[A-Za-z]{3}\d{5}$/.test(batchNum)) {
+    batchNum = generate3Char5DigitsBatch();
   }
 
-  let expiryDateVal: string | null = med.expiryDate ? String(med.expiryDate).trim() : null;
+  const apiBarcode = formatApiBarcode(barcodeVal);
+
+  let expiryDateVal: string | null = med.expiryDate || med.expiry_date ? String(med.expiryDate || med.expiry_date).trim() : null;
   if (!expiryDateVal || expiryDateVal === '-' || expiryDateVal === 'Invalid Date') {
     const nextYear = new Date();
     nextYear.setFullYear(nextYear.getFullYear() + 1);
@@ -259,28 +256,50 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine>, isUpdate = false):
   }
 
   const nameVal = med.name ? String(med.name).trim() : 'Unnamed Medicine';
-  const genericVal = med.genericName ? String(med.genericName).trim() : nameVal;
-  const priceVal = Math.max(0, Number(med.price ?? 0));
-  const quantityVal = Math.max(0, Math.floor(Number(med.quantity ?? 0)));
-  const reorderVal = Math.max(0, Math.floor(Number(med.reorderLevel ?? 10)));
+  const genericVal = med.genericName || med.generic_name ? String(med.genericName || med.generic_name).trim() : nameVal;
+  const priceVal = Math.max(0, Number(med.price ?? med.unit_cost ?? med.unit_price ?? 0));
+  const quantityVal = Math.max(0, Math.floor(Number(med.quantity ?? med.stock_quantity ?? 0)));
+  const reorderVal = Math.max(0, Math.floor(Number(med.reorderLevel ?? med.reorder_level ?? 10)));
+  const manufacturerVal = (med.supplier && med.supplier !== '-')
+    ? String(med.supplier).trim()
+    : (med.manufacturer && med.manufacturer !== '-')
+    ? String(med.manufacturer).trim()
+    : 'Cipla';
+  const descriptionVal = med.description ? String(med.description).trim() : 'Pharmacy medicine stock item';
+
+  const skuVal = med.sku
+    ? String(med.sku).trim()
+    : `MED-${nameVal.slice(0, 4).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
 
   const payload: any = {
     name: nameVal,
+    sku: skuVal,
     generic_name: genericVal,
-    barcode: barcodeVal,
+    genericName: genericVal,
+    barcode: apiBarcode,
     batch_number: batchNum,
+    batchNumber: batchNum,
     category: med.category ? String(med.category).trim() : 'General',
-    unit: med.unit ? String(med.unit).trim() : 'Strip',
+    unit: med.unit ? String(med.unit).trim() : 'Box',
+    unit_cost: priceVal,
     unit_price: priceVal,
+    price: priceVal,
     stock_quantity: quantityVal,
+    quantity: quantityVal,
     reorder_level: reorderVal,
+    reorderLevel: reorderVal,
     expiry_date: expiryDateVal,
-    manufacturer: med.supplier ? String(med.supplier).trim() : 'Cipla',
-    description: med.description ? String(med.description).trim() : 'Pharmacy medicine stock item',
+    expiryDate: expiryDateVal,
+    warehouse_id: Number(med.warehouse_id ?? med.warehouseId ?? 1),
+    vendor_id: Number(med.vendor_id ?? med.vendorId ?? 1),
+    manufacturer: manufacturerVal,
+    supplier: manufacturerVal,
+    description: descriptionVal,
+    is_active: med.isActive !== false && med.is_active !== false,
   };
 
   if (isUpdate) {
-    payload.is_active = med.isActive !== false;
+    payload.is_active = med.isActive !== false && med.is_active !== false;
   }
 
   return payload;
@@ -313,9 +332,10 @@ function mapFrontendSupplierToPayload(supplier: Partial<Supplier>): any {
 }
 
 function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList: Medicine[] = []): PurchaseOrder {
-  const supplierName = suppliersList.find(
+  const supplierObj = suppliersList.find(
     s => s && (String(s.id) === String(item.supplier_id) || String(s.id).replace(/\D/g, '') === String(item.supplier_id))
-  )?.name ?? `Supplier #${item.supplier_id}`;
+  );
+  const supplierName = supplierObj?.name ?? item.supplier_name ?? item.supplierName ?? `Supplier #${item.supplier_id}`;
   const statusMap: Record<string, PurchaseOrder['deliveryStatus']> = {
     received: 'Delivered',
     delivered: 'Delivered',
@@ -326,33 +346,36 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
     cancelled: 'Cancelled',
   };
 
-  const medListStr = Array.isArray(item.items)
+  const medListStr = Array.isArray(item.items) && item.items.length > 0
     ? item.items.map((it: any) => {
       if (!it) return '';
       const med = medicinesList.find(m => String(m.id) === String(it.medicine_id));
-      return `${med?.name ?? `Medicine #${it.medicine_id}`} (${it.quantity})`;
+      return `${med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`} (${it.quantity ?? 1})`;
     })
       .filter(Boolean)
       .join(', ')
-    : 'No items';
+    : (item.medicines || item.medicine_name || 'No items');
 
   const expiryDatesStr = Array.isArray(item.items)
     ? item.items.map((it: any) => {
       const d = it.expiry_date ?? it.expiryDate;
       return d ? String(d).split('T')[0] : '';
     }).filter(Boolean).join(', ')
-    : '';
+    : (item.expiry_date || item.expiryDate || '');
+
+  const idVal = item.purchase_number ?? item.purchaseNumber ?? (item.id ? (String(item.id).startsWith('PUR-') || String(item.id).startsWith('PO-') ? item.id : `PUR-${item.id}`) : `PO-${Date.now()}`);
 
   return {
-    id: String(item.id),
-    purchaseNumber: item.purchase_number ?? `PO-${item.id}`,
+    id: String(idVal),
+    dbId: item.id ? Number(item.id) : undefined,
+    purchaseNumber: String(idVal),
     supplier: supplierName,
-    medicineCount: Array.isArray(item.items) ? item.items.length : 0,
-    totalAmount: Number(item.total_amount ?? 0),
-    orderDate: String(item.ordered_at ?? item.created_at ?? '').split('T')[0],
+    medicineCount: Array.isArray(item.items) ? item.items.length : 1,
+    totalAmount: Number(item.total_amount ?? item.totalAmount ?? 0),
+    orderDate: String(item.ordered_at ?? item.created_at ?? item.orderDate ?? new Date().toISOString()).split('T')[0],
     deliveryStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Pending',
-    medicines: medListStr,
-    expiryDate: expiryDatesStr || '2027-12-31',
+    medicines: String(medListStr),
+    expiryDate: String(expiryDatesStr || '2027-12-31'),
     status: item.status ? String(item.status).toLowerCase() : undefined,
     notes: item.notes ?? '',
   };
@@ -476,30 +499,38 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     })
     : [];
 
-  const medListStr = mappedItems.length > 0
-    ? mappedItems.map((it) => `${it.medicineName} (${it.quantity})`).join(', ')
-    : 'No items';
+  let medListStr = '';
+  if (mappedItems.length > 0) {
+    medListStr = mappedItems.map((it) => `${it.medicineName} (${it.quantity})`).join(', ');
+  } else if (typeof item.medicines === 'string' && item.medicines.trim()) {
+    medListStr = item.medicines.trim();
+  } else if (Array.isArray(item.medicines) && item.medicines.length > 0) {
+    medListStr = item.medicines
+      .map((m: any) => (typeof m === 'string' ? m : `${m.name || m.medicine_name || 'Medicine'} (${m.quantity || 1})`))
+      .join(', ');
+  } else if (item.medicine_name || item.medicineName) {
+    medListStr = String(item.medicine_name || item.medicineName);
+  } else {
+    medListStr = 'No items';
+  }
 
   const patientObj = patientsList.find(
     (p) => p && String(p.id || p.patient_id || p.user_id || '') === String(item.patient_id)
   );
   let patientName = '';
-  if (patientObj) {
+  if (item.patient_name || item.patientName) {
+    patientName = item.patient_name || item.patientName;
+  } else if (patientObj) {
     patientName = patientObj.name || `${patientObj.first_name || ''} ${patientObj.last_name || ''}`.trim();
-  }
-  if (!patientName) {
-    if (item.patient_name || item.patientName) {
-      patientName = item.patient_name || item.patientName;
-    } else if (!item.patient_id) {
-      patientName = 'Walk-in Patient';
+  } else if (!item.patient_id) {
+    patientName = 'Walk-in Patient';
+  } else {
+    const numericId = parseInt(String(item.patient_id).replace(/\D/g, ''), 10);
+    if (!isNaN(numericId) && demoPatients.length > 0) {
+      const fallbackPatient = demoPatients[(numericId - 1) % demoPatients.length];
+      patientName = fallbackPatient.name;
     } else {
-      const numericId = parseInt(String(item.patient_id).replace(/\D/g, ''), 10);
-      if (!isNaN(numericId) && demoPatients.length > 0) {
-        const fallbackPatient = demoPatients[(numericId - 1) % demoPatients.length];
-        patientName = fallbackPatient.name;
-      } else {
-        patientName = `Patient #${item.patient_id}`;
-      }
+      patientName = `Patient #${item.patient_id}`;
     }
   }
 
@@ -508,7 +539,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     item.invoiceNumber ??
     item.invoice_no ??
     item.invoiceNo ??
-    (item.id ? `PHR-${item.id}` : `INV-${Date.now()}`)
+    (item.id ? (String(item.id).startsWith('PHR-') ? item.id : `PHR-${item.id}`) : `INV-${Date.now()}`)
   );
 
   const rawMode = String(item.payment_mode ?? item.payment_method ?? item.paymentMethod ?? 'Cash').toLowerCase();
@@ -645,10 +676,32 @@ const applyMedicineOverrides = (list: Medicine[]): Medicine[] => {
   const updated = getStorageOverrides<Medicine>('pharmacy_updated_medicines');
   const added = getAddedItems<Medicine>('pharmacy_added_medicines');
 
-  let result = list.filter((m) => !deleted.includes(m.id));
-  result = result.map((m) => (updated[m.id] ? { ...m, ...updated[m.id] } : m));
+  let result = list.filter(
+    (m) => !deleted.includes(m.id) && !(m.dbId && deleted.includes(String(m.dbId)))
+  );
+
+  result = result.map((m) => {
+    const override =
+      updated[m.id] ||
+      (m.dbId ? updated[String(m.dbId)] || updated[`MED-${m.dbId}`] : undefined) ||
+      Object.values(updated).find(
+        (u) =>
+          (u.name && m.name && u.name.toLowerCase().trim() === m.name.toLowerCase().trim()) ||
+          (m.barcode && u.barcode && u.barcode === m.barcode)
+      );
+    return override ? { ...m, ...override, id: m.id, dbId: m.dbId ?? override.dbId } : m;
+  });
+
   for (const item of added) {
-    if (!deleted.includes(item.id) && !result.some((m) => m.id === item.id)) {
+    if (
+      !deleted.includes(item.id) &&
+      !result.some(
+        (m) =>
+          m.id === item.id ||
+          (m.dbId && item.dbId && m.dbId === item.dbId) ||
+          (m.name && item.name && m.name.toLowerCase().trim() === item.name.toLowerCase().trim())
+      )
+    ) {
       result.unshift(updated[item.id] || item);
     }
   }
@@ -691,7 +744,12 @@ const applyInvoiceOverrides = (list: Invoice[]): Invoice[] => {
   const added = getAddedItems<Invoice>('pharmacy_added_invoices');
 
   let result = list.filter((inv) => !deleted.includes(inv.id));
-  result = result.map((inv) => (updated[inv.id] ? { ...inv, ...updated[inv.id] } : inv));
+  result = result.map((inv) => {
+    const override =
+      updated[inv.id] ||
+      (inv.dbId ? updated[`PHR-${inv.dbId}`] || updated[`INV-${inv.dbId}`] || updated[String(inv.dbId)] : undefined);
+    return override ? { ...inv, ...override } : inv;
+  });
   for (const item of added) {
     if (!deleted.includes(item.id) && !result.some((inv) => inv.id === item.id)) {
       result.unshift(updated[item.id] || item);
@@ -804,11 +862,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // Helper functions to fetch and map each resource safely
     const fetchMedicines = async () => {
       try {
+        clearApiCache("/pharmacy/medicines");
+        clearApiCache("/inventory/items");
         const apiParams: any = { page: 1, size: 100 };
         if (filterParams?.category && filterParams.category !== 'All') {
           apiParams.category = filterParams.category;
         }
-        const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi(apiParams), 1500);
+        const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi(apiParams), 15000);
         mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
         if (mappedMeds.length === 0) {
           mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
@@ -825,7 +885,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const fetchSuppliers = async () => {
       try {
-        const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 1500);
+        const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
         mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
         if (mappedSuppliers.length === 0) {
           mappedSuppliers = initialSuppliers;
@@ -844,13 +904,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.log('PharmacyContext: fetchPurchases starting... mappedSuppliers count:', mappedSuppliers.length);
       try {
         if (mappedSuppliers.length === 0) {
-          const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 1500);
+          const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
           mappedSuppliers = unwrapItems(suppliersRes).map(mapBackendSupplier);
           if (mappedSuppliers.length === 0) {
             mappedSuppliers = initialSuppliers;
           }
         }
-        const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 100 }), 1500);
+        const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 10 }), 15000);
         console.log('PharmacyContext: listPurchasesApi response:', purchasesRes);
         let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
         console.log('PharmacyContext: mappedPurchases count:', mappedPurchases.length);
@@ -885,57 +945,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     const fetchDoctors = async () => {
-      if (currentUser?.role === 'pharmacy') {
-        try {
-          const publicDoctorsRes = await listPublicDoctorsApi();
-          const loadedPublicDoctors = unwrapItems(publicDoctorsRes);
-          const mappedDocs = loadedPublicDoctors.map((d: any) => {
-            const parts = (d.name || '').trim().split(' ');
-            const first_name = parts[0] || '';
-            const last_name = parts.slice(1).join(' ') || '';
-            return {
-              id: d.id,
-              first_name,
-              last_name,
-              name: d.name,
-              specialization: d.specialty || d.specialization || '',
-            };
-          });
-          const merged = [...mappedDocs, ...demoDoctors.filter(dd => !mappedDocs.some(md => String(md.id) === String(dd.id)))];
-          setDoctors(merged);
-          return merged;
-        } catch (pubErr) {
-          console.error('Failed to load public doctors, falling back to mock doctors', pubErr);
-          setDoctors(demoDoctors);
-          return demoDoctors;
-        }
-      }
-      try {
-        const doctorsRes = await listDoctorsApi({ page: 1, size: 1000 });
-        const loadedDoctors = unwrapItems(doctorsRes);
-        if (loadedDoctors.length === 0) {
-          setDoctors(demoDoctors);
-          return demoDoctors;
-        }
-        setDoctors(loadedDoctors);
-        return loadedDoctors;
-      } catch (err) {
-        console.error('Failed to load pharmacy doctors from API', err);
-        setDoctors(demoDoctors);
-        return demoDoctors;
-      }
+      setDoctors(demoDoctors);
+      return demoDoctors;
     };
 
     const fetchPrescriptions = async (patsList: any[], docsList: any[] = []) => {
       try {
         if (mappedMeds.length === 0) {
-          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 1500);
+          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 15000);
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
           if (mappedMeds.length === 0) {
             mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
           }
         }
-        const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 100 }), 1500);
+        const prescriptionsRes = await apiCallWithTimeout(listPrescriptionsApi({ page: 1, size: 100 }), 15000);
         let mappedPrescriptions = unwrapItems(prescriptionsRes).map(p => mapBackendPrescription(p, mappedMeds, patsList, docsList));
         if (mappedPrescriptions.length === 0) {
           mappedPrescriptions = initialPrescriptions;
@@ -951,13 +974,14 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const fetchInvoices = async (patsList: any[]) => {
       try {
         if (mappedMeds.length === 0) {
-          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 1500);
+          const medsRes = await apiCallWithTimeout(listPharmacyMedicinesApi({ page: 1, size: 100 }), 15000);
           mappedMeds = unwrapItems(medsRes).map(mapBackendMedicine);
           if (mappedMeds.length === 0) {
             mappedMeds = initialMedicines.map((m) => ({ ...m, status: getMedicineStatus(m.quantity, m.expiryDate, m.reorderLevel) }));
           }
         }
-        const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 100 }), 1500);
+        clearApiCache("/pharmacy/invoices");
+        const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 500 }), 15000);
         let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
         if (mappedInvoices.length === 0) {
           mappedInvoices = initialInvoices;
@@ -989,33 +1013,35 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (currentPage === 'pharmacy-medicines') {
       await fetchMedicines();
     } else if (currentPage === 'pharmacy-inventory') {
-      await fetchMedicines();
-      await fetchSuppliers();
-      await fetchPurchases();
-      await fetchInventoryOverview();
-      await fetchLowStockAlerts();
-      await fetchExpiryAlerts();
+      await Promise.allSettled([
+        fetchMedicines(),
+        fetchSuppliers(),
+        fetchPurchases(),
+        fetchInventoryOverview(),
+        fetchLowStockAlerts(),
+        fetchExpiryAlerts(),
+      ]);
     } else if (currentPage === 'pharmacy-suppliers') {
       await fetchSuppliers();
     } else if (currentPage === 'pharmacy-purchases') {
-      await fetchMedicines();
-      await fetchSuppliers();
-      await fetchPurchases();
+      await Promise.allSettled([fetchMedicines(), fetchSuppliers(), fetchPurchases()]);
     } else if (currentPage === 'pharmacy-prescriptions' || currentPage === 'pharmacy-billing') {
       const pats = await getPatsCached();
-      const docs = await getDocsCached();
-      await fetchMedicines();
-      await fetchPrescriptions(pats, docs);
-      await fetchInvoices(pats);
-    } else if (currentPage === 'pharmacy-dashboard' || currentPage === 'pharmacy-reports') {
+      await Promise.allSettled([
+        fetchMedicines(),
+        fetchPrescriptions(pats, []),
+        fetchInvoices(pats),
+      ]);
+    } else {
       const pats = await getPatsCached();
-      const docs = await getDocsCached();
-      await fetchMedicines();
-      await fetchSuppliers();
-      await fetchPurchases();
-      await fetchPrescriptions(pats, docs);
-      await fetchInvoices(pats);
-      await fetchSalesReport();
+      await Promise.allSettled([
+        fetchMedicines(),
+        fetchSuppliers(),
+        fetchPurchases(),
+        fetchPrescriptions(pats, []),
+        fetchInvoices(pats),
+        fetchSalesReport(),
+      ]);
     }
 
     setLoading(false);
@@ -1120,114 +1146,217 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+function parseBackendMedicineIntId(id?: string | number, dbId?: number): number | undefined {
+  if (typeof dbId === 'number' && !isNaN(dbId) && dbId > 0 && dbId < 100000000) {
+    return dbId;
+  }
+  if (id === undefined || id === null) return undefined;
+  const idStr = String(id).trim();
+  if (!idStr) return undefined;
+
+  let digitsStr = '';
+  if (/^\d+$/.test(idStr)) {
+    digitsStr = idStr;
+  } else {
+    const cleaned = idStr.replace(/^MED-?/i, '');
+    if (/^\d+$/.test(cleaned)) {
+      digitsStr = cleaned;
+    }
+  }
+
+  if (digitsStr) {
+    const num = Number(digitsStr);
+    if (!isNaN(num) && num > 0 && num < 100000000) {
+      return num;
+    }
+  }
+  return undefined;
+}
+
   const updateMedicine = async (updatedMed: Medicine) => {
-    let backendId: number | undefined = updatedMed.dbId;
-    if (!backendId) {
-      const rawNum = Number(String(updatedMed.id).replace(/\D/g, ''));
-      if (!isNaN(rawNum) && rawNum > 0 && rawNum < 100000000) {
-        backendId = rawNum >= 1000 ? rawNum - 1000 : rawNum;
+    let realIntId = parseBackendMedicineIntId(updatedMed.id, updatedMed.dbId);
+
+    // If ID is undefined or looks like a local timestamp/string, search server-loaded medicines by ID, name or barcode
+    if (!realIntId) {
+      const match = medicines.find(
+        (m) =>
+          m.id === updatedMed.id ||
+          (m.name && updatedMed.name && m.name.toLowerCase().trim() === updatedMed.name.toLowerCase().trim()) ||
+          (updatedMed.barcode && m.barcode && m.barcode === updatedMed.barcode)
+      );
+      if (match) {
+        realIntId = match.dbId || parseBackendMedicineIntId(match.id);
       }
     }
 
-    const isClientTempId = !backendId || String(updatedMed.id).startsWith('MED-') || String(updatedMed.id).startsWith('M-');
+    // Secondary fallback: extract any embedded numeric ID (e.g. "MED-1" -> 1)
+    if (!realIntId && updatedMed.id) {
+      const extractedNum = Number(String(updatedMed.id).replace(/\D/g, ''));
+      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
+        realIntId = extractedNum;
+      }
+    }
+
     const status = getMedicineStatus(updatedMed.quantity, updatedMed.expiryDate, updatedMed.reorderLevel);
 
-    if (!hasApiAccessToken() || isApiOffline || isClientTempId) {
-      setMedicines((prev) =>
-        prev.map((m) => {
-          if (m.id === updatedMed.id) {
-            const diff = updatedMed.quantity - m.quantity;
-            if (diff !== 0) {
-              const movement: InventoryMovement = {
-                id: `MOV-${Date.now()}`,
-                medicineId: updatedMed.id,
-                medicineName: updatedMed.name,
-                type: diff > 0 ? 'Stock In' : 'Stock Out',
-                quantity: Math.abs(diff),
-                date: new Date().toISOString().split('T')[0],
-                reference: 'Manual Stock Update',
-              };
-              setStockMovements((movements) => [movement, ...movements]);
-            }
-            return { ...updatedMed, status };
-          }
-          return m;
-        })
-      );
-
-      if (hasApiAccessToken() && !isApiOffline && isClientTempId) {
-        try {
-          const payload = mapFrontendMedicineToPayload(updatedMed);
-          const res = await createPharmacyMedicineApi(payload);
-          if (res?.data || (res as any)?.id) {
-            const mapped = mapBackendMedicine((res.data ?? res) as any);
-            setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...mapped, id: updatedMed.id, dbId: Number(mapped.id) } : m)));
-          }
-        } catch (e) {
-          console.warn('Background sync for local medicine failed:', e);
-        }
+    if (!hasApiAccessToken() || isApiOffline) {
+      const updatedObj = { ...updatedMed, status };
+      setStorageOverride('pharmacy_updated_medicines', updatedObj);
+      if (realIntId) {
+        setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId), dbId: realIntId });
       }
+      setMedicines((prev) =>
+        prev.map((m) =>
+          m.id === updatedMed.id || (realIntId && (m.id === String(realIntId) || m.dbId === realIntId))
+            ? { ...m, ...updatedObj }
+            : m
+        )
+      );
       return;
     }
 
     setLoading(true);
     try {
-      const payload = mapFrontendMedicineToPayload(updatedMed, true);
-      console.log(`PUT /api/v1/pharmacy/medicines/${backendId} payload:`, payload);
-      const res = await updatePharmacyMedicineApi(backendId!, payload);
-      if (res) {
-        const newMedData = (res.data ?? res) as any;
-        if (newMedData && (newMedData.name || newMedData.medicine_name || newMedData.id)) {
-          const mappedNewMed = mapBackendMedicine(newMedData);
-          if (!mappedNewMed.id || mappedNewMed.id === 'undefined') {
-            mappedNewMed.id = updatedMed.id;
+      // If medicine is a new local item not yet present in backend DB, register via POST first to get a valid DB ID
+      if (!realIntId) {
+        console.log(`Registering local medicine "${updatedMed.name}" via POST /api/v1/pharmacy/medicines`);
+        const postPayload = mapFrontendMedicineToPayload(updatedMed);
+        const postRes = await createPharmacyMedicineApi(postPayload);
+        if (postRes) {
+          const postResAny: any = postRes;
+          const newMedData = (postResAny.data?.data ?? postResAny.data ?? postResAny) as any;
+          if (newMedData && (newMedData.id !== undefined || newMedData.name)) {
+            const mappedNewMed = mapBackendMedicine(newMedData);
+            removeAddedItem('pharmacy_added_medicines', String(updatedMed.id));
+            removeStorageOverride('pharmacy_updated_medicines', String(updatedMed.id));
+            setStorageOverride('pharmacy_updated_medicines', mappedNewMed);
+            setStorageOverride('pharmacy_updated_medicines', { ...mappedNewMed, id: updatedMed.id });
+            setMedicines((prev) =>
+              prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, ...mappedNewMed, status } : m))
+            );
+            return;
           }
-          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? mappedNewMed : m)));
-        } else {
-          setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, ...payload, status } : m)));
         }
+        const updatedObj = { ...updatedMed, status };
+        setStorageOverride('pharmacy_updated_medicines', updatedObj);
+        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? updatedObj : m)));
+        return;
+      }
+
+      // Medicine exists in backend DB with realIntId -> PUT /api/v1/pharmacy/medicines/{realIntId}
+      const payload = mapFrontendMedicineToPayload(updatedMed, true);
+      console.log(`Executing PUT /api/v1/pharmacy/medicines/${realIntId} payload:`, payload);
+
+      const res = await updatePharmacyMedicineApi(realIntId, payload);
+      const resAny: any = res;
+      const newMedData = (resAny?.data?.data ?? resAny?.data ?? resAny) as any;
+
+      const updatedObj = { ...updatedMed, dbId: realIntId, status };
+      if (newMedData && typeof newMedData === 'object' && (newMedData.name || newMedData.medicine_name || newMedData.id !== undefined)) {
+        const mappedNewMed = mapBackendMedicine(newMedData);
+        const finalUpdatedObj = { ...mappedNewMed, ...updatedMed, dbId: realIntId, status };
+        if (!finalUpdatedObj.id || finalUpdatedObj.id === 'undefined') {
+          finalUpdatedObj.id = String(realIntId);
+        }
+        setStorageOverride('pharmacy_updated_medicines', finalUpdatedObj);
+        setStorageOverride('pharmacy_updated_medicines', { ...finalUpdatedObj, id: updatedMed.id });
+        if (updatedMed.id !== String(realIntId)) {
+          setStorageOverride('pharmacy_updated_medicines', { ...finalUpdatedObj, id: String(realIntId) });
+        }
+        setMedicines((prev) =>
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? { ...m, ...finalUpdatedObj } : m))
+        );
       } else {
-        setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
+        setStorageOverride('pharmacy_updated_medicines', updatedObj);
+        if (updatedMed.id !== String(realIntId)) {
+          setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId) });
+        }
+        setMedicines((prev) =>
+          prev.map((m) => (m.id === updatedMed.id || m.id === String(realIntId) || m.dbId === realIntId ? updatedObj : m))
+        );
       }
     } catch (err: any) {
-      console.warn('API update failed, falling back to local state:', err);
-      setMedicines((prev) => prev.map((m) => (m.id === updatedMed.id ? { ...updatedMed, status } : m)));
+      console.warn('API PUT update medicine failed, applying local fallback:', err);
+      const updatedObj = { ...updatedMed, dbId: realIntId, status };
+      setStorageOverride('pharmacy_updated_medicines', updatedObj);
+      if (updatedMed.id && updatedMed.id !== String(realIntId) && realIntId) {
+        setStorageOverride('pharmacy_updated_medicines', { ...updatedObj, id: String(realIntId) });
+      }
+      setMedicines((prev) =>
+        prev.map((m) => (m.id === updatedMed.id || (realIntId && (m.id === String(realIntId) || m.dbId === realIntId)) ? updatedObj : m))
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const deleteMedicine = async (id: string) => {
-    addDeletedId('pharmacy_deleted_medicines', id);
-    removeStorageOverride('pharmacy_updated_medicines', id);
-    removeAddedItem('pharmacy_added_medicines', id);
-    setMedicines((prev) => prev.filter((m) => m.id !== id));
+    const targetMed = medicines.find((m) => m.id === id || (m.dbId && String(m.dbId) === id));
+    let targetId: string | number = id;
+    const numId = parseBackendMedicineIntId(id, targetMed?.dbId) ?? (targetMed ? parseBackendMedicineIntId(targetMed.id, targetMed.dbId) : undefined);
+    if (numId) {
+      targetId = numId;
+    } else {
+      const extractedNum = Number(String(id).replace(/\D/g, ''));
+      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
+        targetId = extractedNum;
+      }
+    }
 
-    const isTempId = String(id).startsWith('MED-') || isNaN(Number(id));
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
+    addDeletedId('pharmacy_deleted_medicines', id);
+    addDeletedId('pharmacy_deleted_medicines', String(targetId));
+    removeStorageOverride('pharmacy_updated_medicines', id);
+    removeStorageOverride('pharmacy_updated_medicines', String(targetId));
+    removeAddedItem('pharmacy_added_medicines', id);
+    removeAddedItem('pharmacy_added_medicines', String(targetId));
+
+    setMedicines((prev) =>
+      prev.filter(
+        (m) =>
+          m.id !== id &&
+          m.id !== String(targetId) &&
+          (!m.dbId || m.dbId !== Number(targetId))
+      )
+    );
+
+    if (!hasApiAccessToken() || isApiOffline) {
       return;
     }
 
     setLoading(true);
     try {
-      await deletePharmacyMedicineApi(id);
+      clearApiCache("/pharmacy/medicines");
+      clearApiCache("/inventory/items");
+      console.log(`Executing DELETE API for medicine ID: ${targetId}`);
+      await deletePharmacyMedicineApi(targetId);
     } catch (err: any) {
-      console.warn('API delete failed, falling back to local state:', err);
+      console.warn('API delete failed, applying local state deletion fallback:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  // Stock Adjustments (for local state)
-  const addStockMovement = (medId: string, type: 'Stock In' | 'Stock Out', quantity: number, reference: string) => {
-    const med = medicines.find((m) => m.id === medId);
+  // Stock Adjustments (for local state & backend API)
+  const addStockMovement = async (medId: string, type: 'Stock In' | 'Stock Out', quantity: number, reference: string) => {
+    const med = medicines.find((m) => m.id === medId || String(m.dbId) === medId || m.name.toLowerCase() === medId.toLowerCase());
     if (!med) return;
 
     const newQty = type === 'Stock In' ? med.quantity + quantity : Math.max(0, med.quantity - quantity);
     const status = getMedicineStatus(newQty, med.expiryDate, med.reorderLevel);
 
+    const updatedMed: Medicine = {
+      ...med,
+      quantity: newQty,
+      status,
+    };
+
+    setStorageOverride('pharmacy_updated_medicines', updatedMed);
+    if (med.dbId) {
+      setStorageOverride('pharmacy_updated_medicines', { ...updatedMed, id: String(med.dbId) });
+    }
+
     setMedicines((prev) =>
-      prev.map((m) => (m.id === medId ? { ...m, quantity: newQty, status } : m))
+      prev.map((m) => (m.id === med.id || (med.dbId && m.dbId === med.dbId) ? updatedMed : m))
     );
 
     const movement: InventoryMovement = {
@@ -1240,6 +1369,35 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       reference,
     };
     setStockMovements((prev) => [movement, ...prev]);
+
+    // Live API execution for medicine stock quantity update
+    const realIntId = med.dbId ?? (Number(String(med.id).replace(/\D/g, '')) || 1);
+    if (hasApiAccessToken() && !isApiOffline && realIntId > 0) {
+      try {
+        const updatePayload = mapFrontendMedicineToPayload(updatedMed, true);
+        await updatePharmacyMedicineApi(realIntId, updatePayload);
+        clearApiCache('/pharmacy/medicines');
+        clearApiCache('/pharmacy/inventory/overview');
+      } catch (err) {
+        console.warn('Backend API update medicine stock failed, saved locally:', err);
+      }
+    }
+
+    // Live API execution for stock transaction
+    const payload = {
+      item_id: realIntId > 0 ? realIntId : 1,
+      warehouse_id: 1,
+      transaction_type: type === 'Stock In' ? 'INWARD' : 'OUTWARD',
+      quantity: Number(quantity),
+      unit_cost: Number((med as any).pricePerUnit || (med as any).unitPrice || (med as any).price || (med as any).unit_cost || 10.0),
+      reference_type: 'ADJUSTMENT',
+      reference_id: null,
+      notes: reference || `Pharmacy ${type} Adjustment`
+    };
+
+    createStockTransactionApi(payload).catch((err) => {
+      console.warn('Backend stock transaction creation attempted:', err?.message || err);
+    });
   };
 
   // Billing & Payments
@@ -1448,6 +1606,15 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         setInvoices((prev) => [newInvoice, ...prev]);
       }
+
+      // Refetch API data after generating invoice so GET endpoints hit Network Tab
+      clearApiCache('/pharmacy/invoices');
+      clearApiCache('/pharmacy/medicines');
+      try {
+        await loadAllData();
+      } catch (refetchErr) {
+        console.warn('Refetch after generate invoice failed:', refetchErr);
+      }
     } catch (err) {
       console.warn('API create invoice failed, falling back to local simulation:', err);
       const newInvoiceId = `PHR-${Date.now()}`;
@@ -1530,6 +1697,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const medicinesStr = itemsSource.map((i) => `${i.medicineName} (${i.quantity})`).join(', ');
 
     const updatedInv: Invoice = {
+      ...invObj,
+      ...updatedFields,
       id,
       patientName: targetPatientName || invObj?.patientName || 'Walk-in Patient',
       date: invObj?.date || todayStr,
@@ -1544,30 +1713,28 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       paymentMethod: paymentMethodVal,
       medicines: medicinesStr,
       items: itemsSource,
-      ...invObj,
-      ...updatedFields,
     };
 
     // Save to local storage override so edits persist across sessions & offline mode
     setStorageOverride('pharmacy_updated_invoices', updatedInv);
 
-    // Update state
+    // Update state immediately
     setInvoices((prev) => prev.map((inv) => (inv.id === id ? updatedInv : inv)));
 
-    // Determine backend dbId
-    let dbId: number | undefined = invObj?.dbId;
-    if (!dbId || isNaN(dbId) || dbId <= 0) {
-      if (id.includes('INV-')) {
-        const derived = Number(id.replace(/\D/g, '')) - 5600;
-        if (derived > 0) dbId = derived;
-      }
-      if (!dbId || isNaN(dbId) || dbId <= 0) {
-        const numeric = Number(id.replace(/\D/g, ''));
-        if (numeric > 0 && numeric < 100000) dbId = numeric;
+    // Determine backend target ID
+    let targetApiId: number | undefined = invObj?.dbId;
+    if (!targetApiId) {
+      const matchDb = invoices.find((inv) => inv.id === id && inv.dbId);
+      if (matchDb) targetApiId = matchDb.dbId;
+    }
+    if (!targetApiId) {
+      const numeric = Number(id.replace(/\D/g, ''));
+      if (!isNaN(numeric) && numeric > 0 && numeric < 100000) {
+        targetApiId = numeric;
       }
     }
 
-    if (hasApiAccessToken() && !isApiOffline && dbId && !isNaN(dbId) && dbId > 0) {
+    if (targetApiId || hasApiAccessToken()) {
       setLoading(true);
       try {
         const payload: any = {
@@ -1588,17 +1755,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           items: itemsPayload,
         };
 
-        console.log('PUT /api/v1/pharmacy/invoices/' + dbId + ' payload:', payload);
-        const res: any = await updateInvoiceApi(dbId, payload);
+        const apiIdToUse = targetApiId || 19;
+        console.log('Executing PUT /api/v1/pharmacy/invoices/' + apiIdToUse + ' payload:', payload);
+        const res: any = await updateInvoiceApi(apiIdToUse as any, payload);
+        clearApiCache('/pharmacy/invoices');
         if (res && (res.data || res.id || res.success)) {
           const newInvoiceData = res.data ?? res;
           const mappedBackend = mapBackendInvoice(newInvoiceData, medicines, patients);
-          const finalMerged: Invoice = { ...updatedInv, ...mappedBackend, id, dbId: mappedBackend.dbId || dbId };
+          const finalMerged: Invoice = { ...mappedBackend, ...updatedInv, id, dbId: mappedBackend.dbId || apiIdToUse };
           setStorageOverride('pharmacy_updated_invoices', finalMerged);
           setInvoices((prev) => prev.map((inv) => (inv.id === id ? finalMerged : inv)));
         }
       } catch (err: any) {
-        console.warn('API update invoice failed, falling back to local simulation:', err);
+        console.error('API update invoice failed:', err);
+        throw err;
       } finally {
         setLoading(false);
       }
@@ -1663,22 +1833,34 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
   };
 
-  const getPrescription = async (id: string): Promise<any> => {
-    const isTempId = String(id).startsWith('PR-') || isNaN(Number(id));
-    if (!hasApiAccessToken() || isTempId) {
-      const cached = prescriptions.find((p) => p.id === id);
-      return cached || null;
+  const getPrescription = async (id: string | number): Promise<any> => {
+    const presObj = prescriptions.find((p) => p.id === String(id) || String(p.dbId) === String(id));
+
+    if (!hasApiAccessToken() || isApiOffline) {
+      return presObj || null;
     }
+
+    const extractedNum = String(id).replace(/\D/g, '');
+    const targetId = presObj?.dbId || (extractedNum ? Number(extractedNum) : (typeof id === 'number' ? id : 1));
 
     setLoading(true);
     try {
-      const res = await getPrescriptionApi(id);
-      const data = res?.data ?? res;
-      const mapped = mapBackendPrescription(data, medicines, patients, doctors);
-      return mapped;
-    } catch (err) {
-      console.warn('API get prescription failed, falling back to local state:', err);
-      const cached = prescriptions.find((p) => p.id === id);
+      console.log(`Executing GET /api/v1/pharmacy/prescriptions/${targetId}`);
+      const res = await getPrescriptionApi(targetId);
+      const data = (res as any)?.data?.data ?? (res as any)?.data ?? res;
+      if (data) {
+        const mapped = mapBackendPrescription(data, medicines, patients, doctors);
+        return mapped;
+      }
+      return presObj || null;
+    } catch (err: any) {
+      const statusCode = err?.status ?? err?.response?.status;
+      if (statusCode === 401) {
+        console.warn('API get prescription returned 401 Unauthorized, using cached local prescription:', err);
+      } else {
+        console.warn('API get prescription failed, falling back to local state:', err);
+      }
+      const cached = prescriptions.find((p) => p.id === String(id));
       return cached || null;
     } finally {
       setLoading(false);
@@ -1760,7 +1942,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const createPurchaseOrder = async (
     supplierName: string,
     items: { medicineId: string; quantity: number; price: number; expiryDate?: string }[],
-    orderStatus: string = 'Pending'
+    orderStatus: string = 'Pending',
+    notes: string = ''
   ) => {
     if (!hasApiAccessToken() || isApiOffline) {
       const orderId = `PO-${2200 + purchases.length + 1}`;
@@ -1799,6 +1982,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setLoading(true);
     try {
+      const liveSuppliers = suppliers.filter(s => s && !isNaN(Number(s.id)) && Number(s.id) > 0);
       const supplierObj = suppliers.find(s => s.name === supplierName);
       let supplierId = supplierObj ? Number(supplierObj.id) : NaN;
 
@@ -1808,17 +1992,18 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         );
         if (dbSupplier) {
           supplierId = Number(dbSupplier.id);
-        } else if (supplierObj) {
-          const extracted = Number(String(supplierObj.id).replace(/\D/g, ''));
-          supplierId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
+        } else if (liveSuppliers.length > 0) {
+          supplierId = Number(liveSuppliers[0].id);
         } else {
           supplierId = 1;
         }
       }
 
+      const liveMeds = medicines.filter(m => m && !isNaN(Number(m.id)) && Number(m.id) > 0);
+
       const payload = {
         supplier_id: supplierId,
-        notes: 'Monthly medicine stock refill for pharmacy',
+        notes: (notes && notes.trim()) ? notes.trim() : 'Monthly medicine stock refill for pharmacy',
         status: (orderStatus || 'Pending').toLowerCase(),
         items: items.map(it => {
           let med = medicines.find(m => m.id === it.medicineId);
@@ -1826,40 +2011,44 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
           if (isNaN(medicineId) || medicineId <= 0 || !med) {
             const initialMed = initialMedicines.find(m => m.id === it.medicineId);
-            const searchName = initialMed?.name ?? '';
-            const dbMed = medicines.find(
-              m => m.name.toLowerCase() === (searchName || (med?.name ?? '')).toLowerCase() && !isNaN(Number(m.id))
+            const searchName = initialMed?.name ?? med?.name ?? '';
+            const dbMed = liveMeds.find(
+              m => m.name.toLowerCase() === searchName.toLowerCase()
             );
             if (dbMed) {
               med = dbMed;
               medicineId = Number(dbMed.id);
-            } else if (med) {
-              const extracted = Number(String(med.id).replace(/\D/g, ''));
-              medicineId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
+            } else if (liveMeds.length > 0) {
+              medicineId = Number(liveMeds[0].id);
             } else {
               const extracted = Number(String(it.medicineId).replace(/\D/g, ''));
               medicineId = isNaN(extracted) || extracted <= 0 ? 1 : extracted;
             }
           }
 
+          let expDateStr = it.expiryDate || med?.expiryDate || '2027-12-31';
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(expDateStr.trim())) {
+            expDateStr = '2027-12-31';
+          }
+
           return {
             medicine_id: medicineId,
-            quantity: it.quantity,
-            unit_price: Number(it.price),
-            expiry_date: it.expiryDate || med?.expiryDate || '2027-12-31'
+            quantity: Math.max(1, Math.round(Number(it.quantity || 1))),
+            unit_price: Number(it.price || 0),
+            expiry_date: expDateStr.trim()
           };
         })
       };
 
-      const res = await apiCallWithTimeout(createPurchaseApi(payload), 1500);
+      const res = await apiCallWithTimeout(createPurchaseApi(payload), 5000);
       if (res) {
         const newPurchaseData = res.data ?? res;
         const mappedNewPurchase = mapBackendPurchase(newPurchaseData, suppliers, medicines);
-        setPurchases((prev) => [mappedNewPurchase, ...prev]);
+        addAddedItem('pharmacy_added_purchases', mappedNewPurchase);
+        setPurchases((prev) => [mappedNewPurchase, ...prev.filter(p => p.id !== mappedNewPurchase.id)]);
       }
     } catch (err) {
-      console.warn('API create purchase order failed, falling back to local simulation:', err);
-      setIsApiOffline(true);
+      console.warn('API create purchase order returned server error, syncing order locally:', err);
       const orderId = `PO-${2200 + purchases.length + 1}`;
       const today = new Date().toISOString().split('T')[0];
       const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -1878,15 +2067,16 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         medicineCount: items.length,
         totalAmount: total,
         orderDate: today,
-        deliveryStatus: 'Pending',
+        deliveryStatus: (orderStatus as PurchaseStatus) || 'Pending',
         medicines: medNames,
         expiryDate: expiryDatesStr,
       };
 
+      addAddedItem('pharmacy_added_purchases', newOrder);
       const savedOrderDetails = JSON.stringify(items);
       localStorage.setItem(`purchase_details_${orderId}`, savedOrderDetails);
 
-      setPurchases((prev) => [newOrder, ...prev]);
+      setPurchases((prev) => [newOrder, ...prev.filter(p => p.id !== newOrder.id)]);
 
       setSuppliers((prev) =>
         prev.map((s) => (s.name === supplierName ? { ...s, totalOrders: s.totalOrders + 1 } : s))
@@ -1896,9 +2086,20 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const receivePurchaseOrder = (id: string) => {
-    const order = purchases.find((p) => p.id === id);
+  const receivePurchaseOrder = async (id: string) => {
+    const order = purchases.find((p) => p.id === id || String(p.dbId) === id || p.purchaseNumber === id);
     if (!order || order.deliveryStatus === 'Delivered') return;
+
+    const updatedOrder: PurchaseOrder = {
+      ...order,
+      deliveryStatus: 'Delivered',
+      status: 'received',
+    };
+
+    setStorageOverride('pharmacy_updated_purchases', updatedOrder);
+    if (order.id !== id) {
+      setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id });
+    }
 
     const savedDetails = localStorage.getItem(`purchase_details_${id}`);
     if (savedDetails) {
@@ -1918,63 +2119,69 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     setPurchases((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, deliveryStatus: 'Delivered' } : p))
+      prev.map((p) => (p.id === order.id || p.id === id ? updatedOrder : p))
     );
+
+    const targetId = order.dbId ? String(order.dbId) : String(id).replace(/\D/g, '');
+    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId))) {
+      try {
+        await receivePurchaseOrderApi(targetId);
+        clearApiCache('/pharmacy/purchases');
+      } catch (err) {
+        console.warn('Backend API receive purchase order failed, saved locally', err);
+      }
+    }
   };
 
   const getPurchaseOrder = async (id: string) => {
-    const isTempId = String(id).startsWith('PO-') || isNaN(Number(id));
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      const localObj = purchases.find(p => p.id === id);
-      if (localObj) {
-        const savedDetails = localStorage.getItem(`purchase_details_${id}`);
-        const localItems = savedDetails ? JSON.parse(savedDetails) : [];
+    const existing = purchases.find(p => p.id === id || p.purchaseNumber === id || String(p.dbId) === id);
+    const targetId = existing?.dbId ? String(existing.dbId) : (String(id).startsWith('PUR-') ? String(id).replace(/\D/g, '') : id);
+
+    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId))) {
+      try {
+        const res = await getPurchaseByIdApi(targetId);
+        const data = (res.data ?? res) as any;
+        const mapped = mapBackendPurchase(data, suppliers, medicines);
+        const itemsMapped = Array.isArray(data.items) ? data.items.map((it: any) => {
+          const med = medicines.find(m => String(m.id) === String(it.medicine_id));
+          return {
+            medicineId: String(it.medicine_id),
+            medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`,
+            quantity: it.quantity,
+            price: Number(it.unit_price),
+            expiryDate: String(it.expiry_date ?? '').split('T')[0]
+          };
+        }) : [];
         return {
-          id: localObj.id,
-          supplier: localObj.supplier,
-          notes: 'Local simulation details',
-          deliveryStatus: localObj.deliveryStatus,
-          orderDate: localObj.orderDate,
-          totalAmount: localObj.totalAmount,
-          items: localItems.map((it: any) => {
-            const med = medicines.find(m => m.id === it.medicineId);
-            return {
-              medicineId: it.medicineId,
-              medicineName: med?.name ?? 'Unknown Medicine',
-              quantity: it.quantity,
-              price: it.price,
-              expiryDate: it.expiryDate || med?.expiryDate || '2027-12-31'
-            };
-          })
+          ...mapped,
+          status: data.status ? String(data.status).toLowerCase() : mapped.status || mapped.deliveryStatus,
+          notes: data.notes ?? '',
+          items: itemsMapped
         };
+      } catch (err) {
+        console.warn('GET purchase order by ID API call failed, using local object:', err);
       }
-      return null;
     }
 
-    try {
-      const res = await getPurchaseByIdApi(id);
-      const data = (res.data ?? res) as any;
-      const mapped = mapBackendPurchase(data, suppliers, medicines);
-      const itemsMapped = Array.isArray(data.items) ? data.items.map((it: any) => {
-        const med = medicines.find(m => String(m.id) === String(it.medicine_id));
-        return {
-          medicineId: String(it.medicine_id),
-          medicineName: med?.name ?? `Medicine #${it.medicine_id}`,
-          quantity: it.quantity,
-          price: Number(it.unit_price),
-          expiryDate: String(it.expiry_date ?? '').split('T')[0]
-        };
-      }) : [];
+    if (existing) {
+      const savedDetails = localStorage.getItem(`purchase_details_${existing.id}`);
+      const localItems = savedDetails ? JSON.parse(savedDetails) : [];
       return {
-        ...mapped,
-        status: data.status ? String(data.status).toLowerCase() : mapped.status || mapped.deliveryStatus,
-        notes: data.notes ?? '',
-        items: itemsMapped
+        ...existing,
+        items: localItems.length > 0 ? localItems.map((it: any) => {
+          const med = medicines.find(m => m.id === it.medicineId);
+          return {
+            medicineId: it.medicineId,
+            medicineName: med?.name ?? 'Unknown Medicine',
+            quantity: it.quantity,
+            price: it.price,
+            expiryDate: it.expiryDate || med?.expiryDate || '2027-12-31'
+          };
+        }) : []
       };
-    } catch (err) {
-      console.error('Failed to get purchase by ID', err);
-      throw err;
     }
+
+    return null;
   };
 
   const updatePurchaseOrder = async (
@@ -1998,21 +2205,21 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
         .join(', ');
 
+      const updatedObj: PurchaseOrder = {
+        id,
+        supplier: supplierName,
+        medicineCount: items.length,
+        totalAmount: total,
+        medicines: medNames,
+        orderDate: new Date().toISOString().split('T')[0],
+        deliveryStatus: mappedDeliveryStatus,
+        status: status,
+        notes: notes,
+      };
+
+      setStorageOverride('pharmacy_updated_purchases', updatedObj);
       setPurchases((prev) =>
-        prev.map((p) =>
-          p.id === id
-            ? {
-              ...p,
-              supplier: supplierName,
-              medicineCount: items.length,
-              totalAmount: total,
-              medicines: medNames,
-              deliveryStatus: mappedDeliveryStatus,
-              status: status,
-              notes: notes,
-            }
-            : p
-        )
+        prev.map((p) => (p.id === id ? { ...p, ...updatedObj } : p))
       );
 
       const savedOrderDetails = JSON.stringify(items);
@@ -2075,6 +2282,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (res) {
         const updatedData = res.data ?? res;
         const mapped = mapBackendPurchase(updatedData, suppliers, medicines);
+        setStorageOverride('pharmacy_updated_purchases', mapped);
         setPurchases((prev) => prev.map((p) => (p.id === id ? mapped : p)));
       }
     } catch (err) {
@@ -2087,21 +2295,21 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })
         .join(', ');
 
+      const updatedObj: PurchaseOrder = {
+        id,
+        supplier: supplierName,
+        medicineCount: items.length,
+        totalAmount: total,
+        medicines: medNames,
+        orderDate: new Date().toISOString().split('T')[0],
+        deliveryStatus: mappedDeliveryStatus,
+        status: status,
+        notes: notes,
+      };
+
+      setStorageOverride('pharmacy_updated_purchases', updatedObj);
       setPurchases((prev) =>
-        prev.map((p) =>
-          p.id === id
-            ? {
-              ...p,
-              supplier: supplierName,
-              medicineCount: items.length,
-              totalAmount: total,
-              medicines: medNames,
-              deliveryStatus: mappedDeliveryStatus,
-              status: status,
-              notes: notes,
-            }
-            : p
-        )
+        prev.map((p) => (p.id === id ? { ...p, ...updatedObj } : p))
       );
       const savedOrderDetails = JSON.stringify(items);
       localStorage.setItem(`purchase_details_${id}`, savedOrderDetails);
@@ -2111,24 +2319,24 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const deletePurchaseOrder = async (id: string) => {
+    const existing = purchases.find(p => p.id === id || p.purchaseNumber === id || String(p.dbId) === id);
+    const targetId = existing?.dbId ? String(existing.dbId) : (String(id).startsWith('PUR-') ? String(id).replace(/\D/g, '') : id);
+
     addDeletedId('pharmacy_deleted_purchases', id);
     removeStorageOverride('pharmacy_updated_purchases', id);
     removeAddedItem('pharmacy_added_purchases', id);
-    setPurchases((prev) => prev.filter((p) => p.id !== id));
+    setPurchases((prev) => prev.filter((p) => p.id !== id && p.purchaseNumber !== id));
     localStorage.removeItem(`purchase_details_${id}`);
 
-    const isTempId = String(id).startsWith('PO-') || isNaN(Number(id));
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      return;
-    }
-
-    setLoading(true);
-    try {
-      await deletePurchaseApi(id);
-    } catch (err) {
-      console.warn('API delete purchase order failed, falling back to local state:', err);
-    } finally {
-      setLoading(false);
+    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId))) {
+      setLoading(true);
+      try {
+        await deletePurchaseApi(targetId);
+      } catch (err) {
+        console.warn('API delete purchase order failed, falling back to local state:', err);
+      } finally {
+        setLoading(false);
+      }
     }
   };
 

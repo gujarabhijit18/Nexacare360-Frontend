@@ -25,6 +25,7 @@ import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
@@ -725,15 +726,15 @@ export const ConfirmVisitListPage: React.FC = () => {
                           {(appt.patientName || '?').charAt(0)}
                         </div>
                         <div>
-                          <p className="font-bold text-slate-800">{appt.patientName}</p>
+                          <p className="font-bold text-slate-800"><ExpandableText text={appt.patientName} maxLength={22} /></p>
                           <p className="text-[10px] text-slate-400">ID: {appt.patientId}</p>
                         </div>
                       </div>
                     </td>
                     <td className="py-4 px-4">
                       <div>
-                        <p className="font-semibold text-slate-800">{appt.doctorName}</p>
-                        <p className="text-[10px] text-indigo-600 font-medium">{appt.specialty}</p>
+                        <p className="font-semibold text-slate-800"><ExpandableText text={appt.doctorName} maxLength={22} /></p>
+                        <p className="text-[10px] text-indigo-600 font-medium"><ExpandableText text={appt.specialty} maxLength={20} /></p>
                       </div>
                     </td>
                     <td className="py-4 px-4 font-semibold text-slate-600">
@@ -841,7 +842,7 @@ export const ConfirmVisitListPage: React.FC = () => {
                     <div>
                       <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Clinical Notes & Prescriptions</h4>
                       <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-wrap">
-                        {appt.notes || 'No notes available.'}
+                        <ExpandableText text={appt.notes || 'No notes available.'} maxLength={100} />
                       </div>
                     </div>
                   </div>

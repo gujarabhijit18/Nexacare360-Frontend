@@ -7,14 +7,30 @@ import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { ExpandableText } from '@/components/ui/expandable-text';
 
 export function PharmacyPrescriptionsPage() {
-  const { medicines, prescriptions, patients } = usePharmacy();
+  const { medicines, prescriptions, patients, getPrescription } = usePharmacy();
   const { role } = useParams<{ role: string }>();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [selected, setSelected] = useState<Prescription | null>(null);
+
+  const handleViewDetails = async (row: Prescription) => {
+    setSelected(row);
+    if (getPrescription) {
+      try {
+        console.log(`Fetching GET /api/v1/pharmacy/prescriptions for ID: ${row.id}`);
+        const detail = await getPrescription(row.id);
+        if (detail) {
+          setSelected((prev) => (prev ? { ...prev, ...detail } : prev));
+        }
+      } catch (err) {
+        console.warn(`Failed to fetch prescription details for ID ${row.id}:`, err);
+      }
+    }
+  };
 
   const rows = prescriptions
     .filter((item) => statusFilter === 'All' || item.status === statusFilter)
@@ -107,7 +123,7 @@ export function PharmacyPrescriptionsPage() {
             header: 'Actions',
             render: (row) => (
               <ViewActionButton
-                onClick={() => setSelected(row)}
+                onClick={() => handleViewDetails(row)}
                 title="View Details"
                 size={12}
               />
@@ -163,7 +179,7 @@ export function PharmacyPrescriptionsPage() {
               </div>
 
               <p className="text-slate-400">
-                Notes: <span className="text-white">{selected.notes || '—'}</span>
+                Notes: <span className="text-white"><ExpandableText text={selected.notes || '—'} maxLength={100} /></span>
               </p>
 
               <div className="flex items-center justify-between pt-2 border-t border-white/5">

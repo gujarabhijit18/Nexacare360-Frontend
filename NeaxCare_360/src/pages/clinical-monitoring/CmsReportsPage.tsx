@@ -1,11 +1,15 @@
 import { FileBarChart, Download, FileSpreadsheet, FileText } from 'lucide-react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { cmsReportsKpis, cmsReportTypes } from '@/data/cms';
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/useToast';
 
 export function CmsReportsPage() {
+  const { toast } = useToast();
+
   const handleExport = (reportName: string, format: string) => {
-    alert(`Generating "${reportName}" as ${format}...`);
+    toast.info(`Generating "${reportName}" as ${format}...`);
   };
 
   return (
@@ -27,7 +31,7 @@ export function CmsReportsPage() {
               >
                 <div>
                   <p className="font-bold text-sm text-slate-900">{report.name}</p>
-                  <p className="text-xs text-slate-500 mt-0.5">{report.description}</p>
+                  <p className="text-xs text-slate-500 mt-0.5"><ExpandableText text={report.description} maxLength={50} /></p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
                   <Button size="sm" variant="outline" onClick={() => handleExport(report.name, 'PDF')}>

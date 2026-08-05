@@ -36,6 +36,7 @@ import {
   SheetCloseButton,
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Dialog,
@@ -70,6 +71,8 @@ import {
   getApiErrorMessage,
   listAppointmentsApi,
 } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 // Interfaces
 interface BillItem {
@@ -186,10 +189,15 @@ export const BillingPage: React.FC = () => {
   // Invoice PDF Action Indicator
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
 
-  // Global Toasts State
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [submittingDelete, setSubmittingDelete] = useState(false);
 
-  // CREATE BILL FORM STATES
+  const { toast } = useToast();
+
+  const triggerToast = useCallback((message: string, type: 'success' | 'error') => {
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
+  }, [toast]);
+
   const [newBillPatientId, setNewBillPatientId] = useState('');
   const [newBillDueDate, setNewBillDueDate] = useState('');
   const [newBillDueDateError, setNewBillDueDateError] = useState<string | null>(null);
@@ -225,14 +233,6 @@ export const BillingPage: React.FC = () => {
   const [refundAmount, setRefundAmount] = useState('');
   const [refundReason, setRefundReason] = useState('');
   const [submittingRefund, setSubmittingRefund] = useState(false);
-
-  // DELETE BILL STATE
-  const [submittingDelete, setSubmittingDelete] = useState(false);
-
-  // Trigger Toast Notification
-  const triggerToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  };
 
   const todayDateString = useMemo(() => {
     const now = new Date();
@@ -375,7 +375,7 @@ export const BillingPage: React.FC = () => {
       const fetchedData = res?.data ?? res;
       setSelectedBillDetail(localBill ? { ...localBill, ...fetchedData } : fetchedData);
     } catch (err) {
-      triggerToast(`Error loading bill details: ${getApiErrorMessage(err)}`, 'error');
+      showApiError(err, 'Error loading bill details.');
       setSelectedBillId(null);
     } finally {
       setLoadingDetail(false);
@@ -750,7 +750,7 @@ export const BillingPage: React.FC = () => {
       fetchRevenueSummary();
       fetchReports();
     } catch (err) {
-      triggerToast(`Failed to create bill: ${getApiErrorMessage(err)}`, 'error');
+      showApiError(err, 'Failed to create bill.');
     } finally {
       setSubmittingBill(false);
     }
@@ -824,7 +824,7 @@ export const BillingPage: React.FC = () => {
       fetchRevenueSummary();
       fetchReports();
     } catch (err) {
-      triggerToast(`Failed to update bill: ${getApiErrorMessage(err)}`, 'error');
+      showApiError(err, 'Failed to update bill.');
     } finally {
       setSubmittingEdit(false);
     }
@@ -879,7 +879,7 @@ export const BillingPage: React.FC = () => {
       fetchRevenueSummary();
       fetchReports();
     } catch (err) {
-      triggerToast(`Failed to collect payment: ${getApiErrorMessage(err)}`, 'error');
+      showApiError(err, 'Failed to collect payment.');
     } finally {
       setSubmittingPayment(false);
     }
@@ -934,7 +934,7 @@ export const BillingPage: React.FC = () => {
       fetchRevenueSummary();
       fetchReports();
     } catch (err) {
-      triggerToast(`Failed to process refund: ${getApiErrorMessage(err)}`, 'error');
+      showApiError(err, 'Failed to process refund.');
     } finally {
       setSubmittingRefund(false);
     }
@@ -964,7 +964,7 @@ export const BillingPage: React.FC = () => {
       fetchRevenueSummary();
       fetchReports();
     } catch (err) {
-      triggerToast(`Failed to delete bill: ${getApiErrorMessage(err)}`, 'error');
+      showApiError(err, 'Failed to delete bill.');
     } finally {
       setSubmittingDelete(false);
     }
@@ -2395,7 +2395,7 @@ export const BillingPage: React.FC = () => {
                 {selectedBillDetail.notes && (
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                     <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
-                    <p className="text-xs text-slate-600 italic">"{selectedBillDetail.notes}"</p>
+                    <p className="text-xs text-slate-600 italic">"<ExpandableText text={selectedBillDetail.notes} maxLength={100} />"</p>
                   </div>
                 )}
                 {selectedBillDetail.insurance && (
@@ -3182,48 +3182,6 @@ export const BillingPage: React.FC = () => {
               </button>
             </div>
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* POPUP SYSTEM */}
-      <Dialog open={!!toast} onOpenChange={(open) => { if (!open) setToast(null); }}>
-        <DialogContent className="max-w-[400px] w-[90%] p-6 bg-white border border-slate-200 text-slate-800 rounded-2xl shadow-2xl !translate-y-[-50%] !translate-x-[-50%]">
-          {toast && (
-            <>
-              <div className="flex items-center gap-3 mb-4">
-                <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${toast.type === 'success' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-                  {toast.type === 'success' ? (
-                    <Check className="h-5 w-5" />
-                  ) : (
-                    <AlertTriangle className="h-5 w-5" />
-                  )}
-                </div>
-                <div>
-                  <h3 className="font-heading font-extrabold text-sm uppercase tracking-wider text-slate-900">
-                    {toast.type === 'success' ? 'SUCCESS' : 'WARNING'}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {toast.type === 'success' ? 'Operation completed.' : 'An issue or validation check occurred.'}
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <p className="text-xs text-slate-700 font-medium font-sans text-left">
-                  {toast.message}
-                </p>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setToast(null)}
-                    className={`px-6 py-2 rounded-xl text-white font-bold text-xs cursor-pointer shadow-md transition-all ${toast.type === 'success' ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20' : 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20'}`}
-                  >
-                    OK
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
         </DialogContent>
       </Dialog>
 

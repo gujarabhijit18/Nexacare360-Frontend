@@ -7,6 +7,7 @@ import {
   LayoutList, Grid,
 } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -39,7 +40,9 @@ import {
   listDepartmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
-import { getUpdateSuccessMessage, showUpdateSuccessToast, SuccessPopup } from '@/utils/updateSuccess';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
+import { getUpdateSuccessMessage, SuccessPopup } from '@/utils/updateSuccess';
 import type {
   Doctor,
   AvailabilityStatus,
@@ -93,6 +96,15 @@ function formatCurrency(n?: number) {
     currency: 'INR',
     maximumFractionDigits: 0,
   }).format(n);
+}
+
+function format10DigitPhone(phone?: string): string {
+  if (!phone) return '—';
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length >= 10) {
+    return digits.slice(-10);
+  }
+  return digits || '—';
 }
 
 function formatDate(iso?: string) {
@@ -571,10 +583,7 @@ export function DoctorManagementPage() {
 
   const [staffFormErrors, setStaffFormErrors] = useState<StaffFormErrors>({});
 
-  const [toast, setToast] = useState<{
-    message: string;
-    type: 'success' | 'error';
-  } | null>(null);
+  const { toast } = useToast();
 
   const [successPopupOpen, setSuccessPopupOpen] = useState(false);
   const [successPopupConfig, setSuccessPopupConfig] = useState<{
@@ -593,13 +602,8 @@ export function DoctorManagementPage() {
   const profilePhotoInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
   }, [toast]);
 
   useEffect(() => {
@@ -1067,7 +1071,7 @@ export function DoctorManagementPage() {
         showToast(res?.message ?? 'Doctor removed', 'success');
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -1097,7 +1101,7 @@ export function DoctorManagementPage() {
       const slots = schedRes?.data;
       setDrawerSchedule(deduplicateSlots(Array.isArray(slots) ? slots : []));
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
       setSelectedDoctorId(null);
     } finally {
       setDrawerLoading(false);
@@ -1158,13 +1162,13 @@ export function DoctorManagementPage() {
 
       await updateDoctorApi(doctorId, fullPayload);
       await fetchDoctors();
-      showUpdateSuccessToast('Availability', showToast);
+      toast.success(getUpdateSuccessMessage('Availability'));
     } catch (err) {
       // Revert optimistic update on failure
       setDoctors(prevDoctors);
       setAllDoctors(prevAllDoctors);
       setDoctorDetail(prevDoctorDetail);
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -1208,7 +1212,7 @@ export function DoctorManagementPage() {
         setDrawerSchedule(deduplicated);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setScheduleSubmitting(false);
     }
@@ -1221,7 +1225,7 @@ export function DoctorManagementPage() {
       if (selectedDoctorId === doctorId) setDrawerSchedule([]);
       showToast('All schedule slots removed', 'success');
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -1253,7 +1257,7 @@ export function DoctorManagementPage() {
       }
       showToast(`${dayLabel} slot removed`, 'success');
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setScheduleDeleteConfirm(null);
     }
@@ -1550,9 +1554,9 @@ export function DoctorManagementPage() {
                       <Bookmark size={12} className="text-slate-400 shrink-0" />
                       <span>{doctor.specialization || 'Clinical Generalist'}</span>
                     </p>
-                    <p className="flex items-center gap-2">
+                    <p className="flex items-center gap-2 font-mono">
                       <Phone size={12} className="text-slate-400 shrink-0" />
-                      <span>{doctor.phone}</span>
+                      <span>{format10DigitPhone(doctor.phone)}</span>
                     </p>
                     <p className="flex items-center gap-2">
                       <Mail size={12} className="text-slate-400 shrink-0" />
@@ -1631,21 +1635,21 @@ export function DoctorManagementPage() {
                               )}
                               <div>
                                 <div className="font-semibold text-slate-900 group-hover:text-cyan-600 transition-colors">
-                                  {displayName(doctor)}
+                                  <ExpandableText text={displayName(doctor)} maxLength={22} />
                                 </div>
-                                <div className="text-[10px] text-slate-400">{doctor.email}</div>
+                                <div className="text-[10px] text-slate-400"><ExpandableText text={doctor.email} maxLength={25} /></div>
                               </div>
                             </div>
                           </td>
                           <td className="p-4">
                             <Badge variant="secondary" className="bg-cyan-50 text-cyan-700 border-0 rounded-full text-[10px] font-medium">
-                              {doctor.specialization || 'General'}
+                              <ExpandableText text={doctor.specialization || 'General'} maxLength={20} />
                             </Badge>
                           </td>
                           <td className="p-4">
-                            <span className="font-medium text-slate-800">{doctor.department || '—'}</span>
+                            <span className="font-medium text-slate-800"><ExpandableText text={doctor.department || '—'} maxLength={20} /></span>
                           </td>
-                          <td className="p-4 text-slate-600">{doctor.qualification || '—'}</td>
+                          <td className="p-4 text-slate-600"><ExpandableText text={doctor.qualification || '—'} maxLength={20} /></td>
                           <td className="p-4">
                             <span className="font-semibold text-slate-700">{doctor.experience ? `${doctor.experience} Years` : '—'}</span>
                           </td>
@@ -1660,13 +1664,13 @@ export function DoctorManagementPage() {
                               {formatAvailabilityLabel(doctor.availability_status)}
                             </Badge>
                           </td>
-                          <td className="p-4">
+                          <td className="p-4 font-mono">
                             <a
-                              href={`tel:${doctor.phone}`}
+                              href={`tel:${format10DigitPhone(doctor.phone)}`}
                               className="text-slate-600 hover:text-cyan-600 transition-colors"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {doctor.phone}
+                              {format10DigitPhone(doctor.phone)}
                             </a>
                           </td>
                           <td className="p-4 text-right" onClick={(e) => e.stopPropagation()}>
@@ -2021,7 +2025,7 @@ export function DoctorManagementPage() {
                       }
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'available'
                           ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105'
-                          : 'bg-white border border-slate-200 text-slate-500 hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200'
+                          : 'bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 hover:border-emerald-300'
                         }`}
                     >
                       ✓ Available
@@ -2034,7 +2038,7 @@ export function DoctorManagementPage() {
                       }
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'on_leave'
                           ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-105'
-                          : 'bg-white border border-slate-200 text-slate-500 hover:bg-amber-50 hover:text-amber-600 hover:border-amber-200'
+                          : 'bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-100 hover:border-amber-300'
                         }`}
                     >
                       ⏸ On Leave
@@ -2044,7 +2048,7 @@ export function DoctorManagementPage() {
 
                 {selectedDoctor.bio && (
                   <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    {selectedDoctor.bio}
+                    <ExpandableText text={selectedDoctor.bio} maxLength={100} />
                   </p>
                 )}
 
@@ -2057,7 +2061,7 @@ export function DoctorManagementPage() {
                   )}
                   <DetailViewField label="Consultation Fee" value={formatCurrency(selectedDoctor.consultation_fee)} variant="highlight" />
                   <DetailViewField label="Joined" value={formatDate(selectedDoctor.created_at)} variant="mono" />
-                  <DetailViewField label="Phone" value={selectedDoctor.phone} variant="mono" />
+                  <DetailViewField label="Phone" value={format10DigitPhone(selectedDoctor.phone)} variant="mono" />
                   <DetailViewField label="Email" value={selectedDoctor.email} fullWidth />
                 </DetailViewGrid>
 
@@ -2698,19 +2702,6 @@ export function DoctorManagementPage() {
         doctorInfo={successPopupConfig?.doctorInfo}
         onClose={() => setSuccessPopupOpen(false)}
       />
-
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] pointer-events-none">
-          <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold ${toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
-          >
-            {toast.message}
-          </div>
-        </div>
-      )}
     </ResponsiveLayout>
   );
 }

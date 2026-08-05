@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { AlertTriangle, Activity, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -11,20 +11,16 @@ import { checkVitalsAbnormal } from '../data';
 import { DataTable } from '@/modules/pharmacy/components/DataTable';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function NurseVitalsPage() {
   const { patients, triggerEmergencyAlert, vitalsReadings, addVitalsReading } = useApp();
+  const { toast } = useToast();
   const [selectedId, setSelectedId] = useState(patients[0]?.id || '');
   const [form, setForm] = useState({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
   const [alerts, setAlerts] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   const patient = patients.find(p => p.id === selectedId) || patients[0];
   const chartData = (vitalsReadings[selectedId] || []).map(r => ({
@@ -51,11 +47,11 @@ export function NurseVitalsPage() {
     setIsSaving(true);
     try {
       await addVitalsReading(selectedId, reading);
-      setToast({ message: 'Vitals successfully recorded on backend!', type: 'success' });
+      toast.success('Vitals successfully recorded on backend!');
       setForm({ temperature: '', bloodPressure: '', heartRate: '', oxygenLevel: '' });
     } catch (err) {
       console.error(err);
-      setToast({ message: 'Failed to save vitals to backend. Saved locally.', type: 'error' });
+      showApiError(err, 'Failed to save vitals to backend. Saved locally.');
     } finally {
       setIsSaving(false);
     }
@@ -166,16 +162,6 @@ export function NurseVitalsPage() {
         ]}
         emptyText="No vitals history for this patient."
       />
-
-      {toast && (
-        <div className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${
-          toast.type === 'success'
-            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-            : 'bg-rose-50 text-rose-800 border-rose-200'
-        }`}>
-          {toast.message}
-        </div>
-      )}
     </ResponsiveLayout>
   );
 }

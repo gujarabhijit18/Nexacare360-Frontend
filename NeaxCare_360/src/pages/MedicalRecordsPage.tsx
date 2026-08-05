@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, AlertCircle, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
@@ -29,12 +29,13 @@ import {
   listPatientsApi,
   listDoctorsApi,
   listAppointmentsApi,
-  getApiErrorMessage,
   downloadMedicalRecordReportApi,
   getMedicalRecordByIdApi,
   updateMedicalRecordApi,
   deleteMedicalRecordApi
 } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 interface MedicalRecord {
   id: string;
@@ -256,13 +257,14 @@ export function MedicalRecordsPage() {
     fetchPatientAppointments();
   }, [selectedPatientId, currentUser, loggedInDoctorId, isAppointmentForDoctor, allAppointmentsList]);
 
-  // Confirmation & Toast
+  // Confirmation
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { toast } = useToast();
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
+  }, [toast]);
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -287,17 +289,11 @@ export function MedicalRecordsPage() {
       showToast('Document downloaded successfully', 'success');
     } catch (err) {
       console.error('Failed to download document:', err);
-      showToast(getApiErrorMessage(err) || 'Failed to download medical document', 'error');
+      showApiError(err, 'Failed to download medical document');
     } finally {
       setDownloadingId(null);
     }
   };
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
@@ -585,7 +581,7 @@ export function MedicalRecordsPage() {
           showToast(res?.message || 'Failed to upload medical record', 'error');
         }
       } catch (err) {
-        showToast(getApiErrorMessage(err), 'error');
+        showApiError(err);
       } finally {
         setSubmitting(false);
         setUploadProgress(0);
@@ -637,7 +633,7 @@ export function MedicalRecordsPage() {
           showToast(res?.message || 'Failed to update medical record', 'error');
         }
       } catch (err) {
-        showToast(getApiErrorMessage(err), 'error');
+        showApiError(err);
       } finally {
         setSubmitting(false);
       }
@@ -656,7 +652,7 @@ export function MedicalRecordsPage() {
         showToast(res?.message || 'Failed to delete medical record', 'error');
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -1157,16 +1153,6 @@ export function MedicalRecordsPage() {
         onCancel={() => setDeleteConfirm(null)}
       />
 
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${toast.type === 'success'
-          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 dark:bg-emerald-500/20'
-          : 'bg-rose-500/10 border-rose-500/20 text-rose-400 dark:bg-rose-500/20'
-          }`}>
-          {toast.type === 'error' && <AlertCircle size={14} />}
-          <span>{toast.message}</span>
-        </div>
-      )}
     </div>
   );
 }

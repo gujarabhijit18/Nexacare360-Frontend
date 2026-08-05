@@ -9,11 +9,14 @@ import { AIActivityFeed } from '@/components/ai/AIActivityFeed';
 import { listPatientsApi } from '@/api/api';
 import { sendMessageApi, listMessagesApi, WhatsappMessage } from '@/api/whatsapp';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function AIMessageReminderPage() {
+  const { toast } = useToast();
+
   // Settings & UI state
   const [smsStatus, setSmsStatus] = useState(true);
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   // Data states
   const [patients, setPatients] = useState<any[]>([]);
@@ -37,14 +40,6 @@ export function AIMessageReminderPage() {
   const [mediaUrl, setMediaUrl] = useState<string>('');
   const [submitting, setSubmitting] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
-
-  // Show toast notification helper
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToast({ message, type });
-    setTimeout(() => {
-      setToast(null);
-    }, 4000);
-  };
 
   // Fetch patients for dropdown
   const fetchPatients = useCallback(async () => {
@@ -151,7 +146,7 @@ export function AIMessageReminderPage() {
 
       const res = await sendMessageApi(payload);
       if (res?.success) {
-        showToast('Message sent successfully!', 'success');
+        toast.success('Message sent successfully!');
         // Reset form
         setSelectedPatientId('');
         setPhoneNumber('');
@@ -161,11 +156,11 @@ export function AIMessageReminderPage() {
         // Refresh queue
         fetchMessages();
       } else {
-        showToast('Failed to send message.', 'error');
+        toast.error('Failed to send message.');
       }
     } catch (err: any) {
       const errMsg = err?.message || 'Failed to send message. Please verify input.';
-      showToast(errMsg, 'error');
+      showApiError(err, errMsg);
       setValidationError(errMsg);
     } finally {
       setSubmitting(false);
@@ -557,20 +552,6 @@ export function AIMessageReminderPage() {
         }
       />
 
-      {/* Global Toast component */}
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] pointer-events-none">
-          <div
-            className={`px-5 py-3 rounded-2xl shadow-lg border text-sm font-semibold transition-all duration-300 ${
-              toast.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
-          >
-            {toast.message}
-          </div>
-        </div>
-      )}
     </ResponsiveLayout>
   );
 }

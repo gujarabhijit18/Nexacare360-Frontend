@@ -98,9 +98,12 @@ export interface Patient {
   allergies?: string;
   medical_history?: string;
   chronic_disease?: string;
+  diagnosis?: string;
+  preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
+  preferred_language?: string;
   created_at?: string;
   is_deleted?: boolean;
   name?: string;
@@ -182,9 +185,12 @@ export interface CreatePatientPayload {
   allergies?: string;
   medical_history?: string;
   chronic_disease?: string;
+  diagnosis?: string;
+  preferred_language?: string;
   insurance_provider?: string;
   insurance_number?: string;
   status: PatientStatus | string;
+  preferred_language?: string;
 }
 
 export declare const getApiErrorMessage: (error: unknown) => string;
@@ -373,6 +379,31 @@ export declare const listPatientDocumentsApi: (
   id: number | string,
   params?: { document_type?: string }
 ) => Promise<ApiResponse<PatientDocument[]>>;
+
+export declare const viewPatientDocumentApi: (
+  patientId: number | string,
+  documentId: number | string
+) => Promise<Blob | ApiResponse<unknown>>;
+
+export declare const getPatientDocumentViewUrl: (
+  patientId: number | string,
+  documentId: number | string
+) => string;
+
+export declare const deletePatientDocumentApi: (
+  patientId: number | string,
+  documentId: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const downloadPatientDocumentApi: (
+  patientId: number | string,
+  documentId: number | string
+) => Promise<Blob | ApiResponse<unknown>>;
+
+export declare const getPatientDocumentDownloadUrl: (
+  patientId: number | string,
+  documentId: number | string
+) => string;
 
 export declare const uploadPatientDocumentApi: (
   id: number | string,
@@ -719,6 +750,95 @@ export declare const rescheduleAppointmentApi: (payload: {
   message?: string;
 }>;
 
+export declare const checkInAppointmentApi: (
+  id: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id: number;
+    appointment_number?: string;
+    check_in_time?: string;
+    appointment_status?: string;
+  };
+}>;
+
+export declare const checkOutAppointmentApi: (
+  id: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id: number;
+    appointment_number?: string;
+    check_out_time?: string;
+    appointment_status?: string;
+  };
+}>;
+
+export declare const completeQueueTokenApi: (
+  appointmentId: number | string
+) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    appointment_id: number;
+    queue_token?: string;
+    queue_status?: string;
+  };
+}>;
+
+export declare const getCurrentQueueApi: (params?: Record<string, any>) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    id?: number;
+    appointment_number?: string;
+    patient_id?: number;
+    doctor_id?: number;
+    department_id?: number;
+    appointment_date?: string;
+    appointment_time?: string;
+    appointment_type?: string;
+    appointment_status?: string;
+    symptoms?: string;
+    notes?: string;
+    token_number?: number;
+    consultation_type?: string;
+    reminder_sent?: boolean;
+    created_at?: string;
+    updated_at?: string;
+    check_in_time?: string | null;
+    check_out_time?: string | null;
+    queue_token?: string;
+    queue_status?: string;
+  };
+}>;
+
+export declare const getReceptionDashboardStatsApi: (params?: {
+  date?: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    total_registered_patients?: number;
+    today_scheduled_appointments?: number;
+    checked_in_patients?: number;
+    waiting_patients?: number;
+    completed_visits?: number;
+    cancelled_appointments?: number;
+    available_doctors?: number;
+    walk_in_patients?: number;
+    pending_billing?: number;
+    rescheduled_appointments?: number;
+    total_patient_footfall?: number;
+    queue_waiting?: number;
+    queue_current?: string;
+    queue_completed?: number;
+    queue_skipped?: number;
+  };
+}>;
+
 export declare const getTodayAppointmentsApi: () => Promise<{
   success?: boolean;
   message?: string;
@@ -1009,6 +1129,29 @@ export declare const deleteMedicineApi: (
   id: number | string
 ) => Promise<ApiResponse<unknown>>;
 
+export declare const listPharmacyMedicinesApi: (params?: {
+  page?: number;
+  size?: number;
+  category?: string;
+}) => Promise<ApiResponse<PaginatedPharmacyMedicines>>;
+
+export declare const getPharmacyMedicineByIdApi: (
+  id: number | string
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const createPharmacyMedicineApi: (
+  payload: CreatePharmacyMedicinePayload
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const updatePharmacyMedicineApi: (
+  id: number | string,
+  payload: Partial<CreatePharmacyMedicinePayload> & { is_active?: boolean }
+) => Promise<ApiResponse<PharmacyMedicine>>;
+
+export declare const deletePharmacyMedicineApi: (
+  id: number | string
+) => Promise<ApiResponse<unknown>>;
+
 export declare const createSupplierApi: (
   payload: CreatePharmacySupplierPayload
 ) => Promise<ApiResponse<PharmacySupplier>>;
@@ -1026,6 +1169,10 @@ export declare const listPurchasesApi: (params?: {
   page?: number;
   size?: number;
 }) => Promise<ApiResponse<PaginatedPharmacyPurchases>>;
+
+export declare const receivePurchaseOrderApi: (
+  id: number | string
+) => Promise<ApiResponse<any>>;
 
 export declare const getPurchaseByIdApi: (
   id: number | string
@@ -1328,6 +1475,7 @@ export declare const updateTokenStatusApi: (
 ) => Promise<ApiResponse<any>>;
 
 // Inventory, Warehouse, Vendor API declarations
+export declare const getInventoryDashboardApi: () => Promise<ApiResponse<any>>;
 export declare const listInventoryItemsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getInventoryItemByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createInventoryItemApi: (payload: any) => Promise<ApiResponse<any>>;
@@ -1335,7 +1483,10 @@ export declare const updateInventoryItemApi: (id: number | string, payload: any)
 export declare const deleteInventoryItemApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listStockTransactionsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getStockTransactionByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createStockTransactionApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateStockTransactionApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteStockTransactionApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listVendorsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const createVendorApi: (payload: any) => Promise<ApiResponse<any>>;
@@ -1344,7 +1495,10 @@ export declare const updateVendorApi: (id: number | string, payload: any) => Pro
 export declare const deleteVendorApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const listWarehousesApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getWarehouseByIdApi: (id: number | string) => Promise<ApiResponse<any>>;
 export declare const createWarehouseApi: (payload: any) => Promise<ApiResponse<any>>;
+export declare const updateWarehouseApi: (id: number | string, payload: any) => Promise<ApiResponse<any>>;
+export declare const deleteWarehouseApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
@@ -1847,6 +2001,42 @@ export declare const updateStaffStatusApi: (
   id: number | string,
   payload: { status: number }
 ) => Promise<ApiResponse<Staff>>;
+
+export interface StaffScheduleSlot {
+  id: number;
+  staff_id: number;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  slot_duration_minutes: number;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export declare const getStaffScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<StaffScheduleSlot[]>>;
+
+export declare const addStaffScheduleApi: (
+  id: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<StaffScheduleSlot>>;
+
+export declare const deleteStaffScheduleApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const deleteStaffScheduleSlotApi: (
+  staffId: number | string,
+  slotId: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
 export interface TransactionHistoryEntry {
   id: number;

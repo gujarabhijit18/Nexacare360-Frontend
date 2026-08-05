@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   CalendarPlus,
   Search,
@@ -706,7 +707,7 @@ export function PatientAppointmentsPage() {
                 <strong>Symptoms:</strong> {viewAppt.symptoms || '—'}
               </p>
               <p>
-                <strong>Notes:</strong> {viewAppt.notes || '—'}
+                <strong>Notes:</strong> <ExpandableText text={viewAppt.notes || '—'} maxLength={100} />
               </p>
             </div>
           )}

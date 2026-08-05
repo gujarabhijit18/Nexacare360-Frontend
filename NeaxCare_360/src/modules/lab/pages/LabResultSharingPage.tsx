@@ -6,9 +6,12 @@ import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 export function LabResultSharingPage() {
   const { reports, resultShares, shareReport } = useLab();
+  const { toast } = useToast();
 
   // State
   const [activeTab, setActiveTab] = useState<'approved' | 'logs'>('approved');
@@ -23,14 +26,6 @@ export function LabResultSharingPage() {
   const [recipientName, setRecipientName] = useState('');
   const [emailAddress, setEmailAddress] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
-
-  // Toast
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
 
   const handleOpenShare = (report: any) => {
     setSelectedReport(report);
@@ -53,11 +48,11 @@ export function LabResultSharingPage() {
         method: shareMethod,
       });
 
-      showToast(`Results shared successfully via ${shareMethod}!`, 'success');
+      toast.success(`Results shared successfully via ${shareMethod}!`);
       setShowShareModal(false);
       setSelectedReport(null);
     } catch (err) {
-      showToast('Failed to share results.', 'error');
+      showApiError(err, 'Failed to share results.');
     }
   };
 
@@ -303,17 +298,6 @@ export function LabResultSharingPage() {
             </SheetBody>
           </SheetContent>
         </Sheet>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

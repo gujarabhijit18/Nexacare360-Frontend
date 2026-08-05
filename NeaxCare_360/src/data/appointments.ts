@@ -242,25 +242,73 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
 
   // Map backend status to frontend status
   let status: Appointment['status'] = 'Scheduled';
-  const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
-  if (apiStatus === 'completed' || apiStatus === 'in-progress' || apiStatus === 'in_progress') {
+  const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase().trim();
+  if (
+    apiStatus === 'completed' ||
+    apiStatus === 'done' ||
+    apiStatus === 'finished' ||
+    apiStatus === 'fulfilled' ||
+    apiStatus === 'served' ||
+    apiStatus === 'attended' ||
+    apiStatus === 'visited' ||
+    apiStatus === 'confirm' ||
+    apiStatus === 'confirmed'
+  ) {
     status = 'Completed';
-  } else if (apiStatus === 'cancelled' || apiStatus === 'no_show' || apiStatus === 'no-show' || apiStatus === 'noshow') {
+  } else if (
+    apiStatus === 'in-progress' ||
+    apiStatus === 'in_progress' ||
+    apiStatus === 'in progress' ||
+    apiStatus === 'in consultation' ||
+    apiStatus === 'in_consultation' ||
+    apiStatus === 'in-consultation' ||
+    apiStatus === 'checked-in' ||
+    apiStatus === 'checked_in' ||
+    apiStatus === 'checked in'
+  ) {
+    status = 'In-Progress';
+  } else if (
+    apiStatus === 'cancelled' ||
+    apiStatus === 'canceled' ||
+    apiStatus === 'no_show' ||
+    apiStatus === 'no-show' ||
+    apiStatus === 'noshow' ||
+    apiStatus === 'absent'
+  ) {
     status = 'Cancelled';
   } else {
     status = 'Scheduled';
   }
 
-  // Mark past unvisited appointments as Cancelled / No Show automatically
+  // Check date & time: if an appointment's date and scheduled time have passed, it should not remain Scheduled
   const rawDate = item.appointment_date || item.date || '';
-  if (rawDate && status !== 'Completed') {
+  const rawTime = item.appointment_time || item.time || '';
+  if (rawDate && status === 'Scheduled') {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
     const todayStr = `${yyyy}-${mm}-${dd}`;
+
     if (rawDate < todayStr) {
-      status = 'Cancelled';
+      status = 'Completed';
+    } else if (rawDate === todayStr && rawTime) {
+      let hours = 0;
+      let minutes = 0;
+      const timeMatch = String(rawTime).match(/(\d+):(\d+)\s*(AM|PM)?/i);
+      if (timeMatch) {
+        hours = parseInt(timeMatch[1], 10);
+        minutes = parseInt(timeMatch[2], 10);
+        const ampm = timeMatch[3]?.toUpperCase();
+        if (ampm === 'PM' && hours < 12) hours += 12;
+        if (ampm === 'AM' && hours === 12) hours = 0;
+
+        // Appointment scheduled time + standard 30 min duration buffer
+        const apptEndTimeObj = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes + 30);
+        if (apptEndTimeObj <= now) {
+          status = 'Completed';
+        }
+      }
     }
   }
 
@@ -276,6 +324,13 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     timeStr = `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
   }
 
+  let categoryType = String(item.appointment_type || item.type || item.category || 'Consultation').trim();
+  if (categoryType.toLowerCase() === 'string' || categoryType.toLowerCase() === 'undefined' || !categoryType) {
+    categoryType = 'Consultation';
+  } else {
+    categoryType = categoryType.charAt(0).toUpperCase() + categoryType.slice(1);
+  }
+
   return {
     id: String(item.id),
     patientId: String(item.patient_id),
@@ -286,7 +341,7 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     date: item.appointment_date || item.date || '',
     time: timeStr,
     status,
-    type: item.appointment_type || item.type || 'Consultation',
+    type: categoryType as any,
     room: item.room || 'Room 102',
     notes: item.notes || '',
     symptoms: item.symptoms || '',

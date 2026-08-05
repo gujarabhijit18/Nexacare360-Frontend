@@ -9,6 +9,7 @@ import {
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
@@ -39,6 +40,8 @@ import {
   createNurseApi,
   registerApi,
 } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import type {
   Staff,
   StaffCreatePayload,
@@ -47,6 +50,8 @@ import type {
   Department,
   PaginatedDepartments,
 } from '@/api/api';
+
+import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagement';
 
 const STAFF_ROLES = ['Nurse', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician'] as const;
 
@@ -135,6 +140,7 @@ export function StaffManagementPage() {
   const [deptFilter, setDeptFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('table');
+  const [activeTab, setActiveTab] = useState<'staff' | 'schedule'>('staff');
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
 
   // Modal and Dialog states
@@ -156,16 +162,11 @@ export function StaffManagementPage() {
   });
 
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const { toast } = useToast();
 
   const showToast = useCallback((message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-  }, []);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3500);
-    return () => clearTimeout(t);
+    if (type === 'success') toast.success(message);
+    else toast.error(message);
   }, [toast]);
 
   // Debounce search query
@@ -240,7 +241,7 @@ export function StaffManagementPage() {
       const msg = getApiErrorMessage(err);
       setError(msg);
       setStaffList([]);
-      showToast(msg, 'error');
+      showApiError(err);
     } finally {
       setLoading(false);
     }
@@ -317,7 +318,7 @@ export function StaffManagementPage() {
       setStaffList((prev) =>
         prev.map((s) => (s.id === staff.id ? { ...s, status: staff.status } : s))
       );
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     }
   };
 
@@ -435,7 +436,7 @@ export function StaffManagementPage() {
         if (updatedDetail?.data) setSelectedStaff(updatedDetail.data);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setSubmitting(false);
     }
@@ -466,7 +467,7 @@ export function StaffManagementPage() {
         setSelectedStaff(null);
       }
     } catch (err) {
-      showToast(getApiErrorMessage(err), 'error');
+      showApiError(err);
     } finally {
       setDeleteConfirm(null);
     }
@@ -548,7 +549,35 @@ export function StaffManagementPage() {
         </div>
       </div>
 
-      {/* Stats Cards */}
+      {/* Navigation Tabs */}
+      <div className="flex border-b border-slate-200 gap-6 text-sm font-bold">
+        <button
+          type="button"
+          onClick={() => setActiveTab('staff')}
+          className={`pb-3 flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            activeTab === 'staff'
+              ? 'border-emerald-600 text-emerald-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <UserCheck size={16} /> Staff Directory
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('schedule')}
+          className={`pb-3 flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
+            activeTab === 'schedule'
+              ? 'border-emerald-600 text-emerald-600'
+              : 'border-transparent text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Calendar size={16} /> Duty Schedule
+        </button>
+      </div>
+
+      {activeTab === 'staff' ? (
+        <>
+          {/* Stats Cards */}
       <BentoGrid>
         <BentoCell>
           <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4 hover:border-emerald-500/20 transition duration-200">
@@ -705,9 +734,9 @@ export function StaffManagementPage() {
                           </div>
                           <div>
                             <div className="font-semibold text-slate-900 group-hover:text-emerald-600 transition-colors">
-                              {staff.full_name}
+                              <ExpandableText text={staff.full_name} maxLength={22} />
                             </div>
-                            <div className="text-[10px] text-slate-400">{staff.email}</div>
+                            <div className="text-[10px] text-slate-400"><ExpandableText text={staff.email} maxLength={25} /></div>
                           </div>
                         </div>
                       </td>
@@ -717,7 +746,7 @@ export function StaffManagementPage() {
                         </Badge>
                       </td>
                       <td className="p-4">
-                        <div className="font-medium text-slate-800">{dept?.department_name || 'Unassigned'}</div>
+                        <div className="font-medium text-slate-800"><ExpandableText text={dept?.department_name || 'Unassigned'} maxLength={20} /></div>
                         <div className="text-[9px] text-slate-400">ID: {staff.department_id}</div>
                       </td>
                       <td className="p-4 text-slate-600">{stripCountryCode(staff.phone) || '—'}</td>
@@ -869,6 +898,18 @@ export function StaffManagementPage() {
           }
         />
       )}
+        </>
+      ) : (
+        <StaffScheduleManagement
+          staffList={staffList}
+          selectedStaffId={selectedStaff?.id}
+          onSelectStaff={(id) => {
+            const found = staffList.find((s) => s.id === id);
+            if (found) setSelectedStaff(found);
+          }}
+          isAdmin={isAdmin}
+        />
+      )}
 
       {/* Profile Details Sheet Drawer */}
       <Sheet open={selectedStaff != null} onOpenChange={(open) => { if (!open) setSelectedStaff(null); }}>
@@ -878,6 +919,16 @@ export function StaffManagementPage() {
             <div className="flex items-center gap-2">
               {selectedStaff && isAdmin && (
                 <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setActiveTab('schedule');
+                    }}
+                    className="border-slate-200 hover:bg-slate-50 text-slate-700"
+                  >
+                    <Calendar size={12} className="mr-1" /> View Schedule
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -1145,23 +1196,6 @@ export function StaffManagementPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {/* Toast Messages */}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className={`fixed bottom-6 right-6 z-[60] px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${toast.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
-              }`}
-          >
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Delete Confirmation */}
       <ConfirmDeleteDialog

@@ -3,7 +3,7 @@ import { Loader2, RefreshCw } from 'lucide-react';
 import { CriticalAlertCard } from '@/components/clinical-monitoring/CriticalAlertCard';
 import { useAcknowledgeAlert, useIcuAlerts } from '@/hooks/useIcuAlerts';
 import { useToast } from '@/hooks/useToast';
-import { ToastStack } from '@/components/ui/ToastStack';
+import { showApiError } from '@/utils/showApiError';
 import { isAlertActive } from '@/services/icuAlertService';
 
 interface CriticalAlertsPanelProps {
@@ -23,13 +23,13 @@ export function CriticalAlertsPanel({
   currentUserName,
   currentUserId,
 }: CriticalAlertsPanelProps) {
-  const { toasts, toast, dismissToast } = useToast();
+  const { toast } = useToast();
   const { data: alerts = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } =
     useIcuAlerts();
 
   const acknowledgeMutation = useAcknowledgeAlert({
     onSuccess: () => toast.success('Alert Acknowledged Successfully'),
-    onError: (message) => toast.error(message),
+    onError: (message) => showApiError(new Error(message), 'Failed to acknowledge alert'),
   });
 
   const activeAlerts = useMemo(() => {
@@ -48,8 +48,6 @@ export function CriticalAlertsPanel({
 
   return (
     <>
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
-
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex items-center justify-between gap-3 mb-4">
           <div>

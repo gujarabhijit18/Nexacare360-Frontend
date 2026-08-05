@@ -1,0 +1,46 @@
+import { useState, useEffect } from 'react';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { StaffScheduleManagement } from '@/components/staff/StaffScheduleManagement';
+import { listStaffApi } from '@/api/api';
+import type { Staff } from '@/api/api';
+import { useApp } from '@/context/AppContext';
+
+export function StaffSchedulePage() {
+  const { currentUser } = useApp();
+  const isAdmin = currentUser?.role === 'admin';
+
+  const [staffList, setStaffList] = useState<Staff[]>([]);
+
+  useEffect(() => {
+    let isMounted = true;
+    listStaffApi({ page: 1, size: 100 })
+      .then((res) => {
+        if (!isMounted) return;
+        const data: any = res?.data || res;
+        setStaffList(data?.items ?? []);
+      })
+      .catch((err) => {
+        console.error('Failed to load staff list for schedule page', err);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  return (
+    <ResponsiveLayout className="min-h-full space-y-6 bg-emerald-50 text-slate-800 p-4 md:p-6" fullWidth padding="none">
+      <div className="border-b border-slate-200 pb-4">
+        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
+          Staff Schedule Management
+        </h1>
+        <p className="text-slate-500 text-sm mt-0.5">
+          Admin Portal • Manage weekly availability, time slots, and schedule matrix for staff
+        </p>
+      </div>
+
+      <StaffScheduleManagement staffList={staffList} isAdmin={isAdmin} />
+    </ResponsiveLayout>
+  );
+}
+
+export default StaffSchedulePage;

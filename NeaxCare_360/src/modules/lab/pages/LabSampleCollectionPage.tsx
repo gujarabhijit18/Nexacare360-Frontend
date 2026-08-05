@@ -13,6 +13,8 @@ import {
   DetailViewGrid,
 } from '@/components/ui/detail-view';
 import { hasApiAccessToken } from '@/api/api';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 
 const isScanOrRay = (type: string) => {
   if (!type) return false;
@@ -22,6 +24,7 @@ const isScanOrRay = (type: string) => {
 
 export function LabSampleCollectionPage() {
   const { samples, collectSample, updateSampleStatus, refreshOrders, loading, getSample, deleteSample } = useLab();
+  const { toast } = useToast();
 
   // State
   const [searchQuery, setSearchQuery] = useState('');
@@ -40,9 +43,6 @@ export function LabSampleCollectionPage() {
   const [condition, setCondition] = useState<any>('Good');
   const [sampleType, setSampleType] = useState<any>('Blood');
 
-  // Toast
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
   useEffect(() => {
     const initLoad = async () => {
       if (hasApiAccessToken()) {
@@ -56,11 +56,6 @@ export function LabSampleCollectionPage() {
     initLoad();
   }, []);
 
-  const showToast = (message: string, type: 'success' | 'error') => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  };
-
   const handleViewDetails = async (sampleId: string) => {
     try {
       const details = await getSample(sampleId);
@@ -68,10 +63,10 @@ export function LabSampleCollectionPage() {
         setFetchedSampleDetails(details);
         setShowDetailModal(true);
       } else {
-        showToast('Sample details not found.', 'error');
+        toast.error('Sample details not found.');
       }
     } catch (err) {
-      showToast('Failed to fetch sample details.', 'error');
+      showApiError(err, 'Failed to fetch sample details.');
     }
   };
 
@@ -79,9 +74,9 @@ export function LabSampleCollectionPage() {
     if (window.confirm(`Are you sure you want to delete sample ${sampleId}?`)) {
       try {
         await deleteSample(sampleId);
-        showToast(`Sample ${sampleId} deleted successfully.`, 'success');
+        toast.success(`Sample ${sampleId} deleted successfully.`);
       } catch (err) {
-        showToast('Failed to delete sample.', 'error');
+        showApiError(err, 'Failed to delete sample.');
       }
     }
   };
@@ -92,7 +87,7 @@ export function LabSampleCollectionPage() {
 
     try {
       await collectSample(selectedSample.id, collectedBy, quantity, condition, sampleType);
-      showToast(`Sample ${selectedSample.id} collected successfully!`, 'success');
+      toast.success(`Sample ${selectedSample.id} collected successfully!`);
       setShowCollectModal(false);
       
       // Auto-trigger label print preview
@@ -109,16 +104,16 @@ export function LabSampleCollectionPage() {
       setSelectedSample(updated);
       setShowLabelModal(true);
     } catch (err) {
-      showToast('Failed to record collection.', 'error');
+      showApiError(err, 'Failed to record collection.');
     }
   };
 
   const handleSendToLab = (sampleId: string) => {
     try {
       updateSampleStatus(sampleId, 'Sent to Lab');
-      showToast(`Sample ${sampleId} marked as Sent to Lab.`, 'success');
+      toast.success(`Sample ${sampleId} marked as Sent to Lab.`);
     } catch (err) {
-      showToast('Failed to update status.', 'error');
+      showApiError(err, 'Failed to update status.');
     }
   };
 
@@ -474,17 +469,6 @@ export function LabSampleCollectionPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-
-      {/* Toast Notification */}
-      {toast && (
-        <div className={`fixed bottom-6 left-6 z-50 p-4 rounded-xl shadow-lg flex items-center gap-2 border text-xs font-semibold ${
-          toast.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'
-        }`}>
-          {toast.message}
-        </div>
-      )}
     </div>
   );
 }

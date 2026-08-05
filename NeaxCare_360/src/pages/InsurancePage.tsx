@@ -6,13 +6,12 @@ import {
     Search,
     X,
     FileCheck,
-    Check,
-    AlertCircle,
     FileText,
     Edit,
     Ban,
     RefreshCw
 } from 'lucide-react';
+import { useToast } from '@/hooks/useToast';
 import {
     Sheet,
     SheetContent,
@@ -23,6 +22,7 @@ import {
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -62,12 +62,7 @@ export const InsurancePage: React.FC = () => {
     const [showClaimModal, setShowClaimModal] = useState(false);
     const [selectedClaim, setSelectedClaim] = useState<InsuranceClaim | null>(null);
 
-    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-    const triggerToast = (message: string, type: 'success' | 'error') => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
-    };
+    const { toast } = useToast();
 
     // Form States - New Claim
     const [newClaimPatient, setNewClaimPatient] = useState('');
@@ -108,7 +103,7 @@ export const InsurancePage: React.FC = () => {
     const handleRecordClaim = (e: React.FormEvent) => {
         e.preventDefault();
         if (!newClaimPatient || !newClaimPolicy || !newClaimAmount) {
-            triggerToast('Please fill all required fields', 'error');
+            toast.error('Please fill all required fields');
             return;
         }
 
@@ -121,7 +116,7 @@ export const InsurancePage: React.FC = () => {
                 date: newClaimDate,
                 amount: Number(newClaimAmount)
             } : c));
-            triggerToast('Claim updated successfully', 'success');
+            toast.success('Claim updated successfully');
         } else {
             const claim: InsuranceClaim = {
                 id: `CLM-${1000 + claims.length + 1}`,
@@ -134,7 +129,7 @@ export const InsurancePage: React.FC = () => {
             };
 
             setClaims(prev => [claim, ...prev]);
-            triggerToast('Claim recorded successfully', 'success');
+            toast.success('Claim recorded successfully');
         }
 
         setShowClaimModal(false);
@@ -164,7 +159,7 @@ export const InsurancePage: React.FC = () => {
 
     const handleCancelClaim = (id: string) => {
         setClaims(prev => prev.map(c => c.id === id ? { ...c, status: 'Cancelled' as const } : c));
-        triggerToast('Claim cancelled successfully', 'success');
+        toast.success('Claim cancelled successfully');
     };
 
     const handleProcessSettlement = (claimId: string, status: 'Approved' | 'Rejected', amount?: number) => {
@@ -179,7 +174,7 @@ export const InsurancePage: React.FC = () => {
             }
             return c;
         }));
-        triggerToast(`Claim ${status.toLowerCase()} successfully`, 'success');
+        toast.success(`Claim ${status.toLowerCase()} successfully`);
         setSelectedClaim(null);
     };
 
@@ -286,12 +281,12 @@ export const InsurancePage: React.FC = () => {
                                             <td className="py-3 px-3 font-mono font-bold text-slate-900">{claim.id}</td>
                                             <td className="py-3 px-3 text-slate-500 font-mono">{activeTab === 'settlements' && claim.settlementDate ? claim.settlementDate : claim.date}</td>
                                             <td className="py-3 px-3 font-semibold text-slate-900 flex flex-col">
-                                                <span>{claim.patientName}</span>
+                                                <span><ExpandableText text={claim.patientName} maxLength={22} /></span>
                                                 <span className="text-[9px] uppercase font-mono text-slate-400 font-normal">POL: {claim.policyNumber}</span>
                                             </td>
                                             <td className="py-3 px-3">
                                                 <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                                                    {claim.provider}
+                                                    <ExpandableText text={claim.provider} maxLength={18} />
                                                 </span>
                                             </td>
                                             <td className="py-3 px-3 font-mono font-bold text-slate-700">
@@ -316,7 +311,7 @@ export const InsurancePage: React.FC = () => {
                                                     <ViewActionButton
                                                         onClick={() => {
                                                             setSelectedClaim(claim);
-                                                            triggerToast('Viewing claim details', 'success');
+                                                            toast.success('Viewing claim details');
                                                         }}
                                                         title="View Details"
                                                         size={13}
@@ -471,7 +466,7 @@ export const InsurancePage: React.FC = () => {
                                         {selectedClaim.notes && (
                                             <div className="mt-2">
                                                 <span className="text-[10px] uppercase font-bold text-slate-400">Notes / Reason</span>
-                                                <p className="text-xs text-slate-700 mt-1">{selectedClaim.notes}</p>
+                                                <p className="text-xs text-slate-700 mt-1"><ExpandableText text={selectedClaim.notes} maxLength={100} /></p>
                                             </div>
                                         )}
                                     </div>
@@ -516,19 +511,6 @@ export const InsurancePage: React.FC = () => {
                     </SheetBody>
                 </SheetContent>
             </Sheet>
-
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 50, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                        className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'
-                            }`}
-                    >
-                        {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-                        <span>{toast.message}</span>
-                    </motion.div>
-                )}
-            </AnimatePresence>
         </ResponsiveLayout>
     );
 };

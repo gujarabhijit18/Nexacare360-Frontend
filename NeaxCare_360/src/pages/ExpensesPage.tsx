@@ -32,12 +32,14 @@ import {
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
 import { KpiCard } from '@/components/cards/KpiCard';
+import { useToast } from '@/hooks/useToast';
+import { showApiError } from '@/utils/showApiError';
 import {
     createExpenseApi,
-    getApiErrorMessage,
     listExpenseCategoriesApi,
     listExpenseVendorsApi,
     listExpensesApi,
@@ -163,12 +165,7 @@ export const ExpensesPage: React.FC = () => {
     const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
     const [expenseToDelete, setExpenseToDelete] = useState<string | null>(null);
 
-    const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-
-    const triggerToast = (message: string, type: 'success' | 'error') => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 4000);
-    };
+    const { toast } = useToast();
 
     // Form States - Expense
     const [newExpAmount, setNewExpAmount] = useState('');
@@ -620,17 +617,17 @@ export const ExpensesPage: React.FC = () => {
     const handleRecordExpense = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!newExpAmount || Number(newExpAmount) <= 0) {
-            triggerToast('Valid amount is required', 'error');
+            toast.error('Valid amount is required');
             return;
         }
         if (!newExpDesc) {
-            triggerToast('Description is required', 'error');
+            toast.error('Description is required');
             return;
         }
 
         if (editingExpense) {
             if (!selectedCategoryId) {
-                triggerToast('Expense category is required. Please select a valid category.', 'error');
+                toast.error('Expense category is required. Please select a valid category.');
                 return;
             }
             const categoryId = Number(selectedCategoryId);
@@ -662,7 +659,7 @@ export const ExpensesPage: React.FC = () => {
                         vendor: updatedItem.vendor?.name || newExpVendor || undefined
                     };
                     setExpenses(prev => prev.map(e => e.id === editingExpense.id ? exp : e));
-                    triggerToast('Expense updated successfully', 'success');
+                    toast.success('Expense updated successfully');
 
                     setShowExpenseModal(false);
                     setEditingExpense(null);
@@ -671,17 +668,17 @@ export const ExpensesPage: React.FC = () => {
                     setNewExpVendor('');
                     setSelectedCategoryId('');
                 } else {
-                    triggerToast('Failed to update expense. Please try again.', 'error');
+                    toast.error('Failed to update expense. Please try again.');
                 }
             } catch (err) {
                 console.error('Failed to update expense:', err);
-                triggerToast(getApiErrorMessage(err), 'error');
+                showApiError(err);
             } finally {
                 setSubmittingExpense(false);
             }
         } else {
             if (!selectedCategoryId) {
-                triggerToast('Expense category is required. Please select a valid category.', 'error');
+                toast.error('Expense category is required. Please select a valid category.');
                 return;
             }
             const categoryId = Number(selectedCategoryId);
@@ -716,7 +713,7 @@ export const ExpensesPage: React.FC = () => {
                         const vendorName = createdItem.vendor.name;
                         setVendors(prev => prev.map(v => v.name === vendorName ? { ...v, totalPaid: v.totalPaid + Number(createdItem.amount) } : v));
                     }
-                    triggerToast('Expense recorded successfully', 'success');
+                    toast.success('Expense recorded successfully');
 
                     setShowExpenseModal(false);
                     setEditingExpense(null);
@@ -725,11 +722,11 @@ export const ExpensesPage: React.FC = () => {
                     setNewExpVendor('');
                     setSelectedCategoryId('');
                 } else {
-                    triggerToast('Failed to record expense. Please try again.', 'error');
+                    toast.error('Failed to record expense. Please try again.');
                 }
             } catch (err) {
                 console.error('Failed to create expense:', err);
-                triggerToast(getApiErrorMessage(err), 'error');
+                showApiError(err);
             } finally {
                 setSubmittingExpense(false);
             }
@@ -765,7 +762,7 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load expense details:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setLoadingDetail(false);
         }
@@ -791,7 +788,7 @@ export const ExpensesPage: React.FC = () => {
 
     const handleVoidExpense = (id: string) => {
         setExpenses(prev => prev.map(e => e.id === id ? { ...e, status: 'Cancelled' as const } : e));
-        triggerToast('Expense voided successfully', 'success');
+        toast.success('Expense voided successfully');
     };
 
     const handleDeleteExpense = async (id: string) => {
@@ -800,13 +797,13 @@ export const ExpensesPage: React.FC = () => {
             const res = await deleteExpenseApi(dbId);
             if (res?.success) {
                 setExpenses(prev => prev.filter(e => e.id !== id));
-                triggerToast('Expense deleted successfully', 'success');
+                toast.success('Expense deleted successfully');
             } else {
-                triggerToast('Failed to delete expense. Please try again.', 'error');
+                toast.error('Failed to delete expense. Please try again.');
             }
         } catch (err) {
             console.error('Failed to delete expense:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         }
     };
 
@@ -835,18 +832,18 @@ export const ExpensesPage: React.FC = () => {
 
                     setCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
                     setAllCategories(prev => prev.map(c => c.id === editingCategory.id ? catObj : c));
-                    triggerToast('Category updated successfully', 'success');
+                    toast.success('Category updated successfully');
 
                     setShowCategoryModal(false);
                     setEditingCategory(null);
                     setNewCatName('');
                     setNewCatDesc('');
                 } else {
-                    triggerToast('Failed to update category. Please try again.', 'error');
+                    toast.error('Failed to update category. Please try again.');
                 }
             } catch (err) {
                 console.error('Failed to update category:', err);
-                triggerToast(getApiErrorMessage(err), 'error');
+                showApiError(err);
             } finally {
                 setSubmittingCategory(false);
             }
@@ -872,7 +869,7 @@ export const ExpensesPage: React.FC = () => {
                         setNewExpCategory(createdItem.name);
                     }
 
-                    triggerToast('Category created successfully', 'success');
+                    toast.success('Category created successfully');
 
                     if (categoriesPage === 1) {
                         fetchCategoriesData(1);
@@ -885,11 +882,11 @@ export const ExpensesPage: React.FC = () => {
                     setNewCatName('');
                     setNewCatDesc('');
                 } else {
-                    triggerToast('Failed to create expense category. Please try again.', 'error');
+                    toast.error('Failed to create expense category. Please try again.');
                 }
             } catch (err) {
                 console.error('Failed to create expense category:', err);
-                triggerToast(getApiErrorMessage(err), 'error');
+                showApiError(err);
             } finally {
                 setSubmittingCategory(false);
             }
@@ -919,7 +916,7 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load full category details:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setLoadingCatDetail(false);
         }
@@ -944,7 +941,7 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load category detail:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setLoadingCatDetail(false);
         }
@@ -954,7 +951,7 @@ export const ExpensesPage: React.FC = () => {
         setCategories(prev => prev.map(c => {
             if (c.id === id) {
                 const newStatus = c.status === 'Inactive' ? 'Active' : 'Inactive';
-                triggerToast(`Category marked as ${newStatus}`, 'success');
+                toast.success(`Category marked as ${newStatus}`);
                 return { ...c, status: newStatus };
             }
             return c;
@@ -975,13 +972,13 @@ export const ExpensesPage: React.FC = () => {
             if (res?.success) {
                 setCategories(prev => prev.filter(c => c.id !== id));
                 setAllCategories(prev => prev.filter(c => c.id !== id));
-                triggerToast('Category deleted successfully', 'success');
+                toast.success('Category deleted successfully');
             } else {
-                triggerToast('Failed to delete category. Please try again.', 'error');
+                toast.error('Failed to delete category. Please try again.');
             }
         } catch (err) {
             console.error('Failed to delete category:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         }
     };
 
@@ -997,7 +994,7 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load full vendor details:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setLoadingVendorDetail(false);
         }
@@ -1034,7 +1031,7 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load full vendor details:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setLoadingEditVendor(false);
         }
@@ -1087,10 +1084,10 @@ export const ExpensesPage: React.FC = () => {
                         contact: updated.email || updated.phone || '—',
                         status: updated.is_active === false ? 'Inactive' : 'Active'
                     } : v));
-                    triggerToast('Vendor updated successfully', 'success');
+                    toast.success('Vendor updated successfully');
                     handleCloseVendorModal();
                 } else {
-                    triggerToast('Failed to update vendor. Please try again.', 'error');
+                    toast.error('Failed to update vendor. Please try again.');
                 }
             } else {
                 const res = await createExpenseVendorApi(payload);
@@ -1106,16 +1103,16 @@ export const ExpensesPage: React.FC = () => {
                     };
 
                     setVendors(prev => [...prev, newVendor]);
-                    triggerToast('Vendor created successfully', 'success');
+                    toast.success('Vendor created successfully');
                     handleCloseVendorModal();
                 } else {
-                    triggerToast('Failed to create vendor. Please try again.', 'error');
+                    toast.error('Failed to create vendor. Please try again.');
                 }
             }
 
         } catch (err) {
             console.error('Failed to save vendor:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setSubmittingVendor(false);
         }
@@ -1128,13 +1125,13 @@ export const ExpensesPage: React.FC = () => {
             const res = await deleteVendorApi(dbId);
             if (res?.success) {
                 setVendors(prev => prev.filter(v => v.id !== vendor.id));
-                triggerToast('Vendor deleted successfully', 'success');
+                toast.success('Vendor deleted successfully');
             } else {
-                triggerToast('Failed to delete vendor. Please try again.', 'error');
+                toast.error('Failed to delete vendor. Please try again.');
             }
         } catch (err) {
             console.error('Failed to delete vendor:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         }
     };
 
@@ -1157,11 +1154,11 @@ export const ExpensesPage: React.FC = () => {
     const handleSavePayment = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!paymentVendor) {
-            triggerToast('Vendor is required', 'error');
+            toast.error('Vendor is required');
             return;
         }
         if (!paymentExpenseId) {
-            triggerToast('Related expense is required', 'error');
+            toast.error('Related expense is required');
             return;
         }
 
@@ -1173,7 +1170,7 @@ export const ExpensesPage: React.FC = () => {
         const amountToPay = expObj ? expObj.amount : (paymentAmount ? Number(paymentAmount) : 0);
 
         if (!amountToPay || amountToPay <= 0) {
-            triggerToast('Valid expense amount is required', 'error');
+            toast.error('Valid expense amount is required');
             return;
         }
 
@@ -1199,18 +1196,18 @@ export const ExpensesPage: React.FC = () => {
                         status: 'Paid'
                     } : p));
 
-                    triggerToast('Vendor payment updated successfully', 'success');
+                    toast.success('Vendor payment updated successfully');
                     setShowPaymentModal(false);
                     setEditingPayment(null);
                     setPaymentAmount('');
                     setPaymentVendor('');
                     setPaymentExpenseId('');
                 } else {
-                    triggerToast('Failed to update vendor payment. Please try again.', 'error');
+                    toast.error('Failed to update vendor payment. Please try again.');
                 }
             } catch (err) {
                 console.error('Failed to update vendor payment:', err);
-                triggerToast(getApiErrorMessage(err), 'error');
+                showApiError(err);
             } finally {
                 setSubmittingPayment(false);
             }
@@ -1240,18 +1237,18 @@ export const ExpensesPage: React.FC = () => {
                     // Increment the vendor's total paid amount in state dynamically!
                     setVendors(prev => prev.map(v => v.name === paymentVendor ? { ...v, totalPaid: v.totalPaid + Number(created.amount) } : v));
 
-                    triggerToast('Vendor payment recorded successfully', 'success');
+                    toast.success('Vendor payment recorded successfully');
                     setShowPaymentModal(false);
                     setEditingPayment(null);
                     setPaymentAmount('');
                     setPaymentVendor('');
                     setPaymentExpenseId('');
                 } else {
-                    triggerToast('Failed to record payment. Please try again.', 'error');
+                    toast.error('Failed to record payment. Please try again.');
                 }
             } catch (err) {
                 console.error('Failed to create vendor payment:', err);
-                triggerToast(getApiErrorMessage(err), 'error');
+                showApiError(err);
             } finally {
                 setSubmittingPayment(false);
             }
@@ -1280,7 +1277,7 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load vendor payment details:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         } finally {
             setLoadingPaymentDetail(false);
         }
@@ -1316,14 +1313,14 @@ export const ExpensesPage: React.FC = () => {
             const res = await deleteVendorPaymentApi(dbId);
             if (res?.success) {
                 setVendorPayments(prev => prev.filter(p => p.id !== id));
-                triggerToast('Vendor payment deleted successfully', 'success');
+                toast.success('Vendor payment deleted successfully');
                 handleManualRefresh();
             } else {
-                triggerToast('Failed to delete vendor payment', 'error');
+                toast.error('Failed to delete vendor payment');
             }
         } catch (err) {
             console.error('Failed to delete vendor payment:', err);
-            triggerToast(getApiErrorMessage(err), 'error');
+            showApiError(err);
         }
     };
 
@@ -2106,7 +2103,7 @@ export const ExpensesPage: React.FC = () => {
                                 </DetailViewGrid>
                                 <div className="space-y-1">
                                     <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Description</span>
-                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100">{selectedExpense.description}</p>
+                                    <p className="text-sm text-slate-800 bg-slate-50 p-3 rounded-lg border border-slate-100"><ExpandableText text={selectedExpense.description} maxLength={100} /></p>
                                 </div>
                             </DetailViewBody>
                         ) : null}
@@ -2211,7 +2208,7 @@ export const ExpensesPage: React.FC = () => {
                                         variant="badge"
                                         badgeActive={!!selectedViewCategory.is_active}
                                     />
-                                    <DetailViewField label="Description" value={selectedViewCategory.description} fullWidth />
+                                    <DetailViewField label="Description" value={<ExpandableText text={selectedViewCategory.description} maxLength={100} />} fullWidth />
                                     <DetailViewField label="Created At" value={formatDetailDate(selectedViewCategory.created_at)} variant="mono" />
                                     <DetailViewField label="Updated At" value={formatDetailDate(selectedViewCategory.updated_at)} variant="mono" />
                                 </DetailViewGrid>
@@ -2251,7 +2248,7 @@ export const ExpensesPage: React.FC = () => {
                                     <DetailViewField label="Contact Person" value={selectedVendor.contact_person} />
                                     <DetailViewField label="Phone" value={selectedVendor.phone} variant="mono" />
                                     <DetailViewField label="Email" value={selectedVendor.email} fullWidth />
-                                    <DetailViewField label="Address" value={selectedVendor.address} fullWidth />
+                                    <DetailViewField label="Address" value={<ExpandableText text={selectedVendor.address} maxLength={100} />} fullWidth />
                                     <DetailViewField label="GST Number" value={selectedVendor.gst_number} variant="highlight" />
                                     <DetailViewField label="Service Type" value={selectedVendor.service_type} />
                                     <DetailViewField label="Created At" value={formatDetailDate(selectedVendor.created_at)} variant="mono" />
@@ -2542,18 +2539,6 @@ export const ExpensesPage: React.FC = () => {
                 )}
             </AnimatePresence>
 
-            <AnimatePresence>
-                {toast && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 50, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: 0.95 }}
-                        className={`fixed bottom-6 left-6 px-4 py-3 rounded-xl border shadow-xl z-50 flex items-center gap-2 max-w-[320px] font-bold text-xs ${toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700'
-                            }`}
-                    >
-                        {toast.type === 'success' ? <Check size={16} /> : <AlertCircle size={16} />}
-                        <span>{toast.message}</span>
-                    </motion.div>
-                )}
-            </AnimatePresence>
         </ResponsiveLayout>
     );
 };
