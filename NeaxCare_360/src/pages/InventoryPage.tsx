@@ -791,40 +791,73 @@ export const InventoryPage: React.FC = () => {
         params.warehouse_id = warehouseFilter;
       }
 
-      const itemsRes = await listInventoryItemsApi(params);
-      if (itemsRes?.success && itemsRes.data) {
-        let apiItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : [];
+      const itemsRes: any = await listInventoryItemsApi(params);
+      
+      let rawItems: any[] = [];
+      let totalCount = 0;
+      let pageCount = 1;
 
+      if (Array.isArray(itemsRes)) {
+        rawItems = itemsRes;
+        totalCount = itemsRes.length;
+        pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (Array.isArray(itemsRes?.items)) {
+        rawItems = itemsRes.items;
+        totalCount = itemsRes.total ?? itemsRes.items.length;
+        pageCount = itemsRes.pages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (Array.isArray(itemsRes?.data?.items)) {
+        rawItems = itemsRes.data.items;
+        totalCount = itemsRes.data.total ?? itemsRes.data.items.length;
+        pageCount = itemsRes.data.pages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (Array.isArray(itemsRes?.data)) {
+        rawItems = itemsRes.data;
+        totalCount = itemsRes.total ?? itemsRes.data.length;
+        pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+      } else if (itemsRes?.data && typeof itemsRes.data === 'object') {
+        if (Array.isArray(itemsRes.data.items)) {
+          rawItems = itemsRes.data.items;
+        } else if (Array.isArray(itemsRes.data.data)) {
+          rawItems = itemsRes.data.data;
+        }
+        totalCount = itemsRes.data.total ?? rawItems.length;
+        pageCount = itemsRes.data.pages ?? Math.max(1, Math.ceil(totalCount / pageSize));
+      }
+
+      if (rawItems.length > 0 || totalCount >= 0) {
         const mapItem = (i: any) => ({
           id: String(i.id),
-          name: i.name,
+          name: i.name || i.medicine_name || 'Unnamed Item',
           category: i.category || 'Pharmaceuticals',
-          quantity: Number(i.quantity ?? 0),
-          minRequired: Number(i.reorder_level ?? 10),
+          quantity: Number(i.quantity ?? i.stock_quantity ?? 0),
+          minRequired: Number(i.reorder_level ?? i.reorderLevel ?? 10),
           unit: i.unit || 'Units',
-          expiryDate: i.expiry_date,
-          pricePerUnit: Number(i.unit_cost ?? 0.0),
+          expiryDate: i.expiry_date || i.expiryDate,
+          pricePerUnit: Number(i.unit_cost ?? i.unit_price ?? i.price ?? 0.0),
           supplier: getVendorName(i.vendor_id),
-          status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
+          status: Number(i.quantity ?? i.stock_quantity ?? 0) <= 0
+            ? 'Out of Stock'
+            : Number(i.quantity ?? i.stock_quantity ?? 0) <= Number(i.reorder_level ?? i.reorderLevel ?? 10)
+            ? 'Low Stock'
+            : 'In Stock'
         });
 
         if (searchQuery) {
-          const filtered = apiItems.filter((i: any) => matchesItemSearch(i, searchQuery));
-          const totalCount = filtered.length;
-          const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-          const safePage = Math.min(page, totalPages);
+          const filtered = rawItems.filter((i: any) => matchesItemSearch(i, searchQuery));
+          const searchTotal = filtered.length;
+          const searchPages = Math.max(1, Math.ceil(searchTotal / pageSize));
+          const safePage = Math.min(page, searchPages);
           const start = (safePage - 1) * pageSize;
-          apiItems = filtered.slice(start, start + pageSize);
-          setItems(apiItems.map(mapItem));
-          setTotal(totalCount);
-          setPages(totalPages);
+          const paginated = filtered.slice(start, start + pageSize);
+          setItems(paginated.map(mapItem));
+          setTotal(searchTotal);
+          setPages(searchPages);
           if (safePage !== page) {
             setPage(safePage);
           }
         } else {
-          setItems(apiItems.map(mapItem));
-          setTotal(Number(itemsRes.data.total ?? 0));
-          setPages(Number(itemsRes.data.pages ?? 1));
+          setItems(rawItems.map(mapItem));
+          setTotal(totalCount);
+          setPages(pageCount);
         }
       } else {
         throw new Error("Invalid API response format");
