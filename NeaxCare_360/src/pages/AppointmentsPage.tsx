@@ -2778,6 +2778,7 @@ export const AppointmentsPage: React.FC = () => {
         currentUser={currentUser}
         loggedInDoctorId={loggedInDoctorId}
         dbDoctors={dbDoctors}
+        departments={advDepartments}
         appointmentsList={enrichedAppointments}
         onBooked={(appointmentId) => {
           setShowBookModal(false);
