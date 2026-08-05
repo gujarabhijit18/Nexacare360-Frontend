@@ -309,7 +309,7 @@ export function ReceptionDashboard() {
             String(d.id).toLowerCase() === String(appt.doctorId).replace(/^D-?/i, '')
         );
         if (foundDoc) {
-          const docRaw = foundDoc.name || `${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
+          const docRaw = (foundDoc as any).name || `${foundDoc.first_name || ''} ${foundDoc.last_name || ''}`.trim();
           if (docRaw) {
             dName = docRaw.toLowerCase().startsWith('dr.') ? docRaw : `Dr. ${docRaw}`;
           }

@@ -551,7 +551,7 @@ export function ReceptionBillingPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={loadBills}
+              onClick={() => loadBills()}
               disabled={loading}
               className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
             >

@@ -137,6 +137,7 @@ interface AppContextType {
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   refreshAppointments: () => Promise<void>;
+  refreshPatients: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -772,7 +773,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toggleLabSample,
       theme,
       toggleTheme,
-      refreshAppointments
+      refreshAppointments,
+      refreshPatients
     }}>
       {children}
     </AppContext.Provider>

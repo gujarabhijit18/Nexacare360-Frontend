@@ -141,7 +141,7 @@ export function PharmacyInventoryPage() {
           const name = item.medicineName || `Medicine #${item.medicineId}`;
           const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
           existing.quantity_sold += Number(item.quantity || 1);
-          existing.total_revenue += Number(item.totalPrice || item.lineTotal || (Number(item.quantity || 1) * Number(item.unitPrice || 0)));
+          existing.total_revenue += Number(item.totalPrice || (item as any).lineTotal || (Number(item.quantity || 1) * Number(item.unitPrice || 0)));
           medMap.set(name, existing);
         });
       }
