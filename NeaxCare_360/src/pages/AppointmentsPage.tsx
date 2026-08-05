@@ -466,6 +466,35 @@ export const AppointmentsPage: React.FC = () => {
         } else {
           setError(res?.message || 'Failed to fetch appointments.');
         }
+      } else if (statusFilter === 'Scheduled') {
+        const res = await getUpcomingAppointmentsApi({ limit: currentUser?.role === 'doctor' ? 100 : 20 });
+        if (res?.success && res?.data) {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+        } else {
+          setError(res?.message || 'Failed to fetch scheduled appointments.');
+        }
+      } else if (statusFilter === 'Completed' || statusFilter === 'Cancelled') {
+        const apiStatusMap: Record<string, string> = {
+          'Completed': 'confirmed',
+          'Cancelled': 'cancelled'
+        };
+        const payload: any = { 
+          page: 1, 
+          size: 100,
+          status: apiStatusMap[statusFilter]
+        };
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          payload.doctor_id = loggedInDoctorId;
+        }
+        const res = await listAppointmentsApi(payload);
+        if (res?.success && res?.data) {
+          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+          const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
+          fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+        } else {
+          setError(res?.message || `Failed to fetch ${statusFilter.toLowerCase()} appointments.`);
+        }
       } else {
         // Calendar/grid/list views range
         let start: Date;
@@ -577,7 +606,8 @@ export const AppointmentsPage: React.FC = () => {
     advDoctorId,
     advDepartmentId,
     advStatus,
-    advAppointmentDate
+    advAppointmentDate,
+    statusFilter
   ]);
 
   const triggerClearOrUpdateFilter = (type: string, value: string) => {
@@ -1127,12 +1157,12 @@ export const AppointmentsPage: React.FC = () => {
   }, [enrichedAppointments, search, statusFilter, loggedInDoctorId, dbDoctors, currentUser]);
 
   const listAppts = useMemo(() => {
-    if (isAdvancedFilterActive) {
+    if (isAdvancedFilterActive || statusFilter !== 'All') {
       return filteredAppts;
     }
     const cellDateStr = formatDateString(selectedDate);
     return filteredAppts.filter((appt) => appt.date === cellDateStr);
-  }, [filteredAppts, selectedDate, isAdvancedFilterActive]);
+  }, [filteredAppts, selectedDate, isAdvancedFilterActive, statusFilter]);
 
   const displayTotalItems = isAdvancedFilterActive
     ? totalItems
