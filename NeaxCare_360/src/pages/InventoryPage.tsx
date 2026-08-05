@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import axios from 'axios';
 import { useApp } from '../context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
@@ -746,15 +745,6 @@ export const InventoryPage: React.FC = () => {
   const [vendorFormErrors, setVendorFormErrors] = useState<VendorFormErrors>({});
   const [existingVendorAddress, setExistingVendorAddress] = useState('');
 
-  const getWarehouseApiBaseUrl = useCallback(() => {
-    const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
-    if (envBase) return envBase;
-    return import.meta.env.DEV ? '/api/v1' : 'https://api-testing.nexacare360.com/api/v1';
-  }, []);
-
-
-
-
   // Helper mapping helper to locate name of vendor
   const getVendorName = useCallback((vendorId?: number | string) => {
     if (!vendorId) return 'N/A';
@@ -1463,7 +1453,7 @@ export const InventoryPage: React.FC = () => {
     }
 
     try {
-      const res = await updateWarehouseDirectApi(wh.id, { is_active: updatedStatus });
+      const res = await updateWarehouseApi(wh.id, { is_active: updatedStatus });
       if (res?.success || (res as any)?.id || res?.data) {
         toast.success(`Warehouse marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
       } else {
