@@ -2101,6 +2101,8 @@ export declare const deleteTransactionApi: (
   id: number | string
 ) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
+export declare const getApiErrorMessage: (error: any) => string;
+
 export interface TransactionItem {
   id: number;
   billing_id?: number | null;

@@ -5,6 +5,7 @@ import {
     SheetContent,
     SheetHeader,
     SheetTitle,
+    SheetDescription,
     SheetBody,
     SheetCloseButton,
 } from '@/components/ui/sheet';
@@ -27,6 +28,7 @@ import {
     DollarSign,
     Edit3,
     Plus,
+    AlertCircle,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
@@ -43,8 +45,78 @@ import {
     createTransactionApi,
     createTransactionHistoryApi,
     listBillsApi,
+    getApiErrorMessage,
     TransactionItem,
 } from '../api/api';
+
+function extractApiError(err: any): { message: string; fieldErrors?: Record<string, string> } {
+    if (!err) return { message: 'An unexpected error occurred' };
+
+    if (typeof err === 'string') return { message: err };
+
+    let mainMessage = '';
+    const fieldErrors: Record<string, string> = {};
+
+    if (Array.isArray(err.detail)) {
+        const msgs: string[] = [];
+        err.detail.forEach((item: any) => {
+            if (typeof item === 'string') {
+                msgs.push(item);
+            } else if (typeof item === 'object' && item !== null) {
+                const rawLoc = Array.isArray(item.loc)
+                    ? item.loc.filter((locItem: any) => locItem !== 'body' && locItem !== 'query' && locItem !== 'path').join('.')
+                    : item.field || '';
+                const msg = item.msg || item.message || JSON.stringify(item);
+                if (rawLoc) {
+                    fieldErrors[rawLoc] = msg;
+                    if (rawLoc === 'event_type' || rawLoc === 'eventType') fieldErrors['historyEventType'] = msg;
+                    if (rawLoc === 'reference_no' || rawLoc === 'referenceNo' || rawLoc === 'reference') fieldErrors['historyReferenceNo'] = msg;
+                    if (rawLoc === 'description') fieldErrors['historyDescription'] = msg;
+                    if (rawLoc === 'amount') {
+                        fieldErrors['historyAmount'] = msg;
+                        fieldErrors['createAmount'] = msg;
+                    }
+                    if (rawLoc === 'status') {
+                        fieldErrors['historyStatus'] = msg;
+                        fieldErrors['createStatus'] = msg;
+                    }
+                    if (rawLoc === 'source_module' || rawLoc === 'sourceModule') fieldErrors['historySourceModule'] = msg;
+                    if (rawLoc === 'source_id' || rawLoc === 'sourceId') fieldErrors['historySourceId'] = msg;
+                    if (rawLoc === 'event_date' || rawLoc === 'eventDate') fieldErrors['historyEventDate'] = msg;
+
+                    // Live transactions fields
+                    if (rawLoc === 'billing_id' || rawLoc === 'billingId') fieldErrors['createBillingId'] = msg;
+                    if (rawLoc === 'payment_method' || rawLoc === 'paymentMethod') fieldErrors['createPaymentMethod'] = msg;
+                    if (rawLoc === 'transaction_ref' || rawLoc === 'transactionRef') fieldErrors['createTransactionRef'] = msg;
+                    if (rawLoc === 'payment_date' || rawLoc === 'paymentDate') fieldErrors['createPaymentDate'] = msg;
+                    if (rawLoc === 'is_refund' || rawLoc === 'isRefund') fieldErrors['createIsRefund'] = msg;
+                    if (rawLoc === 'refund_reason' || rawLoc === 'refundReason') fieldErrors['createRefundReason'] = msg;
+                    msgs.push(`${rawLoc}: ${msg}`);
+                } else {
+                    msgs.push(msg);
+                }
+            }
+        });
+        mainMessage = msgs.length > 0 ? msgs.join('; ') : 'Validation failed';
+    } else if (typeof err.detail === 'string') {
+        mainMessage = err.detail;
+    } else if (typeof err.message === 'string') {
+        mainMessage = err.message;
+    } else if (typeof err.error === 'string') {
+        mainMessage = err.error;
+    } else if (err.response?.data) {
+        return extractApiError(err.response.data);
+    }
+
+    if (!mainMessage && typeof getApiErrorMessage === 'function') {
+        mainMessage = getApiErrorMessage(err);
+    }
+
+    return {
+        message: mainMessage || 'An error occurred while processing transaction',
+        fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+    };
+}
 
 // ── Audit Log Types & Helpers ───────────────────────────────────────────────────
 
@@ -97,8 +169,9 @@ const formatPaymentMethod = (pm: string | null | undefined) => {
     if (!pm) return '—';
     const clean = pm.trim().toLowerCase();
     if (clean === 'c' || clean === 'cash') return 'Cash';
-    if (clean === 'cc' || clean === 'card' || clean === 'credit_card' || clean === 'credit card') return 'Credit Card';
     if (clean === 'upi') return 'UPI';
+    if (clean === 'cheque' || clean === 'check' || clean === 'cq') return 'Cheque';
+    if (clean === 'cc' || clean === 'card' || clean === 'credit_card' || clean === 'credit card') return 'Credit Card';
     if (clean === 'insurance') return 'Insurance';
     if (clean === 'bank_transfer' || clean === 'bank transfer') return 'Bank Transfer';
     return pm;
@@ -193,13 +266,94 @@ export const TransactionHistoryPage: React.FC = () => {
     const [showCreateTxnModal, setShowCreateTxnModal] = useState(false);
     const [createBillingId, setCreateBillingId] = useState('');
     const [createAmount, setCreateAmount] = useState('');
-    const [createPaymentMethod, setCreatePaymentMethod] = useState('c');
+    const [createPaymentMethod, setCreatePaymentMethod] = useState('cash');
     const [createTransactionRef, setCreateTransactionRef] = useState('');
     const [createPaymentDate, setCreatePaymentDate] = useState(new Date().toISOString().substring(0, 16));
     const [createStatus, setCreateStatus] = useState('completed');
     const [createIsRefund, setCreateIsRefund] = useState(false);
     const [createRefundReason, setCreateRefundReason] = useState('');
     const [submittingCreate, setSubmittingCreate] = useState(false);
+    const [createTxnFormErrors, setCreateTxnFormErrors] = useState<{
+        createBillingId?: string;
+        createAmount?: string;
+        createPaymentMethod?: string;
+        createTransactionRef?: string;
+        createPaymentDate?: string;
+        createStatus?: string;
+        createIsRefund?: string;
+        createRefundReason?: string;
+        apiError?: string;
+    }>({});
+
+    const resetCreateTxnForm = () => {
+        setCreateBillingId('');
+        setCreateAmount('');
+        setCreatePaymentMethod('cash');
+        setCreateTransactionRef('');
+        setCreatePaymentDate(new Date().toISOString().substring(0, 16));
+        setCreateStatus('completed');
+        setCreateIsRefund(false);
+        setCreateRefundReason('');
+        setCreateTxnFormErrors({});
+    };
+
+    const validateCreateTxnForm = (): boolean => {
+        const errors: Record<string, string> = {};
+
+        let maxBalanceDue: number | null = null;
+
+        if (!createBillingId.trim()) {
+            errors.createBillingId = 'Please select a Billing ID.';
+        } else if (isNaN(Number(createBillingId.trim()))) {
+            errors.createBillingId = 'Billing ID must be a valid number.';
+        } else {
+            const selectedBill = availableBills.find(
+                (b: any) => String(b.id) === String(createBillingId.trim()) || String(b.bill_number) === String(createBillingId.trim()) || String(b.bill_id) === String(createBillingId.trim())
+            );
+            if (selectedBill) {
+                const totalAmt = selectedBill.total_amount ?? selectedBill.grand_total ?? selectedBill.net_amount ?? selectedBill.amount ?? selectedBill.total ?? 0;
+                const paidAmt = selectedBill.paid_amount ?? selectedBill.amount_paid ?? selectedBill.paid ?? 0;
+                const calculatedDue = Math.max(0, totalAmt - paidAmt);
+                const rawDue = selectedBill.due_amount ?? selectedBill.balance_due ?? selectedBill.pending_amount;
+                maxBalanceDue = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+
+                if (maxBalanceDue <= 0 && totalAmt > 0) {
+                    errors.createBillingId = 'Selected bill is already fully paid.';
+                }
+            }
+        }
+
+        if (!createAmount.trim()) {
+            errors.createAmount = 'Amount is required.';
+        } else {
+            const num = Number(createAmount);
+            if (isNaN(num)) {
+                errors.createAmount = 'Amount must be a valid number.';
+            } else if (num <= 0) {
+                errors.createAmount = 'Amount must be greater than 0.';
+            } else if (maxBalanceDue !== null && maxBalanceDue > 0 && num > maxBalanceDue) {
+                errors.createAmount = `Amount exceeds remaining balance due of ₹${maxBalanceDue}.`;
+            }
+        }
+
+        const validMethods = ['cash', 'upi', 'cheque'];
+        if (!createPaymentMethod.trim()) {
+            errors.createPaymentMethod = 'Payment method is required.';
+        } else if (!validMethods.includes(createPaymentMethod.trim().toLowerCase())) {
+            errors.createPaymentMethod = 'Payment method must be cash, upi, or cheque.';
+        }
+
+        if (!createStatus.trim()) {
+            errors.createStatus = 'Status is required.';
+        }
+
+        if (createIsRefund && !createRefundReason.trim()) {
+            errors.createRefundReason = 'Refund reason is required when transaction is marked as a refund.';
+        }
+
+        setCreateTxnFormErrors(errors);
+        return Object.keys(errors).length === 0;
+    };
 
     // Available Bills for Create Transaction Dropdown
     const [availableBills, setAvailableBills] = useState<any[]>([]);
@@ -216,6 +370,66 @@ export const TransactionHistoryPage: React.FC = () => {
     const [historySourceId, setHistorySourceId] = useState('');
     const [historyEventDate, setHistoryEventDate] = useState(new Date().toISOString().substring(0, 16));
     const [submittingCreateHistory, setSubmittingCreateHistory] = useState(false);
+    const [historyFormErrors, setHistoryFormErrors] = useState<{
+        historyEventType?: string;
+        historyReferenceNo?: string;
+        historyDescription?: string;
+        historyAmount?: string;
+        historyStatus?: string;
+        historySourceModule?: string;
+        historySourceId?: string;
+        historyEventDate?: string;
+        apiError?: string;
+    }>({});
+
+    const resetHistoryForm = () => {
+        setHistoryEventType('Payment Received');
+        setHistoryReferenceNo('');
+        setHistoryDescription('');
+        setHistoryAmount('');
+        setHistoryStatus('completed');
+        setHistorySourceModule('billing');
+        setHistorySourceId('');
+        setHistoryEventDate(new Date().toISOString().substring(0, 16));
+        setHistoryFormErrors({});
+    };
+
+    const validateCreateHistoryForm = (): boolean => {
+        const errors: Record<string, string> = {};
+
+        if (!historyEventType.trim()) {
+            errors.historyEventType = 'Event type is required.';
+        }
+
+        if (!historyDescription.trim()) {
+            errors.historyDescription = 'Description is required.';
+        }
+
+        if (!historyAmount.trim()) {
+            errors.historyAmount = 'Amount is required.';
+        } else {
+            const num = Number(historyAmount);
+            if (isNaN(num)) {
+                errors.historyAmount = 'Amount must be a valid number.';
+            } else if (num <= 0) {
+                errors.historyAmount = 'Amount must be greater than 0.';
+            }
+        }
+
+        if (!historyStatus.trim()) {
+            errors.historyStatus = 'Status is required.';
+        }
+
+        if (historySourceId.trim()) {
+            const srcId = Number(historySourceId.trim());
+            if (isNaN(srcId) || srcId <= 0 || !Number.isInteger(srcId)) {
+                errors.historySourceId = 'Source ID must be a valid positive integer.';
+            }
+        }
+
+        setHistoryFormErrors(errors);
+        return Object.keys(errors).length === 0;
+    };
 
     // Edit Transaction State (PATCH /api/v1/transactions/{id})
     const [editingTxn, setEditingTxn] = useState<TransactionItem | null>(null);
@@ -336,18 +550,22 @@ export const TransactionHistoryPage: React.FC = () => {
     // ── Create Transaction History Handler (POST /api/v1/transaction-history) ──
     const handleCreateHistorySubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!historyDescription.trim()) {
-            showToast('Description is required', 'error');
+
+        if (!validateCreateHistoryForm()) {
+            showToast('Please fix the validation errors before submitting', 'error');
             return;
         }
+
         setSubmittingCreateHistory(true);
+        setHistoryFormErrors({});
+
         try {
             const payload = {
-                event_type: historyEventType || 'Payment Received',
+                event_type: historyEventType.trim() || 'Payment Received',
                 reference_no: historyReferenceNo.trim() || undefined,
                 description: historyDescription.trim(),
                 amount: Number(historyAmount) || 0,
-                status: historyStatus || 'completed',
+                status: historyStatus.trim() || 'completed',
                 source_module: historySourceModule.trim() || undefined,
                 source_id: historySourceId.trim() ? Number(historySourceId.trim()) : undefined,
                 event_date: historyEventDate || new Date().toISOString(),
@@ -357,22 +575,27 @@ export const TransactionHistoryPage: React.FC = () => {
             if (res?.success) {
                 showToast(res?.message || 'Transaction history entry created successfully', 'success');
                 setShowCreateHistoryModal(false);
-                setHistoryEventType('Payment Received');
-                setHistoryReferenceNo('');
-                setHistoryDescription('');
-                setHistoryAmount('');
-                setHistoryStatus('completed');
-                setHistorySourceModule('billing');
-                setHistorySourceId('');
-                setHistoryEventDate(new Date().toISOString().substring(0, 16));
+                resetHistoryForm();
                 fetchTransactionHistories();
                 fetchSummary();
             } else {
-                showToast(res?.message || 'Failed to create transaction history entry', 'error');
+                const apiErr = extractApiError(res);
+                setHistoryFormErrors((prev) => ({
+                    ...prev,
+                    apiError: apiErr.message,
+                    ...(apiErr.fieldErrors || {}),
+                }));
+                showToast(apiErr.message || 'Failed to create transaction history entry', 'error');
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error('Failed to create transaction history entry:', err);
-            showApiError(err, 'An error occurred while creating transaction history entry');
+            const apiErr = extractApiError(err);
+            setHistoryFormErrors((prev) => ({
+                ...prev,
+                apiError: apiErr.message,
+                ...(apiErr.fieldErrors || {}),
+            }));
+            showApiError(err, apiErr.message || 'An error occurred while creating transaction history entry');
         } finally {
             setSubmittingCreateHistory(false);
         }
@@ -381,10 +604,18 @@ export const TransactionHistoryPage: React.FC = () => {
     // ── Create Transaction Handler (POST /api/v1/transactions) ────────────────
     const handleCreateTxnSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+
+        if (!validateCreateTxnForm()) {
+            showToast('Please fix the validation errors before submitting', 'error');
+            return;
+        }
+
         setSubmittingCreate(true);
+        setCreateTxnFormErrors({});
+
         try {
             const payload = {
-                billing_id: createBillingId.trim() ? Number(createBillingId.trim()) : undefined,
+                billing_id: Number(createBillingId.trim()),
                 amount: Number(createAmount) || 0,
                 payment_method: createPaymentMethod,
                 transaction_ref: createTransactionRef.trim() || undefined,
@@ -398,21 +629,26 @@ export const TransactionHistoryPage: React.FC = () => {
             if (res?.success) {
                 showToast(res?.message || 'Transaction created successfully', 'success');
                 setShowCreateTxnModal(false);
-                setCreateBillingId('');
-                setCreateAmount('');
-                setCreatePaymentMethod('c');
-                setCreateTransactionRef('');
-                setCreatePaymentDate(new Date().toISOString().substring(0, 16));
-                setCreateStatus('completed');
-                setCreateIsRefund(false);
-                setCreateRefundReason('');
+                resetCreateTxnForm();
                 fetchTransactions();
             } else {
-                showToast(res?.message || 'Failed to create transaction', 'error');
+                const apiErr = extractApiError(res);
+                setCreateTxnFormErrors((prev) => ({
+                    ...prev,
+                    apiError: apiErr.message,
+                    ...(apiErr.fieldErrors || {}),
+                }));
+                showToast(apiErr.message || 'Failed to create transaction', 'error');
             }
-        } catch (err) {
+        } catch (err: any) {
             console.error('Failed to create transaction:', err);
-            showApiError(err, 'An error occurred while creating the transaction.');
+            const apiErr = extractApiError(err);
+            setCreateTxnFormErrors((prev) => ({
+                ...prev,
+                apiError: apiErr.message,
+                ...(apiErr.fieldErrors || {}),
+            }));
+            showApiError(err, apiErr.message || 'An error occurred while creating the transaction.');
         } finally {
             setSubmittingCreate(false);
         }
@@ -447,7 +683,9 @@ export const TransactionHistoryPage: React.FC = () => {
     const handleOpenEditTxn = (txn: TransactionItem) => {
         setEditingTxn(txn);
         setEditAmount(String(txn.amount || 0));
-        setEditPaymentMethod(txn.payment_method || 'c');
+        const rawPm = (txn.payment_method || 'cash').trim().toLowerCase();
+        const mappedPm = rawPm === 'c' ? 'cash' : rawPm;
+        setEditPaymentMethod(mappedPm);
         setEditTransactionRef(txn.transaction_ref || '');
         setEditPaymentDate(txn.payment_date ? txn.payment_date.substring(0, 16) : new Date().toISOString().substring(0, 16));
         setEditStatus(txn.status || 'completed');
@@ -870,11 +1108,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                 className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                             >
                                 <option value="All">All Methods</option>
-                                <option value="c">Cash</option>
-                                <option value="credit_card">Credit Card</option>
+                                <option value="cash">Cash</option>
                                 <option value="upi">UPI</option>
-                                <option value="insurance">Insurance</option>
-                                <option value="bank_transfer">Bank Transfer</option>
+                                <option value="cheque">Cheque</option>
                             </select>
                         </div>
 
@@ -959,8 +1195,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {txnItems.map((txn) => (
-                                        <tr key={txn.id} className="hover:bg-slate-50/50 transition-colors">
+                                    {txnItems.map((txn, index) => (
+                                        <tr key={`txn-row-${txn.id}-${index}`} className="hover:bg-slate-50/50 transition-colors">
                                             <td className="py-3 px-3 font-mono font-bold text-indigo-600 whitespace-nowrap">
                                                 #{txn.id}
                                             </td>
@@ -1057,6 +1293,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
                             <SheetHeader>
                                 <SheetTitle>Transaction Detail</SheetTitle>
+                                <SheetDescription className="sr-only">Transaction detail view</SheetDescription>
                                 <SheetCloseButton />
                             </SheetHeader>
                             <SheetBody className="flex flex-col gap-5 relative min-h-[300px]">
@@ -1164,47 +1401,89 @@ export const TransactionHistoryPage: React.FC = () => {
                     </Sheet>
 
                     {/* Create Transaction Modal / Drawer (POST /api/v1/transactions) */}
-                    <Sheet open={showCreateTxnModal} onOpenChange={setShowCreateTxnModal}>
+                    <Sheet open={showCreateTxnModal} onOpenChange={(open) => {
+                        setShowCreateTxnModal(open);
+                        if (!open) {
+                            resetCreateTxnForm();
+                        }
+                    }}>
                         <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
                             <SheetHeader>
                                 <SheetTitle>Create New Transaction</SheetTitle>
+                                <SheetDescription className="sr-only">Create a new transaction</SheetDescription>
                                 <SheetCloseButton />
                             </SheetHeader>
                             <SheetBody className="p-6">
-                                <form onSubmit={handleCreateTxnSubmit} className="space-y-4">
+                                {createTxnFormErrors.apiError && (
+                                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5 mb-4">
+                                        <AlertCircle size={16} className="shrink-0 mt-0.5 text-rose-500" />
+                                        <div className="space-y-0.5">
+                                            <p className="font-bold text-rose-800">Backend API Error</p>
+                                            <p className="text-rose-700">{createTxnFormErrors.apiError}</p>
+                                        </div>
+                                    </div>
+                                )}
+                                <form onSubmit={handleCreateTxnSubmit} className="space-y-4" noValidate>
                                     {/* Billing ID */}
                                     <div>
                                         <label className="block text-xs font-bold text-slate-700 mb-1">
-                                            Billing ID {loadingBills && <Loader2 className="inline h-3 w-3 animate-spin text-indigo-600 ml-1" />}
+                                            Billing ID * {loadingBills && <Loader2 className="inline h-3 w-3 animate-spin text-indigo-600 ml-1" />}
                                         </label>
                                         <select
+                                            id="create-txn-billing-id"
                                             value={createBillingId}
                                             onChange={(e) => {
                                                 const selectedId = e.target.value;
                                                 setCreateBillingId(selectedId);
+                                                if (createTxnFormErrors.createBillingId) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createBillingId: undefined, apiError: undefined }));
+                                                }
                                                 if (selectedId) {
                                                     const selectedBill = availableBills.find((b: any) => String(b.id) === String(selectedId) || String(b.bill_number) === String(selectedId) || String(b.bill_id) === String(selectedId));
                                                     if (selectedBill) {
-                                                        const billAmt = selectedBill.total_amount ?? selectedBill.grand_total ?? selectedBill.net_amount ?? selectedBill.amount ?? selectedBill.total ?? 0;
-                                                        setCreateAmount(String(billAmt));
+                                                        const totalAmt = selectedBill.total_amount ?? selectedBill.grand_total ?? selectedBill.net_amount ?? selectedBill.amount ?? selectedBill.total ?? 0;
+                                                        const paidAmt = selectedBill.paid_amount ?? selectedBill.amount_paid ?? selectedBill.paid ?? 0;
+                                                        const calculatedDue = Math.max(0, totalAmt - paidAmt);
+                                                        const rawDue = selectedBill.due_amount ?? selectedBill.balance_due ?? selectedBill.pending_amount;
+                                                        const dueAmt = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
+                                                        const autoAmt = dueAmt > 0 ? dueAmt : totalAmt;
+                                                        setCreateAmount(String(autoAmt));
+                                                        if (createTxnFormErrors.createAmount) {
+                                                            setCreateTxnFormErrors((prev) => ({ ...prev, createAmount: undefined }));
+                                                        }
                                                     }
                                                 }
                                             }}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                createTxnFormErrors.createBillingId
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         >
-                                            <option value="">Select Billing ID (Optional)</option>
-                                            {availableBills.map((b: any) => {
+                                            <option value="">Select a Billing ID</option>
+                                            {availableBills.map((b: any, idx: number) => {
                                                 const bId = b.id;
                                                 const bDisplayNum = b.bill_number || b.invoice_number || `Bill #${b.id}`;
-                                                const bAmt = b.total_amount ?? b.grand_total ?? b.net_amount ?? b.amount ?? b.total ?? 0;
+                                                const totalAmt = b.total_amount ?? b.grand_total ?? b.net_amount ?? b.amount ?? b.total ?? 0;
+                                                const paidAmt = b.paid_amount ?? b.amount_paid ?? b.paid ?? 0;
+                                                const calculatedDue = Math.max(0, totalAmt - paidAmt);
+                                                const rawDue = b.due_amount ?? b.balance_due ?? b.pending_amount;
+                                                const dueAmt = rawDue !== undefined && rawDue !== null ? Number(rawDue) : calculatedDue;
                                                 const patientName = b.patient_name || b.patient?.full_name || (b.patient?.first_name ? `${b.patient.first_name} ${b.patient.last_name || ''}` : '');
+                                                const isFullyPaid = dueAmt <= 0 && totalAmt > 0;
                                                 return (
-                                                    <option key={b.id} value={bId}>
-                                                        Bill #{bId} ({bDisplayNum}){patientName ? ` - ${patientName}` : ''} - ₹{bAmt}
+                                                    <option key={`bill-opt-${b.id}-${idx}`} value={bId} disabled={isFullyPaid}>
+                                                        Bill #{bId} ({bDisplayNum}){patientName ? ` - ${patientName}` : ''} - Balance Due: ₹{dueAmt} {isFullyPaid ? '(Fully Paid)' : `(Total: ₹${totalAmt})`}
                                                     </option>
                                                 );
                                             })}
                                         </select>
+                                        {createTxnFormErrors.createBillingId && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createBillingId}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Amount */}
@@ -1213,14 +1492,29 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Amount (₹) *
                                         </label>
                                         <input
+                                            id="create-txn-amount"
                                             type="number"
                                             step="any"
-                                            required
                                             value={createAmount}
-                                            onChange={(e) => setCreateAmount(e.target.value)}
+                                            onChange={(e) => {
+                                                setCreateAmount(e.target.value);
+                                                if (createTxnFormErrors.createAmount) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createAmount: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="e.g. 8550"
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                createTxnFormErrors.createAmount
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {createTxnFormErrors.createAmount && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createAmount}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Payment Method */}
@@ -1229,16 +1523,30 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Payment Method *
                                         </label>
                                         <select
+                                            id="create-txn-payment-method"
                                             value={createPaymentMethod}
-                                            onChange={(e) => setCreatePaymentMethod(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            onChange={(e) => {
+                                                setCreatePaymentMethod(e.target.value);
+                                                if (createTxnFormErrors.createPaymentMethod) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createPaymentMethod: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
+                                                createTxnFormErrors.createPaymentMethod
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         >
-                                            <option value="c">Cash (c)</option>
-                                            <option value="credit_card">Credit Card (credit_card)</option>
-                                            <option value="upi">UPI (upi)</option>
-                                            <option value="insurance">Insurance (insurance)</option>
-                                            <option value="bank_transfer">Bank Transfer (bank_transfer)</option>
+                                            <option value="cash">Cash</option>
+                                            <option value="upi">UPI</option>
+                                            <option value="cheque">Cheque</option>
                                         </select>
+                                        {createTxnFormErrors.createPaymentMethod && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createPaymentMethod}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Transaction Reference */}
@@ -1247,12 +1555,28 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Transaction Reference
                                         </label>
                                         <input
+                                            id="create-txn-reference"
                                             type="text"
                                             value={createTransactionRef}
-                                            onChange={(e) => setCreateTransactionRef(e.target.value)}
+                                            onChange={(e) => {
+                                                setCreateTransactionRef(e.target.value);
+                                                if (createTxnFormErrors.createTransactionRef) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createTransactionRef: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="e.g. TXN-2026-001"
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                createTxnFormErrors.createTransactionRef
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {createTxnFormErrors.createTransactionRef && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createTransactionRef}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Payment Date */}
@@ -1261,11 +1585,27 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Payment Date
                                         </label>
                                         <input
+                                            id="create-txn-payment-date"
                                             type="datetime-local"
                                             value={createPaymentDate}
-                                            onChange={(e) => setCreatePaymentDate(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            onChange={(e) => {
+                                                setCreatePaymentDate(e.target.value);
+                                                if (createTxnFormErrors.createPaymentDate) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createPaymentDate: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                createTxnFormErrors.createPaymentDate
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {createTxnFormErrors.createPaymentDate && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createPaymentDate}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Status */}
@@ -1274,15 +1614,31 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Status
                                         </label>
                                         <select
+                                            id="create-txn-status"
                                             value={createStatus}
-                                            onChange={(e) => setCreateStatus(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            onChange={(e) => {
+                                                setCreateStatus(e.target.value);
+                                                if (createTxnFormErrors.createStatus) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createStatus: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
+                                                createTxnFormErrors.createStatus
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         >
                                             <option value="completed">Completed</option>
                                             <option value="pending">Pending</option>
                                             <option value="refunded">Refunded</option>
                                             <option value="failed">Failed</option>
                                         </select>
+                                        {createTxnFormErrors.createStatus && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createStatus}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Is Refund Checkbox */}
@@ -1291,7 +1647,12 @@ export const TransactionHistoryPage: React.FC = () => {
                                             id="create-is-refund"
                                             type="checkbox"
                                             checked={createIsRefund}
-                                            onChange={(e) => setCreateIsRefund(e.target.checked)}
+                                            onChange={(e) => {
+                                                setCreateIsRefund(e.target.checked);
+                                                if (createTxnFormErrors.createIsRefund) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createIsRefund: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                                         />
                                         <label htmlFor="create-is-refund" className="text-xs font-bold text-slate-700 cursor-pointer">
@@ -1305,12 +1666,28 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Refund Reason <span className="text-slate-400 font-normal">(Optional)</span>
                                         </label>
                                         <textarea
+                                            id="create-txn-refund-reason"
                                             rows={2}
                                             value={createRefundReason}
-                                            onChange={(e) => setCreateRefundReason(e.target.value)}
+                                            onChange={(e) => {
+                                                setCreateRefundReason(e.target.value);
+                                                if (createTxnFormErrors.createRefundReason) {
+                                                    setCreateTxnFormErrors((prev) => ({ ...prev, createRefundReason: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="Enter reason for refund..."
-                                            className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            className={`w-full bg-white border rounded-xl p-3 text-xs text-slate-900 focus:outline-none transition-all ${
+                                                createTxnFormErrors.createRefundReason
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {createTxnFormErrors.createRefundReason && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {createTxnFormErrors.createRefundReason}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Buttons */}
@@ -1323,6 +1700,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Cancel
                                         </button>
                                         <button
+                                            id="create-txn-submit-btn"
                                             type="submit"
                                             disabled={submittingCreate}
                                             className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
@@ -1341,6 +1719,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
                             <SheetHeader>
                                 <SheetTitle>Update Transaction #{editingTxn?.id}</SheetTitle>
+                                <SheetDescription className="sr-only">Update transaction information</SheetDescription>
                                 <SheetCloseButton />
                             </SheetHeader>
                             <SheetBody className="p-6">
@@ -1371,11 +1750,9 @@ export const TransactionHistoryPage: React.FC = () => {
                                                 onChange={(e) => setEditPaymentMethod(e.target.value)}
                                                 className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
                                             >
-                                                <option value="c">Cash (c)</option>
-                                                <option value="credit_card">Credit Card (credit_card)</option>
-                                                <option value="upi">UPI (upi)</option>
-                                                <option value="insurance">Insurance (insurance)</option>
-                                                <option value="bank_transfer">Bank Transfer (bank_transfer)</option>
+                                                <option value="cash">Cash</option>
+                                                <option value="upi">UPI</option>
+                                                <option value="cheque">Cheque</option>
                                             </select>
                                         </div>
 
@@ -1668,8 +2045,8 @@ export const TransactionHistoryPage: React.FC = () => {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {pagedEntries.map((entry) => (
-                                        <tr key={entry.id} className="hover:bg-slate-50/50 transition-colors">
+                                    {pagedEntries.map((entry, index) => (
+                                        <tr key={`audit-row-${entry.id}-${index}`} className="hover:bg-slate-50/50 transition-colors">
                                             <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
                                                 {formatDate(entry.date)}
                                             </td>
@@ -1748,23 +2125,48 @@ export const TransactionHistoryPage: React.FC = () => {
                     </div>
 
                     {/* Create Transaction History Modal / Drawer (POST /api/v1/transaction-history) */}
-                    <Sheet open={showCreateHistoryModal} onOpenChange={setShowCreateHistoryModal}>
+                    <Sheet open={showCreateHistoryModal} onOpenChange={(open) => {
+                        setShowCreateHistoryModal(open);
+                        if (!open) {
+                            resetHistoryForm();
+                        }
+                    }}>
                         <SheetContent side="right" className="w-full sm:w-[460px] p-0 flex flex-col">
                             <SheetHeader>
                                 <SheetTitle>Create Transaction History Entry</SheetTitle>
+                                <SheetDescription className="sr-only">Create a new audit history entry</SheetDescription>
                                 <SheetCloseButton />
                             </SheetHeader>
                             <SheetBody className="p-6">
-                                <form onSubmit={handleCreateHistorySubmit} className="space-y-4">
+                                {historyFormErrors.apiError && (
+                                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5 mb-4">
+                                        <AlertCircle size={16} className="shrink-0 mt-0.5 text-rose-500" />
+                                        <div className="space-y-0.5">
+                                            <p className="font-bold text-rose-800">Backend API Error</p>
+                                            <p className="text-rose-700">{historyFormErrors.apiError}</p>
+                                        </div>
+                                    </div>
+                                )}
+                                <form onSubmit={handleCreateHistorySubmit} className="space-y-4" noValidate>
                                     {/* Event Type */}
                                     <div>
                                         <label className="block text-xs font-bold text-slate-700 mb-1">
                                             Event Type *
                                         </label>
                                         <select
+                                            id="create-history-event-type"
                                             value={historyEventType}
-                                            onChange={(e) => setHistoryEventType(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            onChange={(e) => {
+                                                setHistoryEventType(e.target.value);
+                                                if (historyFormErrors.historyEventType) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyEventType: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
+                                                historyFormErrors.historyEventType
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         >
                                             <option value="Payment Received">Payment Received</option>
                                             <option value="Invoice Created">Invoice Created</option>
@@ -1772,6 +2174,12 @@ export const TransactionHistoryPage: React.FC = () => {
                                             <option value="Expense Recorded">Expense Recorded</option>
                                             <option value="Insurance Claim Updated">Insurance Claim Updated</option>
                                         </select>
+                                        {historyFormErrors.historyEventType && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historyEventType}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Reference No */}
@@ -1780,12 +2188,28 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Reference No
                                         </label>
                                         <input
+                                            id="create-history-reference-no"
                                             type="text"
                                             value={historyReferenceNo}
-                                            onChange={(e) => setHistoryReferenceNo(e.target.value)}
+                                            onChange={(e) => {
+                                                setHistoryReferenceNo(e.target.value);
+                                                if (historyFormErrors.historyReferenceNo) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyReferenceNo: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="e.g. REF-2026-001"
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                historyFormErrors.historyReferenceNo
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {historyFormErrors.historyReferenceNo && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historyReferenceNo}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Description */}
@@ -1794,13 +2218,28 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Description *
                                         </label>
                                         <textarea
+                                            id="create-history-description"
                                             rows={3}
-                                            required
                                             value={historyDescription}
-                                            onChange={(e) => setHistoryDescription(e.target.value)}
+                                            onChange={(e) => {
+                                                setHistoryDescription(e.target.value);
+                                                if (historyFormErrors.historyDescription) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyDescription: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="Enter detailed description of the audit event..."
-                                            className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            className={`w-full bg-white border rounded-xl p-3 text-xs text-slate-900 focus:outline-none transition-all ${
+                                                historyFormErrors.historyDescription
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {historyFormErrors.historyDescription && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historyDescription}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Amount */}
@@ -1809,14 +2248,29 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Amount (₹) *
                                         </label>
                                         <input
+                                            id="create-history-amount"
                                             type="number"
                                             step="any"
-                                            required
                                             value={historyAmount}
-                                            onChange={(e) => setHistoryAmount(e.target.value)}
+                                            onChange={(e) => {
+                                                setHistoryAmount(e.target.value);
+                                                if (historyFormErrors.historyAmount) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyAmount: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="e.g. 1500"
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                historyFormErrors.historyAmount
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {historyFormErrors.historyAmount && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historyAmount}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Status */}
@@ -1825,9 +2279,19 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Status *
                                         </label>
                                         <select
+                                            id="create-history-status"
                                             value={historyStatus}
-                                            onChange={(e) => setHistoryStatus(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                            onChange={(e) => {
+                                                setHistoryStatus(e.target.value);
+                                                if (historyFormErrors.historyStatus) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyStatus: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none transition-all ${
+                                                historyFormErrors.historyStatus
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         >
                                             <option value="completed">Completed</option>
                                             <option value="pending">Pending</option>
@@ -1836,6 +2300,12 @@ export const TransactionHistoryPage: React.FC = () => {
                                             <option value="approved">Approved</option>
                                             <option value="under_review">Under Review</option>
                                         </select>
+                                        {historyFormErrors.historyStatus && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historyStatus}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Source Module */}
@@ -1844,12 +2314,28 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Source Module
                                         </label>
                                         <input
+                                            id="create-history-source-module"
                                             type="text"
                                             value={historySourceModule}
-                                            onChange={(e) => setHistorySourceModule(e.target.value)}
+                                            onChange={(e) => {
+                                                setHistorySourceModule(e.target.value);
+                                                if (historyFormErrors.historySourceModule) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historySourceModule: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="e.g. billing, expenses, pharmacy"
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                historyFormErrors.historySourceModule
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {historyFormErrors.historySourceModule && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historySourceModule}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Source ID */}
@@ -1858,12 +2344,28 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Source ID
                                         </label>
                                         <input
+                                            id="create-history-source-id"
                                             type="number"
                                             value={historySourceId}
-                                            onChange={(e) => setHistorySourceId(e.target.value)}
+                                            onChange={(e) => {
+                                                setHistorySourceId(e.target.value);
+                                                if (historyFormErrors.historySourceId) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historySourceId: undefined, apiError: undefined }));
+                                                }
+                                            }}
                                             placeholder="e.g. 101"
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                historyFormErrors.historySourceId
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {historyFormErrors.historySourceId && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historySourceId}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Event Date */}
@@ -1872,11 +2374,27 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Event Date
                                         </label>
                                         <input
+                                            id="create-history-event-date"
                                             type="datetime-local"
                                             value={historyEventDate}
-                                            onChange={(e) => setHistoryEventDate(e.target.value)}
-                                            className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-500 font-mono"
+                                            onChange={(e) => {
+                                                setHistoryEventDate(e.target.value);
+                                                if (historyFormErrors.historyEventDate) {
+                                                    setHistoryFormErrors((prev) => ({ ...prev, historyEventDate: undefined, apiError: undefined }));
+                                                }
+                                            }}
+                                            className={`w-full bg-white border rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none font-mono transition-all ${
+                                                historyFormErrors.historyEventDate
+                                                    ? 'border-rose-400 focus:border-rose-500 ring-1 ring-rose-400'
+                                                    : 'border-slate-200 focus:border-indigo-500'
+                                            }`}
                                         />
+                                        {historyFormErrors.historyEventDate && (
+                                            <p className="text-[11px] text-rose-500 font-medium mt-1 flex items-center gap-1">
+                                                <AlertCircle size={12} />
+                                                {historyFormErrors.historyEventDate}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* Buttons */}
@@ -1889,6 +2407,7 @@ export const TransactionHistoryPage: React.FC = () => {
                                             Cancel
                                         </button>
                                         <button
+                                            id="create-history-submit-btn"
                                             type="submit"
                                             disabled={submittingCreateHistory}
                                             className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-50"
@@ -1907,6 +2426,7 @@ export const TransactionHistoryPage: React.FC = () => {
                         <SheetContent side="right" className="w-full sm:w-[420px] p-0 flex flex-col">
                             <SheetHeader>
                                 <SheetTitle>Audit Event Detail</SheetTitle>
+                                <SheetDescription className="sr-only">Audit event detail view</SheetDescription>
                                 <SheetCloseButton />
                             </SheetHeader>
                             <SheetBody className="flex flex-col gap-5">

@@ -130,24 +130,41 @@ export function LabReportsPage() {
     return match ? String(match.id) : null;
   }, [currentUser, loggedInDoctor, doctorsList]);
 
+  const isAppointmentForDoctor = useCallback((a: any) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const docId = String(a.doctor_id || a.doctorId || a.doctor?.id || '');
+    if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
+    if (currentUser.id && docId === String(currentUser.id)) return true;
+
+    const curEmail = (currentUser.email || '').toLowerCase().trim();
+    if (curEmail && a.doctor?.email && String(a.doctor.email).toLowerCase().trim() === curEmail) return true;
+
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const apptDocName = String(a.doctor_name || a.doctorName || a.doctor?.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    if (curNameClean && apptDocName && (apptDocName.includes(curNameClean) || curNameClean.includes(apptDocName))) return true;
+
+    return false;
+  }, [currentUser, loggedInDoctorId]);
+
   const filteredPatientsList = useMemo(() => {
     if (currentUser?.role !== 'doctor' || !loggedInDoctorId) {
       return patientsList;
     }
 
-    const doctorPatientIdsFromAppts = new Set<string>();
+    const doctorCompletedPatientIds = new Set<string>();
     appointmentsList.forEach((a: any) => {
-      const docId = String(a.doctor_id || a.doctorId || '');
-      if (docId === String(loggedInDoctorId) && a.patient_id) {
-        doctorPatientIdsFromAppts.add(String(a.patient_id));
+      if (!isAppointmentForDoctor(a)) return;
+
+      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
+      // STRICTLY COMPLETED ONLY: Exclude cancelled, pending, scheduled, confirmed, in-progress, etc.
+      if (st !== 'completed') return;
+
+      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      if (patId) {
+        doctorCompletedPatientIds.add(patId);
       }
     });
-
-    const docNameClean = (
-      loggedInDoctor
-        ? `${loggedInDoctor.first_name || ''} ${loggedInDoctor.last_name || ''}`.trim()
-        : currentUser?.name || ''
-    ).toLowerCase().replace(/^dr\.\s*/i, '');
 
     return patientsList.filter((p: any) => {
       const pId = String(p.id);
@@ -156,66 +173,26 @@ export function LabReportsPage() {
         return true;
       }
 
-      if (doctorPatientIdsFromAppts.has(pId)) {
-        return true;
-      }
-
-      const pDocId = String(
-        p.doctor_id ||
-        p.doctorId ||
-        p.primary_doctor_id ||
-        p.primaryDoctorId ||
-        p.assigned_doctor_id ||
-        p.assignedDoctorId ||
-        ''
-      );
-
-      if (pDocId) {
-        return pDocId === String(loggedInDoctorId);
-      }
-
-      const pDocName = String(
-        p.primaryDoctor ||
-        p.primary_doctor ||
-        p.doctor_name ||
-        p.doctorName ||
-        p.assigned_doctor ||
-        p.assignedDoctor ||
-        ''
-      ).toLowerCase().replace(/^dr\.\s*/i, '');
-
-      if (pDocName) {
-        return docNameClean.length > 0 && (pDocName.includes(docNameClean) || docNameClean.includes(pDocName));
-      }
-
-      const hasOtherAppts = appointmentsList.some(
-        (a: any) => String(a.patient_id) === pId && String(a.doctor_id || a.doctorId || '') !== String(loggedInDoctorId)
-      );
-      if (hasOtherAppts) {
-        return false;
-      }
-
-      return true;
+      return doctorCompletedPatientIds.has(pId);
     });
-  }, [currentUser, loggedInDoctorId, loggedInDoctor, patientsList, appointmentsList, orderPatientId]);
+  }, [currentUser, loggedInDoctorId, isAppointmentForDoctor, patientsList, appointmentsList, orderPatientId]);
 
   const filteredOrderAppointments = useMemo(() => {
     if (!orderPatientId) return [];
 
-    const today = new Date();
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    const todayStr = `${yyyy}-${mm}-${dd}`;
-
     return appointmentsList.filter((a: any) => {
-      if (String(a.patient_id) !== String(orderPatientId)) return false;
-      const apptDate = a.appointment_date || a.date;
-      if (!apptDate) return false;
-      const apptDateOnly = String(apptDate).split(/[T ]/)[0];
-      return apptDateOnly <= todayStr;
+      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      if (patId !== String(orderPatientId)) return false;
+
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        if (!isAppointmentForDoctor(a)) return false;
+      }
+
+      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
+      // STRICTLY COMPLETED ONLY: Exclude cancelled, pending, scheduled, confirmed, in-progress, etc.
+      return st === 'completed';
     });
-  }, [orderPatientId, appointmentsList]);
+  }, [orderPatientId, appointmentsList, currentUser, loggedInDoctorId, isAppointmentForDoctor]);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [downloadingOrderId, setDownloadingOrderId] = useState<number | null>(null);
 
@@ -1412,11 +1389,7 @@ export function LabReportsPage() {
                     const canEdit = statusLower === 'ordered' || statusLower === 'pending';
                     const canDownload = statusLower === 'completed' || statusLower === 'report ready';
                     return (
-                      <ResponsiveLayout
-                        className="min-h-full space-y-6 text-slate-800 p-4 md:p-6 flex items-center gap-2"
-                        fullWidth
-                        padding="none"
-                      >
+                      <div className="flex items-center gap-2">
                         <ViewActionButton
                           onClick={() => openViewModal(row)}
                           title="View Details"
@@ -1424,7 +1397,7 @@ export function LabReportsPage() {
                         />
                         <button
                           onClick={() => handleDeleteOrderClick(row)}
-                          className="p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
+                          className="inline-flex items-center justify-center p-1 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-white/5 rounded-md transition-colors"
                           title="Delete Order"
                         >
                           <Trash2 size={14} />
@@ -1432,7 +1405,7 @@ export function LabReportsPage() {
                         <button
                           onClick={() => handleDownloadReport(row)}
                           disabled={!canDownload || downloadingOrderId === row.id}
-                          className={`p-1 rounded-md transition-colors ${canDownload
+                          className={`inline-flex items-center justify-center p-1 rounded-md transition-colors ${canDownload
                             ? 'text-slate-500 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-white/5'
                             : 'text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-40'
                             }`}
@@ -1444,7 +1417,7 @@ export function LabReportsPage() {
                             <Download size={14} />
                           )}
                         </button>
-                      </ResponsiveLayout>
+                      </div>
                     );
                   }
                 }
@@ -1691,7 +1664,7 @@ export function LabReportsPage() {
                   required
                 >
                   <option value="">Choose Patient</option>
-                  {patientsList.map((p) => (
+                  {filteredPatientsList.map((p) => (
                     <option key={p.id} value={p.id}>
                       {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
                     </option>
@@ -1874,7 +1847,7 @@ export function LabReportsPage() {
                   required
                 >
                   <option value="">Choose Patient</option>
-                  {patientsList.map((p) => (
+                  {filteredPatientsList.map((p) => (
                     <option key={p.id} value={p.id}>
                       {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
                     </option>
