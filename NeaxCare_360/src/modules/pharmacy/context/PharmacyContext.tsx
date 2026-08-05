@@ -147,13 +147,30 @@ function unwrapItems(response: any): any[] {
   if (data && typeof data === 'object') {
     const record = data as Record<string, unknown>;
     if (Array.isArray(record.items)) return record.items as any[];
+    if (Array.isArray(record.invoices)) return record.invoices as any[];
     if (Array.isArray(record.data)) return record.data as any[];
+    if (Array.isArray(record.results)) return record.results as any[];
+    if (Array.isArray(record.rows)) return record.rows as any[];
+    if (Array.isArray(record.medicines)) return record.medicines as any[];
+    if (Array.isArray(record.prescriptions)) return record.prescriptions as any[];
+    if (Array.isArray(record.suppliers)) return record.suppliers as any[];
+    if (Array.isArray(record.purchases)) return record.purchases as any[];
 
-    // Check nested response structure e.g. response.data.data.items
+    // Check nested response structure e.g. response.data.data.items or response.data.invoices
     if (record.data && typeof record.data === 'object') {
       const nested = record.data as Record<string, unknown>;
       if (Array.isArray(nested.items)) return nested.items as any[];
+      if (Array.isArray(nested.invoices)) return nested.invoices as any[];
       if (Array.isArray(nested.data)) return nested.data as any[];
+      if (Array.isArray(nested.results)) return nested.results as any[];
+      if (Array.isArray(nested.rows)) return nested.rows as any[];
+      for (const val of Object.values(nested)) {
+        if (Array.isArray(val)) return val;
+      }
+    }
+
+    for (const val of Object.values(record)) {
+      if (Array.isArray(val)) return val;
     }
   }
   return [];
@@ -1729,12 +1746,12 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     }
     if (!targetApiId) {
       const numeric = Number(id.replace(/\D/g, ''));
-      if (!isNaN(numeric) && numeric > 0 && numeric < 100000) {
+      if (!isNaN(numeric) && numeric > 0 && numeric < 10000000) {
         targetApiId = numeric;
       }
     }
 
-    if (targetApiId || hasApiAccessToken()) {
+    if (hasApiAccessToken() && !isApiOffline) {
       setLoading(true);
       try {
         const payload: any = {
@@ -1755,14 +1772,20 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
           items: itemsPayload,
         };
 
-        const apiIdToUse = targetApiId || 19;
-        console.log('Executing PUT /api/v1/pharmacy/invoices/' + apiIdToUse + ' payload:', payload);
-        const res: any = await updateInvoiceApi(apiIdToUse as any, payload);
+        let res: any = null;
+        if (targetApiId) {
+          console.log(`Executing PUT /api/v1/pharmacy/invoices/${targetApiId} payload:`, payload);
+          res = await updateInvoiceApi(targetApiId as any, payload);
+        } else {
+          console.log('Executing POST /api/v1/pharmacy/invoices for unsaved invoice payload:', payload);
+          res = await createInvoiceApi(payload as any);
+        }
+
         clearApiCache('/pharmacy/invoices');
         if (res && (res.data || res.id || res.success)) {
           const newInvoiceData = res.data ?? res;
           const mappedBackend = mapBackendInvoice(newInvoiceData, medicines, patients);
-          const finalMerged: Invoice = { ...mappedBackend, ...updatedInv, id, dbId: mappedBackend.dbId || apiIdToUse };
+          const finalMerged: Invoice = { ...mappedBackend, ...updatedInv, id, dbId: mappedBackend.dbId || targetApiId };
           setStorageOverride('pharmacy_updated_invoices', finalMerged);
           setInvoices((prev) => prev.map((inv) => (inv.id === id ? finalMerged : inv)));
         }
