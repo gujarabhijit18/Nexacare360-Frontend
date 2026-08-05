@@ -89,7 +89,7 @@ export function LabReportsPage() {
 
   const [ordersPagination, setOrdersPagination] = useState({
     page: 1,
-    size: 20,
+    size: 10,
     total: 0,
     pages: 1,
   });
@@ -204,7 +204,7 @@ export function LabReportsPage() {
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
-    size: 20,
+    size: 10,
     total: 0,
     pages: 1,
   });
@@ -308,11 +308,14 @@ export function LabReportsPage() {
           created_at: item.created_at
         }));
         setOrders(mappedOrders);
+        const totalCount = res.data.total ?? mappedOrders.length;
+        const pageSize = res.data.size || ordersPagination.size || 10;
+        const calculatedPages = res.data.pages || Math.ceil(totalCount / pageSize) || 1;
         setOrdersPagination({
-          page: res.data.page || 1,
-          size: res.data.size || 20,
-          total: res.data.total || mappedOrders.length,
-          pages: res.data.pages || 1,
+          page: res.data.page || ordersPagination.page,
+          size: pageSize,
+          total: totalCount,
+          pages: calculatedPages,
         });
       } else {
         setOrders([]);
@@ -871,11 +874,14 @@ export function LabReportsPage() {
           };
         }).filter(Boolean);
         setTests(mappedData);
+        const totalCount = res.data.total ?? mappedData.length;
+        const pageSize = res.data.size || pagination.size || 10;
+        const calculatedPages = res.data.pages || Math.ceil(totalCount / pageSize) || 1;
         setPagination({
-          page: res.data.page || 1,
-          size: res.data.size || 20,
-          total: res.data.total || mappedData.length,
-          pages: res.data.pages || 1,
+          page: res.data.page || pagination.page,
+          size: pageSize,
+          total: totalCount,
+          pages: calculatedPages,
         });
       } else {
         setTests([]);
@@ -1250,6 +1256,15 @@ export function LabReportsPage() {
                 <p className="text-xs mt-1">Try adapting your search parameters.</p>
               </div>
             )}
+            <Pagination
+              page={pagination.page}
+              totalPages={pagination.pages || Math.ceil((pagination.total || tests.length) / (pagination.size || 10)) || 1}
+              totalItems={pagination.total || tests.length}
+              pageSize={pagination.size || 10}
+              onPageChange={(nextPage) =>
+                setPagination((p) => ({ ...p, page: nextPage }))
+              }
+            />
           </div>
 
 
@@ -1431,6 +1446,15 @@ export function LabReportsPage() {
                 <p className="text-xs mt-1">Click 'Order Lab Report' to request a new diagnostic test.</p>
               </div>
             )}
+            <Pagination
+              page={ordersPagination.page}
+              totalPages={ordersPagination.pages || Math.ceil((ordersPagination.total || orders.length) / (ordersPagination.size || 10)) || 1}
+              totalItems={ordersPagination.total || orders.length}
+              pageSize={ordersPagination.size || 10}
+              onPageChange={(nextPage) =>
+                setOrdersPagination((p) => ({ ...p, page: nextPage }))
+              }
+            />
           </div>
 
         </>

@@ -77,7 +77,7 @@ export function PrescriptionManagementPage() {
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
-    size: 20,
+    size: 10,
     total: 0,
     pages: 1,
   });
@@ -361,13 +361,17 @@ export function PrescriptionManagementPage() {
       });
       if (res?.success && res?.data) {
         const data = res.data;
-        setRawPrescriptions(data.items || []);
+        const items = Array.isArray(data) ? data : (data.items || (data as any).data || []);
+        setRawPrescriptions(items);
+        const totalItemsCount = Array.isArray(data) ? data.length : (data.total ?? (data as any).count ?? items.length);
+        const pageSize = data.size || pagination.size || 10;
+        const calculatedPages = data.pages || Math.ceil(totalItemsCount / pageSize) || 1;
         setPagination((prev) => ({
           ...prev,
-          page: data.page || 1,
-          size: data.size || 20,
-          total: data.total || 0,
-          pages: data.pages || 1,
+          page: data.page || prev.page,
+          size: pageSize,
+          total: totalItemsCount,
+          pages: calculatedPages,
         }));
       }
     } catch (err) {
@@ -860,6 +864,15 @@ export function PrescriptionManagementPage() {
             <p className="text-xs mt-1">Try refining your search or add a new prescription.</p>
           </div>
         )}
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.pages || Math.ceil((pagination.total || filteredPrescriptions.length) / (pagination.size || 10)) || 1}
+          totalItems={pagination.total || filteredPrescriptions.length}
+          pageSize={pagination.size || 10}
+          onPageChange={(nextPage) =>
+            setPagination((p) => ({ ...p, page: nextPage }))
+          }
+        />
       </div>
 
       {/* Sheet: Add/Edit Prescription */}
