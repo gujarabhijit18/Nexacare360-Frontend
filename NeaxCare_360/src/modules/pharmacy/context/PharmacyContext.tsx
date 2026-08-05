@@ -2145,8 +2145,8 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       prev.map((p) => (p.id === order.id || p.id === id ? updatedOrder : p))
     );
 
-    const targetId = order.dbId ? String(order.dbId) : String(id).replace(/\D/g, '');
-    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId))) {
+    const targetId = order.dbId ? String(order.dbId) : String(id);
+    if (hasApiAccessToken() && !isApiOffline && targetId) {
       try {
         await receivePurchaseOrderApi(targetId);
         clearApiCache('/pharmacy/purchases');

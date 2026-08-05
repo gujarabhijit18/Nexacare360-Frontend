@@ -8,6 +8,7 @@ export interface PaginationProps {
   pageSize?: number;
   onPageChange: (page: number) => void;
   className?: string;
+  alwaysShow?: boolean;
 }
 
 const MAX_VISIBLE_PAGES = 5;
@@ -19,9 +20,11 @@ export function Pagination({
   pageSize = 20,
   onPageChange,
   className = '',
+  alwaysShow = true,
 }: PaginationProps) {
-  // Hide pagination when there are 20 or fewer items (single page of results)
-  if (totalItems === 0 || totalItems <= pageSize || totalPages <= 1) return null;
+  // Hide pagination only when there are 0 items, or if explicitly requested to hide on single page
+  if (totalItems === 0) return null;
+  if (!alwaysShow && (totalItems <= pageSize || totalPages <= 1)) return null;
 
   const safePage = Math.min(Math.max(1, page), totalPages);
   const canGoPrev = safePage > 1;

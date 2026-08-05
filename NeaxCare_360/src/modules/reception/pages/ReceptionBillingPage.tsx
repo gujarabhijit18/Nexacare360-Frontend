@@ -24,6 +24,7 @@ import { fetchDoctors } from '../services/checkInService';
 import { toast } from '@/hooks/useToast';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue'];
+const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom'];
 
 export function ReceptionBillingPage() {
   const { role } = useRoleNav();
@@ -38,6 +39,9 @@ export function ReceptionBillingPage() {
     fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [dateFilter, setDateFilter] = useState('All');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [stats, setStats] = useState({ totalBills: 0, pendingPayments: 0, paidBills: 0, todayRevenue: 0 });
@@ -363,9 +367,57 @@ export function ReceptionBillingPage() {
           b.patientName.toLowerCase().includes(search.toLowerCase()) ||
           (b.appointmentId ?? '').toLowerCase().includes(search.toLowerCase());
         const matchesStatus = statusFilter === 'All' || b.paymentStatus === statusFilter;
-        return matchesSearch && matchesStatus;
+
+        let matchesDate = true;
+        if (dateFilter !== 'All' || startDate || endDate) {
+          const raw = b.createdAt;
+          if (raw) {
+            const billDate = new Date(raw);
+            if (!isNaN(billDate.getTime())) {
+              const now = new Date();
+              const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+              const billDateStr = `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`;
+
+              if (dateFilter === 'Today') {
+                matchesDate = billDateStr === todayStr;
+              } else if (dateFilter === 'Yesterday') {
+                const y = new Date(now);
+                y.setDate(y.getDate() - 1);
+                const yStr = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+                matchesDate = billDateStr === yStr;
+              } else if (dateFilter === 'This Week') {
+                const startOfWeek = new Date(now);
+                const day = startOfWeek.getDay();
+                const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
+                startOfWeek.setDate(diff);
+                startOfWeek.setHours(0, 0, 0, 0);
+                const endOfWeek = new Date(startOfWeek);
+                endOfWeek.setDate(endOfWeek.getDate() + 6);
+                endOfWeek.setHours(23, 59, 59, 999);
+                matchesDate = billDate >= startOfWeek && billDate <= endOfWeek;
+              } else if (dateFilter === 'This Month') {
+                matchesDate = billDate.getFullYear() === now.getFullYear() && billDate.getMonth() === now.getMonth();
+              }
+
+              if (startDate && matchesDate) {
+                const start = new Date(`${startDate}T00:00:00`);
+                if (!isNaN(start.getTime())) {
+                  matchesDate = billDate >= start;
+                }
+              }
+              if (endDate && matchesDate) {
+                const end = new Date(`${endDate}T23:59:59`);
+                if (!isNaN(end.getTime())) {
+                  matchesDate = billDate <= end;
+                }
+              }
+            }
+          }
+        }
+
+        return matchesSearch && matchesStatus && matchesDate;
       });
-  }, [bills, search, statusFilter, patients]);
+  }, [bills, search, statusFilter, dateFilter, startDate, endDate, patients]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -538,17 +590,62 @@ export function ReceptionBillingPage() {
       </div>
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <SearchFilterBar
-            searchValue={search}
-            onSearchChange={setSearch}
-            placeholder="Search bills, patients, appointments..."
-            filterLabel="Payment"
-            filterValue={statusFilter}
-            filterOptions={PAYMENT_FILTERS}
-            onFilterChange={setStatusFilter}
-          />
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
+            <SearchFilterBar
+              searchValue={search}
+              onSearchChange={setSearch}
+              placeholder="Search bills, patients, appointments..."
+              filterLabel="Payment"
+              filterValue={statusFilter}
+              filterOptions={PAYMENT_FILTERS}
+              onFilterChange={setStatusFilter}
+              secondaryFilterLabel="Date"
+              secondaryFilterValue={dateFilter}
+              secondaryFilterOptions={DATE_FILTERS}
+              onSecondaryFilterChange={setDateFilter}
+            />
+
+            {(dateFilter === 'Custom' || startDate || endDate) && (
+              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300 bg-black/20 px-2.5 py-1 rounded-xl border border-white/10">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] uppercase font-bold text-slate-500">From</span>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="bg-slate-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] uppercase font-bold text-slate-500">To</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="bg-slate-900 border border-white/10 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                  />
+                </div>
+              </div>
+            )}
+
+            {(search || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setStatusFilter('All');
+                  setDateFilter('All');
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold underline cursor-pointer transition-colors"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
             <button
               type="button"
               onClick={() => loadBills()}
@@ -577,6 +674,7 @@ export function ReceptionBillingPage() {
           <DataTable
             rows={filtered}
             pageSize={10}
+            alwaysShowPagination={true}
             emptyText="No bills found. Generate a bill summary to get started."
             columns={[
               {
@@ -591,7 +689,25 @@ export function ReceptionBillingPage() {
                 render: (row) => <span className="font-bold text-slate-900">{row.billNumber || row.billId}</span>,
               },
               { key: 'patient', header: 'Patient Name', render: (row) => row.patientName },
-              { key: 'appt', header: 'Appointment ID', render: (row) => row.appointmentId ?? '—' },
+              { key: 'appt', header: 'APPT ID', render: (row) => row.appointmentId ?? '—' },
+              {
+                key: 'date',
+                header: 'Bill Date',
+                render: (row) => {
+                  if (!row.createdAt) return <span className="text-slate-400">—</span>;
+                  try {
+                    const d = new Date(row.createdAt);
+                    if (isNaN(d.getTime())) return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
+                    return (
+                      <span className="text-slate-600 font-medium text-xs">
+                        {new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(d)}
+                      </span>
+                    );
+                  } catch {
+                    return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
+                  }
+                },
+              },
               {
                 key: 'fee',
                 header: 'Consultation Fee',

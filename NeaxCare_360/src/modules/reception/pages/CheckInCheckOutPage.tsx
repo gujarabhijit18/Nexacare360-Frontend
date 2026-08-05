@@ -349,6 +349,12 @@ export function CheckInCheckOutPage() {
   const handleStatusChange = async (visit: VisitAppointment, targetStatus: VisitStatus) => {
     if (targetStatus === visit.visitStatus) return;
 
+    const currentLower = String(visit.visitStatus || '').toLowerCase();
+    if (currentLower === 'completed' || currentLower === 'checked out' || currentLower === 'checked-out' || currentLower === 'cancelled' || currentLower === 'canceled') {
+      setError('Completed appointment status cannot be changed.');
+      return;
+    }
+
     if (targetStatus === 'Checked In' && isFutureDate(visit.appointmentDate)) {
       setError("Check-In is only active for current day's appointments.");
       return;
@@ -567,6 +573,9 @@ export function CheckInCheckOutPage() {
                   const isFuture = isFutureDate(row.appointmentDate);
                   const isCheckInDisabled = (row.visitStatus === 'Scheduled' || label === 'Check-In') && isFuture;
 
+                  const sLower = String(row.visitStatus || '').toLowerCase();
+                  const isCompletedOrFinal = sLower === 'completed' || sLower === 'checked out' || sLower === 'checked-out' || sLower === 'cancelled' || sLower === 'canceled';
+
                   const allStatuses: VisitStatus[] = [
                     'Scheduled',
                     'Checked In',
@@ -593,19 +602,24 @@ export function CheckInCheckOutPage() {
                       )}
                       <select
                         value={row.visitStatus}
-                        disabled={actionLoading}
+                        disabled={actionLoading || isCompletedOrFinal}
+                        title={isCompletedOrFinal ? "Completed appointment status cannot be changed" : undefined}
                         onChange={(e) => handleStatusChange(row, e.target.value as VisitStatus)}
-                        className="w-[135px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
+                        className="w-[135px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-2xs"
                       >
-                        {allStatuses.map((st) => (
-                          <option
-                            key={st}
-                            value={st}
-                            disabled={isFuture && (st === 'Checked In' || st === 'In Consultation' || st === 'Completed' || st === 'Checked Out')}
-                          >
-                            {st}
-                          </option>
-                        ))}
+                        {allStatuses.map((st) => {
+                          const stLower = st.toLowerCase();
+                          const isPriorStatus = isCompletedOrFinal && stLower !== sLower;
+                          return (
+                            <option
+                              key={st}
+                              value={st}
+                              disabled={isPriorStatus || (isFuture && (st === 'Checked In' || st === 'In Consultation' || st === 'Completed' || st === 'Checked Out'))}
+                            >
+                              {st}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
                   );

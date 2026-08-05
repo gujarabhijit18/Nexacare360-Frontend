@@ -691,7 +691,7 @@ export const ConfirmVisitListPage: React.FC = () => {
           <table className="w-full min-w-[700px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <th className="py-3.5 px-4">Appointment ID</th>
+                <th className="py-3.5 px-4">APPT ID</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">Doctor / Specialty</th>
                 <th className="py-3.5 px-4">Schedule</th>

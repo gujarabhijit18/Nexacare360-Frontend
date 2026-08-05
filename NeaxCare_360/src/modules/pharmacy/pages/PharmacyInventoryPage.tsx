@@ -15,9 +15,16 @@ import {
   Receipt,
   Award,
   PackageCheck,
+  Building,
+  Edit2,
+  Trash2,
+  MapPin,
+  Layers,
+  Eye,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ExpandableText } from '@/components/ui/expandable-text';
+import { listWarehousesApi, getWarehouseByIdApi, createWarehouseApi, updateWarehouseApi, deleteWarehouseApi } from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
@@ -41,7 +48,7 @@ export function PharmacyInventoryPage() {
     loading,
   } = usePharmacy();
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses'>('dashboard');
   const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id ?? '');
@@ -50,11 +57,59 @@ export function PharmacyInventoryPage() {
   const [refStr, setRefStr] = useState('Manual Correction');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  // Warehouse management states
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [loadingWarehouses, setLoadingWarehouses] = useState(false);
+  const [showWhModal, setShowWhModal] = useState(false);
+  const [whModalMode, setWhModalMode] = useState<'add' | 'edit'>('add');
+  const [selectedWhId, setSelectedWhId] = useState<string | number | null>(null);
+  const [whName, setWhName] = useState('');
+  const [whCode, setWhCode] = useState('');
+  const [whLocation, setWhLocation] = useState('');
+  const [whCapacity, setWhCapacity] = useState(1000);
+
+  const [showViewWhModal, setShowViewWhModal] = useState(false);
+  const [viewWhData, setViewWhData] = useState<any | null>(null);
+  const [loadingViewWh, setLoadingViewWh] = useState(false);
+
+  const openViewWarehouse = async (id: number | string) => {
+    setLoadingViewWh(true);
+    try {
+      const res: any = await getWarehouseByIdApi(id);
+      if (res?.success && res.data) {
+        setViewWhData(res.data);
+      } else {
+        const found = warehouses.find((w) => String(w.id) === String(id));
+        setViewWhData(found || { id, name: `Warehouse #${id}`, code: `WH-${id}`, location: 'Main Facility', capacity: 1000 });
+      }
+      setShowViewWhModal(true);
+    } catch (err) {
+      console.error('Failed to view warehouse:', err);
+    } finally {
+      setLoadingViewWh(false);
+    }
+  };
+
+  const loadWarehouses = async () => {
+    setLoadingWarehouses(true);
+    try {
+      const res: any = await listWarehousesApi({ page: 1, size: 1000 });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+      setWarehouses(items);
+    } catch (err) {
+      console.warn('Failed to load warehouses:', err);
+    } finally {
+      setLoadingWarehouses(false);
+    }
+  };
+
   useEffect(() => {
     fetchInventoryOverview();
     fetchLowStockAlerts();
     fetchExpiryAlerts();
     fetchSalesReport(selectedPeriod);
+    loadWarehouses();
   }, []);
 
   const handleRefreshOverview = async () => {
@@ -370,6 +425,19 @@ export function PharmacyInventoryPage() {
           >
             <History size={16} />
             Stock Movements
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('warehouses')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+              activeTab === 'warehouses'
+                ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-600/30'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Building size={16} />
+            Warehouses ({warehouses.length})
           </button>
         </div>
       </div>
@@ -1003,6 +1071,282 @@ export function PharmacyInventoryPage() {
             ]}
           />
         </div>
+      )}
+
+      {/* TAB: WAREHOUSES */}
+      {activeTab === 'warehouses' && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-800">Storage Warehouses & Sub-Depots</h3>
+            <button
+              type="button"
+              onClick={() => {
+                setWhModalMode('add');
+                setSelectedWhId(null);
+                setWhName('');
+                setWhCode('');
+                setWhLocation('');
+                setWhCapacity(1000);
+                setShowWhModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Plus size={14} />
+              Add Warehouse
+            </button>
+          </div>
+
+          <DataTable
+            rows={warehouses}
+            emptyText="No warehouse storage units registered yet."
+            columns={[
+              {
+                key: 'name',
+                header: 'Warehouse Name',
+                render: (row) => (
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-lg bg-blue-50 text-blue-600 border border-blue-100">
+                      <Building size={14} />
+                    </div>
+                    <div>
+                      <div className="font-bold text-slate-900">{row.name}</div>
+                      <div className="text-[10px] text-slate-400 font-mono">{row.code}</div>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'location',
+                header: 'Physical Location',
+                render: (row) => (
+                  <span className="text-xs text-slate-600 flex items-center gap-1">
+                    <MapPin size={12} className="text-slate-400" />
+                    {row.location || 'Central Facility'}
+                  </span>
+                ),
+              },
+              {
+                key: 'capacity',
+                header: 'Slot Capacity',
+                render: (row) => (
+                  <span className="font-mono text-xs font-semibold text-slate-700">
+                    {(row.capacity || 1000).toLocaleString('en-IN')} slots
+                  </span>
+                ),
+              },
+              {
+                key: 'actions',
+                header: 'Actions',
+                render: (row) => (
+                  <div className="flex items-center gap-1.5 justify-end">
+                    <button
+                      type="button"
+                      onClick={() => openViewWarehouse(row.id)}
+                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-indigo-50 text-indigo-600 cursor-pointer transition-colors"
+                      title="View Warehouse Details"
+                    >
+                      <Eye size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWhModalMode('edit');
+                        setSelectedWhId(row.id);
+                        setWhName(row.name || '');
+                        setWhCode(row.code || '');
+                        setWhLocation(row.location || '');
+                        setWhCapacity(row.capacity || 1000);
+                        setShowWhModal(true);
+                      }}
+                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors"
+                      title="Edit Warehouse"
+                    >
+                      <Edit2 size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (window.confirm(`Delete warehouse "${row.name}"?`)) {
+                          await deleteWarehouseApi(row.id);
+                          loadWarehouses();
+                        }
+                      }}
+                      className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer transition-colors"
+                      title="Delete Warehouse"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+
+      {/* Warehouse Modal */}
+      {showWhModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowWhModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                {whModalMode === 'add' ? 'Add New Warehouse' : 'Edit Warehouse'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowWhModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!whName.trim()) return;
+                const payload = {
+                  name: whName.trim(),
+                  code: (whCode.trim() || whName.trim().slice(0, 3)).toUpperCase(),
+                  location: whLocation.trim() || 'Main Facility',
+                  capacity: Number(whCapacity) || 1000,
+                };
+                if (whModalMode === 'edit' && selectedWhId) {
+                  await updateWarehouseApi(selectedWhId, payload);
+                } else {
+                  await createWarehouseApi(payload);
+                }
+                setShowWhModal(false);
+                loadWarehouses();
+              }}
+              className="space-y-4"
+            >
+              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                Warehouse Name
+                <input
+                  type="text"
+                  required
+                  value={whName}
+                  onChange={(e) => setWhName(e.target.value)}
+                  placeholder="e.g. Central Medical Depot"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Warehouse Code
+                  <input
+                    type="text"
+                    required
+                    value={whCode}
+                    onChange={(e) => setWhCode(e.target.value)}
+                    placeholder="e.g. WH-01"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs uppercase font-mono"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Slot Capacity
+                  <input
+                    type="number"
+                    min={10}
+                    value={whCapacity}
+                    onChange={(e) => setWhCapacity(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                  />
+                </label>
+              </div>
+
+              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                Physical Location
+                <input
+                  type="text"
+                  value={whLocation}
+                  onChange={(e) => setWhLocation(e.target.value)}
+                  placeholder="e.g. Building A, Ground Floor"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 py-3 text-xs font-bold text-white shadow-md cursor-pointer transition-all mt-2"
+              >
+                {whModalMode === 'add' ? 'Create Warehouse' : 'Save Changes'}
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+
+      {/* View Warehouse Details Modal */}
+      {showViewWhModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewWhModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[480px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <Eye className="text-indigo-600" size={18} />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Warehouse Details</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowViewWhModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {viewWhData ? (
+              <div className="space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-slate-400">Warehouse Name</span>
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-600 border border-emerald-100 uppercase">
+                      {viewWhData.is_active !== false ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-900">{viewWhData.name}</div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse ID</span>
+                    <span className="font-mono font-bold text-slate-800 text-xs">{viewWhData.id}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse Code</span>
+                    <span className="font-mono font-bold text-indigo-600 text-xs">{viewWhData.code || `WH-${viewWhData.id}`}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Slot Capacity</span>
+                    <span className="font-mono font-bold text-slate-800 text-xs">
+                      {(Number(viewWhData.capacity) || 1000).toLocaleString('en-IN')} slots
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Location</span>
+                    <span className="font-medium text-slate-700 text-xs">{viewWhData.location || 'Main Facility'}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowViewWhModal(false)}
+                  className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 shadow-xs cursor-pointer transition-all mt-2"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <div className="text-center py-6 text-slate-400 text-xs font-medium">Loading warehouse details...</div>
+            )}
+          </div>
+        </>
       )}
 
       {/* Log Stock Adjustment Modal */}
