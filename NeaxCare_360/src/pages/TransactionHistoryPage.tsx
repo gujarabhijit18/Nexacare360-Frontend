@@ -28,6 +28,7 @@ import {
     DollarSign,
     Edit3,
     Plus,
+    AlertCircle,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
