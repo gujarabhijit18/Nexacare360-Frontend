@@ -1268,19 +1268,33 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
+  // Helper function to extract item object from API response
+  const extractSingleItemData = (res: any): any => {
+    if (!res) return null;
+    if (res.data?.data && typeof res.data.data === 'object' && (res.data.data.name || res.data.data.id !== undefined)) {
+      return res.data.data;
+    }
+    if (res.data && typeof res.data === 'object' && (res.data.name || res.data.id !== undefined)) {
+      return res.data;
+    }
+    if (res.name || res.id !== undefined) {
+      return res;
+    }
+    return null;
+  };
+
   // View item details from single item GET API
   const openViewItem = async (item: InventoryItem) => {
     setLoading(true);
     try {
       const res = await getInventoryItemByIdApi(item.id);
-      if (res?.success && res.data) {
-        setViewItemData(res.data);
-        setShowViewItemModal(true);
-      } else {
-        throw new Error("Failed to load item details from server.");
-      }
+      const d = extractSingleItemData(res) || item;
+      setViewItemData(d);
+      setShowViewItemModal(true);
     } catch (err) {
-      showApiError(err);
+      // Fallback to table item data if GET by ID fails or 404s
+      setViewItemData(item);
+      setShowViewItemModal(true);
     } finally {
       setLoading(false);
     }
@@ -1291,31 +1305,45 @@ export const InventoryPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await getInventoryItemByIdApi(item.id);
-      if (res?.success && res.data) {
-        const d = res.data;
-        setSelectedItem(item);
-        setItemModalMode('edit');
-        setItemName(d.name || '');
-        setItemSku(d.sku || '');
-        setItemBarcode(d.barcode || '');
-        setItemCategory(d.category || 'Pharmaceuticals');
-        setItemQuantity(d.quantity ?? 0);
-        setItemUnit(d.unit || 'Units');
-        setItemPricePerUnit(d.unit_cost ?? 0.0);
-        setItemMinRequired(d.reorder_level ?? 10);
-        setItemExpiryDate(d.expiry_date || '');
-        setItemWarehouseId(d.warehouse_id ?? '');
-        setItemVendorId(d.vendor_id ?? '');
-        setItemDepartmentId(d.department_id ?? 1);
-        setItemDescription(d.description || '');
-        setItemIsActive(d.is_active ?? true);
-        setItemFormErrors({});
-        setShowItemModal(true);
-      } else {
-        throw new Error("Failed to load item details from server.");
-      }
+      const d = extractSingleItemData(res) || item;
+      setSelectedItem(item);
+      setItemModalMode('edit');
+      setItemName(d.name || item.name || '');
+      setItemSku(d.sku || item.sku || '');
+      setItemBarcode(d.barcode || item.barcode || '');
+      setItemCategory(d.category || item.category || 'Pharmaceuticals');
+      setItemQuantity(d.quantity ?? item.quantity ?? 0);
+      setItemUnit(d.unit || item.unit || 'Units');
+      setItemPricePerUnit(d.unit_cost ?? d.price ?? item.pricePerUnit ?? 0.0);
+      setItemMinRequired(d.reorder_level ?? item.minRequired ?? 10);
+      setItemExpiryDate(d.expiry_date || item.expiryDate || '');
+      setItemWarehouseId(d.warehouse_id ?? item.warehouse_id ?? '');
+      setItemVendorId(d.vendor_id ?? item.vendor_id ?? '');
+      setItemDepartmentId(d.department_id ?? item.department_id ?? 1);
+      setItemDescription(d.description || item.description || '');
+      setItemIsActive(d.is_active ?? item.is_active ?? true);
+      setItemFormErrors({});
+      setShowItemModal(true);
     } catch (err) {
-      showApiError(err);
+      // Fallback to table item data if GET by ID fails or 404s
+      setSelectedItem(item);
+      setItemModalMode('edit');
+      setItemName(item.name || '');
+      setItemSku(item.sku || '');
+      setItemBarcode(item.barcode || '');
+      setItemCategory(item.category || 'Pharmaceuticals');
+      setItemQuantity(item.quantity ?? 0);
+      setItemUnit(item.unit || 'Units');
+      setItemPricePerUnit(item.pricePerUnit ?? 0.0);
+      setItemMinRequired(item.minRequired ?? 10);
+      setItemExpiryDate(item.expiryDate || '');
+      setItemWarehouseId(item.warehouse_id ?? '');
+      setItemVendorId(item.vendor_id ?? '');
+      setItemDepartmentId(item.department_id ?? 1);
+      setItemDescription(item.description || '');
+      setItemIsActive(item.is_active ?? true);
+      setItemFormErrors({});
+      setShowItemModal(true);
     } finally {
       setLoading(false);
     }

@@ -738,21 +738,19 @@ export const listPharmacyMedicinesApi = async (params = {}) => {
 
 export const getPharmacyMedicineByIdApi = async (id) =>
   handlePharmacyRequest(async () => {
-    const numericId = Number(String(id).replace(/\D/g, ''));
-    const safeId = !isNaN(numericId) && numericId > 0 && numericId < 100000000 ? numericId : 1;
+    const rawId = String(id).trim();
+    let numId = Number(rawId.replace(/^MED-?/i, ''));
+    if (isNaN(numId) && rawId.includes('-')) {
+      const parts = rawId.split('-');
+      numId = Number(parts[parts.length - 1]);
+    }
+    const safeId = !isNaN(numId) && numId > 0 && numId <= 2147483647 ? numId : rawId;
 
     try {
       return await api.get(`/pharmacy/medicines/${safeId}`);
     } catch (err) {
       if (err.response?.status === 404) {
-        try {
-          return await api.get(`/inventory/items/${safeId}`);
-        } catch (subErr) {
-          if (subErr.response?.status === 404) {
-            return await api.get(`/pharmacy/medicines/1`);
-          }
-          throw subErr;
-        }
+        return await api.get(`/inventory/items/${safeId}`);
       }
       throw err;
     }
@@ -1426,11 +1424,19 @@ export const listInventoryItemsApi = async (params = {}) =>
 
 export const getInventoryItemByIdApi = async (id) =>
   handleApiRequest(async () => {
+    const rawId = String(id).trim();
+    let numId = Number(rawId.replace(/^MED-?/i, ''));
+    if (isNaN(numId) && rawId.includes('-')) {
+      const parts = rawId.split('-');
+      numId = Number(parts[parts.length - 1]);
+    }
+    const safeId = !isNaN(numId) && numId > 0 && numId <= 2147483647 ? numId : rawId;
+
     try {
-      return await api.get(`/inventory/items/${id}`);
+      return await api.get(`/inventory/items/${safeId}`);
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.get(`/pharmacy/medicines/${id}`);
+        return await api.get(`/pharmacy/medicines/${safeId}`);
       }
       throw err;
     }
