@@ -1436,8 +1436,10 @@ export const getInventoryItemByIdApi = async (id) =>
     }
   });
 
-export const createInventoryItemApi = async (payload) =>
-  handleApiRequest(async () => {
+export const createInventoryItemApi = async (payload) => {
+  clearApiCache("/inventory/items");
+  clearApiCache("/pharmacy/medicines");
+  return handleApiRequest(async () => {
     try {
       return await api.post("/inventory/items", payload);
     } catch (err) {
@@ -1447,6 +1449,7 @@ export const createInventoryItemApi = async (payload) =>
       throw err;
     }
   });
+};
 
 export const updateInventoryItemApi = async (id, payload) =>
   handleApiRequest(async () => {

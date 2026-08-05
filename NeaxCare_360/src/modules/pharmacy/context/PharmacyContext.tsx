@@ -200,9 +200,9 @@ function mapBackendMedicine(item: any): Medicine {
     unit: item.unit ?? 'Strip',
     batchNumber: item.batch_number ?? item.batchNumber ?? '-',
     expiryDate,
-    price: Number(item.unit_price ?? item.price ?? 0),
+    price: Number(item.unit_cost ?? item.unit_price ?? item.price ?? 0),
     quantity,
-    reorderLevel: Number(item.reorder_level ?? 20),
+    reorderLevel: Number(item.reorder_level ?? item.reorderLevel ?? 20),
     supplier: item.manufacturer ?? item.supplier ?? item.supplier_name ?? '-',
     status,
     description: item.description ?? '',
@@ -257,7 +257,7 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
 
   const nameVal = med.name ? String(med.name).trim() : 'Unnamed Medicine';
   const genericVal = med.genericName || med.generic_name ? String(med.genericName || med.generic_name).trim() : nameVal;
-  const priceVal = Math.max(0, Number(med.price ?? med.unit_price ?? 0));
+  const priceVal = Math.max(0, Number(med.price ?? med.unit_cost ?? med.unit_price ?? 0));
   const quantityVal = Math.max(0, Math.floor(Number(med.quantity ?? med.stock_quantity ?? 0)));
   const reorderVal = Math.max(0, Math.floor(Number(med.reorderLevel ?? med.reorder_level ?? 10)));
   const manufacturerVal = (med.supplier && med.supplier !== '-')
@@ -267,15 +267,21 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     : 'Cipla';
   const descriptionVal = med.description ? String(med.description).trim() : 'Pharmacy medicine stock item';
 
+  const skuVal = med.sku
+    ? String(med.sku).trim()
+    : `MED-${nameVal.slice(0, 4).toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+
   const payload: any = {
     name: nameVal,
+    sku: skuVal,
     generic_name: genericVal,
     genericName: genericVal,
     barcode: apiBarcode,
     batch_number: batchNum,
     batchNumber: batchNum,
     category: med.category ? String(med.category).trim() : 'General',
-    unit: med.unit ? String(med.unit).trim() : 'Strip',
+    unit: med.unit ? String(med.unit).trim() : 'Box',
+    unit_cost: priceVal,
     unit_price: priceVal,
     price: priceVal,
     stock_quantity: quantityVal,
@@ -284,6 +290,8 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
     reorderLevel: reorderVal,
     expiry_date: expiryDateVal,
     expiryDate: expiryDateVal,
+    warehouse_id: Number(med.warehouse_id ?? med.warehouseId ?? 1),
+    vendor_id: Number(med.vendor_id ?? med.vendorId ?? 1),
     manufacturer: manufacturerVal,
     supplier: manufacturerVal,
     description: descriptionVal,
