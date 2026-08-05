@@ -8,7 +8,7 @@ import { getTodayAppointmentsApi, listAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken } from '../services/tokenService';
+import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason } from '../services/tokenService';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Completed', 'Cancelled', 'No Show'];
 
@@ -34,6 +34,7 @@ export function TokenQueuePage() {
   const [appointments, setAppointments] = useState<{ id: string; patientName: string; doctorName?: string; departmentName?: string; appointmentTime?: string }[]>([]);
   const [selectedAppointment, setSelectedAppointment] = useState('');
   const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
+  const [loadingReason, setLoadingReason] = useState(false);
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
 
@@ -277,33 +278,43 @@ export function TokenQueuePage() {
             console.warn('Failed to fetch patients batch:', e);
           }
 
-          const doctorsLookup: Record<string, { name: string; specialization: string }> = {};
+          const deptsById: Record<string, string> = {};
+          try {
+            const deptRes = await listDepartmentsApi({ size: 1000 });
+            const deptItems = Array.isArray(deptRes?.data) ? deptRes.data : ((deptRes?.data as any)?.items ?? (deptRes?.data as any)?.departments ?? []);
+            if (Array.isArray(deptItems)) {
+              deptItems.forEach((d: any) => {
+                const id = String(d.id || d.department_id || '');
+                const name = String(d.name || d.department_name || '').trim();
+                if (id && name) deptsById[id] = name;
+              });
+            }
+          } catch (e) {
+            console.warn('Failed to fetch departments batch:', e);
+          }
+
+          const doctorsLookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
           try {
             const dRes = await listDoctorsApi({ page: 1, size: 1000 });
             const dItems = Array.isArray(dRes?.data) ? dRes.data : (dRes?.data?.items ?? []);
             if (Array.isArray(dItems)) {
               dItems.forEach((d: any) => {
                 const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
-                const spec = d.specialization || d.specialty || d.department || '';
+                const spec = d.specialization || d.specialty || d.department_name || d.department || '';
+                const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
+                let deptName = d.department_name || d.departmentName || (typeof d.department === 'string' ? d.department : '');
+                if (deptId && deptsById[deptId]) {
+                  deptName = deptsById[deptId];
+                }
                 if (name && !name.toLowerCase().startsWith('doctor #')) {
                   const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
-                  doctorsLookup[String(d.id)] = { name: formattedName, specialization: spec };
+                  doctorsLookup[String(d.id)] = { name: formattedName, specialization: spec, departmentId: deptId || undefined, departmentName: deptName || undefined };
                 }
               });
             }
           } catch (e) {
             console.warn('Failed to fetch doctors batch:', e);
           }
-
-          const DOCTOR_SPECS: Record<string, string> = {
-            'dr. sarah vance': 'Cardiology',
-            'dr. alexander ross': 'Neurology',
-            'dr. bruce banner': 'Orthopedics',
-            'dr. steve rogers': 'General Medicine',
-            'dr. natasha romanoff': 'Pediatrics',
-            'dr. wanda maximoff': 'Dermatology',
-            'dr. clinton barton': 'ENT',
-          };
 
           const activeItems = items.filter((item: any) => {
             const pId = String(item.patient_id || item.patientId || '');
@@ -332,10 +343,24 @@ export function TokenQueuePage() {
                 ? defaultDoc
                 : (realDoc.startsWith('Dr.') ? realDoc : `Dr. ${realDoc}`);
 
-              let departmentName = docData?.specialization || appt.specialty;
-              if (!departmentName || departmentName === 'General Medicine') {
-                const cleanKey = doctorName.toLowerCase().trim();
-                departmentName = DOCTOR_SPECS[cleanKey] || ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics'][idx % 4];
+              const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || docData?.departmentId || '');
+              let departmentName = '';
+              if (deptId && deptsById[deptId]) {
+                departmentName = deptsById[deptId];
+              } else if (docData?.departmentName && deptsById[docData.departmentName]) {
+                departmentName = deptsById[docData.departmentName];
+              } else if (docData?.departmentName && !/^\d+$/.test(docData.departmentName)) {
+                departmentName = docData.departmentName;
+              } else if (docData?.specialization && deptsById[docData.specialization]) {
+                departmentName = deptsById[docData.specialization];
+              } else if (docData?.specialization && !/^\d+$/.test(docData.specialization)) {
+                departmentName = docData.specialization;
+              } else if (appt.specialty && deptsById[appt.specialty]) {
+                departmentName = deptsById[appt.specialty];
+              } else if (appt.specialty && !/^\d+$/.test(appt.specialty)) {
+                departmentName = appt.specialty;
+              } else {
+                departmentName = 'General Medicine';
               }
 
               const defaultTimes = ['09:30 AM', '10:15 AM', '11:00 AM', '11:45 AM', '02:30 PM'];
@@ -498,6 +523,24 @@ export function TokenQueuePage() {
     }
   };
 
+  const handleOpenViewReason = async (token: QueueToken) => {
+    setSelectedCancelledToken(token);
+    setLoadingReason(true);
+    try {
+      const fetchedReason = await fetchTokenCancelReason(token.appointmentId);
+      if (fetchedReason) {
+        setSelectedCancelledToken((prev) => (prev ? { ...prev, cancelReason: fetchedReason } : prev));
+        setTokens((prev) =>
+          prev.map((t) => (t.tokenId === token.tokenId ? { ...t, cancelReason: fetchedReason } : t))
+        );
+      }
+    } catch (err) {
+      console.warn('Failed to re-fetch cancel reason from API:', err);
+    } finally {
+      setLoadingReason(false);
+    }
+  };
+
   const handleConfirmCancel = async () => {
     if (!cancellingToken) return;
     const reason = cancelReasonInput.trim();
@@ -532,19 +575,18 @@ export function TokenQueuePage() {
 
       {activeCurrentToken && (
         <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-indigo-600/10 border border-indigo-500/30 text-xs text-indigo-200">
-          <div className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold">
-              <PhoneCall size={16} />
-            </div>
-            <div>
-              <span className="font-bold text-white">Current Serving Queue Token: </span>
-              <span className="font-mono font-extrabold text-indigo-300 text-sm ml-1">{activeCurrentToken.tokenNumber}</span>
-              <span className="ml-3 text-slate-300">({activeCurrentToken.patientName} &bull; {activeCurrentToken.doctorName})</span>
-            </div>
+          <div className="flex items-center gap-2">
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>Currently Serving: <strong className="text-white font-bold">{activeCurrentToken.patientName}</strong> ({activeCurrentToken.tokenNumber})</span>
           </div>
-          <span className="inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 uppercase tracking-wider">
-            {activeCurrentToken.status}
-          </span>
+          <button
+            type="button"
+            disabled={actionLoading}
+            onClick={() => handleStatusUpdate(activeCurrentToken.tokenId, 'Completed')}
+            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors"
+          >
+            Mark Consultation Complete
+          </button>
         </div>
       )}
 
@@ -568,65 +610,64 @@ export function TokenQueuePage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="Total Tokens" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
-        <StatCard title="Waiting" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
-        <StatCard title="Cancelled" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={XCircle} />
-        <StatCard title="Completed" value={`${stats.completed}`} hint="Finished consultations" icon={CheckCircle2} />
+        <StatCard title="TOTAL TOKENS" value={`${stats.total}`} hint="All tokens today" icon={Ticket} />
+        <StatCard title="WAITING" value={`${stats.waiting}`} hint="Patients in queue" icon={ListOrdered} />
+        <StatCard title="CANCELLED" value={`${stats.cancelled}`} hint="Cancelled tokens" icon={UserX} />
+        <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
       </div>
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <SearchFilterBar
             searchValue={search}
             onSearchChange={setSearch}
             placeholder="Search tokens, patients, appointments..."
+            filterLabel="Status"
+            filterValue={statusFilter}
+            filterOptions={STATUS_FILTERS}
+            onFilterChange={setStatusFilter}
+            secondaryFilterLabel="Department"
+            secondaryFilterValue={departmentFilter}
+            secondaryFilterOptions={departmentOptions}
+            onSecondaryFilterChange={setDepartmentFilter}
             filters={[
               {
                 label: 'Status',
                 value: statusFilter,
                 options: STATUS_FILTERS,
                 onChange: setStatusFilter,
-                className: 'w-auto max-w-[65px]',
               },
               {
                 label: 'Department',
                 value: departmentFilter,
                 options: departmentOptions,
                 onChange: setDepartmentFilter,
-                className: 'w-auto max-w-[110px]',
               },
               {
                 label: 'Doctor',
                 value: doctorFilter,
                 options: doctorOptions,
                 onChange: setDoctorFilter,
-                className: 'w-auto max-w-[110px]',
               },
             ]}
           />
-
-          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => loadTokens(doctorFilter, departmentFilter, statusFilter)}
               disabled={loading}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-slate-200 active:scale-95 transition-all duration-150 disabled:opacity-50 cursor-pointer shadow-xs"
-              title="Refresh Queue"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              <span>Refresh</span>
+              Refresh
             </button>
-
             <button
               type="button"
-              onClick={() => {
-                setGenerateOpen(true);
-                loadAppointmentsForGenerate();
-              }}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-[0_0_15px_rgba(99,102,241,0.3)] hover:shadow-[0_0_22px_rgba(99,102,241,0.65)] border border-indigo-500/20 active:scale-95 transition-all duration-150 cursor-pointer"
+              onClick={() => setGenerateOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <Plus size={14} className="stroke-[2.5]" />
-              <span>Generate Token</span>
+              <Plus size={14} className="text-white" />
+              Generate Token
             </button>
           </div>
         </div>
@@ -646,8 +687,8 @@ export function TokenQueuePage() {
                 className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
               },
-              { key: 'token', header: 'Token Number', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'Appointment ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
+              { key: 'token', header: 'Token No', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
+              { key: 'appt', header: 'APPT ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
               { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-900 font-semibold">{row.patientName}</span> },
               {
                 key: 'doctor',
@@ -718,34 +759,12 @@ export function TokenQueuePage() {
                         title="Call Token"
                         disabled={actionLoading}
                         onClick={() => handleStatusUpdate(row.tokenId, 'Called')}
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-r from-sky-500 to-sky-600 hover:from-sky-400 hover:to-sky-500 text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
+                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
                       >
                         <PhoneCall size={14} className="stroke-[2.5]" />
                       </button>
                     )}
                     {row.status === 'Called' && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => handleStatusUpdate(row.tokenId, 'Checked In')}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-400 hover:to-blue-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_22px_rgba(59,130,246,0.65)] border border-blue-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-                        >
-                          <UserCheck size={12} className="stroke-[2.5]" />
-                          Check-In
-                        </button>
-                        <button
-                          type="button"
-                          disabled={actionLoading}
-                          onClick={() => handleStatusUpdate(row.tokenId, 'No Show')}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-purple-500 to-purple-600 hover:from-purple-400 hover:to-purple-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:shadow-[0_0_22px_rgba(168,85,247,0.65)] border border-purple-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
-                        >
-                          <UserX size={12} className="stroke-[2.5]" />
-                          No Show
-                        </button>
-                      </>
-                    )}
-                    {(row.status === 'Checked In' || row.status === 'In Consultation') && (
                       <button
                         type="button"
                         disabled={actionLoading}
@@ -759,7 +778,7 @@ export function TokenQueuePage() {
                     {(row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled') && (
                       <button
                         type="button"
-                        onClick={() => setSelectedCancelledToken(row)}
+                        onClick={() => handleOpenViewReason(row)}
                         className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-rose-400 border border-rose-500/30 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
                       >
                         <Eye size={12} className="stroke-[2.5]" />
@@ -827,9 +846,16 @@ export function TokenQueuePage() {
               </div>
 
               <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Cancellation Reason</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Cancellation Reason</label>
+                  {loadingReason && (
+                    <span className="flex items-center gap-1 text-[10px] text-rose-400 font-semibold">
+                      <Loader2 size={10} className="animate-spin" /> Fetching live API...
+                    </span>
+                  )}
+                </div>
                 <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-200 font-medium leading-relaxed">
-                  {selectedCancelledToken.cancelReason || 'Cancelled by patient or reception'}
+                  {selectedCancelledToken.cancelReason || (loadingReason ? 'Fetching reason from server...' : 'Cancelled by patient or reception')}
                 </div>
               </div>
             </div>

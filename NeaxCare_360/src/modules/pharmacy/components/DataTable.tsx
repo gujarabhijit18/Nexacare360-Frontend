@@ -14,6 +14,7 @@ interface DataTableProps<T> {
   emptyText?: string;
   pageSize?: number;
   dense?: boolean;
+  alwaysShowPagination?: boolean;
 }
 
 export function DataTable<T>({
@@ -22,6 +23,7 @@ export function DataTable<T>({
   emptyText = 'No records found.',
   pageSize = 20,
   dense = true,
+  alwaysShowPagination = true,
 }: DataTableProps<T>) {
   const [page, setPage] = useState(1);
 
@@ -30,7 +32,7 @@ export function DataTable<T>({
 
   useEffect(() => {
     setPage(1);
-  }, [rows.length, pageSize]);
+  }, [rows, pageSize]);
 
   useEffect(() => {
     if (page !== clampedPage) {
@@ -88,6 +90,7 @@ export function DataTable<T>({
         totalItems={rows.length}
         pageSize={pageSize}
         onPageChange={setPage}
+        alwaysShow={alwaysShowPagination}
         className="bg-slate-50/50 border-t border-slate-200 text-slate-600"
       />
     </div>

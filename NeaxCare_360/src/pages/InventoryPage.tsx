@@ -2201,7 +2201,7 @@ export const InventoryPage: React.FC = () => {
       <div className="flex border-b border-slate-200 pb-1 gap-2 overflow-x-auto">
         {[
           { id: 'items', label: 'Inventory Stock', icon: Package },
-          { id: 'warehouses', label: 'Warehousing Units', icon: Building },
+          { id: 'warehouses', label: 'Warehouses', icon: Building },
           { id: 'vendors', label: 'Authorized Vendors', icon: Users },
           { id: 'reports', label: 'Transactions & Alerts', icon: FileSpreadsheet }
         ].map(tab => {

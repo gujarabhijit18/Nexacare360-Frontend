@@ -1,7 +1,39 @@
 import type { QueueToken, TokenStatus } from '../types';
-import { getTodayAppointmentsApi, listAppointmentsApi, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, generateQueueTokenApi, cancelAppointmentApi, getTodayQueueApi, getCurrentQueueApi, completeQueueTokenApi, checkOutAppointmentApi } from '@/api/api';
+import {
+  getTodayAppointmentsApi,
+  listAppointmentsApi,
+  listPatientsApi,
+  getPatientByIdApi,
+  getAppointmentByIdApi,
+  listDoctorsApi,
+  listDepartmentsApi,
+  generateQueueTokenApi,
+  cancelAppointmentApi,
+  getTodayQueueApi,
+  getCurrentQueueApi,
+  completeQueueTokenApi,
+  checkOutAppointmentApi,
+} from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
+
+export async function fetchTokenCancelReason(appointmentId: string): Promise<string | null> {
+  if (!appointmentId) return null;
+  const cleanId = String(appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+  try {
+    const res = await getAppointmentByIdApi(cleanId || appointmentId);
+    if (res && res.data) {
+      const data = res.data as Record<string, unknown>;
+      const reason = (data.reason || data.cancel_reason || data.cancellation_reason || data.notes || data.cancelReason) as string;
+      if (reason && typeof reason === 'string' && reason.trim()) {
+        return reason.trim();
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to re-fetch cancel reason from API:', err);
+  }
+  return null;
+}
 
 const STORAGE_KEY = 'reception_queue_tokens_v8';
 
@@ -85,19 +117,28 @@ function generateNextTokenNumber(existingTokens: QueueToken[]): string {
   return `A-${String(maxSeq + 1).padStart(2, '0')}`;
 }
 
-async function fetchDoctorsLookup(): Promise<Record<string, { name: string; specialization: string; departmentId?: string }>> {
-  const lookup: Record<string, { name: string; specialization: string; departmentId?: string }> = {};
+async function fetchDoctorsLookup(deptsById?: Record<string, string>): Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> {
+  const lookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
   try {
     const res = await listDoctorsApi({ page: 1, size: 1000 });
     const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
     if (Array.isArray(items)) {
       items.forEach((d: any) => {
         const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
-        const spec = d.specialization || d.specialty || d.department || '';
-        const deptId = String(d.department_id || d.departmentId || '');
+        const spec = d.specialization || d.specialty || d.department_name || d.department || '';
+        const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
+        let deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
+        if (deptId && deptsById && deptsById[deptId]) {
+          deptName = deptsById[deptId];
+        }
         if (name && !name.toLowerCase().startsWith('doctor #')) {
           const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
-          lookup[String(d.id)] = { name: formattedName, specialization: spec, departmentId: deptId || undefined };
+          lookup[String(d.id)] = {
+            name: formattedName,
+            specialization: spec,
+            departmentId: deptId || undefined,
+            departmentName: deptName || undefined,
+          };
         }
       });
     }
@@ -192,7 +233,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     return {
       ...t,
       doctorName: docName,
-      departmentName: resolveDoctorDesignation(docName, t.departmentName, idx),
+      departmentName: (t.departmentName && t.departmentName.trim()) ? t.departmentName : resolveDoctorDesignation(docName, undefined, idx),
       appointmentTime: t.appointmentTime || DEFAULT_TIMES[idx % DEFAULT_TIMES.length],
     };
   });
@@ -256,7 +297,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     if (Array.isArray(items) && items.length > 0) {
       const [{ lookup: patientsLookup, deletedPatientIds }, doctorsLookup] = await Promise.all([
         fetchPatientsLookup(),
-        fetchDoctorsLookup(),
+        fetchDoctorsLookup(deptsLookup.byId),
       ]);
       const todayTokens: QueueToken[] = [];
 
@@ -279,8 +320,26 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         const docData = docId ? doctorsLookup[docId] : undefined;
         const realDoc = docData?.name || appt.doctorName;
         const doctorName = cleanDoctorName(realDoc, DEFAULT_DOCTORS[index % DEFAULT_DOCTORS.length]);
-        const departmentName = resolveDoctorDesignation(doctorName, docData?.specialization || appt.specialty, index);
+
         const deptId = String(item.department_id || item.departmentId || (appt as any).departmentId || docData?.departmentId || '');
+        let departmentName = '';
+        if (deptId && deptsLookup.byId[deptId]) {
+          departmentName = deptsLookup.byId[deptId];
+        } else if (docData?.departmentName && deptsLookup.byId[docData.departmentName]) {
+          departmentName = deptsLookup.byId[docData.departmentName];
+        } else if (docData?.departmentName && !/^\d+$/.test(docData.departmentName)) {
+          departmentName = docData.departmentName;
+        } else if (docData?.specialization && deptsLookup.byId[docData.specialization]) {
+          departmentName = deptsLookup.byId[docData.specialization];
+        } else if (docData?.specialization && !/^\d+$/.test(docData.specialization)) {
+          departmentName = docData.specialization;
+        } else if (appt.specialty && deptsLookup.byId[appt.specialty]) {
+          departmentName = deptsLookup.byId[appt.specialty];
+        } else if (appt.specialty && !/^\d+$/.test(appt.specialty)) {
+          departmentName = appt.specialty;
+        } else {
+          departmentName = resolveDoctorDesignation(doctorName, undefined, index);
+        }
         const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
         const appointmentDate = appt.date || (item as any).appointment_date || (item as any).date || '';
 
@@ -316,9 +375,13 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             existing.status = 'Completed';
           } else if (isApptCancelled) {
             existing.status = 'Cancelled';
-            if (!existing.cancelReason) {
-              const apptObj = appt as any;
-              existing.cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
+            const apptObj = appt as any;
+            const itemObj = item as any;
+            const apiReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes;
+            if (apiReason) {
+              existing.cancelReason = apiReason;
+            } else if (!existing.cancelReason) {
+              existing.cancelReason = 'Cancelled by patient or reception';
             }
           }
           todayTokens.push(existing);
@@ -332,7 +395,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           } else if (isApptCancelled) {
             initialStatus = 'Cancelled';
             const apptObj = appt as any;
-            cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || 'Cancelled by patient or reception';
+            const itemObj = item as any;
+            cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes || 'Cancelled by patient or reception';
           } else if (isApptInConsultation) {
             initialStatus = 'In Consultation';
           }
