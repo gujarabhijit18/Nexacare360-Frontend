@@ -442,113 +442,29 @@ export function PatientsPage() {
     else toast.error(message);
   }, [toast]);
 
-  const handleDownloadDocument = async (docId: string | number, fileUrl: string, fileName: string) => {
-    setDownloadingDocId(docId);
-    try {
-      let blob: Blob | null = null;
-      if (selectedPatientId && docId) {
-        try {
-          const res = await downloadPatientDocumentApi(selectedPatientId, docId);
-          blob = res instanceof Blob ? res : new Blob([res as any]);
-        } catch (apiErr) {
-          console.warn('downloadPatientDocumentApi failed, falling back to view endpoint or direct fetch:', apiErr);
-          try {
-            const resView = await viewPatientDocumentApi(selectedPatientId, docId);
-            blob = resView instanceof Blob ? resView : new Blob([resView as any]);
-          } catch {
-            // fallback
-          }
-        }
-      }
-
-      if (!blob && fileUrl) {
-        const token = localStorage.getItem("access_token");
-        const headers: Record<string, string> = {};
-        if (token) {
-          headers["Authorization"] = `Bearer ${token}`;
-        }
-        const response = await fetch(fileUrl, { headers });
-        if (!response.ok) throw new Error('Network response was not ok');
-        blob = await response.blob();
-      }
-
-      if (blob) {
-        const downloadUrl = URL.createObjectURL(blob);
-        const element = document.createElement("a");
-        element.href = downloadUrl;
-        element.download = fileName;
-        document.body.appendChild(element);
-        element.click();
-        document.body.removeChild(element);
-        URL.revokeObjectURL(downloadUrl);
-        showToast('Document downloaded successfully', 'success');
-      } else if (selectedPatientId && docId) {
-        const directDownloadUrl = getPatientDocumentDownloadUrl(selectedPatientId, docId);
-        const element = document.createElement("a");
-        element.href = directDownloadUrl;
-        element.download = fileName;
-        element.click();
-        showToast('Document download initiated', 'success');
-      } else {
-        throw new Error('Could not retrieve document content');
-      }
-    } catch (err) {
-      console.error('Failed to download document:', err);
-      const element = document.createElement("a");
-      element.href = selectedPatientId && docId ? getPatientDocumentDownloadUrl(selectedPatientId, docId) : fileUrl;
-      element.target = "_blank";
-      element.download = fileName;
-      element.click();
-      showToast('Opened document download in new tab', 'success');
-    } finally {
-      setDownloadingDocId(null);
-    }
-  };
-
-  const handleViewDocument = async (docId: string | number, fileUrl: string) => {
-    const newTab = window.open('about:blank', '_blank');
-    if (!newTab) {
-      showToast('Popup blocker blocked viewing. Please allow popups.', 'error');
+  const handleDownloadDocument = (docId: string | number, fileUrl: string, fileName: string) => {
+    const url = fileUrl || (selectedPatientId && docId ? getPatientDocumentDownloadUrl(selectedPatientId, docId) : '');
+    if (!url) {
+      showToast('Document URL not available', 'error');
       return;
     }
-    setViewingDocId(docId);
-    try {
-      if (selectedPatientId && docId) {
-        try {
-          const res = await viewPatientDocumentApi(selectedPatientId, docId);
-          const blob = res instanceof Blob ? res : new Blob([res as any], { type: 'application/pdf' });
-          const blobUrl = URL.createObjectURL(blob);
-          newTab.location.href = blobUrl;
-          return;
-        } catch (apiErr) {
-          console.warn('viewPatientDocumentApi failed, attempting fallback URL:', apiErr);
-        }
-      }
+    const element = document.createElement("a");
+    element.href = url;
+    element.target = "_blank";
+    element.download = fileName;
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+    showToast('Document download initiated', 'success');
+  };
 
-      if (fileUrl) {
-        const token = localStorage.getItem("access_token");
-        const headers: Record<string, string> = {};
-        if (token) {
-          headers["Authorization"] = `Bearer ${token}`;
-        }
-        const response = await fetch(fileUrl, { headers });
-        if (!response.ok) throw new Error('Network response was not ok');
-        const blob = await response.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        newTab.location.href = blobUrl;
-      } else if (selectedPatientId && docId) {
-        newTab.location.href = getPatientDocumentViewUrl(selectedPatientId, docId);
-      }
-    } catch (err) {
-      console.error('Failed to view document:', err);
-      if (fileUrl) {
-        newTab.location.href = fileUrl;
-      } else if (selectedPatientId && docId) {
-        newTab.location.href = getPatientDocumentViewUrl(selectedPatientId, docId);
-      }
-    } finally {
-      setViewingDocId(null);
+  const handleViewDocument = (docId: string | number, fileUrl: string) => {
+    const url = fileUrl || (selectedPatientId && docId ? getPatientDocumentViewUrl(selectedPatientId, docId) : '');
+    if (!url) {
+      showToast('Document URL not available', 'error');
+      return;
     }
+    window.open(url, '_blank');
   };
 
   const handleDeleteDocument = async (docId: string | number) => {

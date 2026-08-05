@@ -30,6 +30,7 @@ interface BookAppointmentModalProps {
   currentUser: User | null;
   loggedInDoctorId: string | null;
   dbDoctors: any[];
+  departments?: Array<{ department_id: number; department_name: string }>;
   appointmentsList: Appointment[];
   onBooked: (appointmentId?: string) => void;
   onError: (message: string) => void;
@@ -82,6 +83,41 @@ function formatDateString(date: Date): string {
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const dd = String(date.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function doctorMatchesDepartment(
+  doctor: any,
+  departmentId: string,
+  departments: Array<{ department_id: number; department_name: string }>
+): boolean {
+  if (!departmentId) return true;
+  const deptId = String(departmentId);
+  if (doctor?.department_id != null && String(doctor.department_id) === deptId) {
+    return true;
+  }
+  const dept = departments.find((d) => String(d.department_id) === deptId);
+  if (!dept) return false;
+  const doctorDeptName = String(doctor?.department || doctor?.department_name || '')
+    .trim()
+    .toLowerCase();
+  return Boolean(doctorDeptName) && doctorDeptName === dept.department_name.trim().toLowerCase();
+}
+
+function resolveDoctorDepartmentId(
+  doctor: any,
+  departments: Array<{ department_id: number; department_name: string }>
+): string {
+  if (doctor?.department_id != null && doctor.department_id !== '') {
+    return String(doctor.department_id);
+  }
+  const doctorDeptName = String(doctor?.department || doctor?.department_name || '')
+    .trim()
+    .toLowerCase();
+  if (!doctorDeptName) return '';
+  const match = departments.find(
+    (d) => d.department_name.trim().toLowerCase() === doctorDeptName
+  );
+  return match ? String(match.department_id) : '';
 }
 
 function deriveDobFromAge(age: number): string {
@@ -160,6 +196,7 @@ const initialForm = () => ({
   gender: 'Male' as Gender,
   age: '' as number | '',
   symptoms: '',
+  departmentId: '',
   doctorId: '',
   date: '',
   slot: '',
@@ -190,6 +227,7 @@ function runValidation(
     errors.age = 'Age must be between 0 and 120.';
   if (values.symptoms.trim().length < 5)
     errors.symptoms = 'Symptoms must be at least 5 characters.';
+  if (!values.departmentId) errors.department = 'Department is required.';
   if (!values.doctorId) errors.doctor = 'Doctor is required.';
   if (!values.date) errors.date = 'Appointment date is required.';
   else if (values.date < todayStr) errors.date = 'Please select a valid appointment date.';
@@ -209,6 +247,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
   currentUser,
   loggedInDoctorId,
   dbDoctors,
+  departments = [],
   appointmentsList,
   onBooked,
   onError,
@@ -277,9 +316,15 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       return;
     }
     if (isDoctorRole && loggedInDoctorId) {
-      setForm((prev) => ({ ...prev, doctorId: loggedInDoctorId }));
+      const loggedInDoctor = dbDoctors.find((d) => String(d.id) === String(loggedInDoctorId));
+      const deptId = resolveDoctorDepartmentId(loggedInDoctor, departments);
+      setForm((prev) => ({
+        ...prev,
+        doctorId: loggedInDoctorId,
+        departmentId: deptId || prev.departmentId,
+      }));
     }
-  }, [open, isDoctorRole, loggedInDoctorId]);
+  }, [open, isDoctorRole, loggedInDoctorId, dbDoctors, departments]);
 
   // Lock background scroll while modal is open
   useEffect(() => {
@@ -370,7 +415,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       }
       setLoadingDateDoctors(true);
       try {
-        const res = await listPublicDoctorsApi({ date: form.date });
+        const params: Record<string, string | number> = { date: form.date };
+        if (form.departmentId) {
+          params.department_id = Number(form.departmentId);
+        }
+        const res = await listPublicDoctorsApi(params);
         if (res?.data && Array.isArray(res.data) && active) {
           const map: Record<string, any> = {};
           res.data.forEach((doc: any) => {
@@ -389,11 +438,15 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     return () => {
       active = false;
     };
-  }, [form.date, open]);
+  }, [form.date, form.departmentId, open]);
 
   const activeDoctors = useMemo(() => {
     return dbDoctors.filter((d) => {
       if (d.is_deleted || d.availability_status === 'on_leave') return false;
+
+      if (form.departmentId && !doctorMatchesDepartment(d, form.departmentId, departments)) {
+        return false;
+      }
 
       // If a date is selected, filter out doctors with no available slots or on leave on that date
       if (form.date) {
@@ -426,11 +479,11 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
       return true;
     });
-  }, [dbDoctors, form.date, dateDoctorsMap]);
+  }, [dbDoctors, form.date, form.departmentId, dateDoctorsMap, departments]);
 
-  // If selected doctor is no longer in activeDoctors (e.g. date changed to date with 0 slots for this doctor), reset selection
+  // If selected doctor is no longer in activeDoctors (e.g. date/department changed), reset selection
   useEffect(() => {
-    if (form.doctorId && form.date && !loadingDateDoctors) {
+    if (form.doctorId && !loadingDateDoctors) {
       const isStillAvailable = activeDoctors.some((d) => String(d.id) === String(form.doctorId));
       if (!isStillAvailable) {
         setForm((prev) => ({ ...prev, doctorId: '', slot: '' }));
@@ -439,16 +492,17 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         setAvailableSlots([]);
       }
     }
-  }, [form.date, form.doctorId, activeDoctors, loadingDateDoctors]);
+  }, [form.date, form.departmentId, form.doctorId, activeDoctors, loadingDateDoctors]);
 
   const filteredDoctors = useMemo(() => {
+    if (!form.departmentId) return [];
     const q = doctorSearch.trim().toLowerCase();
     if (!q) return activeDoctors;
     return activeDoctors.filter((d) => {
       const label = formatDoctorLabel(d).toLowerCase();
       return label.includes(q);
     });
-  }, [activeDoctors, doctorSearch]);
+  }, [activeDoctors, doctorSearch, form.departmentId]);
 
   const selectedDoctor = useMemo(
     () => dbDoctors.find((d) => String(d.id) === form.doctorId),
@@ -616,6 +670,18 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     }
   };
 
+  const handleDepartmentChange = (departmentId: string) => {
+    const next = { ...form, departmentId, doctorId: '', slot: '' };
+    setForm(next);
+    setDoctorSearch('');
+    setShowDoctorDropdown(false);
+    setSlotStatus('idle');
+    setAvailableSlots([]);
+    if (submitAttempted || touchedFields.department || touchedFields.doctor) {
+      setFormErrors(validate(next));
+    }
+  };
+
   const selectDoctor = useCallback(
     (d: any) => {
       handleDoctorChange(String(d.id));
@@ -715,9 +781,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
       const createApptRes = await createAppointmentApi({
         patient_id: patientId,
         doctor_id: parseInt(form.doctorId, 10),
-        ...(selectedDoctor?.department_id != null
-          ? { department_id: Number(selectedDoctor.department_id) }
-          : {}),
+        department_id: parseInt(form.departmentId, 10),
         appointment_date: form.date,
         appointment_time: appointmentTime,
         appointment_type: form.type,
@@ -1023,6 +1087,45 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                 <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
                   Doctor Selection
                 </span>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">
+                    Department <span className="text-red-500">*</span>
+                  </label>
+                  {isDoctorRole ? (
+                    <input
+                      type="text"
+                      readOnly
+                      disabled
+                      value={
+                        departments.find((d) => String(d.department_id) === form.departmentId)
+                          ?.department_name ||
+                        selectedDoctor?.department ||
+                        '—'
+                      }
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
+                    />
+                  ) : (
+                    <select
+                      value={form.departmentId}
+                      disabled={disabled}
+                      onChange={(e) => handleDepartmentChange(e.target.value)}
+                      onBlur={() => handleFieldBlur('department')}
+                      className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('department')}`}
+                    >
+                      <option value="">Select a department</option>
+                      {departments.map((d) => (
+                        <option key={d.department_id} value={String(d.department_id)}>
+                          {d.department_name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {shouldShowError('department') && formErrors.department && (
+                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.department}</p>
+                  )}
+                </div>
+
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
                   {isDoctorRole ? (
@@ -1033,6 +1136,10 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                       value={selectedDoctor ? formatDoctorLabel(selectedDoctor) : currentUser?.name || ''}
                       className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
                     />
+                  ) : !form.departmentId ? (
+                    <p className="text-[10px] text-slate-400 italic py-2">
+                      Select a department to view doctors.
+                    </p>
                   ) : activeDoctors.length === 0 ? (
                     <div className="py-2 text-xs">
                       {loadingDateDoctors ? (
@@ -1041,8 +1148,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                           Checking available doctors...
                         </div>
                       ) : (
-                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs font-medium">
-                          No doctors have open slots on {form.date ? form.date : 'this date'}. Please choose another date.
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
+                          No doctors available for this department{form.date ? ` on ${form.date}` : ''}. Please choose another department{form.date ? ' or date' : ''}.
                         </div>
                       )}
                     </div>

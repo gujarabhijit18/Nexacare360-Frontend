@@ -223,6 +223,46 @@ function matchesItemSearch(item: { name?: string; category?: string; sku?: strin
   );
 }
 
+function StatusToggle({
+  active,
+  disabled,
+  onToggle,
+}: {
+  active: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={disabled}
+      title={`Mark as ${active ? 'Inactive' : 'Active'}`}
+      className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      <span
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+          active ? 'bg-emerald-600' : 'bg-slate-300'
+        }`}
+        aria-hidden
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white border border-slate-200 shadow-sm transition-transform ${
+            active ? 'translate-x-4' : 'translate-x-0'
+          }`}
+        />
+      </span>
+      <span
+        className={`text-[10px] font-bold uppercase tracking-wide ${
+          active ? 'text-emerald-600' : 'text-slate-500'
+        }`}
+      >
+        {active ? 'Active' : 'Inactive'}
+      </span>
+    </button>
+  );
+}
+
 function getVendorNameError(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return 'Vendor name is required.';
@@ -618,6 +658,7 @@ export const InventoryPage: React.FC = () => {
 
   // API State
   const [loading, setLoading] = useState(false);
+  const [statusTogglingKey, setStatusTogglingKey] = useState<string | null>(null);
   const { toast } = useToast();
 
   // Core Data States
@@ -805,6 +846,7 @@ export const InventoryPage: React.FC = () => {
           expiryDate: i.expiry_date,
           pricePerUnit: Number(i.unit_cost ?? 0.0),
           supplier: getVendorName(i.vendor_id),
+          is_active: i.is_active !== false,
           status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
         });
 
@@ -1217,6 +1259,7 @@ export const InventoryPage: React.FC = () => {
           vendor_id: Number(itemVendorId),
           department_id: Number(itemDepartmentId),
           description: itemDescription.trim(),
+          is_active: itemIsActive,
         };
 
         const res = await createInventoryItemApi(createPayload);
@@ -1246,6 +1289,9 @@ export const InventoryPage: React.FC = () => {
         const res = await updateInventoryItemApi(selectedItem.id, updatePayload);
         if (res?.success !== false) {
           toast.success("Inventory item updated successfully.");
+          if (showViewItemModal && viewItemData && String(viewItemData.id) === String(selectedItem.id)) {
+            setViewItemData((prev: any) => (prev ? { ...prev, ...updatePayload, is_active: itemIsActive } : prev));
+          }
         } else {
           throw res;
         }
@@ -1360,6 +1406,123 @@ export const InventoryPage: React.FC = () => {
       showApiError(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleToggleItemStatus = async (item: InventoryItem) => {
+    const toggleKey = `item:${item.id}`;
+    if (statusTogglingKey) return;
+
+    const previousStatus = item.is_active !== false;
+    const updatedStatus = !previousStatus;
+
+    setStatusTogglingKey(toggleKey);
+    setItems((prev) =>
+      prev.map((row) => (String(row.id) === String(item.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    if (showViewItemModal && viewItemData && String(viewItemData.id) === String(item.id)) {
+      setViewItemData((prev: any) => (prev ? { ...prev, is_active: updatedStatus } : prev));
+    }
+
+    try {
+      const res = await updateInventoryItemApi(item.id, { is_active: updatedStatus });
+      if (res?.success || res?.data) {
+        toast.success(`Item marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      } else {
+        throw new Error('Failed to update status');
+      }
+    } catch (err) {
+      setItems((prev) =>
+        prev.map((row) => (String(row.id) === String(item.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      if (showViewItemModal && viewItemData && String(viewItemData.id) === String(item.id)) {
+        setViewItemData((prev: any) => (prev ? { ...prev, is_active: previousStatus } : prev));
+      }
+      showApiError(err);
+    } finally {
+      setStatusTogglingKey(null);
+    }
+  };
+
+  const handleToggleWarehouseStatus = async (wh: Warehouse) => {
+    if (!wh.id || statusTogglingKey) return;
+
+    const toggleKey = `warehouse:${wh.id}`;
+    const previousStatus = wh.is_active !== false;
+    const updatedStatus = !previousStatus;
+
+    setStatusTogglingKey(toggleKey);
+    setWarehouses((prev) =>
+      prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    setLookupWarehouses((prev) =>
+      prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    if (showViewWarehouseModal && viewWarehouseData && String(viewWarehouseData.id) === String(wh.id)) {
+      setViewWarehouseData((prev) => (prev ? { ...prev, is_active: updatedStatus } : prev));
+    }
+
+    try {
+      const res = await updateWarehouseDirectApi(wh.id, { is_active: updatedStatus });
+      if (res?.success || (res as any)?.id || res?.data) {
+        toast.success(`Warehouse marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      } else {
+        throw new Error('Failed to update status');
+      }
+    } catch (err) {
+      setWarehouses((prev) =>
+        prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      setLookupWarehouses((prev) =>
+        prev.map((row) => (String(row.id) === String(wh.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      if (showViewWarehouseModal && viewWarehouseData && String(viewWarehouseData.id) === String(wh.id)) {
+        setViewWarehouseData((prev) => (prev ? { ...prev, is_active: previousStatus } : prev));
+      }
+      showApiError(err);
+    } finally {
+      setStatusTogglingKey(null);
+    }
+  };
+
+  const handleToggleVendorStatus = async (vendor: Vendor) => {
+    if (!vendor.id || statusTogglingKey) return;
+
+    const toggleKey = `vendor:${vendor.id}`;
+    const previousStatus = vendor.is_active !== false;
+    const updatedStatus = !previousStatus;
+
+    setStatusTogglingKey(toggleKey);
+    setVendors((prev) =>
+      prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    setLookupVendors((prev) =>
+      prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: updatedStatus } : row))
+    );
+    if (showViewVendorModal && viewVendorData && String(viewVendorData.id) === String(vendor.id)) {
+      setViewVendorData((prev) => (prev ? { ...prev, is_active: updatedStatus } : prev));
+    }
+
+    try {
+      const res = await updateVendorApi(vendor.id, { is_active: updatedStatus });
+      if (res?.success || res?.data) {
+        toast.success(`Vendor marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      } else {
+        throw new Error('Failed to update status');
+      }
+    } catch (err) {
+      setVendors((prev) =>
+        prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      setLookupVendors((prev) =>
+        prev.map((row) => (String(row.id) === String(vendor.id) ? { ...row, is_active: previousStatus } : row))
+      );
+      if (showViewVendorModal && viewVendorData && String(viewVendorData.id) === String(vendor.id)) {
+        setViewVendorData((prev) => (prev ? { ...prev, is_active: previousStatus } : prev));
+      }
+      showApiError(err);
+    } finally {
+      setStatusTogglingKey(null);
     }
   };
 
@@ -1561,6 +1724,7 @@ export const InventoryPage: React.FC = () => {
       code: whCode.trim().toUpperCase(),
       location: whLocation.trim(),
       capacity: Number(whCapacity),
+      is_active: warehouseIsActive,
     };
 
     setLoading(true);
@@ -1574,6 +1738,9 @@ export const InventoryPage: React.FC = () => {
         const res = await updateWarehouseApi(selectedWarehouseId, editPayload);
         if (res?.success && res.data) {
           toast.success(res.message || "Warehouse updated successfully.");
+          if (showViewWarehouseModal && viewWarehouseData && String(viewWarehouseData.id) === String(selectedWarehouseId)) {
+            setViewWarehouseData((prev) => (prev ? { ...prev, ...editPayload, is_active: warehouseIsActive } : prev));
+          }
           setShowWarehouseModal(false);
           setWarehouseModalMode('add');
           setSelectedWarehouseId(null);
@@ -1867,7 +2034,8 @@ export const InventoryPage: React.FC = () => {
       email: sanitizedEmail,
       address: sanitizedAddress,
       gst_number: sanitizedGst,
-      service_type: vendorServiceType.trim()
+      service_type: vendorServiceType.trim(),
+      is_active: vendorIsActive,
     };
 
     setLoading(true);
@@ -1888,6 +2056,9 @@ export const InventoryPage: React.FC = () => {
         const res = await updateVendorApi(selectedVendorId, editPayload);
         if (res?.success && res.data) {
           toast.success(res.message || "Vendor updated successfully.");
+          if (showViewVendorModal && viewVendorData && String(viewVendorData.id) === String(selectedVendorId)) {
+            setViewVendorData((prev) => (prev ? { ...prev, ...editPayload, is_active: vendorIsActive } : prev));
+          }
           setShowVendorModal(false);
           loadStaticLookups();
           loadVendorsOnly();
@@ -2272,12 +2443,11 @@ export const InventoryPage: React.FC = () => {
                             <ExpandableText text={item.supplier} maxLength={22} />
                           </td>
                           <td className="py-3.5 px-4">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[9px] font-bold border
-                              ${item.status === 'In Stock' ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                                item.status === 'Low Stock' ? 'bg-amber-50 border-amber-100 text-amber-600' :
-                                  'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {item.status}
-                            </span>
+                            <StatusToggle
+                              active={item.is_active !== false}
+                              disabled={statusTogglingKey === `item:${item.id}`}
+                              onToggle={() => handleToggleItemStatus(item)}
+                            />
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
@@ -2390,11 +2560,13 @@ export const InventoryPage: React.FC = () => {
                             {(wh.capacity ?? 1000).toLocaleString('en-IN')} slots
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
-                              ${wh.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                                'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {wh.is_active !== false ? 'Active' : 'Inactive'}
-                            </span>
+                            <div className="inline-flex justify-center">
+                              <StatusToggle
+                                active={wh.is_active !== false}
+                                disabled={statusTogglingKey === `warehouse:${wh.id}`}
+                                onToggle={() => handleToggleWarehouseStatus(wh)}
+                              />
+                            </div>
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <div className="flex justify-end gap-1.5">
@@ -2544,11 +2716,13 @@ export const InventoryPage: React.FC = () => {
                             )}
                           </td>
                           <td className="py-3.5 px-4 text-center">
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[9px] font-bold border uppercase
-                              ${vendor.is_active !== false ? 'bg-emerald-50 border-emerald-100 text-emerald-600' :
-                                'bg-rose-50 border-rose-100 text-rose-600'}`}>
-                              {vendor.is_active !== false ? 'Active' : 'Inactive'}
-                            </span>
+                            <div className="inline-flex justify-center">
+                              <StatusToggle
+                                active={vendor.is_active !== false}
+                                disabled={statusTogglingKey === `vendor:${vendor.id}`}
+                                onToggle={() => handleToggleVendorStatus(vendor)}
+                              />
+                            </div>
                           </td>
                           {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
                             <td className="py-3.5 px-4 text-right">
@@ -2995,9 +3169,9 @@ export const InventoryPage: React.FC = () => {
                   />
                   <DetailViewField
                     label="Status"
-                    value={viewItemData.is_active ? 'Active' : 'Inactive'}
+                    value={viewItemData.is_active !== false ? 'Active' : 'Inactive'}
                     variant="badge"
-                    badgeActive={!!viewItemData.is_active}
+                    badgeActive={viewItemData.is_active !== false}
                   />
                   <DetailViewField label="Created At" value={formatDetailDate(viewItemData.created_at)} variant="mono" />
                   <DetailViewField label="Updated At" value={formatDetailDate(viewItemData.updated_at)} variant="mono" />
@@ -3325,20 +3499,20 @@ export const InventoryPage: React.FC = () => {
                   )}
                 </div>
 
-                {itemModalMode === 'edit' && (
-                  <div className="space-y-1 col-span-2 flex items-center gap-2 py-1">
-                    <input
-                      type="checkbox"
-                      id="itemIsActive"
-                      checked={itemIsActive}
-                      onChange={(e) => setItemIsActive(e.target.checked)}
-                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <label htmlFor="itemIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                      Is Item Active
-                    </label>
-                  </div>
-                )}
+                <div className="space-y-1 col-span-2">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Status <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={itemIsActive ? 'true' : 'false'}
+                    onChange={(e) => setItemIsActive(e.target.value === 'true')}
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                  >
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                  </select>
+                </div>
 
                 <div className="space-y-1 col-span-2">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
@@ -3509,22 +3683,24 @@ export const InventoryPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">
-                  Target Warehouse {txType === 'TRANSFER' && <span className="text-indigo-600 font-bold">(Required)</span>}
-                </label>
-                <select
-                  value={txTargetWarehouseId}
-                  onChange={(e) => setTxTargetWarehouseId(e.target.value)}
-                  required={txType === 'TRANSFER'}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="">Select Target Depot</option>
-                  {lookupWarehouses.map(w => (
-                    <option key={w.id} value={w.id?.toString()}>{w.name}</option>
-                  ))}
-                </select>
-              </div>
+              {txType === 'TRANSFER' && (
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Target Warehouse <span className="text-indigo-600 font-bold">(Required)</span>
+                  </label>
+                  <select
+                    value={txTargetWarehouseId}
+                    onChange={(e) => setTxTargetWarehouseId(e.target.value)}
+                    required
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Select Target Depot</option>
+                    {lookupWarehouses.map(w => (
+                      <option key={w.id} value={w.id?.toString()}>{w.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
@@ -3725,20 +3901,20 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              {warehouseModalMode === 'edit' && (
-                <div className="flex items-center gap-2 py-1">
-                  <input
-                    type="checkbox"
-                    id="warehouseIsActive"
-                    checked={warehouseIsActive}
-                    onChange={(e) => setWarehouseIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <label htmlFor="warehouseIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                    Active Warehouse Status
-                  </label>
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Status <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={warehouseIsActive ? 'true' : 'false'}
+                  onChange={(e) => setWarehouseIsActive(e.target.value === 'true')}
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
 
               <div className="flex gap-3 justify-end pt-4">
                 <button
@@ -4015,20 +4191,20 @@ export const InventoryPage: React.FC = () => {
                 )}
               </div>
 
-              {vendorModalMode === 'edit' && (
-                <div className="flex items-center gap-2 py-1">
-                  <input
-                    type="checkbox"
-                    id="vendorIsActive"
-                    checked={vendorIsActive}
-                    onChange={(e) => setVendorIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                  />
-                  <label htmlFor="vendorIsActive" className="text-xs font-bold text-slate-700 select-none cursor-pointer">
-                    Active Partner Status
-                  </label>
-                </div>
-              )}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Status <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={vendorIsActive ? 'true' : 'false'}
+                  onChange={(e) => setVendorIsActive(e.target.value === 'true')}
+                  required
+                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
 
               <div className="flex gap-3 justify-end pt-4">
                 <button
