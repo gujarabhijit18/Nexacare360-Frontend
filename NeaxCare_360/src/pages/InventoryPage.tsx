@@ -881,15 +881,12 @@ export const InventoryPage: React.FC = () => {
       if (whSearch.trim()) {
         params.q = whSearch.trim();
       }
-      const whRes = await listWarehousesApi(params);
-      if (whRes?.success && whRes.data) {
-        const whItems = Array.isArray(whRes.data.items) ? whRes.data.items : [];
-        setWarehouses(whItems);
-        setWhTotal(Number(whRes.data.total ?? 0));
-        setWhPages(Number(whRes.data.pages ?? 1));
-      } else {
-        throw new Error("Invalid warehouse API response");
-      }
+      const whRes: any = await listWarehousesApi(params);
+      const whData = whRes?.data ?? whRes;
+      const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
+      setWarehouses(whItems);
+      setWhTotal(Number(whData?.total ?? whItems.length));
+      setWhPages(Number(whData?.pages ?? 1));
     } catch (err) {
       console.error("Failed to load warehouses:", err);
       showApiError(err);
@@ -913,30 +910,27 @@ export const InventoryPage: React.FC = () => {
         size: searchQuery ? 200 : pageSize,
       };
 
-      const vendorsRes = await listVendorsApi(params);
-      if (vendorsRes?.success && vendorsRes.data) {
-        let vItems: Vendor[] = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : [];
+      const vendorsRes: any = await listVendorsApi(params);
+      const vData = vendorsRes?.data ?? vendorsRes;
+      let vItems: Vendor[] = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData) ? vData : []);
 
-        if (searchQuery) {
-          const filtered = vItems.filter((vendor) => matchesVendorSearch(vendor, searchQuery));
-          const total = filtered.length;
-          const pages = Math.max(1, Math.ceil(total / pageSize));
-          const safePage = Math.min(vendPage, pages);
-          const start = (safePage - 1) * pageSize;
-          vItems = filtered.slice(start, start + pageSize);
-          setVendors(vItems);
-          setVendTotal(total);
-          setVendPages(pages);
-          if (safePage !== vendPage) {
-            setVendPage(safePage);
-          }
-        } else {
-          setVendors(vItems);
-          setVendTotal(Number(vendorsRes.data.total ?? 0));
-          setVendPages(Number(vendorsRes.data.pages ?? 1));
+      if (searchQuery) {
+        const filtered = vItems.filter((vendor) => matchesVendorSearch(vendor, searchQuery));
+        const total = filtered.length;
+        const pages = Math.max(1, Math.ceil(total / pageSize));
+        const safePage = Math.min(vendPage, pages);
+        const start = (safePage - 1) * pageSize;
+        vItems = filtered.slice(start, start + pageSize);
+        setVendors(vItems);
+        setVendTotal(total);
+        setVendPages(pages);
+        if (safePage !== vendPage) {
+          setVendPage(safePage);
         }
       } else {
-        throw new Error("Invalid vendor API response");
+        setVendors(vItems);
+        setVendTotal(Number(vData?.total ?? vItems.length));
+        setVendPages(Number(vData?.pages ?? 1));
       }
     } catch (err) {
       console.error("Failed to load vendors:", err);
@@ -963,14 +957,11 @@ export const InventoryPage: React.FC = () => {
       if (reportsSearch.trim()) {
         params.q = reportsSearch.trim();
       }
-      const res = await listStockTransactionsApi(params);
-      if (res?.success && res.data) {
-        setTransactions(Array.isArray(res.data.items) ? res.data.items : []);
-        setTxTotal(Number(res.data.total ?? 0));
-        setTxPages(Number(res.data.pages ?? 1));
-      } else {
-        throw new Error("Invalid transactions response");
-      }
+      const res: any = await listStockTransactionsApi(params);
+      const resData = res?.data ?? res;
+      setTransactions(Array.isArray(resData?.items) ? resData.items : (Array.isArray(resData) ? resData : []));
+      setTxTotal(Number(resData?.total ?? 0));
+      setTxPages(Number(resData?.pages ?? 1));
     } catch (err) {
       console.error("Failed to load stock transactions:", err);
       showApiError(err);
@@ -982,10 +973,9 @@ export const InventoryPage: React.FC = () => {
   // Load Reorder Alerts list
   const loadReorderAlertsOnly = useCallback(async () => {
     try {
-      const res = await getReorderAlertsApi({ page: 1, size: 50 });
-      if (res?.success && res.data) {
-        setReorderAlerts(Array.isArray(res.data) ? res.data : (Array.isArray(res.data.items) ? res.data.items : []));
-      }
+      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const resData = res?.data ?? res;
+      setReorderAlerts(Array.isArray(resData) ? resData : (Array.isArray(resData?.items) ? resData.items : []));
     } catch (err) {
       console.error("Failed to load reorder alerts:", err);
     }
@@ -994,9 +984,10 @@ export const InventoryPage: React.FC = () => {
   // Load Consumption Reports list
   const loadConsumptionReportsOnly = useCallback(async () => {
     try {
-      const res = await getConsumptionReportsApi({ period: consumptionPeriod });
-      if (res?.success && Array.isArray(res.data)) {
-        setConsumptionReport(res.data);
+      const res: any = await getConsumptionReportsApi({ period: consumptionPeriod });
+      const resData = res?.data ?? res;
+      if (Array.isArray(resData)) {
+        setConsumptionReport(resData);
       }
     } catch (err) {
       console.error("Failed to load consumption reports:", err);
@@ -1006,9 +997,10 @@ export const InventoryPage: React.FC = () => {
   // Load Stock Summary metrics
   const loadStockSummaryOnly = useCallback(async () => {
     try {
-      const res = await getStockSummaryApi();
-      if (res?.success && res.data) {
-        setStockSummary(res.data);
+      const res: any = await getStockSummaryApi();
+      const resData = res?.data ?? res;
+      if (resData && typeof resData === 'object') {
+        setStockSummary(resData);
       }
     } catch (err) {
       console.error("Failed to load stock summary:", err);
@@ -1018,9 +1010,10 @@ export const InventoryPage: React.FC = () => {
   // Load Inventory Dashboard metrics (GET /inventory/dashboard)
   const loadInventoryDashboardOnly = useCallback(async () => {
     try {
-      const res = await getInventoryDashboardApi();
-      if (res?.success && res.data) {
-        setDashboardData(res.data);
+      const res: any = await getInventoryDashboardApi();
+      const resData = res?.data ?? res;
+      if (resData && typeof resData === 'object') {
+        setDashboardData(resData);
       }
     } catch (err) {
       console.error("Failed to load inventory dashboard:", err);
@@ -1031,13 +1024,12 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes = await listWarehousesApi({ page: 1, size: 1000 });
-      if (whRes?.success && whRes.data) {
-        const whItems = Array.isArray(whRes.data.items) ? whRes.data.items : (Array.isArray(whRes.data) ? whRes.data : []);
+      const whRes: any = await listWarehousesApi({ page: 1, size: 1000 });
+      const whData = whRes?.data ?? whRes;
+      const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
+      if (whItems.length > 0) {
         setLookupWarehouses(whItems);
-        if (whTotal === 0) {
-          setWhTotal(whItems.length);
-        }
+        if (whTotal === 0) setWhTotal(whItems.length);
       }
     } catch (err) {
       console.error("Failed to load warehouses lookup:", err);
@@ -1045,29 +1037,23 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes = await listVendorsApi({ page: 1, size: 20 });
-      if (vendorsRes?.success && vendorsRes.data) {
-        const vItems = Array.isArray(vendorsRes.data.items) ? vendorsRes.data.items : (Array.isArray(vendorsRes.data) ? vendorsRes.data : []);
+      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000 });
+      const vData = vendorsRes?.data ?? vendorsRes;
+      const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData) ? vData : []);
+      if (vItems.length > 0) {
         setLookupVendors(vItems);
-        if (vItems.length === 0) {
-          toast.info("No vendors registered. Please add a vendor in the Vendors tab.");
-        }
-        if (vendTotal === 0) {
-          setVendTotal(vItems.length);
-        }
-      } else {
-        toast.error("Backend Issue: " + (vendorsRes?.message || "Failed to load vendors lookup"));
+        if (vendTotal === 0) setVendTotal(vItems.length);
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);
-      toast.error("Backend Error loading vendors: " + getApiErrorMessage(err));
     }
 
     // 3. Load Items
     try {
-      const itemsRes = await listInventoryItemsApi({ page: 1, size: 1000 });
-      if (itemsRes?.success && itemsRes.data) {
-        const iItems = Array.isArray(itemsRes.data.items) ? itemsRes.data.items : (Array.isArray(itemsRes.data) ? itemsRes.data : []);
+      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 1000 });
+      const iData = itemsRes?.data ?? itemsRes;
+      const iItems = Array.isArray(iData?.items) ? iData.items : (Array.isArray(iData) ? iData : []);
+      if (iItems.length > 0) {
         setLookupItems(iItems);
       }
     } catch (err) {
@@ -1076,15 +1062,16 @@ export const InventoryPage: React.FC = () => {
 
     // 4. Load Departments
     try {
-      const deptsRes = await listDepartmentsApi({ page: 1, size: 100 });
-      if (deptsRes?.success && deptsRes.data) {
-        const dItems = Array.isArray(deptsRes.data.items) ? deptsRes.data.items : (Array.isArray(deptsRes.data) ? deptsRes.data : []);
+      const deptsRes: any = await listDepartmentsApi({ page: 1, size: 100 });
+      const dData = deptsRes?.data ?? deptsRes;
+      const dItems = Array.isArray(dData?.items) ? dData.items : (Array.isArray(dData) ? dData : []);
+      if (dItems.length > 0) {
         setLookupDepartments(dItems);
       }
     } catch (err) {
       console.error("Failed to load departments lookup:", err);
     }
-  }, [whTotal, vendTotal, hasVendorPermission]);
+  }, [whTotal, vendTotal]);
 
   // Initial sync & fetch analytics on load
   useEffect(() => {
