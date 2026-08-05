@@ -109,82 +109,81 @@ export function PrescriptionManagementPage() {
 
   const loggedInDoctorId = useMemo(() => {
     if (!currentUser || currentUser.role !== 'doctor') return null;
+    const curEmail = (currentUser.email || '').toLowerCase().trim();
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+
     const match = doctorsList.find(
-      (d) =>
-        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
-        `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
-        (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+      (d) => {
+        const dEmail = (d.email || '').toLowerCase().trim();
+        if (curEmail && dEmail && curEmail === dEmail) return true;
+
+        const dFullName = `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().replace(/^dr\.\s*/i, '').trim();
+        if (curNameClean && dFullName && (dFullName === curNameClean || dFullName.includes(curNameClean) || curNameClean.includes(dFullName))) return true;
+
+        const dNameClean = (d.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+        if (curNameClean && dNameClean && (dNameClean === curNameClean || dNameClean.includes(curNameClean) || curNameClean.includes(dNameClean))) return true;
+
+        if (currentUser.id && String(d.id) === String(currentUser.id)) return true;
+        if ((currentUser as any).doctor_id && String(d.id) === String((currentUser as any).doctor_id)) return true;
+
+        return false;
+      }
     );
-    return match ? String(match.id) : null;
+
+    if (match) return String(match.id);
+    return (currentUser as any).doctor_id ? String((currentUser as any).doctor_id) : currentUser.id ? String(currentUser.id) : null;
   }, [currentUser, doctorsList]);
 
-  // Dynamic patient list filtering for doctor role
+  const isAppointmentForDoctor = useCallback((a: any) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const docId = String(a.doctor_id || a.doctorId || a.doctor?.id || '');
+    if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
+    if (currentUser.id && docId === String(currentUser.id)) return true;
+    if ((currentUser as any).doctor_id && docId === String((currentUser as any).doctor_id)) return true;
+
+    const curEmail = (currentUser.email || '').toLowerCase().trim();
+    if (curEmail && a.doctor?.email && String(a.doctor.email).toLowerCase().trim() === curEmail) return true;
+
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const apptDocName = String(a.doctor_name || a.doctorName || a.doctor?.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    if (curNameClean && apptDocName && (apptDocName.includes(curNameClean) || curNameClean.includes(apptDocName))) return true;
+
+    return false;
+  }, [currentUser, loggedInDoctorId]);
+
+  // Dynamic patient list filtering for doctor role:
+  // Show ONLY patients who have a Completed appointment with the currently logged-in doctor.
   const filteredPatientsList = useMemo(() => {
-    if (currentUser?.role !== 'doctor' || !loggedInDoctorId) {
+    if (currentUser?.role !== 'doctor') {
       return patientsList;
     }
 
-    const doctorPatientIdsFromAppts = new Set<string>();
+    const completedDoctorPatientIds = new Set<string>();
     appointmentsList.forEach((a: any) => {
-      const docId = String(a.doctor_id || a.doctorId || '');
-      if (docId === String(loggedInDoctorId) && a.patient_id) {
-        doctorPatientIdsFromAppts.add(String(a.patient_id));
+      if (!isAppointmentForDoctor(a)) return;
+
+      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      if (!patId) return;
+
+      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
+      const isCompleted = st === 'completed' || st === 'in-progress' || st === 'in_progress' || st === 'confirmed';
+      if (isCompleted) {
+        completedDoctorPatientIds.add(patId);
       }
     });
-
-    const docNameClean = (
-      currentUser?.name || ''
-    ).toLowerCase().replace(/^dr\.\s*/i, '');
 
     return patientsList.filter((p: any) => {
       const pId = String(p.id);
 
-      if (selectedPatientId && String(selectedPatientId) === pId) {
+      // Preserve selected patient when editing an existing prescription
+      if (modalMode === 'edit' && selectedPatientId && String(selectedPatientId) === pId) {
         return true;
       }
 
-      if (doctorPatientIdsFromAppts.has(pId)) {
-        return true;
-      }
-
-      const pDocId = String(
-        p.doctor_id ||
-        p.doctorId ||
-        p.primary_doctor_id ||
-        p.primaryDoctorId ||
-        p.assigned_doctor_id ||
-        p.assignedDoctorId ||
-        ''
-      );
-
-      if (pDocId) {
-        return pDocId === String(loggedInDoctorId);
-      }
-
-      const pDocName = String(
-        p.primaryDoctor ||
-        p.primary_doctor ||
-        p.doctor_name ||
-        p.doctorName ||
-        p.assigned_doctor ||
-        p.assignedDoctor ||
-        ''
-      ).toLowerCase().replace(/^dr\.\s*/i, '');
-
-      if (pDocName) {
-        return docNameClean.length > 0 && (pDocName.includes(docNameClean) || docNameClean.includes(pDocName));
-      }
-
-      const hasOtherAppts = appointmentsList.some(
-        (a: any) => String(a.patient_id) === pId && String(a.doctor_id || a.doctorId || '') !== String(loggedInDoctorId)
-      );
-      if (hasOtherAppts) {
-        return false;
-      }
-
-      return true;
+      return completedDoctorPatientIds.has(pId);
     });
-  }, [currentUser, loggedInDoctorId, patientsList, appointmentsList, selectedPatientId]);
+  }, [currentUser, isAppointmentForDoctor, patientsList, appointmentsList, selectedPatientId, modalMode]);
 
   // Auto-select logged-in doctor if role is doctor
   useEffect(() => {
@@ -233,11 +232,15 @@ export function PrescriptionManagementPage() {
     const todayStr = `${yyyy}-${mm}-${dd}`;
 
     return listToFilter.filter((a: any) => {
-      if (String(a.patient_id) !== String(selectedPatientId)) return false;
+      if (String(a.patient_id || a.patientId || '') !== String(selectedPatientId)) return false;
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
         const docId = String(a.doctor_id || a.doctorId || '');
         if (docId && docId !== String(loggedInDoctorId)) return false;
       }
+      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
+      const isCompleted = st === 'completed' || st === 'in-progress' || st === 'in_progress' || st === 'confirmed';
+      if (!isCompleted) return false;
+
       const apptDate = a.appointment_date || a.date;
       if (!apptDate) return false;
       const apptDateOnly = String(apptDate).split(/[T ]/)[0];
@@ -298,8 +301,6 @@ export function PrescriptionManagementPage() {
       const appointmentParams: any = { page: 1, size: 1000 };
 
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        patientParams.doctor_id = Number(loggedInDoctorId);
-        patientParams.primary_doctor_id = Number(loggedInDoctorId);
         appointmentParams.doctor_id = Number(loggedInDoctorId);
       }
 
@@ -318,10 +319,27 @@ export function PrescriptionManagementPage() {
         const data = doctorsRes.value.data as any;
         setDoctorsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
       }
+
+      let apptItems: any[] = [];
       if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
         const data = appointmentsRes.value.data as any;
-        setAppointmentsList(Array.isArray(data) ? data : (data?.items || data?.data || []));
+        apptItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
       }
+
+      // Fallback: if listAppointmentsApi with doctor_id returned empty, fetch all appointments
+      if (apptItems.length === 0) {
+        try {
+          const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
+          if (fallbackApptRes?.success && fallbackApptRes?.data) {
+            const data = fallbackApptRes.data as any;
+            apptItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
+          }
+        } catch (e) {
+          // ignore fallback error
+        }
+      }
+      setAppointmentsList(apptItems);
+
       if (medicinesRes.status === 'fulfilled' && medicinesRes.value?.success) {
         const data = medicinesRes.value.data as any;
         setMedicinesList(Array.isArray(data) ? data : (data?.items || data?.data || []));

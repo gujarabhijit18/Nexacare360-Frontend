@@ -118,16 +118,85 @@ export function MedicalRecordsPage() {
     'X-ray', 'Blood Test', 'MRI', 'CT Scan', 'Ultrasound', 'ECG', 'Medical Report', 'Lab Report', 'Prescription', 'Discharge Summary'
   ], []);
 
+  const [allAppointmentsList, setAllAppointmentsList] = useState<any[]>([]);
+
   const loggedInDoctorId = useMemo(() => {
     if (!currentUser || currentUser.role !== 'doctor') return null;
+    const curEmail = (currentUser.email || '').toLowerCase().trim();
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+
     const match = doctorsList.find(
-      (d) =>
-        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
-        `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() === (currentUser.name || '').toLowerCase() ||
-        (d.name || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+      (d) => {
+        const dEmail = (d.email || '').toLowerCase().trim();
+        if (curEmail && dEmail && curEmail === dEmail) return true;
+
+        const dFullName = `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().replace(/^dr\.\s*/i, '').trim();
+        if (curNameClean && dFullName && (dFullName === curNameClean || dFullName.includes(curNameClean) || curNameClean.includes(dFullName))) return true;
+
+        const dNameClean = (d.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+        if (curNameClean && dNameClean && (dNameClean === curNameClean || dNameClean.includes(curNameClean) || curNameClean.includes(dNameClean))) return true;
+
+        if (currentUser.id && String(d.id) === String(currentUser.id)) return true;
+        if ((currentUser as any).doctor_id && String(d.id) === String((currentUser as any).doctor_id)) return true;
+
+        return false;
+      }
     );
-    return match ? String(match.id) : null;
+
+    if (match) return String(match.id);
+    return (currentUser as any).doctor_id ? String((currentUser as any).doctor_id) : currentUser.id ? String(currentUser.id) : null;
   }, [currentUser, doctorsList]);
+
+  // Helper: check if an appointment belongs to the logged-in doctor
+  const isAppointmentForDoctor = useCallback((a: any) => {
+    if (!currentUser || currentUser.role !== 'doctor') return true;
+
+    const docId = String(a.doctor_id || a.doctorId || a.doctor?.id || '');
+    if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
+    if (currentUser.id && docId === String(currentUser.id)) return true;
+    if ((currentUser as any).doctor_id && docId === String((currentUser as any).doctor_id)) return true;
+
+    const curEmail = (currentUser.email || '').toLowerCase().trim();
+    if (curEmail && a.doctor?.email && String(a.doctor.email).toLowerCase().trim() === curEmail) return true;
+
+    const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const apptDocName = String(a.doctor_name || a.doctorName || a.doctor?.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    if (curNameClean && apptDocName && (apptDocName.includes(curNameClean) || curNameClean.includes(apptDocName))) return true;
+
+    return false;
+  }, [currentUser, loggedInDoctorId]);
+
+  // Doctor Role: Filter patients list to show only patients with at least one COMPLETED appointment for logged-in doctor
+  const filteredPatientsList = useMemo(() => {
+    if (currentUser?.role !== 'doctor') {
+      return patientsList;
+    }
+
+    const doctorCompletedPatientIds = new Set<string>();
+    allAppointmentsList.forEach((a: any) => {
+      if (!isAppointmentForDoctor(a)) return;
+
+      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
+      // Require Completed (or confirmed/in-progress) appointment status. Exclude cancelled, pending, scheduled.
+      const isCompleted = st === 'completed' || st === 'confirmed' || st === 'in-progress' || st === 'in_progress';
+      if (!isCompleted) return;
+
+      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      if (patId) {
+        doctorCompletedPatientIds.add(patId);
+      }
+    });
+
+    return patientsList.filter((p: any) => {
+      const pId = String(p.id);
+
+      if (modalMode === 'edit' && selectedPatientId && String(selectedPatientId) === pId) {
+        return true;
+      }
+
+      return doctorCompletedPatientIds.has(pId);
+    });
+  }, [currentUser, isAppointmentForDoctor, patientsList, allAppointmentsList, selectedPatientId, modalMode]);
 
   // Pre-fill doctor ID
   useEffect(() => {
@@ -136,7 +205,7 @@ export function MedicalRecordsPage() {
     }
   }, [loggedInDoctorId]);
 
-  // Fetch patient appointments
+  // Fetch patient appointments for selected patient + logged-in doctor + COMPLETED status only
   useEffect(() => {
     setSelectedAppointmentId('');
     if (!selectedPatientId) {
@@ -146,14 +215,38 @@ export function MedicalRecordsPage() {
 
     const fetchPatientAppointments = async () => {
       try {
-        const res = await listAppointmentsApi({ patient_id: Number(selectedPatientId) });
+        const params: any = { patient_id: Number(selectedPatientId) };
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          params.doctor_id = Number(loggedInDoctorId);
+        }
+        const res = await listAppointmentsApi(params);
+        let items: any[] = [];
         if (res?.success && res?.data) {
           const data = res.data as any;
-          const items = Array.isArray(data) ? data : (data.items || data.data || []);
-          setAppointmentsList(items);
-          if (items.length > 0) {
-            setSelectedAppointmentId(String(items[0].id));
+          items = parseListItems(data);
+        }
+
+        // If backend query returns empty with params, attempt fallback load from allAppointmentsList
+        if (items.length === 0 && allAppointmentsList.length > 0) {
+          items = allAppointmentsList.filter((a: any) => String(a.patient_id || a.patientId || '') === String(selectedPatientId));
+        }
+
+        // Filter: Selected Patient + Logged-in Doctor + Completed status ONLY
+        const filtered = items.filter((a: any) => {
+          if (String(a.patient_id || a.patientId || '') !== String(selectedPatientId)) return false;
+
+          if (currentUser?.role === 'doctor' && !isAppointmentForDoctor(a)) {
+            return false;
           }
+
+          const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
+          const isCompleted = st === 'completed' || st === 'confirmed' || st === 'in-progress' || st === 'in_progress';
+          return isCompleted;
+        });
+
+        setAppointmentsList(filtered);
+        if (filtered.length > 0) {
+          setSelectedAppointmentId(String(filtered[0].id));
         }
       } catch (err) {
         console.error('Failed to fetch patient appointments:', err);
@@ -161,7 +254,7 @@ export function MedicalRecordsPage() {
     };
 
     fetchPatientAppointments();
-  }, [selectedPatientId]);
+  }, [selectedPatientId, currentUser, loggedInDoctorId, isAppointmentForDoctor, allAppointmentsList]);
 
   // Confirmation & Toast
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
@@ -209,9 +302,15 @@ export function MedicalRecordsPage() {
   const loadSelectorOptions = useCallback(async () => {
     setLoadingOptions(true);
     try {
-      const [patientsRes, doctorsRes] = await Promise.allSettled([
+      const apptParams: any = { page: 1, size: 1000 };
+      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+        apptParams.doctor_id = Number(loggedInDoctorId);
+      }
+
+      const [patientsRes, doctorsRes, appointmentsRes] = await Promise.allSettled([
         listPatientsApi({ page: 1, size: 1000 }),
-        listDoctorsApi({ page: 1, size: 1000 })
+        listDoctorsApi({ page: 1, size: 1000 }),
+        listAppointmentsApi(apptParams)
       ]);
 
       if (patientsRes.status === 'fulfilled' && patientsRes.value?.success) {
@@ -221,12 +320,26 @@ export function MedicalRecordsPage() {
       if (doctorsRes.status === 'fulfilled' && doctorsRes.value?.success) {
         setDoctorsList(parseListItems(doctorsRes.value.data));
       }
+
+      let appts: any[] = [];
+      if (appointmentsRes.status === 'fulfilled' && appointmentsRes.value?.success) {
+        appts = parseListItems(appointmentsRes.value.data);
+      }
+      if (appts.length === 0) {
+        try {
+          const fallbackRes = await listAppointmentsApi({ page: 1, size: 1000 });
+          if (fallbackRes?.success && fallbackRes?.data) {
+            appts = parseListItems(fallbackRes.data);
+          }
+        } catch (e) {}
+      }
+      setAllAppointmentsList(appts);
     } catch (err) {
       console.error('Error loading selector options:', err);
     } finally {
       setLoadingOptions(false);
     }
-  }, []);
+  }, [currentUser, loggedInDoctorId]);
 
   const fetchRecords = useCallback(async () => {
     setLoadingRecords(true);
@@ -665,17 +778,6 @@ export function MedicalRecordsPage() {
         )}
       </div>
 
-      {!loadingRecords && pagination.total > 0 && (
-        <Pagination
-          page={pagination.page}
-          totalPages={pagination.pages}
-          totalItems={pagination.total}
-          pageSize={pagination.size}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
-        />
-      )}
 
       {/* Add/Edit Sheet */}
       <Sheet open={showFormModal} onOpenChange={(open) => { if (!open) setShowFormModal(false); }}>
@@ -701,7 +803,7 @@ export function MedicalRecordsPage() {
                         value={selectedPatientId}
                         onChange={(e) => {
                           setSelectedPatientId(e.target.value);
-                          const pat = patientsList.find(p => String(p.id) === e.target.value);
+                          const pat = filteredPatientsList.find(p => String(p.id) === e.target.value);
                           if (pat) {
                             setPatientName(`${pat.first_name || ''} ${pat.last_name || ''}`.trim());
                           }
@@ -711,7 +813,7 @@ export function MedicalRecordsPage() {
                         required
                       >
                         <option value="">Select Patient</option>
-                        {patientsList.map((p) => (
+                        {filteredPatientsList.map((p) => (
                           <option key={p.id} value={p.id}>
                             {`${p.first_name || ''} ${p.last_name || ''}`.trim() || `Patient #${p.id}`}
                           </option>

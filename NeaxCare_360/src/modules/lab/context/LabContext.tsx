@@ -679,27 +679,41 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
 
         if (missingTests.length > 0) {
-          console.log(`Detected missing lab tests on backend. Seeding ${missingTests.length} tests...`);
-          for (const mt of missingTests) {
-            try {
-              const payload = {
-                test_name: mt.test_name,
-                category: mt.category,
-                description: mt.description,
-                price: mt.price,
-                sample_type: mt.sample_type.toUpperCase(),
-                turnaround_hours: mt.turnaround_hours,
-                normal_range: mt.normal_range,
-                department_id: seedingDeptId,
-                is_active: mt.is_active
-              };
-              const createRes = await createLabTestApi(payload);
-              if (createRes?.success && createRes?.data) {
-                finalTests.push(createRes.data);
+          const userRole = (currentUser?.role || '').toLowerCase();
+          const canManageTemplates = userRole === 'admin' || userRole === 'lab_tech' || userRole === 'pathologist';
+
+          if (canManageTemplates) {
+            console.log(`Detected missing lab tests on backend. Seeding ${missingTests.length} tests...`);
+            for (const mt of missingTests) {
+              try {
+                const payload = {
+                  test_name: mt.test_name,
+                  category: mt.category,
+                  description: mt.description,
+                  price: mt.price,
+                  sample_type: mt.sample_type.toUpperCase(),
+                  turnaround_hours: mt.turnaround_hours,
+                  normal_range: mt.normal_range,
+                  department_id: seedingDeptId,
+                  is_active: mt.is_active
+                };
+                const createRes = await createLabTestApi(payload);
+                if (createRes?.success && createRes?.data) {
+                  finalTests.push(createRes.data);
+                }
+              } catch (e) {
+                console.warn(`Fallback to local lab test for "${mt.test_name}" (API response:`, (e as any)?.detail || e);
+                finalTests.push({
+                  id: Math.floor(Math.random() * 10000) + 1000,
+                  ...mt,
+                  created_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString()
+                });
               }
-            } catch (e) {
-              console.warn(`Fallback to local lab test for "${mt.test_name}" (API response:`, (e as any)?.detail || e);
-              // Fallback to local push if API call fails
+            }
+          } else {
+            // Populate fallback tests locally for Doctor role without making forbidden POST /api/v1/lab/tests calls
+            for (const mt of missingTests) {
               finalTests.push({
                 id: Math.floor(Math.random() * 10000) + 1000,
                 ...mt,
