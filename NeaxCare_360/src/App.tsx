@@ -7,24 +7,27 @@ import { AIProvider } from './context/AIContext';
 import { PatientPortalProvider } from './modules/patient/context/PatientPortalContext';
 import { AppRoutes } from './routes';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AppThemeProvider } from './theme/AppThemeProvider';
 
 function App() {
   return (
     <ErrorBoundary>
       <AppProvider>
-        <ToastProvider>
-          <BrowserRouter>
-            <PatientPortalProvider>
-              <PharmacyProvider>
-                <LabProvider>
-                  <AIProvider>
-                    <AppRoutes />
-                  </AIProvider>
-                </LabProvider>
-              </PharmacyProvider>
-            </PatientPortalProvider>
-          </BrowserRouter>
-        </ToastProvider>
+        <AppThemeProvider>
+          <ToastProvider>
+            <BrowserRouter>
+              <PatientPortalProvider>
+                <PharmacyProvider>
+                  <LabProvider>
+                    <AIProvider>
+                      <AppRoutes />
+                    </AIProvider>
+                  </LabProvider>
+                </PharmacyProvider>
+              </PatientPortalProvider>
+            </BrowserRouter>
+          </ToastProvider>
+        </AppThemeProvider>
       </AppProvider>
     </ErrorBoundary>
   );
