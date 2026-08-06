@@ -864,15 +864,6 @@ export function PrescriptionManagementPage() {
             <p className="text-xs mt-1">Try refining your search or add a new prescription.</p>
           </div>
         )}
-        <Pagination
-          page={pagination.page}
-          totalPages={pagination.pages || Math.ceil((pagination.total || filteredPrescriptions.length) / (pagination.size || 10)) || 1}
-          totalItems={pagination.total || filteredPrescriptions.length}
-          pageSize={pagination.size || 10}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
-        />
       </div>
 
       {/* Sheet: Add/Edit Prescription */}

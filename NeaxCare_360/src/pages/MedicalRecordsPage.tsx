@@ -775,15 +775,6 @@ export function MedicalRecordsPage() {
             <p className="text-xs mt-1">Try adjusting search query or create a new profile record.</p>
           </div>
         )}
-        <Pagination
-          page={pagination.page}
-          totalPages={pagination.pages || Math.ceil((pagination.total || filteredRecords.length) / (pagination.size || 10)) || 1}
-          totalItems={pagination.total || filteredRecords.length}
-          pageSize={pagination.size || 10}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
-        />
       </div>
 
 

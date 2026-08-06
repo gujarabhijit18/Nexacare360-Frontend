@@ -864,13 +864,31 @@ export function LabReportsPage() {
           );
         }
         const mappedData = rawItems.map((order: any) => {
-          const testObj = order.lab_test || { test_name: `Lab Test #${order.lab_test_id}`, category: 'General' };
+          const testObj = order.lab_test || {};
+          const matchedDropdownTest = dropdownTests.find(
+            (t: any) => String(t.id) === String(order.lab_test_id)
+          );
+          const resolvedTestName =
+            testObj.test_name ||
+            testObj.name ||
+            order.lab_test_name ||
+            order.test_name ||
+            matchedDropdownTest?.test_name ||
+            (order.lab_test_id ? `Lab Test #${order.lab_test_id}` : undefined);
+          const resolvedPrice =
+            testObj.price ??
+            order.price ??
+            order.test_price ??
+            matchedDropdownTest?.price;
+
           return {
             ...testObj,
-            id: order.lab_test_id,
+            test_name: resolvedTestName,
+            price: resolvedPrice,
+            id: order.lab_test_id || order.id,
             order_id: order.id,
             status: order.status,
-            order_number: order.order_number
+            order_number: order.order_number,
           };
         }).filter(Boolean);
         setTests(mappedData);
@@ -892,7 +910,7 @@ export function LabReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter]);
+  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter, dropdownTests]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -1256,15 +1274,6 @@ export function LabReportsPage() {
                 <p className="text-xs mt-1">Try adapting your search parameters.</p>
               </div>
             )}
-            <Pagination
-              page={pagination.page}
-              totalPages={pagination.pages || Math.ceil((pagination.total || tests.length) / (pagination.size || 10)) || 1}
-              totalItems={pagination.total || tests.length}
-              pageSize={pagination.size || 10}
-              onPageChange={(nextPage) =>
-                setPagination((p) => ({ ...p, page: nextPage }))
-              }
-            />
           </div>
 
 
@@ -1446,15 +1455,6 @@ export function LabReportsPage() {
                 <p className="text-xs mt-1">Click 'Order Lab Report' to request a new diagnostic test.</p>
               </div>
             )}
-            <Pagination
-              page={ordersPagination.page}
-              totalPages={ordersPagination.pages || Math.ceil((ordersPagination.total || orders.length) / (ordersPagination.size || 10)) || 1}
-              totalItems={ordersPagination.total || orders.length}
-              pageSize={ordersPagination.size || 10}
-              onPageChange={(nextPage) =>
-                setOrdersPagination((p) => ({ ...p, page: nextPage }))
-              }
-            />
           </div>
 
         </>
