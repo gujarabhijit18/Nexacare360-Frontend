@@ -1,4 +1,4 @@
-export type TokenStatus = 'Waiting' | 'Called' | 'Checked In' | 'In Consultation' | 'Completed' | 'Cancelled' | 'No Show';
+export type TokenStatus = 'Waiting' | 'Called' | 'Checked In' | 'In Consultation' | 'Confirmed' | 'Completed' | 'Cancelled' | 'No Show';
 
 export interface QueueToken {
   tokenId: string;
@@ -20,7 +20,6 @@ export type VisitStatus =
   | 'Scheduled'
   | 'Arrived'
   | 'Checked In'
-  | 'Assigned'
   | 'In Consultation'
   | 'Completed'
   | 'Checked Out'

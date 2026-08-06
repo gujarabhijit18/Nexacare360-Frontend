@@ -92,8 +92,7 @@ function deriveVisitStatusFromAppointment(
     return 'Checked In';
   }
 
-  if (fromNotes) return fromNotes;
-  if (doctorId) return 'Assigned';
+  if (fromNotes && (fromNotes as string) !== 'Assigned') return fromNotes;
   return 'Scheduled';
 }
 

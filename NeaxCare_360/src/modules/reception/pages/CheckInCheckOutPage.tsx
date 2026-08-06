@@ -269,7 +269,7 @@ export function CheckInCheckOutPage() {
       checkedIn: targetVisits.filter((v) => {
         const s = String(v.visitStatus || '').toLowerCase();
         return (
-          ['checked in', 'assigned', 'in consultation', 'completed', 'checked out', 'checked-in', 'checked_in', 'checked-out', 'checked_out'].includes(s) ||
+          ['checked in', 'in consultation', 'completed', 'checked out', 'checked-in', 'checked_in', 'checked-out', 'checked_out'].includes(s) ||
           s.includes('check') ||
           s === 'completed'
         );
@@ -318,16 +318,6 @@ export function CheckInCheckOutPage() {
       setCheckInOpen(true);
       return;
     }
-    if (next === 'Assigned') {
-      setAssignVisit(visit);
-      setSelectedDoctorId(visit.doctorId ?? '');
-      setAssignOpen(true);
-      setLoadingDoctors(true);
-      fetchDoctors()
-        .then(setDoctors)
-        .finally(() => setLoadingDoctors(false));
-      return;
-    }
     if (next === 'Checked Out') {
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
@@ -364,16 +354,6 @@ export function CheckInCheckOutPage() {
       setCheckInVisit(visit);
       setCheckInNotes('');
       setCheckInOpen(true);
-      return;
-    }
-    if (targetStatus === 'Assigned') {
-      setAssignVisit(visit);
-      setSelectedDoctorId(visit.doctorId ?? '');
-      setAssignOpen(true);
-      setLoadingDoctors(true);
-      fetchDoctors()
-        .then(setDoctors)
-        .finally(() => setLoadingDoctors(false));
       return;
     }
     if (targetStatus === 'Checked Out') {
@@ -415,7 +395,7 @@ export function CheckInCheckOutPage() {
     const doctor = doctors.find((d) => d.id === selectedDoctorId);
     setActionLoading(true);
     try {
-      const updated = await advanceVisitStatus(assignVisit, 'Assigned', {
+      const updated = await advanceVisitStatus(assignVisit, 'Scheduled', {
         doctorId: selectedDoctorId,
         doctorName: doctor?.name ?? assignVisit.doctorName,
       });

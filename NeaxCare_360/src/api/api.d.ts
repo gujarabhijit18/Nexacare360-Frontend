@@ -17,6 +17,8 @@ export interface Doctor {
   availability_status: AvailabilityStatus;
   profile_image?: string | null;
   bio?: string;
+  working_hours?: string;
+  shift?: string;
   user_id?: number;
   created_at?: string;
   is_deleted?: boolean;
@@ -1501,6 +1503,7 @@ export declare const updateWarehouseApi: (id: number | string, payload: any) => 
 export declare const deleteWarehouseApi: (id: number | string) => Promise<ApiResponse<any>>;
 
 export declare const getReorderAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getLowStockAlertsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
 export declare const getConsumptionReportsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 

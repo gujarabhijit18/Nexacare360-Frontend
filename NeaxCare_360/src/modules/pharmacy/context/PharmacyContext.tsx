@@ -821,11 +821,25 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const fetchLowStockAlerts = async (): Promise<LowStockAlertItem[]> => {
     if (!hasApiAccessToken()) return [];
     try {
-      const res = await getLowStockAlertsApi();
-      const items = res?.data ?? (Array.isArray(res) ? res : []);
+      const res: any = await (getLowStockAlertsApi as any)({ page: 1, size: 50 });
+      const raw = res?.data ?? res;
+      const items = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : (Array.isArray(raw?.items) ? raw.items : []));
       if (Array.isArray(items)) {
-        setLowStockAlerts(items);
-        return items;
+        const mapped: LowStockAlertItem[] = items.map((it: any) => ({
+          id: it.id,
+          medicine_id: Number(it.item_id ?? it.medicine_id ?? it.id ?? 0),
+          item_id: Number(it.item_id ?? it.medicine_id ?? it.id ?? 0),
+          name: String(it.item_name ?? it.name ?? 'Medicine'),
+          item_name: String(it.item_name ?? it.name ?? 'Medicine'),
+          sku: String(it.sku ?? ''),
+          stock_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? 0),
+          current_quantity: Number(it.current_quantity ?? it.stock_quantity ?? it.current_stock ?? 0),
+          reorder_level: Number(it.reorder_level ?? it.min_stock ?? 10),
+          status: String(it.status ?? 'active'),
+          created_at: it.created_at,
+        }));
+        setLowStockAlerts(mapped);
+        return mapped;
       }
     } catch (err) {
       console.error('Failed to load low stock alerts from API', err);

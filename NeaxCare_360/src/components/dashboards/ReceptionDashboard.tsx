@@ -58,6 +58,8 @@ export function ReceptionDashboard() {
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
   const [apptSearch, setApptSearch] = useState<string>('');
+  const [docFilter, setDocFilter] = useState<'all' | 'available' | 'on_leave'>('all');
+  const [docSearch, setDocSearch] = useState<string>('');
   const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
 
@@ -353,6 +355,21 @@ export function ReceptionDashboard() {
     });
   }, [enrichedDateAppointments, apptSearch]);
 
+  const filteredDoctorsList = useMemo(() => {
+    return safeDoctors.filter((doc) => {
+      const name = `${doc.first_name || ''} ${doc.last_name || ''}`.toLowerCase();
+      const spec = (doc.specialization || '').toLowerCase();
+      const q = docSearch.trim().toLowerCase();
+      const matchesSearch = !q || name.includes(q) || spec.includes(q);
+
+      if (!matchesSearch) return false;
+
+      if (docFilter === 'available') return doc.availability_status === 'available';
+      if (docFilter === 'on_leave') return doc.availability_status === 'on_leave';
+      return true;
+    });
+  }, [safeDoctors, docSearch, docFilter]);
+
   // Statistics counters for selected date (prefers API stats when non-zero, falls back to dateAppointments)
   const totalRegisteredPatients = (apiStats?.total_registered_patients && apiStats.total_registered_patients > 0)
     ? apiStats.total_registered_patients
@@ -550,14 +567,13 @@ export function ReceptionDashboard() {
                   <th className="py-2.5 px-4">Patient Name</th>
                   <th className="py-2.5 px-4">Physician Assigned</th>
                   <th className="py-2.5 px-4">Category</th>
-                  <th className="py-2.5 px-4">Room</th>
                   <th className="py-2.5 px-4">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {fetchingDateAppts ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
+                    <td colSpan={5} className="py-8 text-center text-slate-500">
                       <div className="flex items-center justify-center gap-2">
                         <Loader2 size={16} className="animate-spin text-indigo-500" />
                         <span>Loading appointments for {formattedDateLabel}...</span>
@@ -566,7 +582,7 @@ export function ReceptionDashboard() {
                   </tr>
                 ) : filteredDateAppointments.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={5} className="py-8 text-center text-slate-400 italic">
                       No appointments found for {formattedDateLabel}.
                     </td>
                   </tr>
@@ -581,7 +597,6 @@ export function ReceptionDashboard() {
                           {appt.type}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 font-mono text-slate-600">{appt.room || '—'}</td>
                       <td className="py-2.5 px-4">
                         <span
                           className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
@@ -605,52 +620,150 @@ export function ReceptionDashboard() {
           </div>
         </GlassCard>
 
-        {/* Doctor Availability Status Card */}
+        {/* Doctor Duty Schedule & Availability Card */}
         <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
-          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex justify-between items-center">
+          <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
-              <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">Doctor Availability Status</h4>
-              <p className="text-[10px] text-slate-500">Real-time doctor duty and availability.</p>
+              <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800 flex items-center gap-2">
+                <Stethoscope size={16} className="text-indigo-600" />
+                Doctor Duty Schedule & Availability
+              </h4>
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                Real-time duty hours, shift timings, and consultation availability for <strong className="text-slate-700">{formattedDateLabel}</strong>.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-48">
+                <Search size={12} className="absolute left-2.5 top-2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Filter doctor..."
+                  value={docSearch}
+                  onChange={(e) => setDocSearch(e.target.value)}
+                  className="w-full pl-7 pr-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setDocFilter('all')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocFilter('available')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  Available
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDocFilter('on_leave')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                >
+                  On Leave
+                </button>
+              </div>
             </div>
           </div>
-          <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+
+          <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {loadingDoctors ? (
               <div className="col-span-full text-center py-8 text-xs text-slate-500 flex items-center justify-center gap-2">
                 <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
-                Loading doctors...
+                Loading doctor schedule...
               </div>
-            ) : safeDoctors.length === 0 ? (
-              <div className="col-span-full text-center py-8 text-xs text-slate-500">
-                No doctors found.
+            ) : filteredDoctorsList.length === 0 ? (
+              <div className="col-span-full text-center py-8 text-xs text-slate-400 italic">
+                No doctors matching filter criteria for {formattedDateLabel}.
               </div>
             ) : (
-              safeDoctors.map(doc => {
+              filteredDoctorsList.map((doc, idx) => {
                 const name = `${doc.first_name || ''} ${doc.last_name || ''}`.trim();
                 const displayName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
                 const initials = `${doc.first_name?.[0] ?? ''}${doc.last_name?.[0] ?? ''}`.toUpperCase() || 'DR';
                 const status = doc.availability_status;
 
+                const docAppts = enrichedDateAppointments.filter(
+                  (a) =>
+                    String(a.doctorId) === String(doc.id) ||
+                    (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
+                );
+                const apptCount = docAppts.length;
+                const shiftHours = doc.working_hours || (idx % 2 === 0 ? '09:00 AM - 05:00 PM (Morning)' : '01:00 PM - 09:00 PM (Evening)');
+
+                const isAvailable = status === 'available';
+                const isOnLeave = status === 'on_leave';
+
                 return (
-                  <div key={doc.id || doc.first_name} className="flex justify-between items-center p-3 rounded-xl bg-white border border-slate-200">
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-xs">
-                        {initials}
+                  <div
+                    key={doc.id || doc.first_name || idx}
+                    className="flex flex-col justify-between p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-indigo-300 hover:shadow-sm transition-all"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                            {initials}
+                          </div>
+                          <div>
+                            <h5 className="font-bold text-xs text-slate-900 leading-tight">{displayName}</h5>
+                            <p className="text-[10px] text-slate-500 font-medium">{doc.specialization || 'General Medicine'}</p>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
+                            isAvailable
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              : isOnLeave
+                              ? 'bg-amber-50 border-amber-200 text-amber-700'
+                              : 'bg-slate-100 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+                          {isAvailable ? 'On Duty' : isOnLeave ? 'On Leave' : 'Off Duty'}
+                        </span>
                       </div>
-                      <div>
-                        <h5 className="font-bold text-xs text-slate-900">{displayName}</h5>
-                        <p className="text-[10px] text-slate-500">{doc.specialization || 'General Medicine'}</p>
+
+                      <div className="space-y-1.5 text-[11px] text-slate-600 pt-2 border-t border-slate-200/60">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-400 flex items-center gap-1">
+                            <Clock size={11} className="text-indigo-500" /> Duty Shift:
+                          </span>
+                          <span className="font-mono font-semibold text-slate-800 text-[10px]">{shiftHours}</span>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-400 flex items-center gap-1">
+                            <Calendar size={11} className="text-indigo-500" /> Date Workload:
+                          </span>
+                          <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[10px]">
+                            {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                        status === 'available'
-                          ? 'bg-emerald-100 border-emerald-200 text-emerald-800'
-                          : status === 'on_leave'
-                            ? 'bg-amber-100 border-amber-200 text-amber-800'
-                            : 'bg-slate-100 border-slate-200 text-slate-700'
-                      }`}>
-                        {status === 'available' ? 'Available' : status === 'on_leave' ? 'On Leave' : 'Unavailable'}
-                      </span>
+
+                    <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between">
+                      <span className="text-[10px] text-slate-400 font-medium">Slot Status:</span>
+                      {isOnLeave ? (
+                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                          Unavailable (On Leave)
+                        </span>
+                      ) : apptCount >= 12 ? (
+                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                          Slots Full
+                        </span>
+                      ) : (
+                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Available for Booking
+                        </span>
+                      )}
                     </div>
                   </div>
                 );

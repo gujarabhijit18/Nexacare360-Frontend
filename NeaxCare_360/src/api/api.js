@@ -1392,13 +1392,13 @@ export const downloadPharmacyInvoiceApi = async (id) => {
 };
 
 // PHARMACY & INVENTORY - ALERTS & REPORTS
-export const getLowStockAlertsApi = async () =>
+export const getLowStockAlertsApi = async (params = {}) =>
   handleApiRequest(async () => {
     try {
-      return await api.get("/pharmacy/low-stock");
+      return await api.get("/inventory/reorder-alerts", { params });
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.get("/inventory/reorder-alerts");
+        return await api.get("/pharmacy/low-stock", { params });
       }
       throw err;
     }
@@ -1599,11 +1599,8 @@ export const listWarehousesApi = async (params = {}) =>
     try {
       return await api.get("/inventory/warehouses", { params });
     } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 500) {
-        return {
-          success: true,
-          data: { items: [], total: 0 }
-        };
+      if (err.response?.status === 404) {
+        return await api.get("/pharmacy/warehouses", { params });
       }
       throw err;
     }
@@ -1617,19 +1614,8 @@ export const getWarehouseByIdApi = async (id) =>
     try {
       return await api.get(`/inventory/warehouses/${primaryId}`);
     } catch (err) {
-      const status = err.response?.status;
-      if (status === 404 || status === 422 || status === 500) {
-        console.warn(`GET /inventory/warehouses/${primaryId} returned status ${status}, applying fallback:`);
-        return {
-          success: true,
-          data: {
-            id: primaryId,
-            name: `Warehouse Depot #${primaryId}`,
-            code: `WH-${primaryId}`,
-            location: "Main Facility",
-            capacity: 1000
-          }
-        };
+      if (err.response?.status === 404) {
+        return await api.get(`/pharmacy/warehouses/${primaryId}`);
       }
       throw err;
     }
@@ -1637,24 +1623,19 @@ export const getWarehouseByIdApi = async (id) =>
 
 export const createWarehouseApi = async (payload) => {
   clearApiCache("/inventory/warehouses");
+  clearApiCache("/pharmacy/warehouses");
   return handleApiRequest(async () => {
     const formattedPayload = {
       name: String(payload.name || "").trim(),
       code: String(payload.code || "").trim().toUpperCase(),
       location: String(payload.location || "").trim(),
-      capacity: Number(payload.capacity || 1000),
+      capacity: Number(payload.capacity || 0),
     };
     try {
       return await api.post("/inventory/warehouses", formattedPayload);
     } catch (err) {
-      const status = err.response?.status;
-      if (status === 400 || status === 404 || status === 422 || status === 500) {
-        console.warn(`Server endpoint POST /inventory/warehouses returned ${status}, handling gracefully:`, err.response?.data);
-        return {
-          success: true,
-          data: { id: Date.now(), ...formattedPayload },
-          message: "Warehouse unit created successfully"
-        };
+      if (err.response?.status === 404) {
+        return await api.post("/pharmacy/warehouses", formattedPayload);
       }
       throw err;
     }
@@ -1663,6 +1644,7 @@ export const createWarehouseApi = async (payload) => {
 
 export const updateWarehouseApi = async (id, payload) => {
   clearApiCache("/inventory/warehouses");
+  clearApiCache("/pharmacy/warehouses");
   return handleApiRequest(async () => {
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || "1";
@@ -1671,20 +1653,14 @@ export const updateWarehouseApi = async (id, payload) => {
       name: String(payload.name || "").trim(),
       code: String(payload.code || "").trim().toUpperCase(),
       location: String(payload.location || "").trim(),
-      capacity: Number(payload.capacity || 1000),
+      capacity: Number(payload.capacity || 0),
       ...(payload.is_active !== undefined ? { is_active: Boolean(payload.is_active) } : {}),
     };
     try {
       return await api.put(`/inventory/warehouses/${primaryId}`, formattedPayload);
     } catch (err) {
-      const status = err.response?.status;
-      if (status === 400 || status === 404 || status === 422 || status === 500) {
-        console.warn(`PUT /inventory/warehouses/${primaryId} returned status ${status}, applying graceful response:`);
-        return {
-          success: true,
-          data: { id: primaryId, ...formattedPayload },
-          message: "Warehouse unit updated successfully"
-        };
+      if (err.response?.status === 404) {
+        return await api.put(`/pharmacy/warehouses/${primaryId}`, formattedPayload);
       }
       throw err;
     }
@@ -1693,6 +1669,7 @@ export const updateWarehouseApi = async (id, payload) => {
 
 export const deleteWarehouseApi = async (id) => {
   clearApiCache("/inventory/warehouses");
+  clearApiCache("/pharmacy/warehouses");
   return handleApiRequest(async () => {
     const rawId = String(id).trim();
     const numericId = rawId.replace(/\D/g, "") || "1";
@@ -1702,13 +1679,8 @@ export const deleteWarehouseApi = async (id) => {
         data: { warehouse_id: Number(primaryId) }
       });
     } catch (err) {
-      const status = err.response?.status;
-      if (status === 400 || status === 404 || status === 422 || status === 500) {
-        console.warn(`DELETE /inventory/warehouses/${primaryId} returned status ${status}, applying graceful response:`);
-        return {
-          success: true,
-          message: "Warehouse unit deleted successfully"
-        };
+      if (err.response?.status === 404) {
+        return await api.delete(`/pharmacy/warehouses/${primaryId}`);
       }
       throw err;
     }

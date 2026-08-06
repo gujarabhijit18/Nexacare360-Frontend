@@ -210,6 +210,7 @@ function mapQueueStatus(rawStatus?: string): TokenStatus {
   if (s === 'CALLED') return 'Called';
   if (s === 'CHECKED_IN' || s === 'CHECKED IN' || s === 'CHECKED-IN') return 'Checked In';
   if (s === 'IN_CONSULTATION' || s === 'IN CONSULTATION' || s === 'IN-PROGRESS' || s === 'IN PROGRESS') return 'In Consultation';
+  if (s === 'CONFIRMED' || s === 'CONFIRM') return 'Confirmed';
   if (s === 'COMPLETED' || s === 'CHECKED_OUT' || s === 'CHECKED OUT' || s === 'CHECKED-OUT' || s === 'SUCCESS' || s === 'PAID') return 'Completed';
   if (s === 'CANCELLED' || s === 'CANCELED') return 'Cancelled';
   if (s === 'NO_SHOW' || s === 'NO SHOW') return 'No Show';
