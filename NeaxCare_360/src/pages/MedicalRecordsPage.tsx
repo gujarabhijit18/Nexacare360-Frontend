@@ -97,7 +97,7 @@ export function MedicalRecordsPage() {
   // Pagination state
   const [pagination, setPagination] = useState({
     page: 1,
-    size: 20,
+    size: 10,
     total: 0,
     pages: 1,
   });
@@ -364,12 +364,15 @@ export function MedicalRecordsPage() {
         }));
 
         setRecords(mappedBackend);
+        const totalCount = data.total ?? (data as any)?.count ?? mappedBackend.length;
+        const pageSize = data.size || pagination.size || 10;
+        const calculatedPages = data.pages || Math.ceil(totalCount / pageSize) || 1;
         setPagination((prev) => ({
           ...prev,
-          page: data.page || 1,
-          size: data.size || 20,
-          total: data.total || 0,
-          pages: data.pages || 1,
+          page: data.page || prev.page,
+          size: pageSize,
+          total: totalCount,
+          pages: calculatedPages,
         }));
       } else {
         setRecords([]);
