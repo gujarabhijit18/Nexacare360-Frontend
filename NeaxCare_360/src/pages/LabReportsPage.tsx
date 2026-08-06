@@ -283,7 +283,7 @@ export function LabReportsPage() {
       if (orderStatusFilter && orderStatusFilter !== 'all') {
         params.status = orderStatusFilter;
       }
-      const res = await listLabOrdersApi(params);
+      const res = await listLabReportsApi(params);
       if (res?.success && res?.data) {
         let rawItems = res.data.items || [];
         if (params.status) {
@@ -291,22 +291,30 @@ export function LabReportsPage() {
             (item: any) => String(item.status).toLowerCase() === String(params.status).toLowerCase()
           );
         }
-        const mappedOrders: TestOrder[] = rawItems.map((item: any) => ({
-          id: item.id,
-          order_number: item.order_number || `ORD-${item.id}`,
-          patient_id: item.patient_id,
-          patient_name: item.patient_name || `Patient #${item.patient_id}`,
-          doctor_id: item.doctor_id,
-          doctor_name: item.doctor_name || (item.doctor_id ? `Doctor #${item.doctor_id}` : null),
-          lab_test_id: item.lab_test_id,
-          lab_test_name: item.lab_test?.test_name || `Lab Report #${item.lab_test_id}`,
-          appointment_id: item.appointment_id,
-          status: item.status as any,
-          priority: item.priority as any,
-          notes: item.notes,
-          ordered_at: item.ordered_at || item.created_at,
-          created_at: item.created_at
-        }));
+        const mappedOrders: any[] = rawItems.map((report: any) => {
+          // The report might contain a nested test_order object, or flat properties
+          const order = report.test_order || report;
+          return {
+            id: report.id, // Using report ID as the main ID for actions
+            order_id: order.id,
+            order_number: order.order_number || report.report_number || `ORD-${order.id || report.id}`,
+            patient_id: order.patient_id,
+            patient_name: order.patient_name || `Patient #${order.patient_id}`,
+            doctor_id: order.doctor_id,
+            doctor_name: order.doctor_name || (order.doctor_id ? `Doctor #${order.doctor_id}` : null),
+            lab_test_id: order.lab_test_id,
+            lab_test_name: order.lab_test?.test_name || order.lab_test_name || `Lab Report #${order.lab_test_id}`,
+            appointment_id: order.appointment_id,
+            status: report.status || order.status,
+            priority: order.priority || 'normal',
+            notes: report.remarks || report.summary || order.notes,
+            ordered_at: order.ordered_at || report.created_at || order.created_at,
+            created_at: report.created_at,
+            report_number: report.report_number,
+            report_path: report.report_path,
+            test_order_id: report.test_order_id || order.id
+          };
+        });
         setOrders(mappedOrders);
         const totalCount = res.data.total ?? mappedOrders.length;
         const pageSize = res.data.size || ordersPagination.size || 10;
@@ -412,7 +420,8 @@ export function LabReportsPage() {
     setLoadingOrder(true);
     try {
       if (hasApiAccessToken()) {
-        const res = await getLabOrderByIdApi(order.id);
+        const orderIdToFetch = (order as any).test_order_id || (order as any).order_id || order.id;
+        const res = await getLabOrderByIdApi(orderIdToFetch);
         if (res?.success && res?.data) {
           const item = res.data as any;
           const pat = patientsList.find(p => p.id === item.patient_id);
@@ -464,7 +473,8 @@ export function LabReportsPage() {
   const executeConfirmedDeleteOrder = async () => {
     if (!deleteOrderConfirm) return;
     try {
-      const res = await deleteLabOrderApi(deleteOrderConfirm.id);
+      const orderIdToDelete = (deleteOrderConfirm as any).test_order_id || (deleteOrderConfirm as any).order_id || deleteOrderConfirm.id;
+      const res = await deleteLabOrderApi(orderIdToDelete);
       if (res?.success) {
         showToast(res.message || `Order ${deleteOrderConfirm.order_number} deleted successfully`, 'success');
         fetchLabOrders();
@@ -484,25 +494,23 @@ export function LabReportsPage() {
 
     try {
       if (hasApiAccessToken()) {
-        const reportsRes = await listLabReportsApi({ page: 1, size: 100 });
-        if (reportsRes?.success && reportsRes?.data) {
-          const apiReports = reportsRes.data.items || [];
-          const matchedReport = apiReports.find((r: any) => String(r.test_order_id) === String(order.id));
+        const reportId = (order as any).report_id || order.id; // It's a report now, order.id is report ID
 
-          if (matchedReport) {
-            const blob = await downloadLabReportApi(matchedReport.id);
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `${order.order_number}_Report.html`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
-            showToast(`Report downloaded successfully for ${order.order_number}`, 'success');
-            setDownloadingOrderId(null);
-            return;
-          }
+        try {
+          const blob = await downloadLabReportApi(reportId);
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${order.order_number}_Report.html`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          window.URL.revokeObjectURL(url);
+          showToast(`Report downloaded successfully for ${order.order_number}`, 'success');
+          setDownloadingOrderId(null);
+          return;
+        } catch (downloadErr) {
+          console.error('Failed to download from report ID, falling back...', downloadErr);
         }
       }
     } catch (err) {

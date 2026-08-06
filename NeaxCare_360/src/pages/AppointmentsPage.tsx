@@ -479,8 +479,8 @@ export const AppointmentsPage: React.FC = () => {
           'Completed': 'confirmed',
           'Cancelled': 'cancelled'
         };
-        const payload: any = { 
-          page: 1, 
+        const payload: any = {
+          page: 1,
           size: 100,
           status: apiStatusMap[statusFilter]
         };
@@ -1244,8 +1244,8 @@ export const AppointmentsPage: React.FC = () => {
           <button
             onClick={() => setShowAdvancedFilterModal(true)}
             className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${isAdvancedFilterActive
-                ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+              ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+              : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
               }`}
           >
             <Filter size={12} />
@@ -1408,11 +1408,10 @@ export const AppointmentsPage: React.FC = () => {
                       setCurrentMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
                     }
                   }}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${
-                    formatDateString(selectedDate) === formatDateString(new Date())
-                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30'
-                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-black transition-all cursor-pointer ${formatDateString(selectedDate) === formatDateString(new Date())
+                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-400/30'
+                    : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold'
+                    }`}
                 >
                   Today
                 </button>
@@ -1608,11 +1607,10 @@ export const AppointmentsPage: React.FC = () => {
                 const isToday = formatDateString(selectedDate) === formatDateString(new Date());
                 return (
                   <div
-                    className={`text-center py-2.5 px-3 flex flex-col items-center border rounded-xl relative transition-all ${
-                      isToday
-                        ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-400/40 shadow-sm'
-                        : 'border-slate-200 bg-slate-50'
-                    }`}
+                    className={`text-center py-2.5 px-3 flex flex-col items-center border rounded-xl relative transition-all ${isToday
+                      ? 'border-indigo-500 bg-indigo-50/80 ring-2 ring-indigo-400/40 shadow-sm'
+                      : 'border-slate-200 bg-slate-50'
+                      }`}
                   >
                     {isToday && (
                       <span className="bg-indigo-600 text-white text-[9.5px] font-black uppercase px-3 py-0.5 rounded-full shadow-xs mb-1">
@@ -1663,21 +1661,19 @@ export const AppointmentsPage: React.FC = () => {
                             <div
                               key={appt.id}
                               onClick={() => setSelectedApptDetails(appt)}
-                              className={`rounded-xl p-3 text-left cursor-pointer transition-all border shadow-sm flex-1 min-w-[240px] max-w-[360px] hover:shadow-md ${
-                                highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''
-                              } ${
-                                isCancelled
+                              className={`rounded-xl p-3 text-left cursor-pointer transition-all border shadow-sm flex-1 min-w-[240px] max-w-[360px] hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''
+                                } ${isCancelled
                                   ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300'
                                   : isSurgery
-                                  ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60'
-                                  : isLab
-                                  ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60'
-                                  : isEmergency
-                                  ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60'
-                                  : isFollowUp
-                                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60'
-                                  : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60'
-                              }`}
+                                    ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60'
+                                    : isLab
+                                      ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60'
+                                      : isEmergency
+                                        ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60'
+                                        : isFollowUp
+                                          ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60'
+                                          : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60'
+                                }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1726,15 +1722,14 @@ export const AppointmentsPage: React.FC = () => {
                   <div
                     key={idx}
                     onClick={() => setSelectedDate(day)}
-                    className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all relative ${
-                      isToday && isSelected
-                        ? 'border-indigo-600 bg-indigo-100/90 text-black shadow-md ring-2 ring-indigo-500'
-                        : isToday
+                    className={`text-center py-2 px-1 flex flex-col items-center border rounded-xl cursor-pointer transition-all relative ${isToday && isSelected
+                      ? 'border-indigo-600 bg-indigo-100/90 text-black shadow-md ring-2 ring-indigo-500'
+                      : isToday
                         ? 'border-indigo-400 bg-indigo-50 text-black ring-2 ring-indigo-300'
                         : isSelected
-                        ? 'border-indigo-500 bg-indigo-50/40 text-black ring-2 ring-indigo-500/20'
-                        : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-                    }`}
+                          ? 'border-indigo-500 bg-indigo-50/40 text-black ring-2 ring-indigo-500/20'
+                          : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                      }`}
                   >
                     {isToday && (
                       <span className="text-[8.5px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider mb-0.5 bg-white text-black border border-indigo-200 shadow-xs">
@@ -1788,18 +1783,17 @@ export const AppointmentsPage: React.FC = () => {
                             <div
                               key={appt.id}
                               onClick={() => setSelectedApptDetails(appt)}
-                              className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''} ${
-                                isCancelled
-                                  ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300 hover:bg-rose-50/70'
-                                  : isSurgery
+                              className={`rounded-xl p-2 text-left cursor-pointer transition-all border shadow-sm group relative flex flex-col justify-between h-full hover:shadow-md ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500 shadow-md' : ''} ${isCancelled
+                                ? 'bg-rose-50/40 border-rose-200 text-slate-400 line-through decoration-rose-300 hover:bg-rose-50/70'
+                                : isSurgery
                                   ? 'bg-rose-50/80 border-rose-200 text-rose-900 hover:bg-rose-100/60 hover:border-rose-350'
                                   : isLab
-                                  ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
-                                  : isEmergency
-                                  ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
-                                  : isFollowUp
-                                  ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
-                                  : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
+                                    ? 'bg-purple-50/80 border-purple-200 text-purple-900 hover:bg-purple-100/60 hover:border-purple-350'
+                                    : isEmergency
+                                      ? 'bg-red-50/80 border-red-200 text-red-900 hover:bg-red-100/60 hover:border-red-350'
+                                      : isFollowUp
+                                        ? 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100/60 hover:border-amber-350'
+                                        : 'bg-indigo-50/80 border-indigo-200 text-indigo-900 hover:bg-indigo-100/60 hover:border-indigo-350'
                                 }`}
                             >
                               <div className="space-y-0.5">
@@ -1892,16 +1886,15 @@ export const AppointmentsPage: React.FC = () => {
                       return (
                         <div
                           key={appt.id}
-                          className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500' : ''} ${
-                            isCancelled
-                              ? 'bg-rose-50 border-rose-200 text-slate-400 line-through decoration-rose-300'
-                              : appt.type === 'Surgery'
+                          className={`text-[8.5px] font-extrabold px-1.5 py-0.5 rounded border truncate ${highlightedApptId === appt.id ? 'ring-2 ring-indigo-500' : ''} ${isCancelled
+                            ? 'bg-rose-50 border-rose-200 text-slate-400 line-through decoration-rose-300'
+                            : appt.type === 'Surgery'
                               ? 'bg-rose-50 border-rose-200 text-rose-900'
                               : appt.type === 'Lab Test'
-                              ? 'bg-purple-50 border-purple-200 text-purple-900'
-                              : appt.type === 'Follow-up'
-                              ? 'bg-amber-50 border-amber-200 text-amber-900'
-                              : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                                ? 'bg-purple-50 border-purple-200 text-purple-900'
+                                : appt.type === 'Follow-up'
+                                  ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                  : 'bg-indigo-50 border-indigo-200 text-indigo-900'
                             }`}
                         >
                           {appt.time} - {appt.patientName}
@@ -2182,14 +2175,14 @@ export const AppointmentsPage: React.FC = () => {
                     value={
                       selectedApptDetails.date
                         ? (() => {
-                            const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
-                            return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
-                              weekday: 'short',
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            });
-                          })()
+                          const [year, month, day] = selectedApptDetails.date.split('-').map(Number);
+                          return new Date(year, month - 1, day).toLocaleDateString('en-IN', {
+                            weekday: 'short',
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          });
+                        })()
                         : 'N/A'
                     }
                   />
@@ -2203,89 +2196,89 @@ export const AppointmentsPage: React.FC = () => {
                   />
                 </DetailViewGrid>
 
-              {/* Appointment Status */}
-              <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-3">
-                <span className="text-[8px] uppercase tracking-wider font-bold text-slate-400 block">
-                  Appointment Status
-                </span>
-                <div className="flex items-center justify-between relative mt-2 px-2">
-                  <div className="absolute top-[14px] left-[20%] right-[20%] h-[2px] bg-slate-200 z-0" />
-                  <div
-                    className="absolute top-[14px] left-[20%] h-[2px] bg-indigo-600 transition-all duration-300 z-0"
-                    style={{
-                      width: selectedApptDetails.status === 'Completed' ? '60%' : '0%'
-                    }}
-                  />
+                {/* Appointment Status */}
+                <div className="p-3 bg-slate-50 border border-slate-100 rounded-xl space-y-3">
+                  <span className="text-[8px] uppercase tracking-wider font-bold text-slate-400 block">
+                    Appointment Status
+                  </span>
+                  <div className="flex items-center justify-between relative mt-2 px-2">
+                    <div className="absolute top-[14px] left-[20%] right-[20%] h-[2px] bg-slate-200 z-0" />
+                    <div
+                      className="absolute top-[14px] left-[20%] h-[2px] bg-indigo-600 transition-all duration-300 z-0"
+                      style={{
+                        width: selectedApptDetails.status === 'Completed' ? '60%' : '0%'
+                      }}
+                    />
 
-                  <div className="flex flex-col items-center z-10">
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Scheduled'
-                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
-                      : selectedApptDetails.status === 'Completed'
-                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                    <div className="flex flex-col items-center z-10">
+                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Scheduled'
+                        ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm ring-2 ring-indigo-100'
+                        : selectedApptDetails.status === 'Completed'
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-slate-200 text-slate-500'
+                        }`}>
+                        1
+                      </div>
+                      <span className="text-[8px] font-bold mt-1 text-slate-500">Scheduled</span>
+                    </div>
+
+                    <div className="flex flex-col items-center z-10">
+                      <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Completed'
+                        ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
                         : 'bg-white border-slate-200 text-slate-500'
-                      }`}>
-                      1
+                        }`}>
+                        {selectedApptDetails.status === 'Completed' ? <Check size={12} /> : '2'}
+                      </div>
+                      <span className="text-[8px] font-bold mt-1 text-slate-500">Completed</span>
                     </div>
-                    <span className="text-[8px] font-bold mt-1 text-slate-500">Scheduled</span>
-                  </div>
-
-                  <div className="flex flex-col items-center z-10">
-                    <div className={`h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold border transition-colors ${selectedApptDetails.status === 'Completed'
-                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm ring-2 ring-emerald-100'
-                      : 'bg-white border-slate-200 text-slate-500'
-                      }`}>
-                      {selectedApptDetails.status === 'Completed' ? <Check size={12} /> : '2'}
-                    </div>
-                    <span className="text-[8px] font-bold mt-1 text-slate-500">Completed</span>
                   </div>
                 </div>
-              </div>
 
-              {selectedApptDetails.symptoms && (
-                <div className="p-3 rounded-xl border bg-rose-50/20 border-rose-100">
-                  <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">Symptoms</span>
-                  <p className="text-[10px] leading-relaxed font-sans text-slate-700 break-words">
-                    {selectedApptDetails.symptoms}
+                {selectedApptDetails.symptoms && (
+                  <div className="p-3 rounded-xl border bg-rose-50/20 border-rose-100">
+                    <span className="text-[9px] uppercase font-bold text-rose-500 block mb-1">Symptoms</span>
+                    <p className="text-[10px] leading-relaxed font-sans text-slate-700 break-words">
+                      {selectedApptDetails.symptoms}
+                    </p>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
+                  <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
+                  <p className="text-[10px] leading-relaxed font-sans text-slate-600 break-words">
+                    <ExpandableText text={reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")} maxLength={100} />
                   </p>
                 </div>
-              )}
 
-              <div className="p-3 rounded-xl border bg-slate-50 border-slate-100">
-                <span className="text-[9px] uppercase font-bold text-slate-400 block mb-1">Case Notes</span>
-                <p className="text-[10px] leading-relaxed font-sans text-slate-600 break-words">
-                  <ExpandableText text={reportInfo ? reportInfo.cleanNotes : (selectedApptDetails.notes || "No notes available.")} maxLength={100} />
-                </p>
-              </div>
-
-              {reportInfo && (
-                <div className="p-3 rounded-xl border bg-indigo-50/30 border-indigo-100 flex flex-col gap-2">
-                  <span className="text-[9px] uppercase font-bold text-indigo-500 block">Uploaded Report</span>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold text-slate-700 truncate max-w-[200px]" title={reportInfo.fileName}>
-                      📄 {reportInfo.fileName}
-                    </span>
-                    <div className="flex gap-1.5 shrink-0">
-                      <a
-                        href={reportInfo.fileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[9px] cursor-pointer transition-colors"
-                      >
-                        View
-                      </a>
-                      <a
-                        href={reportInfo.fileUrl}
-                        download={reportInfo.fileName}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2.5 py-1 rounded border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50 font-bold text-[9px] cursor-pointer transition-colors"
-                      >
-                        Download
-                      </a>
+                {reportInfo && (
+                  <div className="p-3 rounded-xl border bg-indigo-50/30 border-indigo-100 flex flex-col gap-2">
+                    <span className="text-[9px] uppercase font-bold text-indigo-500 block">Uploaded Report</span>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-slate-700 truncate max-w-[200px]" title={reportInfo.fileName}>
+                        📄 {reportInfo.fileName}
+                      </span>
+                      <div className="flex gap-1.5 shrink-0">
+                        <a
+                          href={reportInfo.fileUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[9px] cursor-pointer transition-colors"
+                        >
+                          View
+                        </a>
+                        <a
+                          href={reportInfo.fileUrl}
+                          download={reportInfo.fileName}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2.5 py-1 rounded border border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50 font-bold text-[9px] cursor-pointer transition-colors"
+                        >
+                          Download
+                        </a>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
               </DetailViewBody>
 
