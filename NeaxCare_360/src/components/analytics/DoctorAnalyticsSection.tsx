@@ -1,12 +1,12 @@
-import { useMemo } from 'react';
-import { RefreshCw, Stethoscope } from 'lucide-react';
+
+import { RefreshCw } from 'lucide-react';
 import { DoctorKPICards } from './DoctorKPICards';
 import { TopDoctorsChart } from './TopDoctorsChart';
 import { DoctorAvailabilityChart } from './DoctorAvailabilityChart';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useDoctorAnalytics } from '@/hooks/useDoctorAnalytics';
-import { formatNumberIN } from '@/utils/analyticsFormat';
+
 
 export function DoctorAnalyticsSection() {
   const {
@@ -18,50 +18,7 @@ export function DoctorAnalyticsSection() {
     refetch,
   } = useDoctorAnalytics();
 
-  const insights = useMemo(() => {
-    if (!doctors) return [];
-    const messages: string[] = [];
 
-    const topDoctor = [...doctors.top_doctors].sort((a, b) => b.appointments - a.appointments)[0];
-    if (topDoctor) {
-      messages.push(
-        `${topDoctor.name} leads with ${formatNumberIN(topDoctor.appointments)} appointments — highest workload in the roster.`
-      );
-    }
-
-    const onLeave = doctors.availability_breakdown.find(
-      (item) => item.label.toLowerCase() === 'on_leave'
-    );
-    if (onLeave && onLeave.value > 0) {
-      messages.push(
-        `${formatNumberIN(onLeave.value)} doctor${onLeave.value > 1 ? 's are' : ' is'} currently on leave. Plan coverage accordingly.`
-      );
-    }
-
-    if (doctors.avg_appointments_per_doctor >= 10) {
-      messages.push(
-        `High average workload (${doctors.avg_appointments_per_doctor.toFixed(1)} appts/doctor). Monitor burnout risk across departments.`
-      );
-    } else if (doctors.avg_appointments_per_doctor > 0) {
-      messages.push(
-        `Average workload is ${doctors.avg_appointments_per_doctor.toFixed(1)} appointments per doctor.`
-      );
-    }
-
-    const available = doctors.availability_breakdown.find(
-      (item) => item.label.toLowerCase() === 'available'
-    );
-    if (available && doctors.total_doctors > 0) {
-      const rate = Math.round((available.value / doctors.total_doctors) * 100);
-      messages.push(`${rate}% of the doctor roster is currently available for consultations.`);
-    }
-
-    if (messages.length === 0) {
-      messages.push('Doctor analytics will populate as appointment activity grows.');
-    }
-
-    return messages;
-  }, [doctors]);
 
   return (
     <section className="space-y-4">
@@ -127,22 +84,7 @@ export function DoctorAnalyticsSection() {
             <DoctorAvailabilityChart data={doctors.availability_breakdown} />
           </div>
 
-          <Card className="border-slate-200 bg-white shadow-sm">
-            <CardContent className="space-y-3 pt-6">
-              <div className="flex items-center gap-2">
-                <Stethoscope className="h-4 w-4 text-violet-600" />
-                <p className="text-sm font-semibold text-slate-900">Doctor Insights</p>
-              </div>
-              {insights.map((insight) => (
-                <p
-                  key={insight}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-                >
-                  {insight}
-                </p>
-              ))}
-            </CardContent>
-          </Card>
+
         </>
       ) : null}
     </section>

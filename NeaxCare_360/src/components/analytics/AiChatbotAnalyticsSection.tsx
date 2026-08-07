@@ -1,12 +1,12 @@
-import { useMemo } from 'react';
-import { Bot, RefreshCw, Sparkles } from 'lucide-react';
+
+import { Bot, RefreshCw } from 'lucide-react';
 import { AiChatbotKPICards } from './AiChatbotKPICards';
 import { AiChatbotChart } from './AiChatbotChart';
 import { AnalyticsPeriodBanner } from './AnalyticsPeriodBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useAiChatbotAnalytics } from '@/hooks/useAiChatbotAnalytics';
-import { formatNumberIN, formatPercent } from '@/utils/analyticsFormat';
+
 
 export function AiChatbotAnalyticsSection() {
   const {
@@ -18,53 +18,7 @@ export function AiChatbotAnalyticsSection() {
     refetch,
   } = useAiChatbotAnalytics();
 
-  const insights = useMemo(() => {
-    if (!chatbot) return [];
-    const { metrics } = chatbot;
-    const messages: string[] = [];
 
-    if (metrics.total_sessions > 0) {
-      messages.push(
-        `AI assistant handled ${formatNumberIN(metrics.total_sessions)} session${metrics.total_sessions > 1 ? 's' : ''} in the reporting period.`
-      );
-    } else {
-      messages.push('No AI chatbot sessions recorded in the current reporting period.');
-    }
-
-    if (metrics.active_sessions > 0) {
-      messages.push(
-        `${formatNumberIN(metrics.active_sessions)} session${metrics.active_sessions > 1 ? 's are' : ' is'} currently active.`
-      );
-    }
-
-    if (metrics.escalated_sessions > 0) {
-      messages.push(
-        `${formatNumberIN(metrics.escalated_sessions)} session${metrics.escalated_sessions > 1 ? 's were' : ' was'} escalated to human staff. Review escalation triggers.`
-      );
-    }
-
-    if (metrics.booking_conversions > 0) {
-      messages.push(
-        `AI drove ${formatNumberIN(metrics.booking_conversions)} booking conversion${metrics.booking_conversions > 1 ? 's' : ''} (${formatPercent(metrics.booking_conversion_rate)} rate).`
-      );
-    } else if (metrics.total_sessions > 0) {
-      messages.push('No booking conversions yet. Consider optimizing appointment booking flows in the AI assistant.');
-    }
-
-    if (metrics.avg_messages_per_session > 0) {
-      messages.push(
-        `Average conversation depth is ${metrics.avg_messages_per_session.toFixed(1)} messages per session.`
-      );
-    }
-
-    const hasChartData = chatbot.charts.some((chart) => chart.data.length > 0);
-    const hasTopIntents = metrics.top_intents.length > 0;
-    if (!hasChartData && !hasTopIntents) {
-      messages.push('Intent analytics will populate as more patients interact with the AI chatbot.');
-    }
-
-    return messages;
-  }, [chatbot]);
 
   return (
     <section className="space-y-4">
@@ -143,22 +97,7 @@ export function AiChatbotAnalyticsSection() {
             </div>
           )}
 
-          <Card className="border-slate-200 bg-white shadow-sm">
-            <CardContent className="space-y-3 pt-6">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-fuchsia-600" />
-                <p className="text-sm font-semibold text-slate-900">AI Chatbot Insights</p>
-              </div>
-              {insights.map((insight) => (
-                <p
-                  key={insight}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-                >
-                  {insight}
-                </p>
-              ))}
-            </CardContent>
-          </Card>
+
 
           <Card className="border-slate-200 bg-white shadow-sm">
             <CardContent className="flex items-center gap-3 pt-6">

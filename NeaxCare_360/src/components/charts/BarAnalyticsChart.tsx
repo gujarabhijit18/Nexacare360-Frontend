@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   BarChart,
   Bar,
@@ -7,6 +8,7 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
+  LabelList,
 } from 'recharts';
 import { getChartTheme, type ChartThemeVariant } from './chartTheme';
 import { CHART_ANIMATION_DURATION, chartMargins } from './chartConfig';
@@ -38,7 +40,7 @@ export function BarAnalyticsChart({
   yTickFormatter,
 }: BarAnalyticsChartProps) {
   const theme = getChartTheme(variant);
-  const TooltipContent = createChartTooltipContent(variant);
+  const TooltipContent = useMemo(() => createChartTooltipContent(variant), [variant]);
 
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -51,6 +53,7 @@ export function BarAnalyticsChart({
           tickLine={false}
           tickFormatter={yTickFormatter}
         />
+        {/* eslint-disable-next-line react-hooks/static-components */}
         <Tooltip content={<TooltipContent />} animationDuration={CHART_ANIMATION_DURATION} />
         {showLegend && (
           <Legend wrapperStyle={{ fontSize: 11, fontWeight: 600 }} iconType="circle" />
@@ -64,7 +67,9 @@ export function BarAnalyticsChart({
             radius={[4, 4, 0, 0]}
             stackId={stacked ? 'stack' : undefined}
             animationDuration={CHART_ANIMATION_DURATION}
-          />
+          >
+            <LabelList dataKey={bar.dataKey} position={stacked ? "center" : "top"} style={{ fontSize: 10, fill: theme.colors.text }} />
+          </Bar>
         ))}
       </BarChart>
     </ResponsiveContainer>

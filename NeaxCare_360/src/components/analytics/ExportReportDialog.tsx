@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { exportAnalyticsPdf, exportAnalyticsExcel } from '@/services/analyticsService';
+
+const REPORT_TYPES = [
+  'Revenue',
+  'Appointments',
+  'Patients',
+  'Doctors',
+  'Inventory',
+];
+
+interface ExportReportDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  exportType: 'pdf' | 'excel' | 'list' | 'download' | null;
+}
+
+export function ExportReportDialog({ open, onOpenChange, exportType }: ExportReportDialogProps) {
+  const [reportType, setReportType] = useState('Doctors');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleExport = async () => {
+    try {
+      setIsExporting(true);
+      setError(null);
+      const params = {
+        report_type: reportType,
+        start_date: startDate || null,
+        end_date: endDate || null,
+      };
+      
+      if (exportType === 'pdf') {
+        await exportAnalyticsPdf(params);
+      } else if (exportType === 'excel') {
+        await exportAnalyticsExcel(params);
+      } else {
+        // Placeholder for list/download
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      onOpenChange(false);
+    } catch (err) {
+      setError((err as Error).message || `Failed to export ${exportType?.toUpperCase() || 'Report'}.`);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            Export {exportType === 'excel' ? 'Excel' : exportType === 'pdf' ? 'PDF' : ''} Report
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4 py-4">
+          {error && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-600">
+              {error}
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <label className="text-xs font-semibold text-slate-700">
+              Report Type <span className="text-rose-500">*</span>
+            </label>
+            <select
+              value={reportType}
+              onChange={(e) => setReportType(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+            >
+              {REPORT_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">
+                Start Date
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-700">
+                End Date
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/20"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className="border-slate-200 text-slate-700"
+            disabled={isExporting}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={handleExport}
+            className="bg-indigo-600 text-white hover:bg-indigo-700"
+            disabled={isExporting}
+          >
+            {isExporting ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
+            Export Report
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

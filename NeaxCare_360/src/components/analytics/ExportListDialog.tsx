@@ -1,0 +1,152 @@
+import { useState } from 'react';
+import { RefreshCw, FileText } from 'lucide-react';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Pagination } from '@/components/ui/Pagination';
+import { useExportHistory } from '@/hooks/useExportHistory';
+import type { ExportHistoryItem } from '@/types/analytics';
+
+interface ExportListDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}
+
+const TableSkeleton = () => (
+  <div className="space-y-4 animate-pulse">
+    {[...Array(5)].map((_, i) => (
+      <div key={i} className="flex gap-4 p-4 border-b border-slate-100 items-center">
+        <div className="h-4 bg-slate-200 rounded w-8" />
+        <div className="h-4 bg-slate-200 rounded w-24" />
+        <div className="h-4 bg-slate-200 rounded w-24" />
+        <div className="h-4 bg-slate-200 rounded w-32 ml-auto" />
+      </div>
+    ))}
+  </div>
+);
+
+export function ExportListDialog({ open, onOpenChange }: ExportListDialogProps) {
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(10);
+
+  // We only fetch when dialog is open
+  const { data, isLoading, isFetching, isError, error, refetch } = useExportHistory({
+    page,
+    size: pageSize,
+  });
+
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return '--';
+    try {
+      const date = new Date(dateString);
+      return date.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '--';
+    }
+  };
+
+  const getStatusBadge = (status?: string) => {
+    if (!status) return <span className="text-slate-400">--</span>;
+    const s = status.toLowerCase();
+    if (s === 'completed' || s === 'success') return <Badge variant="success">Completed</Badge>;
+    if (s === 'failed' || s === 'error') return <Badge variant="destructive">Failed</Badge>;
+    if (s === 'pending' || s === 'processing') return <Badge variant="warning">Processing</Badge>;
+    return <Badge variant="secondary" className="capitalize">{status}</Badge>;
+  };
+
+
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader className="flex flex-row items-center justify-between">
+          <DialogTitle>Export History</DialogTitle>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            className="mr-8 h-8"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+        </DialogHeader>
+
+        <div className="py-4">
+          <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            {isLoading ? (
+              <div className="p-4"><TableSkeleton /></div>
+            ) : isError ? (
+              <div className="p-6 text-center">
+                <p className="text-sm font-semibold text-rose-500 mb-2">Unable to load export history.</p>
+                <p className="text-xs text-slate-500 mb-4">{(error as Error)?.message}</p>
+                <Button type="button" variant="outline" onClick={() => void refetch()} size="sm">
+                  Retry
+                </Button>
+              </div>
+            ) : !data?.items || data.items.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 px-4 text-center bg-slate-50">
+                <div className="h-12 w-12 rounded-xl bg-white border border-slate-100 flex items-center justify-center mb-4">
+                  <FileText size={24} className="text-slate-400" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900">No Exports Found</h3>
+                <p className="text-xs text-slate-500 mt-1">You haven't requested any exports yet.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                      <th className="p-4">ID</th>
+                      <th className="p-4">Report Type</th>
+                      <th className="p-4">Status</th>
+                      <th className="p-4">Created At</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+                    {data.items.map((item: ExportHistoryItem) => (
+                      <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="p-4 font-bold text-slate-500">#{item.id}</td>
+                        <td className="p-4">
+                          <Badge variant="secondary" className="text-slate-600 bg-slate-50 border-slate-200 capitalize">
+                            {item.report_type}
+                          </Badge>
+                        </td>
+                        <td className="p-4">{getStatusBadge(item.status)}</td>
+                        <td className="p-4 text-slate-500">{formatDate(item.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {!isLoading && !isError && (data?.total || 0) > 0 && (
+              <div className="border-t border-slate-100 bg-white">
+                <Pagination
+                  page={page}
+                  pageSize={pageSize}
+                  totalItems={data?.total || 0}
+                  totalPages={data?.pages || 0}
+                  onPageChange={setPage}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
