@@ -165,6 +165,12 @@ export interface LowStockAlertItem {
   sku: string;
   stock_quantity: number;
   reorder_level: number;
+  id?: number | string;
+  item_id?: number;
+  item_name?: string;
+  current_quantity?: number;
+  status?: string;
+  created_at?: string;
 }
 
 export interface ExpiryAlertItem {

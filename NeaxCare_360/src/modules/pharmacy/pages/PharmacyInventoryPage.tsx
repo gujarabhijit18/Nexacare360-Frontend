@@ -76,15 +76,19 @@ export function PharmacyInventoryPage() {
     setLoadingViewWh(true);
     try {
       const res: any = await getWarehouseByIdApi(id);
-      if (res?.success && res.data) {
-        setViewWhData(res.data);
+      const data = res?.data ?? res;
+      if (data && typeof data === 'object' && (data.name || data.id)) {
+        setViewWhData(data);
       } else {
         const found = warehouses.find((w) => String(w.id) === String(id));
-        setViewWhData(found || { id, name: `Warehouse #${id}`, code: `WH-${id}`, location: 'Main Facility', capacity: 1000 });
+        setViewWhData(found || null);
       }
       setShowViewWhModal(true);
     } catch (err) {
       console.error('Failed to view warehouse:', err);
+      const found = warehouses.find((w) => String(w.id) === String(id));
+      setViewWhData(found || null);
+      setShowViewWhModal(true);
     } finally {
       setLoadingViewWh(false);
     }
@@ -294,9 +298,12 @@ export function PharmacyInventoryPage() {
   };
 
   const handleQuickReorder = (item: LowStockAlertItem) => {
+    const itemName = item.name || item.item_name || 'Medicine';
+    const rLevel = item.reorder_level ?? 10;
+    const sQty = item.stock_quantity ?? 0;
     const match = medicines.find(
       (m) =>
-        m.name.toLowerCase().trim() === item.name.toLowerCase().trim() ||
+        m.name.toLowerCase().trim() === itemName.toLowerCase().trim() ||
         String(m.id) === String(item.medicine_id) ||
         (m.dbId && Number(m.dbId) === Number(item.medicine_id))
     );
@@ -306,8 +313,8 @@ export function PharmacyInventoryPage() {
       setSelectedMedId(medicines[0].id);
     }
     setMovementType('Stock In');
-    setQty(item.reorder_level ? Math.max(item.reorder_level - item.stock_quantity, 10) : 20);
-    setRefStr(`Reorder for ${item.name} (SKU: ${item.sku})`);
+    setQty(rLevel ? Math.max(rLevel - sQty, 10) : 20);
+    setRefStr(`Reorder for ${itemName} (SKU: ${item.sku || ''})`);
     setModalOpen(true);
   };
 
@@ -753,7 +760,9 @@ export function PharmacyInventoryPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium">
                     {activeLowStockAlerts.map((item, idx) => {
-                      const deficit = Math.max(item.reorder_level - item.stock_quantity, 0);
+                      const rLevel = item.reorder_level ?? 0;
+                      const sQty = item.stock_quantity ?? 0;
+                      const deficit = Math.max(rLevel - sQty, 0);
                       return (
                         <tr key={item.medicine_id || idx} className="hover:bg-amber-50/40 transition-colors">
                           <td className="py-3.5 px-4 font-mono font-bold text-indigo-600">
@@ -1121,7 +1130,7 @@ export function PharmacyInventoryPage() {
                 render: (row) => (
                   <span className="text-xs text-slate-600 flex items-center gap-1">
                     <MapPin size={12} className="text-slate-400" />
-                    {row.location || 'Central Facility'}
+                    {row.location || '—'}
                   </span>
                 ),
               },
@@ -1130,7 +1139,7 @@ export function PharmacyInventoryPage() {
                 header: 'Slot Capacity',
                 render: (row) => (
                   <span className="font-mono text-xs font-semibold text-slate-700">
-                    {(row.capacity || 1000).toLocaleString('en-IN')} slots
+                    {row.capacity != null ? `${Number(row.capacity).toLocaleString('en-IN')} slots` : '—'}
                   </span>
                 ),
               },
@@ -1325,12 +1334,12 @@ export function PharmacyInventoryPage() {
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Slot Capacity</span>
                     <span className="font-mono font-bold text-slate-800 text-xs">
-                      {(Number(viewWhData.capacity) || 1000).toLocaleString('en-IN')} slots
+                      {viewWhData.capacity != null ? `${Number(viewWhData.capacity).toLocaleString('en-IN')} slots` : '—'}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Location</span>
-                    <span className="font-medium text-slate-700 text-xs">{viewWhData.location || 'Main Facility'}</span>
+                    <span className="font-medium text-slate-700 text-xs">{viewWhData.location || '—'}</span>
                   </div>
                 </div>
 

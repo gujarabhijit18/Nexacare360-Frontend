@@ -4,13 +4,13 @@ import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, 
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
-import { getTodayAppointmentsApi, listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi } from '@/api/api';
+import { getTodayAppointmentsApi, listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason } from '../services/tokenService';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Completed', 'Cancelled', 'No Show'];
+const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -452,7 +452,7 @@ export function TokenQueuePage() {
       total: statsTokens.length,
       waiting: statsTokens.filter((t) => t.status === 'Waiting' || (t.status as string) === 'Calling' || t.status === 'In Consultation').length,
       cancelled: statsTokens.filter((t) => t.status === 'Cancelled').length,
-      completed: statsTokens.filter((t) => t.status === 'Completed').length,
+      completed: statsTokens.filter((t) => t.status === 'Completed' || t.status === 'Confirmed').length,
     }),
     [statsTokens]
   );
@@ -515,6 +515,84 @@ export function TokenQueuePage() {
     try {
       await updateTokenStatus(tokenId, status);
       showSuccess(`Token status updated to ${status}`);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCheckIn = async (token: QueueToken) => {
+    setActionLoading(true);
+    try {
+      const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+      const targetId = cleanApptId || token.appointmentId;
+
+      let resMessage = 'Patient checked in successfully';
+      try {
+        const res = await checkInAppointmentApi(targetId);
+        if (res?.message) {
+          resMessage = res.message;
+        }
+      } catch (apiErr) {
+        console.warn('API check-in failed, updating token status locally:', apiErr);
+      }
+
+      await updateTokenStatus(token.tokenId, 'Checked In');
+      showSuccess(resMessage);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleConfirmAppointment = async (token: QueueToken) => {
+    setActionLoading(true);
+    try {
+      const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+      const numId = Number(cleanApptId) || Number(token.appointmentId) || token.appointmentId;
+
+      let resMessage = 'Appointment confirmed successfully';
+      try {
+        const res = await confirmAppointmentApi({ appointment_id: numId });
+        if (res?.message) {
+          resMessage = res.message;
+        }
+      } catch (apiErr) {
+        console.warn('API confirm appointment failed, updating token status locally:', apiErr);
+      }
+
+      await updateTokenStatus(token.tokenId, 'Confirmed');
+      showSuccess(resMessage);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCompleteQueueToken = async (token: QueueToken) => {
+    setActionLoading(true);
+    try {
+      const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
+      const targetId = cleanApptId || token.appointmentId;
+
+      let resMessage = 'Token completed successfully';
+      try {
+        const res = await completeQueueTokenApi(targetId);
+        if (res?.message) {
+          resMessage = res.message;
+        }
+      } catch (apiErr) {
+        console.warn('API complete token failed, updating token status locally:', apiErr);
+      }
+
+      await updateTokenStatus(token.tokenId, 'Completed');
+      showSuccess(resMessage);
       await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -617,7 +695,7 @@ export function TokenQueuePage() {
       </div>
 
       <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <SearchFilterBar
             searchValue={search}
             onSearchChange={setSearch}
@@ -651,20 +729,29 @@ export function TokenQueuePage() {
               },
             ]}
           />
-          <div className="flex flex-wrap gap-2">
+          <div className="flex items-center justify-start sm:justify-end gap-2 shrink-0 whitespace-nowrap">
             <button
               type="button"
               onClick={() => loadTokens(doctorFilter, departmentFilter, statusFilter)}
               disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50 transition-all cursor-pointer shrink-0"
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
               Refresh
             </button>
             <button
               type="button"
+              onClick={handleCallNext}
+              disabled={actionLoading || loading}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs px-3.5 py-2 shadow-lg shadow-sky-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              <PhoneCall size={14} className="text-white stroke-[2.5]" />
+              Call Patient
+            </button>
+            <button
+              type="button"
               onClick={() => setGenerateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-3.5 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap shrink-0"
             >
               <Plus size={14} className="text-white" />
               Generate Token
@@ -753,26 +840,37 @@ export function TokenQueuePage() {
                 className: 'whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-2 py-1 whitespace-nowrap">
-                    {row.status === 'Waiting' && (
+                    {row.status !== 'Checked In' && row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
-                        title="Call Token"
                         disabled={actionLoading}
-                        onClick={() => handleStatusUpdate(row.tokenId, 'Called')}
-                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white shadow-[0_0_15px_rgba(14,165,233,0.3)] hover:shadow-[0_0_22px_rgba(14,165,233,0.65)] border border-sky-400/20 active:scale-95 transition-all duration-150 shrink-0 cursor-pointer"
+                        onClick={() => handleCheckIn(row)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_22px_rgba(59,130,246,0.65)] border border-blue-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
                       >
-                        <PhoneCall size={14} className="stroke-[2.5]" />
+                        <UserCheck size={12} className="stroke-[2.5]" />
+                        Check-In
                       </button>
                     )}
-                    {row.status === 'Called' && (
+                    {(row.status === 'Called' || row.status === 'Checked In') && (
                       <button
                         type="button"
                         disabled={actionLoading}
-                        onClick={() => handleStatusUpdate(row.tokenId, 'Completed')}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer"
+                        onClick={() => handleConfirmAppointment(row)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
-                        Completed
+                        Confirm
+                      </button>
+                    )}
+                    {row.status === 'Confirmed' && (
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => handleCompleteQueueToken(row)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 size={12} className="stroke-[2.5]" />
+                        Complete
                       </button>
                     )}
                     {(row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled') && (
@@ -785,7 +883,7 @@ export function TokenQueuePage() {
                         View Reason
                       </button>
                     )}
-                    {!(row.status === 'Completed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
+                    {!(row.status === 'Completed' || row.status === 'Confirmed' || row.status === 'Cancelled' || String(row.status).toLowerCase() === 'cancelled' || String(row.status).toLowerCase() === 'canceled' || row.status === 'No Show') && (
                       <button
                         type="button"
                         title="Cancel Token"

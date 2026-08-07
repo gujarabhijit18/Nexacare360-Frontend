@@ -1006,14 +1006,21 @@ export function PatientsPage() {
       const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
         getPatientByIdApi(id),
         getPatientHistoryApi(id),
-        listPatientDocumentsApi(id, { document_type: undefined }),
+        listPatientDocumentsApi(id, { document_type: 'general' }),
         listFamilyMembersApi(id),
       ]);
       if (detailRes?.data) setPatientDetail(detailRes.data);
       const hist = historyRes?.data;
       setHistory(Array.isArray(hist) ? hist : []);
-      const docs = docsRes?.data;
-      setDocuments(Array.isArray(docs) ? docs : []);
+      const docsData: any = docsRes?.data ?? docsRes;
+      const docsList = Array.isArray(docsData)
+        ? docsData
+        : Array.isArray(docsData?.data)
+        ? docsData.data
+        : Array.isArray(docsData?.items)
+        ? docsData.items
+        : [];
+      setDocuments(docsList);
       const family = familyRes?.data;
       setFamilyMembers(Array.isArray(family) ? family : []);
     } catch (err) {
@@ -1026,12 +1033,19 @@ export function PatientsPage() {
 
   const refreshDrawerData = async (id: number) => {
     const [docsRes, familyRes, historyRes] = await Promise.all([
-      listPatientDocumentsApi(id, { document_type: undefined }),
+      listPatientDocumentsApi(id, { document_type: 'general' }),
       listFamilyMembersApi(id),
       getPatientHistoryApi(id),
     ]);
-    const docs = docsRes?.data;
-    setDocuments(Array.isArray(docs) ? docs : []);
+    const docsData: any = docsRes?.data ?? docsRes;
+    const docsList = Array.isArray(docsData)
+      ? docsData
+      : Array.isArray(docsData?.data)
+      ? docsData.data
+      : Array.isArray(docsData?.items)
+      ? docsData.items
+      : [];
+    setDocuments(docsList);
     const family = familyRes?.data;
     setFamilyMembers(Array.isArray(family) ? family : []);
     const hist = historyRes?.data;
