@@ -1,4 +1,4 @@
-import { getTodayAppointmentsApi, listAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits } from '../data/mockVisits';
@@ -179,7 +179,7 @@ export function isTodayDate(dateStr?: string): boolean {
 
 export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
   try {
-    const res = await getTodayAppointmentsApi();
+    const res = await listAppointmentsApi({ page: 1, size: 1000 });
     if (res?.success && res?.data) {
       const visits = unwrapAppointmentList(res.data);
       const activeVisits = visits.filter((v) => v.visitStatus !== 'Cancelled');

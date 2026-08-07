@@ -325,8 +325,8 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
           {insightTicker[tickerIdx]}
         </p>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 md:px-8 py-3">
-        <div ref={searchRef} className="flex items-center flex-1 min-w-[200px] max-w-md relative group">
+      <div className="flex items-center justify-between gap-3 px-4 md:px-8 py-3 w-full">
+        <div ref={searchRef} className="flex items-center flex-1 min-w-[140px] max-w-md relative group">
           <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400 z-10" />
           <Input
             className="pl-10"
@@ -394,7 +394,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             </div>
           )}
         </div>
-        <div className="flex items-center gap-2 md:gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 ml-auto justify-end">
           <div
             className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${
               theme === 'dark'
@@ -466,7 +466,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className={`flex items-center gap-2 p-1.5 rounded-xl ${
+                className={`flex items-center gap-2 p-1.5 rounded-xl transition-all cursor-pointer ${
                   theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-100'
                 }`}
               >
@@ -488,7 +488,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
                   </div>
                 )}
                 <span
-                  className="text-sm font-semibold hidden md:inline-block pr-1"
+                  className="text-xs sm:text-sm font-semibold inline-block max-w-[120px] sm:max-w-[180px] truncate pr-1"
                   style={{ color: theme === 'dark' ? '#f8fafc' : '#0f172a' }}
                 >
                   {displayName || 'User'}

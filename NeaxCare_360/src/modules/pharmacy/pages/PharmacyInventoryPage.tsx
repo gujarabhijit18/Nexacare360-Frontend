@@ -21,10 +21,32 @@ import {
   MapPin,
   Layers,
   Eye,
+  Package,
+  Search,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ExpandableText } from '@/components/ui/expandable-text';
-import { listWarehousesApi, getWarehouseByIdApi, createWarehouseApi, updateWarehouseApi, deleteWarehouseApi } from '@/api/api';
+import {
+  listWarehousesApi,
+  getWarehouseByIdApi,
+  createWarehouseApi,
+  updateWarehouseApi,
+  deleteWarehouseApi,
+  listInventoryItemsApi,
+  getInventoryItemByIdApi,
+  createInventoryItemApi,
+  updateInventoryItemApi,
+  deleteInventoryItemApi,
+  listVendorsApi,
+  listStockTransactionsApi,
+  getStockTransactionByIdApi,
+  createStockTransactionApi,
+  updateStockTransactionApi,
+  deleteStockTransactionApi,
+  getReorderAlertsApi,
+  getStockSummaryApi,
+  getConsumptionReportsApi,
+} from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
@@ -48,7 +70,7 @@ export function PharmacyInventoryPage() {
     loading,
   } = usePharmacy();
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'inventory-items' | 'stock-transactions' | 'low-stock' | 'expiry-alerts' | 'sales-report' | 'movements' | 'warehouses'>('dashboard');
   const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedMedId, setSelectedMedId] = useState(medicines[0]?.id ?? '');
@@ -57,7 +79,37 @@ export function PharmacyInventoryPage() {
   const [refStr, setRefStr] = useState('Manual Correction');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Warehouse management states
+  // Inventory Items management states
+  const [inventoryItems, setInventoryItems] = useState<any[]>([]);
+  const [loadingItems, setLoadingItems] = useState(false);
+  const [itemSearch, setItemSearch] = useState('');
+  const [itemCategoryFilter, setItemCategoryFilter] = useState('All');
+  const [showItemModal, setShowItemModal] = useState(false);
+  const [itemModalMode, setItemModalMode] = useState<'add' | 'edit'>('add');
+  const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
+
+  // Item Form fields (matching API schema)
+  const [itemName, setItemName] = useState('');
+  const [itemSku, setItemSku] = useState('');
+  const [itemBarcode, setItemBarcode] = useState('');
+  const [itemCategory, setItemCategory] = useState('Tablet');
+  const [itemQuantity, setItemQuantity] = useState(250);
+  const [itemUnit, setItemUnit] = useState('Box');
+  const [itemUnitPrice, setItemUnitPrice] = useState(45.50);
+  const [itemReorderLevel, setItemReorderLevel] = useState(50);
+  const [itemExpiryDate, setItemExpiryDate] = useState('2027-12-31');
+  const [itemWarehouseId, setItemWarehouseId] = useState<string | number>('1');
+  const [itemVendorId, setItemVendorId] = useState<string | number>('1');
+  const [itemDescription, setItemDescription] = useState('');
+
+  // View Item Modal states
+  const [showViewItemModal, setShowViewItemModal] = useState(false);
+  const [viewItemData, setViewItemData] = useState<any | null>(null);
+  const [loadingViewItem, setLoadingViewItem] = useState(false);
+
+  // Vendor & Warehouse management states
+  const [vendors, setVendors] = useState<any[]>([]);
+  const [loadingVendors, setLoadingVendors] = useState(false);
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [loadingWarehouses, setLoadingWarehouses] = useState(false);
   const [showWhModal, setShowWhModal] = useState(false);
@@ -67,10 +119,220 @@ export function PharmacyInventoryPage() {
   const [whCode, setWhCode] = useState('');
   const [whLocation, setWhLocation] = useState('');
   const [whCapacity, setWhCapacity] = useState(1000);
+  const [whIsActive, setWhIsActive] = useState(true);
 
   const [showViewWhModal, setShowViewWhModal] = useState(false);
   const [viewWhData, setViewWhData] = useState<any | null>(null);
   const [loadingViewWh, setLoadingViewWh] = useState(false);
+
+  // Stock Transactions management states
+  const [transactions, setTransactions] = useState<any[]>([]);
+  const [loadingTx, setLoadingTx] = useState(false);
+  const [txSearch, setTxSearch] = useState('');
+  const [txTypeFilter, setTxTypeFilter] = useState('All');
+  const [showTxModal, setShowTxModal] = useState(false);
+  const [txModalMode, setTxModalMode] = useState<'add' | 'edit'>('add');
+  const [selectedTxId, setSelectedTxId] = useState<string | number | null>(null);
+
+  // Transaction form fields
+  const [txItemId, setTxItemId] = useState<string | number>('1');
+  const [txType, setTxType] = useState<'INWARD' | 'OUTWARD' | 'ADJUSTMENT' | 'TRANSFER' | 'RETURN'>('INWARD');
+  const [txQuantity, setTxQuantity] = useState(100);
+  const [txUnitCost, setTxUnitCost] = useState(45.50);
+  const [txWarehouseId, setTxWarehouseId] = useState<string | number>('1');
+  const [txTargetWarehouseId, setTxTargetWarehouseId] = useState<string | number>('');
+  const [txReferenceType, setTxReferenceType] = useState('ADJUSTMENT');
+  const [txReferenceId, setTxReferenceId] = useState<string | number>('');
+  const [txNotes, setTxNotes] = useState('');
+
+  // View Transaction Details modal state
+  const [showViewTxModal, setShowViewTxModal] = useState(false);
+  const [viewTxData, setViewTxData] = useState<any | null>(null);
+  const [loadingViewTx, setLoadingViewTx] = useState(false);
+
+  // Direct backend API states for Reorder Alerts, Stock Summary, and Consumption Reports
+  const [apiReorderAlerts, setApiReorderAlerts] = useState<any[]>([]);
+  const [apiStockSummary, setApiStockSummary] = useState<any | null>(null);
+  const [apiConsumptionReport, setApiConsumptionReport] = useState<any[]>([]);
+
+  const loadInventoryItems = async () => {
+    setLoadingItems(true);
+    try {
+      const res: any = await listInventoryItemsApi({ page: 1, size: 1000 });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+      if (items.length > 0) {
+        setInventoryItems(items);
+      } else {
+        const mappedFromMeds = medicines.map((m) => ({
+          id: m.dbId || m.id,
+          name: m.name,
+          sku: m.barcode || `MED-${m.id}`,
+          category: m.category || 'Pharmaceuticals',
+          quantity: m.quantity,
+          unit_cost: m.pricePerUnit || m.unitPrice || m.price || 10.0,
+          reorder_level: m.reorderLevel || 10,
+          status: m.status,
+          created_at: new Date().toISOString(),
+        }));
+        setInventoryItems(mappedFromMeds);
+      }
+    } catch (err) {
+      console.warn('Failed to load inventory items:', err);
+      const mappedFromMeds = medicines.map((m) => ({
+        id: m.dbId || m.id,
+        name: m.name,
+        sku: m.barcode || `MED-${m.id}`,
+        category: m.category || 'Pharmaceuticals',
+        quantity: m.quantity,
+        unit_cost: m.pricePerUnit || m.unitPrice || m.price || 10.0,
+        reorder_level: m.reorderLevel || 10,
+        status: m.status,
+        created_at: new Date().toISOString(),
+      }));
+      setInventoryItems(mappedFromMeds);
+    } finally {
+      setLoadingItems(false);
+    }
+  };
+
+  const openViewItem = async (id: number | string) => {
+    setLoadingViewItem(true);
+    try {
+      const res: any = await getInventoryItemByIdApi(id);
+      const data = res?.data ?? res;
+      if (data && typeof data === 'object' && (data.name || data.id)) {
+        setViewItemData(data);
+      } else {
+        const found = inventoryItems.find((i) => String(i.id) === String(id));
+        setViewItemData(found || null);
+      }
+      setShowViewItemModal(true);
+    } catch (err) {
+      console.error('Failed to view item:', err);
+      const found = inventoryItems.find((i) => String(i.id) === String(id));
+      setViewItemData(found || null);
+      setShowViewItemModal(true);
+    } finally {
+      setLoadingViewItem(false);
+    }
+  };
+
+  const loadVendors = async () => {
+    setLoadingVendors(true);
+    try {
+      const res: any = await listVendorsApi({ page: 1, size: 1000 });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+      setVendors(items);
+    } catch (err) {
+      console.warn('Failed to load vendors:', err);
+    } finally {
+      setLoadingVendors(false);
+    }
+  };
+
+  const resetItemForm = () => {
+    setItemName('');
+    setItemSku('');
+    setItemBarcode('');
+    setItemCategory('Tablet');
+    setItemQuantity(250);
+    setItemUnit('Box');
+    setItemUnitPrice(45.50);
+    setItemReorderLevel(50);
+    setItemExpiryDate('2027-12-31');
+    setItemWarehouseId(warehouses[0]?.id || 1);
+    setItemVendorId(vendors[0]?.id || 1);
+    setItemDescription('');
+    setSelectedItemId(null);
+  };
+
+  const openEditItem = (item: any) => {
+    setItemModalMode('edit');
+    setSelectedItemId(item.id);
+    setItemName(item.name || '');
+    setItemSku(item.sku || '');
+    setItemBarcode(item.barcode || '');
+    setItemCategory(item.category || 'Tablet');
+    setItemQuantity(item.quantity ?? 250);
+    setItemUnit(item.unit || 'Box');
+    setItemUnitPrice(item.unit_cost ?? item.unitPrice ?? 45.50);
+    setItemReorderLevel(item.reorder_level ?? item.reorderLevel ?? 50);
+    setItemExpiryDate(item.expiry_date || item.expiryDate || '2027-12-31');
+    setItemWarehouseId(item.warehouse_id || warehouses[0]?.id || 1);
+    setItemVendorId(item.vendor_id || vendors[0]?.id || 1);
+    setItemDescription(item.description || '');
+    setShowItemModal(true);
+  };
+
+  const handleCreateOrUpdateItem = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!itemName.trim()) return;
+
+    const payload = {
+      name: itemName.trim(),
+      sku: itemSku.trim() || `MED-PARA-${Date.now().toString().slice(-4)}`,
+      barcode: itemBarcode.trim() || `89012345${Date.now().toString().slice(-5)}`,
+      category: itemCategory || 'Tablet',
+      quantity: Number(itemQuantity || 0),
+      unit: itemUnit || 'Box',
+      unit_cost: Number(itemUnitPrice || 0),
+      reorder_level: Number(itemReorderLevel || 10),
+      expiry_date: itemExpiryDate || '2027-12-31',
+      warehouse_id: itemWarehouseId ? Number(itemWarehouseId) : (warehouses[0]?.id ? Number(warehouses[0].id) : 1),
+      vendor_id: itemVendorId ? Number(itemVendorId) : (vendors[0]?.id ? Number(vendors[0].id) : 1),
+      description: itemDescription.trim() || undefined,
+    };
+
+    try {
+      if (itemModalMode === 'edit' && selectedItemId) {
+        await updateInventoryItemApi(selectedItemId, payload);
+        setInventoryItems((prev) =>
+          prev.map((item) =>
+            String(item.id) === String(selectedItemId) ? { ...item, ...payload } : item
+          )
+        );
+      } else {
+        const res: any = await createInventoryItemApi(payload);
+        const newItem = res?.data ?? res ?? { id: Date.now(), ...payload };
+        setInventoryItems((prev) => [newItem, ...prev]);
+      }
+      setShowItemModal(false);
+      resetItemForm();
+      loadInventoryItems();
+    } catch (err) {
+      console.error('Failed to save inventory item:', err);
+    }
+  };
+
+  const handleDeleteItem = async (id: number | string, name: string) => {
+    if (window.confirm(`Are you sure you want to delete inventory item "${name}"?`)) {
+      try {
+        await deleteInventoryItemApi(id);
+        setInventoryItems((prev) => prev.filter((item) => String(item.id) !== String(id)));
+      } catch (err) {
+        console.error('Failed to delete item:', err);
+      }
+    }
+  };
+
+  const filteredInventoryItems = useMemo(() => {
+    return inventoryItems.filter((item) => {
+      const q = itemSearch.trim().toLowerCase();
+      const matchesQuery =
+        !q ||
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.sku || '').toLowerCase().includes(q) ||
+        (item.category || '').toLowerCase().includes(q);
+
+      const matchesCategory =
+        itemCategoryFilter === 'All' ||
+        (item.category || '').toLowerCase() === itemCategoryFilter.toLowerCase();
+
+      return matchesQuery && matchesCategory;
+    });
+  }, [inventoryItems, itemSearch, itemCategoryFilter]);
 
   const openViewWarehouse = async (id: number | string) => {
     setLoadingViewWh(true);
@@ -108,12 +370,209 @@ export function PharmacyInventoryPage() {
     }
   };
 
+  const loadTransactions = async () => {
+    setLoadingTx(true);
+    try {
+      const res: any = await listStockTransactionsApi({ page: 1, size: 1000 });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+      if (items.length > 0) {
+        setTransactions(items);
+      } else {
+        const mappedFromMovements = (stockMovements || []).map((m: any, idx: number) => ({
+          id: m.id || idx + 1,
+          item_id: m.medicineId || 1,
+          item_name: m.medicineName || `Item #${m.medicineId}`,
+          transaction_type: (m.type === 'Stock Out' ? 'OUTWARD' : 'INWARD'),
+          quantity: m.quantity || 10,
+          unit_cost: 45.50,
+          warehouse_id: 1,
+          reference_type: m.reference || 'ADJUSTMENT',
+          notes: m.reference || 'Stock movement log',
+          created_at: m.date || new Date().toISOString(),
+        }));
+        setTransactions(mappedFromMovements);
+      }
+    } catch (err) {
+      console.warn('Failed to load stock transactions:', err);
+      const mappedFromMovements = (stockMovements || []).map((m: any, idx: number) => ({
+        id: m.id || idx + 1,
+        item_id: m.medicineId || 1,
+        item_name: m.medicineName || `Item #${m.medicineId}`,
+        transaction_type: (m.type === 'Stock Out' ? 'OUTWARD' : 'INWARD'),
+        quantity: m.quantity || 10,
+        unit_cost: 45.50,
+        warehouse_id: 1,
+        reference_type: m.reference || 'ADJUSTMENT',
+        notes: m.reference || 'Stock movement log',
+        created_at: m.date || new Date().toISOString(),
+      }));
+      setTransactions(mappedFromMovements);
+    } finally {
+      setLoadingTx(false);
+    }
+  };
+
+  const openViewTx = async (id: number | string) => {
+    setLoadingViewTx(true);
+    try {
+      const res: any = await getStockTransactionByIdApi(id);
+      const data = res?.data ?? res;
+      if (data && typeof data === 'object' && (data.id || data.item_id)) {
+        setViewTxData(data);
+      } else {
+        const found = transactions.find((t) => String(t.id) === String(id));
+        setViewTxData(found || null);
+      }
+      setShowViewTxModal(true);
+    } catch (err) {
+      console.error('Failed to view transaction:', err);
+      const found = transactions.find((t) => String(t.id) === String(id));
+      setViewTxData(found || null);
+      setShowViewTxModal(true);
+    } finally {
+      setLoadingViewTx(false);
+    }
+  };
+
+  const resetTxForm = () => {
+    setTxItemId(inventoryItems[0]?.id || medicines[0]?.id || 1);
+    setTxType('INWARD');
+    setTxQuantity(100);
+    setTxUnitCost(45.50);
+    setTxWarehouseId(warehouses[0]?.id || 1);
+    setTxTargetWarehouseId('');
+    setTxReferenceType('ADJUSTMENT');
+    setTxReferenceId('');
+    setTxNotes('');
+    setSelectedTxId(null);
+  };
+
+  const openEditTx = (tx: any) => {
+    setTxModalMode('edit');
+    setSelectedTxId(tx.id);
+    setTxItemId(tx.item_id || inventoryItems[0]?.id || 1);
+    setTxType(tx.transaction_type || 'INWARD');
+    setTxQuantity(tx.quantity ?? 100);
+    setTxUnitCost(tx.unit_cost ?? 45.50);
+    setTxWarehouseId(tx.warehouse_id || warehouses[0]?.id || 1);
+    setTxTargetWarehouseId(tx.target_warehouse_id || '');
+    setTxReferenceType(tx.reference_type || 'ADJUSTMENT');
+    setTxReferenceId(tx.reference_id || '');
+    setTxNotes(tx.notes || '');
+    setShowTxModal(true);
+  };
+
+  const handleCreateOrUpdateTx = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      item_id: Number(txItemId || inventoryItems[0]?.id || 1),
+      transaction_type: txType,
+      quantity: Math.max(1, Math.floor(Number(txQuantity || 1))),
+      unit_cost: Math.max(0, Number(txUnitCost || 0)),
+      warehouse_id: Number(txWarehouseId || warehouses[0]?.id || 1),
+      ...(txTargetWarehouseId ? { target_warehouse_id: Number(txTargetWarehouseId) } : {}),
+      reference_type: txReferenceType,
+      ...(txReferenceId ? { reference_id: Number(txReferenceId) } : {}),
+      notes: txNotes.trim() || undefined,
+    };
+
+    try {
+      if (txModalMode === 'edit' && selectedTxId) {
+        await updateStockTransactionApi(selectedTxId, payload);
+        setTransactions((prev) =>
+          prev.map((t) => (String(t.id) === String(selectedTxId) ? { ...t, ...payload } : t))
+        );
+      } else {
+        const res: any = await createStockTransactionApi(payload);
+        const newTx = res?.data ?? res ?? { id: Date.now(), ...payload, created_at: new Date().toISOString() };
+        setTransactions((prev) => [newTx, ...prev]);
+      }
+      setShowTxModal(false);
+      resetTxForm();
+      loadTransactions();
+    } catch (err) {
+      console.error('Failed to save stock transaction:', err);
+    }
+  };
+
+  const handleDeleteTx = async (id: number | string) => {
+    if (window.confirm(`Are you sure you want to delete Stock Transaction #${id}?`)) {
+      try {
+        await deleteStockTransactionApi(id);
+        setTransactions((prev) => prev.filter((t) => String(t.id) !== String(id)));
+      } catch (err) {
+        console.error('Failed to delete stock transaction:', err);
+        setTransactions((prev) => prev.filter((t) => String(t.id) !== String(id)));
+      }
+    }
+  };
+
+  const filteredTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      const q = txSearch.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        String(t.id).toLowerCase().includes(q) ||
+        String(t.item_id).toLowerCase().includes(q) ||
+        String(t.item_name || '').toLowerCase().includes(q) ||
+        String(t.notes || '').toLowerCase().includes(q) ||
+        String(t.reference_type || '').toLowerCase().includes(q);
+
+      const matchesType =
+        txTypeFilter === 'All' ||
+        String(t.transaction_type || '').toUpperCase() === txTypeFilter.toUpperCase();
+
+      return matchesSearch && matchesType;
+    });
+  }, [transactions, txSearch, txTypeFilter]);
+
+  const loadReorderAlerts = async () => {
+    try {
+      const res: any = await getReorderAlertsApi({ page: 1, size: 50 });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : (Array.isArray(data?.data) ? data.data : []));
+      setApiReorderAlerts(items);
+    } catch (err) {
+      console.warn('Failed to load reorder alerts from API:', err);
+    }
+  };
+
+  const loadStockSummary = async () => {
+    try {
+      const res: any = await getStockSummaryApi();
+      const data = res?.data ?? res;
+      if (data && typeof data === 'object') {
+        setApiStockSummary(data);
+      }
+    } catch (err) {
+      console.warn('Failed to load stock summary from API:', err);
+    }
+  };
+
+  const loadConsumptionReports = async (period = 'monthly') => {
+    try {
+      const res: any = await getConsumptionReportsApi({ period });
+      const data = res?.data ?? res;
+      const items = Array.isArray(data) ? data : (Array.isArray(data?.items) ? data.items : (Array.isArray(data?.data) ? data.data : []));
+      setApiConsumptionReport(items);
+    } catch (err) {
+      console.warn('Failed to load consumption report from API:', err);
+    }
+  };
+
   useEffect(() => {
     fetchInventoryOverview();
     fetchLowStockAlerts();
     fetchExpiryAlerts();
     fetchSalesReport(selectedPeriod);
     loadWarehouses();
+    loadVendors();
+    loadInventoryItems();
+    loadTransactions();
+    loadReorderAlerts();
+    loadStockSummary();
+    loadConsumptionReports(selectedPeriod);
   }, []);
 
   const handleRefreshOverview = async () => {
@@ -123,6 +582,13 @@ export function PharmacyInventoryPage() {
       fetchLowStockAlerts(),
       fetchExpiryAlerts(),
       fetchSalesReport(selectedPeriod),
+      loadWarehouses(),
+      loadVendors(),
+      loadInventoryItems(),
+      loadTransactions(),
+      loadReorderAlerts(),
+      loadStockSummary(),
+      loadConsumptionReports(selectedPeriod),
     ]);
     setTimeout(() => setIsRefreshing(false), 500);
   };
@@ -135,18 +601,33 @@ export function PharmacyInventoryPage() {
     const liveExpiring = medicines.filter((m) => m.status === 'Expiring Soon' || m.status === 'Expired').length;
 
     return {
-      in_stock_medicines: medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock),
-      low_stock_medicines: medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock),
+      in_stock_medicines: apiStockSummary?.total_items ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock)),
+      low_stock_medicines: apiStockSummary?.low_stock_count ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock))),
       out_of_stock_medicines: medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock),
-      expiring_medicines: medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring),
+      expiring_medicines: apiStockSummary?.expired_count ?? (medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring)),
       daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
       most_selling_medicines: inventoryOverview?.most_selling_medicines || [],
       date_wise_medicines: inventoryOverview?.date_wise_medicines || [],
     };
-  }, [inventoryOverview, medicines]);
+  }, [apiStockSummary, apiReorderAlerts, inventoryOverview, medicines]);
 
-  // Active low stock alerts dynamically computed from live medicines state & API response
+  // Active low stock alerts dynamically computed from Reorder Alerts API or live medicines
   const activeLowStockAlerts: LowStockAlertItem[] = useMemo(() => {
+    if (apiReorderAlerts && apiReorderAlerts.length > 0) {
+      return apiReorderAlerts.map((it: any) => ({
+        id: it.id,
+        medicine_id: Number(it.item_id ?? it.id ?? 0),
+        item_id: Number(it.item_id ?? it.id ?? 0),
+        name: String(it.item_name ?? it.name ?? 'Medicine'),
+        item_name: String(it.item_name ?? it.name ?? 'Medicine'),
+        sku: String(it.sku ?? ''),
+        stock_quantity: Number(it.current_quantity ?? it.stock_quantity ?? 0),
+        current_quantity: Number(it.current_quantity ?? it.stock_quantity ?? 0),
+        reorder_level: Number(it.reorder_level ?? 10),
+        status: String(it.status ?? 'active'),
+        created_at: it.created_at,
+      }));
+    }
     if (medicines && medicines.length > 0) {
       return medicines
         .filter((m) => m.quantity <= (m.reorderLevel ?? 10))
@@ -159,34 +640,74 @@ export function PharmacyInventoryPage() {
         }));
     }
     return lowStockAlerts || [];
-  }, [lowStockAlerts, medicines]);
+  }, [apiReorderAlerts, lowStockAlerts, medicines]);
 
-  // Active expiry alerts dynamically computed from live medicines state & API response
+  // Active expiry alerts dynamically computed from API response or live medicines state
   const activeExpiryAlerts: ExpiryAlertItem[] = useMemo(() => {
+    if (Array.isArray(expiryAlerts) && expiryAlerts.length > 0) {
+      return expiryAlerts.map((it: any) => ({
+        id: it.id || it.medicine_id,
+        medicine_id: Number(it.item_id ?? it.medicine_id ?? it.id ?? 0),
+        name: String(it.name || it.item_name || 'Medicine'),
+        sku: String(it.sku || it.barcode || ''),
+        expiry_date: String(it.expiry_date || it.created_at || ''),
+        stock_quantity: Number(it.stock_quantity ?? it.current_quantity ?? it.quantity ?? 0),
+        days_until_expiry: it.days_until_expiry != null ? Number(it.days_until_expiry) : 0,
+      }));
+    }
+
     if (medicines && medicines.length > 0) {
       const now = new Date();
       return medicines
-        .filter((m) => m.expiryDate)
-        .map((m) => {
+        .filter((m) => {
+          if (m.status === 'Expired' || m.status === 'Expiring Soon') return true;
+          if (!m.expiryDate) return false;
           const expDate = new Date(m.expiryDate);
-          const diffTime = expDate.getTime() - now.getTime();
-          const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+          if (isNaN(expDate.getTime())) return false;
+          const diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+          return diffDays <= 90;
+        })
+        .map((m) => {
+          let diffDays = 0;
+          if (m.expiryDate) {
+            const expDate = new Date(m.expiryDate);
+            if (!isNaN(expDate.getTime())) {
+              diffDays = Math.ceil((expDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+            }
+          }
+          if (m.status === 'Expired' && diffDays > 0) {
+            diffDays = -1; // Force negative days if status is explicitly Expired
+          }
           return {
             medicine_id: !isNaN(Number(m.id)) ? Number(m.id) : (m.dbId ?? 0),
             name: m.name,
             sku: m.barcode || `MED-${m.id}`,
-            expiry_date: m.expiryDate,
+            expiry_date: m.expiryDate || 'Expired',
             stock_quantity: m.quantity,
             days_until_expiry: diffDays,
           };
-        })
-        .filter((m) => m.days_until_expiry <= 90);
+        });
     }
+
     return expiryAlerts || [];
   }, [expiryAlerts, medicines]);
 
-  // Active sales report dynamically fetched from API or computed from live invoices
+  // Active sales report dynamically fetched from API or computed from live invoices & stock transactions
   const activeSalesReport: SalesReportData = useMemo(() => {
+    if (Array.isArray(apiConsumptionReport) && apiConsumptionReport.length > 0) {
+      const totalRev = apiConsumptionReport.reduce((sum, item) => sum + Number(item.total_cost || item.total_revenue || item.total_amount || 0), 0);
+      const topMeds = apiConsumptionReport.map((item) => ({
+        medicine_name: item.item_name || item.name || `Item #${item.item_id || item.id}`,
+        quantity_sold: Number(item.total_quantity || item.quantity_sold || item.quantity || 0),
+        total_revenue: Number(item.total_cost || item.total_revenue || 0),
+      }));
+      return {
+        period: selectedPeriod,
+        total_sales: totalRev,
+        invoice_count: apiConsumptionReport.length,
+        top_medicines: topMeds,
+      };
+    }
     if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
       return salesReport;
     }
@@ -206,15 +727,26 @@ export function PharmacyInventoryPage() {
       }
     });
 
+    transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').forEach((tx) => {
+      const foundItem = inventoryItems.find(i => String(i.id) === String(tx.item_id));
+      const name = foundItem?.name || tx.item_name || `Item #${tx.item_id}`;
+      const existing = medMap.get(name) || { medicine_name: name, quantity_sold: 0, total_revenue: 0 };
+      const qty = Number(tx.quantity || 0);
+      const rev = qty * Number(tx.unit_cost || 0);
+      existing.quantity_sold += qty;
+      existing.total_revenue += rev;
+      medMap.set(name, existing);
+    });
+
     const topMeds = Array.from(medMap.values()).sort((a, b) => b.total_revenue - a.total_revenue).slice(0, 10);
 
     return {
       period: selectedPeriod,
-      total_sales: liveSales,
-      invoice_count: liveCount,
+      total_sales: liveSales > 0 ? liveSales : Array.from(medMap.values()).reduce((sum, m) => sum + m.total_revenue, 0),
+      invoice_count: liveCount > 0 ? liveCount : transactions.filter(t => String(t.transaction_type || '').toUpperCase() === 'OUTWARD').length,
       top_medicines: topMeds,
     };
-  }, [salesReport, invoices, selectedPeriod]);
+  }, [apiConsumptionReport, salesReport, invoices, transactions, inventoryItems, selectedPeriod]);
 
   // Formatted chart data for Daily Stock Deductions
   const formattedDeductionChartData = useMemo(() => {
@@ -326,10 +858,37 @@ export function PharmacyInventoryPage() {
         (m.dbId && Number(m.dbId) === Number(item.medicine_id))
     );
     const targetId = match ? match.id : String(item.medicine_id);
+    const numericId = Number(item.medicine_id || item.id || (match?.dbId ?? (typeof targetId === 'number' ? targetId : 0)));
 
-    if (window.confirm(`Are you sure you want to dispose "${item.name}"? This will permanently delete the expired batch from the database and remove it from inventory UI.`)) {
+    if (window.confirm(`Are you sure you want to dispose "${item.name}"? This will post an OUTWARD stock transaction to the backend, delete the batch from the database, and remove it from UI.`)) {
       try {
+        // 1. Post OUTWARD transaction to backend API to document disposal
+        await createStockTransactionApi({
+          item_id: numericId > 0 ? numericId : 1,
+          warehouse_id: 1,
+          transaction_type: 'OUTWARD',
+          quantity: item.stock_quantity || 1,
+          unit_cost: 0,
+          reference_type: 'DISPOSAL',
+          reference_id: 9999,
+          notes: `Expired stock disposal for ${item.name} (SKU: ${item.sku || ''})`,
+        });
+
+        // 2. Call backend DELETE API to delete item
+        await deleteInventoryItemApi(numericId > 0 ? numericId : targetId);
         await deleteMedicine(targetId);
+
+        // 3. Immediately update UI state so item is removed from view without delay
+        setApiReorderAlerts((prev) => prev.filter((i) => String(i.id || i.medicine_id) !== String(item.id || item.medicine_id) && String(i.item_id) !== String(numericId)));
+        setInventoryItems((prev) => prev.filter((i) => String(i.id) !== String(numericId) && String(i.id) !== String(targetId)));
+        setTransactions((prev) => prev.filter((t) => String(t.item_id) !== String(numericId)));
+
+        // 4. Trigger API refreshes
+        loadInventoryItems();
+        loadReorderAlerts();
+        loadStockSummary();
+        loadTransactions();
+        fetchExpiryAlerts();
       } catch (err) {
         console.error('Failed to dispose medicine:', err);
       }
@@ -380,6 +939,32 @@ export function PharmacyInventoryPage() {
           >
             <LayoutDashboard size={16} />
             Dashboard
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('inventory-items')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+              activeTab === 'inventory-items'
+                ? 'bg-teal-600 text-white shadow-md ring-2 ring-teal-600/30'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Package size={16} />
+            Inventory Items ({inventoryItems.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('stock-transactions')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-xs transition-all cursor-pointer ${
+              activeTab === 'stock-transactions'
+                ? 'bg-purple-600 text-white shadow-md ring-2 ring-purple-600/30'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Receipt size={16} />
+            Stock Transactions ({transactions.length})
           </button>
 
           <button
@@ -719,6 +1304,194 @@ export function PharmacyInventoryPage() {
         </div>
       )}
 
+      {/* TAB: INVENTORY ITEMS */}
+      {activeTab === 'inventory-items' && (
+        <div className="space-y-4">
+          {/* Summary Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-500 font-semibold uppercase">Total Items</p>
+                <h4 className="text-2xl font-bold text-slate-800 mt-1 font-mono">{inventoryItems.length}</h4>
+              </div>
+              <div className="p-2.5 rounded-xl bg-teal-50 text-teal-600">
+                <Package size={20} />
+              </div>
+            </div>
+            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-500 font-semibold uppercase">In Stock</p>
+                <h4 className="text-2xl font-bold text-emerald-600 mt-1 font-mono">
+                  {inventoryItems.filter((i) => (i.quantity ?? 0) > (i.reorder_level ?? 10)).length}
+                </h4>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-600">
+                <PackageCheck size={20} />
+              </div>
+            </div>
+            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-500 font-semibold uppercase">Low Stock</p>
+                <h4 className="text-2xl font-bold text-amber-500 mt-1 font-mono">
+                  {inventoryItems.filter((i) => (i.quantity ?? 0) <= (i.reorder_level ?? 10) && (i.quantity ?? 0) > 0).length}
+                </h4>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
+                <AlertTriangle size={20} />
+              </div>
+            </div>
+            <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-500 font-semibold uppercase">Total Value</p>
+                <h4 className="text-2xl font-bold text-indigo-600 mt-1 font-mono">
+                  Rs. {inventoryItems.reduce((acc, i) => acc + (Number(i.quantity ?? 0) * Number(i.unit_cost ?? i.unitPrice ?? 0)), 0).toLocaleString()}
+                </h4>
+              </div>
+              <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
+                <Receipt size={20} />
+              </div>
+            </div>
+          </div>
+
+          {/* Filter & Action Controls */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search by name, SKU, or category..."
+                  value={itemSearch}
+                  onChange={(e) => setItemSearch(e.target.value)}
+                  className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 outline-none focus:border-teal-500 focus:bg-white"
+                />
+              </div>
+              <select
+                value={itemCategoryFilter}
+                onChange={(e) => setItemCategoryFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 font-semibold outline-none focus:border-teal-500 cursor-pointer"
+              >
+                <option value="All">All Categories</option>
+                <option value="Pharmaceuticals">Pharmaceuticals</option>
+                <option value="Surgical Supplies">Surgical Supplies</option>
+                <option value="Lab Reagents">Lab Reagents</option>
+                <option value="PPE & Safety">PPE & Safety</option>
+                <option value="General Equipment">General Equipment</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setItemModalMode('add');
+                resetItemForm();
+                setShowItemModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all shrink-0"
+            >
+              <Plus size={14} />
+              Add Inventory Item
+            </button>
+          </div>
+
+          {/* Inventory Items Data Table */}
+          {loadingItems ? (
+            <div className="p-8 text-center text-slate-500 bg-white rounded-xl border border-slate-200">
+              <RefreshCw size={20} className="animate-spin mx-auto text-teal-600 mb-2" />
+              <p className="text-xs">Loading inventory items from API...</p>
+            </div>
+          ) : (
+            <DataTable
+              rows={filteredInventoryItems}
+              columns={[
+                {
+                  key: 'sku',
+                  header: 'SKU / Code',
+                  render: (row) => <span className="font-mono text-xs font-semibold text-slate-600">{row.sku || `ITEM-${row.id}`}</span>,
+                },
+                {
+                  key: 'name',
+                  header: 'Item Name',
+                  render: (row) => (
+                    <div>
+                      <span className="font-semibold text-slate-900 block">{row.name}</span>
+                      {row.description && <span className="text-[11px] text-slate-400 block truncate max-w-xs">{row.description}</span>}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'category',
+                  header: 'Category',
+                  render: (row) => (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                      {row.category || 'General'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'quantity',
+                  header: 'Stock Quantity',
+                  render: (row) => {
+                    const qty = row.quantity ?? 0;
+                    const reorder = row.reorder_level ?? 10;
+                    let badgeColor = 'bg-emerald-100 text-emerald-800';
+                    if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800';
+                    else if (qty <= reorder) badgeColor = 'bg-amber-100 text-amber-800';
+                    return (
+                      <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
+                        {qty} units
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: 'unit_cost',
+                  header: 'Unit Cost',
+                  render: (row) => (
+                    <span className="font-mono text-xs font-bold text-slate-800">
+                      Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'actions',
+                  header: 'Actions',
+                  render: (row) => (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openViewItem(row.id)}
+                        title="View Item"
+                        className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
+                      >
+                        <Eye size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditItem(row)}
+                        title="Edit Item"
+                        className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
+                      >
+                        <Edit2 size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteItem(row.id, row.name)}
+                        title="Delete Item"
+                        className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ),
+                },
+              ]}
+              emptyText="No inventory items found."
+            />
+          )}
+        </div>
+      )}
+
       {/* TAB 2: LOW STOCK ALERTS */}
       {activeTab === 'low-stock' && (
         <div className="space-y-6">
@@ -755,6 +1528,8 @@ export function PharmacyInventoryPage() {
                       <th className="py-3 px-4">Stock Quantity</th>
                       <th className="py-3 px-4">Reorder Level</th>
                       <th className="py-3 px-4 text-center">Deficit</th>
+                      <th className="py-3 px-4 text-center">Status</th>
+                      <th className="py-3 px-4">Alert Date</th>
                       <th className="py-3 px-4 text-right">Action</th>
                     </tr>
                   </thead>
@@ -763,20 +1538,21 @@ export function PharmacyInventoryPage() {
                       const rLevel = item.reorder_level ?? 0;
                       const sQty = item.stock_quantity ?? 0;
                       const deficit = Math.max(rLevel - sQty, 0);
+                      const statusStr = item.status || 'active';
                       return (
                         <tr key={item.medicine_id || idx} className="hover:bg-amber-50/40 transition-colors">
                           <td className="py-3.5 px-4 font-mono font-bold text-indigo-600">
                             #{item.medicine_id || idx + 1}
                           </td>
                           <td className="py-3.5 px-4 font-bold text-slate-900">
-                            <ExpandableText text={item.name} maxLength={28} />
+                            <ExpandableText text={item.name || item.item_name || 'Medicine'} maxLength={28} />
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-600">
-                            {item.sku}
+                            {item.sku || '—'}
                           </td>
                           <td className="py-3.5 px-4">
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 font-bold font-mono text-xs border border-rose-200">
-                              {item.stock_quantity} units
+                              {item.stock_quantity ?? item.current_quantity ?? 0} units
                             </span>
                           </td>
                           <td className="py-3.5 px-4 font-mono text-slate-700 font-semibold">
@@ -784,6 +1560,14 @@ export function PharmacyInventoryPage() {
                           </td>
                           <td className="py-3.5 px-4 text-center font-mono font-bold text-amber-700">
                             -{deficit}
+                          </td>
+                          <td className="py-3.5 px-4 text-center">
+                            <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200">
+                              {statusStr}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-500 text-[11px] font-mono">
+                            {item.created_at ? new Date(item.created_at).toLocaleDateString('en-IN') : 'Recent'}
                           </td>
                           <td className="py-3.5 px-4 text-right">
                             <button
@@ -1096,6 +1880,7 @@ export function PharmacyInventoryPage() {
                 setWhCode('');
                 setWhLocation('');
                 setWhCapacity(1000);
+                setWhIsActive(true);
                 setShowWhModal(true);
               }}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer"
@@ -1144,6 +1929,20 @@ export function PharmacyInventoryPage() {
                 ),
               },
               {
+                key: 'status',
+                header: 'Status',
+                render: (row) => {
+                  const active = row.is_active !== false;
+                  return (
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                      active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}>
+                      {active ? 'Active' : 'Inactive'}
+                    </span>
+                  );
+                },
+              },
+              {
                 key: 'actions',
                 header: 'Actions',
                 render: (row) => (
@@ -1165,6 +1964,7 @@ export function PharmacyInventoryPage() {
                         setWhCode(row.code || '');
                         setWhLocation(row.location || '');
                         setWhCapacity(row.capacity || 1000);
+                        setWhIsActive(row.is_active !== false);
                         setShowWhModal(true);
                       }}
                       className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer transition-colors"
@@ -1219,6 +2019,7 @@ export function PharmacyInventoryPage() {
                   code: (whCode.trim() || whName.trim().slice(0, 3)).toUpperCase(),
                   location: whLocation.trim() || 'Main Facility',
                   capacity: Number(whCapacity) || 1000,
+                  is_active: whIsActive,
                 };
                 if (whModalMode === 'edit' && selectedWhId) {
                   await updateWarehouseApi(selectedWhId, payload);
@@ -1275,6 +2076,18 @@ export function PharmacyInventoryPage() {
                   placeholder="e.g. Building A, Ground Floor"
                   className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs"
                 />
+              </label>
+
+              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                Status / Active State *
+                <select
+                  value={whIsActive ? 'active' : 'inactive'}
+                  onChange={(e) => setWhIsActive(e.target.value === 'active')}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 shadow-xs cursor-pointer font-bold"
+                >
+                  <option value="active">Active (Operational)</option>
+                  <option value="inactive">Inactive (Disabled)</option>
+                </select>
               </label>
 
               <button
@@ -1432,6 +2245,784 @@ export function PharmacyInventoryPage() {
                 Apply Adjustment
               </button>
             </form>
+          </div>
+        </>
+      )}
+
+      {/* Add / Edit Inventory Item Modal */}
+      {showItemModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowItemModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[620px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                {itemModalMode === 'edit' ? 'Edit Inventory Item' : 'Add New Inventory Item'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowItemModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrUpdateItem} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Item Name *
+                  <input
+                    type="text"
+                    required
+                    value={itemName}
+                    onChange={(e) => setItemName(e.target.value)}
+                    placeholder="e.g. Paracetamol 500mg Tablet"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  SKU Code
+                  <input
+                    type="text"
+                    value={itemSku}
+                    onChange={(e) => setItemSku(e.target.value)}
+                    placeholder="e.g. MED-PARA-500-001"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Barcode
+                  <input
+                    type="text"
+                    value={itemBarcode}
+                    onChange={(e) => setItemBarcode(e.target.value)}
+                    placeholder="e.g. 8901234567890"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Category
+                  <select
+                    value={itemCategory}
+                    onChange={(e) => setItemCategory(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                  >
+                    <option value="Tablet">Tablet</option>
+                    <option value="Capsule">Capsule</option>
+                    <option value="Syrup">Syrup</option>
+                    <option value="Injection">Injection</option>
+                    <option value="Ointment">Ointment</option>
+                    <option value="Pharmaceuticals">Pharmaceuticals</option>
+                    <option value="Surgical Supplies">Surgical Supplies</option>
+                    <option value="Lab Reagents">Lab Reagents</option>
+                    <option value="PPE & Safety">PPE & Safety</option>
+                    <option value="General Equipment">General Equipment</option>
+                  </select>
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Packaging Unit
+                  <select
+                    value={itemUnit}
+                    onChange={(e) => setItemUnit(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                  >
+                    <option value="Box">Box</option>
+                    <option value="Strips">Strips</option>
+                    <option value="Vial">Vial</option>
+                    <option value="Bottle">Bottle</option>
+                    <option value="Pack">Pack</option>
+                    <option value="Units">Units</option>
+                    <option value="Pcs">Pcs</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Quantity
+                  <input
+                    type="number"
+                    min={0}
+                    value={itemQuantity}
+                    onChange={(e) => setItemQuantity(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Unit Cost (Rs.)
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={itemUnitPrice}
+                    onChange={(e) => setItemUnitPrice(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Reorder Level
+                  <input
+                    type="number"
+                    min={1}
+                    value={itemReorderLevel}
+                    onChange={(e) => setItemReorderLevel(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Expiry Date
+                  <input
+                    type="date"
+                    value={itemExpiryDate}
+                    onChange={(e) => setItemExpiryDate(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Warehouse (ID)
+                  <select
+                    value={itemWarehouseId}
+                    onChange={(e) => setItemWarehouseId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                  >
+                    {warehouses.length > 0 ? (
+                      warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} (ID: {w.id})
+                        </option>
+                      ))
+                    ) : (
+                      <option value="1">Main Warehouse (ID: 1)</option>
+                    )}
+                  </select>
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Vendor (ID)
+                  <select
+                    value={itemVendorId}
+                    onChange={(e) => setItemVendorId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                  >
+                    {vendors.length > 0 ? (
+                      vendors.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} (ID: {v.id})
+                        </option>
+                      ))
+                    ) : (
+                      <option value="1">Primary Pharma Supplier (ID: 1)</option>
+                    )}
+                  </select>
+                </label>
+              </div>
+
+              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                Description / Notes
+                <textarea
+                  rows={2}
+                  value={itemDescription}
+                  onChange={(e) => setItemDescription(e.target.value)}
+                  placeholder="e.g. Paracetamol 500mg tablets used for fever and mild to moderate pain relief..."
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-teal-600 hover:bg-teal-700 py-3 text-xs font-bold text-white shadow-md cursor-pointer transition-all mt-2"
+              >
+                {itemModalMode === 'edit' ? 'Update Inventory Item' : 'Create Inventory Item'}
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+
+      {/* View Inventory Item Details Modal */}
+      {showViewItemModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewItemModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[520px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Inventory Item Details</h3>
+              <button
+                type="button"
+                onClick={() => setShowViewItemModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {loadingViewItem ? (
+              <div className="text-center py-6 text-slate-400 text-xs font-medium">Loading item details...</div>
+            ) : viewItemData ? (
+              <div className="space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-teal-50/50 border border-teal-100 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-teal-600">Item Name</span>
+                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                      {viewItemData.is_active !== false ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-900">{viewItemData.name}</div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">SKU Code</span>
+                    <span className="font-mono font-bold text-teal-600 text-xs">{viewItemData.sku || `ITEM-${viewItemData.id}`}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Barcode</span>
+                    <span className="font-mono font-bold text-slate-700 text-xs">{viewItemData.barcode || '—'}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Category</span>
+                    <span className="font-semibold text-slate-800 text-xs">{viewItemData.category || 'Tablet'}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Quantity</span>
+                    <span className="font-mono font-bold text-slate-800 text-xs">{viewItemData.quantity ?? 0}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Unit</span>
+                    <span className="font-bold text-slate-800 text-xs">{viewItemData.unit || 'Box'}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Unit Cost</span>
+                    <span className="font-mono font-bold text-emerald-600 text-xs">Rs. {Number(viewItemData.unit_cost ?? viewItemData.unitPrice ?? 0).toFixed(2)}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Reorder</span>
+                    <span className="font-mono font-bold text-amber-600 text-xs">{viewItemData.reorder_level ?? 10}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Expiry Date</span>
+                    <span className="font-mono font-semibold text-slate-800 text-xs">{viewItemData.expiry_date || '—'}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse ID</span>
+                    <span className="font-mono font-semibold text-slate-800 text-xs">{viewItemData.warehouse_id || 1}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Vendor ID</span>
+                    <span className="font-mono font-semibold text-slate-800 text-xs">{viewItemData.vendor_id || 1}</span>
+                  </div>
+                </div>
+
+                {viewItemData.description && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Description</span>
+                    <span className="text-slate-700 text-xs">{viewItemData.description}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowViewItemModal(false)}
+                  className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 shadow-xs cursor-pointer transition-all mt-2"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <div className="text-center py-6 text-slate-400 text-xs font-medium">Item data unavailable.</div>
+            )}
+          </div>
+        </>
+      )}
+      {/* TAB: STOCK TRANSACTIONS */}
+      {activeTab === 'stock-transactions' && (
+        <div className="space-y-6">
+          {/* Summary KPIs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50 to-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600">Total Transactions</span>
+                <div className="p-2 rounded-xl bg-purple-100 text-purple-600">
+                  <Receipt size={18} />
+                </div>
+              </div>
+              <div className="text-2xl font-extrabold text-slate-900 font-mono mt-2">{transactions.length}</div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-1">Logged transaction entries</div>
+            </div>
+
+            <div className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600">Inward Movements (+)</span>
+                <div className="p-2 rounded-xl bg-emerald-100 text-emerald-600">
+                  <ArrowUpRight size={18} />
+                </div>
+              </div>
+              <div className="text-2xl font-extrabold text-emerald-700 font-mono mt-2">
+                {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'INWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+              </div>
+              <div className="text-[11px] font-semibold text-emerald-600 mt-1">Received into stock</div>
+            </div>
+
+            <div className="rounded-2xl border border-rose-100 bg-gradient-to-br from-rose-50 to-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">Outward Movements (-)</span>
+                <div className="p-2 rounded-xl bg-rose-100 text-rose-600">
+                  <Layers size={18} />
+                </div>
+              </div>
+              <div className="text-2xl font-extrabold text-rose-700 font-mono mt-2">
+                {transactions.filter(t => (t.transaction_type || '').toUpperCase() === 'OUTWARD').reduce((sum, t) => sum + Number(t.quantity || 0), 0)} units
+              </div>
+              <div className="text-[11px] font-semibold text-rose-600 mt-1">Deducted / Issued stock</div>
+            </div>
+
+            <div className="rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 to-white p-4 shadow-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Total Transaction Value</span>
+                <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                  <Award size={18} />
+                </div>
+              </div>
+              <div className="text-2xl font-extrabold text-slate-900 font-mono mt-2">
+                Rs. {transactions.reduce((sum, t) => sum + (Number(t.quantity || 0) * Number(t.unit_cost || 0)), 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </div>
+              <div className="text-[11px] font-semibold text-slate-500 mt-1">Cumulative transaction worth</div>
+            </div>
+          </div>
+
+          {/* Filter Bar & Action Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+              <div className="relative w-full sm:w-72">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={txSearch}
+                  onChange={(e) => setTxSearch(e.target.value)}
+                  placeholder="Search by ID, item, notes, reference..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 pl-9 pr-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 shadow-2xs"
+                />
+              </div>
+
+              <select
+                value={txTypeFilter}
+                onChange={(e) => setTxTypeFilter(e.target.value)}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none focus:border-purple-500 shadow-2xs cursor-pointer"
+              >
+                <option value="All">All Transaction Types</option>
+                <option value="INWARD">INWARD (+)</option>
+                <option value="OUTWARD">OUTWARD (-)</option>
+                <option value="ADJUSTMENT">ADJUSTMENT</option>
+                <option value="TRANSFER">TRANSFER</option>
+                <option value="RETURN">RETURN</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                resetTxForm();
+                setTxModalMode('add');
+                setShowTxModal(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md cursor-pointer transition-all"
+            >
+              <Plus size={15} />
+              Create Stock Transaction
+            </button>
+          </div>
+
+          {/* Stock Transactions Data Table */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+            {loadingTx ? (
+              <div className="p-8 text-center text-slate-400 text-xs font-medium">Loading stock transactions...</div>
+            ) : (
+              <DataTable
+                rows={filteredTransactions}
+                columns={[
+                  {
+                    key: 'id',
+                    header: 'Transaction ID',
+                    render: (row: any) => (
+                      <span className="font-mono font-bold text-purple-600 text-xs">
+                        #TX-{row.id}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'item_id',
+                    header: 'Item',
+                    render: (row: any) => {
+                      const foundItem = inventoryItems.find((i) => String(i.id) === String(row.item_id));
+                      return (
+                        <div className="space-y-0.5">
+                          <span className="font-semibold text-slate-900 block text-xs">
+                            {foundItem?.name || row.item_name || `Item #${row.item_id}`}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono block">Item ID: {row.item_id}</span>
+                        </div>
+                      );
+                    },
+                  },
+                  {
+                    key: 'transaction_type',
+                    header: 'Type',
+                    render: (row: any) => {
+                      const typeStr = String(row.transaction_type || 'ADJUSTMENT').toUpperCase();
+                      let badgeClass = 'bg-slate-100 text-slate-700 border-slate-200';
+                      if (typeStr === 'INWARD') badgeClass = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                      else if (typeStr === 'OUTWARD') badgeClass = 'bg-rose-50 text-rose-700 border-rose-200';
+                      else if (typeStr === 'ADJUSTMENT') badgeClass = 'bg-amber-50 text-amber-700 border-amber-200';
+                      else if (typeStr === 'TRANSFER') badgeClass = 'bg-purple-50 text-purple-700 border-purple-200';
+                      return (
+                        <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border uppercase ${badgeClass}`}>
+                          {typeStr}
+                        </span>
+                      );
+                    },
+                  },
+                  {
+                    key: 'quantity',
+                    header: 'Quantity',
+                    render: (row: any) => {
+                      const typeStr = String(row.transaction_type || '').toUpperCase();
+                      const isOut = typeStr === 'OUTWARD';
+                      return (
+                        <span className={`font-mono font-bold text-xs ${isOut ? 'text-rose-600' : 'text-emerald-600'}`}>
+                          {isOut ? `-` : `+`}{Number(row.quantity || 0).toLocaleString()}
+                        </span>
+                      );
+                    },
+                  },
+                  {
+                    key: 'unit_cost',
+                    header: 'Unit Cost',
+                    render: (row: any) => (
+                      <span className="font-mono text-slate-800 text-xs">
+                        Rs. {Number(row.unit_cost || 0).toFixed(2)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'total_value',
+                    header: 'Total Value',
+                    render: (row: any) => (
+                      <span className="font-mono font-bold text-slate-900 text-xs">
+                        Rs. {(Number(row.quantity || 0) * Number(row.unit_cost || 0)).toFixed(2)}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'warehouse_id',
+                    header: 'Warehouse',
+                    render: (row: any) => (
+                      <span className="text-slate-700 text-xs">
+                        WH-{row.warehouse_id || 1}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'reference',
+                    header: 'Reference',
+                    render: (row: any) => (
+                      <span className="text-slate-600 text-[11px] font-medium">
+                        {row.reference_type || 'ADJUSTMENT'} {row.reference_id ? `#${row.reference_id}` : ''}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'actions',
+                    header: 'Actions',
+                    render: (row: any) => (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openViewTx(row.id)}
+                          title="View Details"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-indigo-600 shadow-2xs cursor-pointer"
+                        >
+                          <Eye size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditTx(row)}
+                          title="Edit Transaction"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-amber-600 shadow-2xs cursor-pointer"
+                        >
+                          <Edit2 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTx(row.id)}
+                          title="Delete Transaction"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-rose-600 shadow-2xs cursor-pointer"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ),
+                  },
+                ]}
+                emptyText="No stock transactions recorded yet."
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Stock Transaction Modal */}
+      {showTxModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowTxModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit max-h-[92vh] overflow-y-auto w-[92%] sm:w-[540px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                {txModalMode === 'edit' ? 'Edit Stock Transaction' : 'Create Stock Transaction'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowTxModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateOrUpdateTx} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Item *
+                  <select
+                    value={txItemId}
+                    onChange={(e) => setTxItemId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                  >
+                    {inventoryItems.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name} (ID: {item.id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Transaction Type *
+                  <select
+                    value={txType}
+                    onChange={(e) => setTxType(e.target.value as any)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                  >
+                    <option value="INWARD">INWARD (+ Stock In)</option>
+                    <option value="OUTWARD">OUTWARD (- Stock Out)</option>
+                    <option value="ADJUSTMENT">ADJUSTMENT</option>
+                    <option value="TRANSFER">TRANSFER</option>
+                    <option value="RETURN">RETURN</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Quantity *
+                  <input
+                    type="number"
+                    min={1}
+                    value={txQuantity}
+                    onChange={(e) => setTxQuantity(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                  />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Unit Cost (Rs.)
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={txUnitCost}
+                    onChange={(e) => setTxUnitCost(Number(e.target.value))}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                  />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Source Warehouse (ID)
+                  <select
+                    value={txWarehouseId}
+                    onChange={(e) => setTxWarehouseId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                  >
+                    {warehouses.length > 0 ? (
+                      warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name} (ID: {w.id})
+                        </option>
+                      ))
+                    ) : (
+                      <option value="1">Main Warehouse (ID: 1)</option>
+                    )}
+                  </select>
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Target Warehouse (for Transfers)
+                  <select
+                    value={txTargetWarehouseId}
+                    onChange={(e) => setTxTargetWarehouseId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                  >
+                    <option value="">None / N/A</option>
+                    {warehouses.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name} (ID: {w.id})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Reference Type
+                  <select
+                    value={txReferenceType}
+                    onChange={(e) => setTxReferenceType(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs cursor-pointer"
+                  >
+                    <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
+                    <option value="ADJUSTMENT">ADJUSTMENT</option>
+                    <option value="SALE_INVOICE">SALE_INVOICE</option>
+                    <option value="STOCK_TRANSFER">STOCK_TRANSFER</option>
+                    <option value="DISPOSAL">DISPOSAL</option>
+                    <option value="AUDIT">AUDIT</option>
+                  </select>
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Reference ID
+                  <input
+                    type="number"
+                    value={txReferenceId}
+                    onChange={(e) => setTxReferenceId(e.target.value)}
+                    placeholder="e.g. 1001"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs font-mono"
+                  />
+                </label>
+              </div>
+
+              <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                Notes / Audit Trail
+                <textarea
+                  rows={2}
+                  value={txNotes}
+                  onChange={(e) => setTxNotes(e.target.value)}
+                  placeholder="e.g. Received new stock of Paracetamol tablets from vendor"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-500 shadow-xs"
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-purple-600 hover:bg-purple-700 py-3 text-xs font-bold text-white shadow-md cursor-pointer transition-all mt-2"
+              >
+                {txModalMode === 'edit' ? 'Update Stock Transaction' : 'Create Stock Transaction'}
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+
+      {/* View Stock Transaction Details Modal */}
+      {showViewTxModal && (
+        <>
+          <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40" onClick={() => setShowViewTxModal(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-900">Stock Transaction Details</h3>
+              <button
+                type="button"
+                onClick={() => setShowViewTxModal(false)}
+                className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {loadingViewTx ? (
+              <div className="text-center py-6 text-slate-400 text-xs font-medium">Loading transaction details...</div>
+            ) : viewTxData ? (
+              <div className="space-y-3 text-xs">
+                <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase font-bold text-purple-600">Transaction Ref</span>
+                    <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 uppercase">
+                      {viewTxData.transaction_type || 'INWARD'}
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 font-mono">
+                    {viewTxData.transaction_number || `#TX-${viewTxData.id}`}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Item ID</span>
+                    <span className="font-mono font-bold text-slate-900 text-xs">{viewTxData.item_id}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Quantity</span>
+                    <span className="font-mono font-bold text-emerald-600 text-xs">{viewTxData.quantity}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Unit Cost</span>
+                    <span className="font-mono font-bold text-slate-800 text-xs">Rs. {Number(viewTxData.unit_cost || 0).toFixed(2)}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Total Value</span>
+                    <span className="font-mono font-bold text-purple-700 text-xs">Rs. {(Number(viewTxData.quantity || 0) * Number(viewTxData.unit_cost || 0)).toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Warehouse ID</span>
+                    <span className="font-mono font-semibold text-slate-800 text-xs">{viewTxData.warehouse_id || 1}</span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Reference</span>
+                    <span className="font-semibold text-slate-800 text-xs">{viewTxData.reference_type || 'PURCHASE_ORDER'} {viewTxData.reference_id ? `#${viewTxData.reference_id}` : ''}</span>
+                  </div>
+                </div>
+
+                {viewTxData.notes && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Notes / Audit Trail</span>
+                    <span className="text-slate-700 text-xs">{viewTxData.notes}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowViewTxModal(false)}
+                  className="w-full rounded-xl border border-slate-200 bg-white hover:bg-slate-50 py-2.5 text-xs font-bold text-slate-700 shadow-xs cursor-pointer transition-all mt-2"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <div className="text-center py-6 text-slate-400 text-xs font-medium">Transaction data unavailable.</div>
+            )}
           </div>
         </>
       )}

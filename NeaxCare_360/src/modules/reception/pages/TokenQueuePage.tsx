@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, 
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
-import { getTodayAppointmentsApi, listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -208,16 +208,12 @@ export function TokenQueuePage() {
         (stFilter && stFilter !== 'All')
       );
 
-      const [data, allData, curToken] = await Promise.all([
+      const [data, allData] = await Promise.all([
         fetchTokens(docFilter, deptFilter, stFilter),
         isFiltered ? fetchTokens() : Promise.resolve([]),
-        getCurrentQueueToken(),
       ]);
 
       setTokens(data);
-      if (curToken) {
-        setCurrentToken(curToken);
-      }
       if (allData.length > 0) {
         setAllTokens(allData);
       } else if (!isFiltered) {
@@ -246,11 +242,7 @@ export function TokenQueuePage() {
       if (statusFilter && statusFilter !== 'All') {
         params.status = statusFilter;
       }
-      const isFiltered = Boolean(params.doctor_id || params.department_id || params.status);
-
-      const res = isFiltered
-        ? await listAppointmentsApi(params)
-        : await getTodayAppointmentsApi();
+      const res = await listAppointmentsApi(params);
       if (res?.success && res?.data) {
         const items = Array.isArray(res.data)
           ? res.data
@@ -649,6 +641,17 @@ export function TokenQueuePage() {
       <PageHeader
         title="Token / Queue Management"
         subtitle="Manage patient queue and token flow for today's consultations"
+        action={
+          <button
+            type="button"
+            onClick={() => loadTokens(doctorFilter, departmentFilter, statusFilter)}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 shadow-xs hover:border-indigo-400/50 transition-all cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-400' : 'text-indigo-400'} />
+            Refresh
+          </button>
+        }
       />
 
       {activeCurrentToken && (
@@ -730,15 +733,6 @@ export function TokenQueuePage() {
             ]}
           />
           <div className="flex items-center justify-start sm:justify-end gap-2 shrink-0 whitespace-nowrap">
-            <button
-              type="button"
-              onClick={() => loadTokens(doctorFilter, departmentFilter, statusFilter)}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50 transition-all cursor-pointer shrink-0"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              Refresh
-            </button>
             <button
               type="button"
               onClick={handleCallNext}

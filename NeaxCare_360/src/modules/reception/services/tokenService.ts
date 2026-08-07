@@ -1,6 +1,5 @@
 import type { QueueToken, TokenStatus } from '../types';
 import {
-  getTodayAppointmentsApi,
   listAppointmentsApi,
   listPatientsApi,
   getPatientByIdApi,
@@ -9,8 +8,6 @@ import {
   listDepartmentsApi,
   generateQueueTokenApi,
   cancelAppointmentApi,
-  getTodayQueueApi,
-  getCurrentQueueApi,
   completeQueueTokenApi,
   checkOutAppointmentApi,
 } from '@/api/api';
@@ -258,35 +255,18 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     }
     const isFiltered = Boolean(params.doctor_id || params.department_id || params.status);
 
-    let isFromTodayQueueApi = false;
     let apptRes: any;
     try {
-      const qRes = await getTodayQueueApi(params);
-      const rawQ = qRes?.data ?? qRes;
-      const rawQObj = rawQ as any;
-      const qItems = Array.isArray(rawQ)
-        ? rawQ
-        : (Array.isArray(rawQObj?.items) ? rawQObj.items : (Array.isArray(rawQObj?.data) ? rawQObj.data : (Array.isArray(rawQObj?.queue) ? rawQObj.queue : null)));
-      
-      if (qItems && qItems.length > 0) {
-        apptRes = { success: true, data: qItems };
-        isFromTodayQueueApi = true;
-      } else {
-        apptRes = isFiltered ? await listAppointmentsApi(params) : await getTodayAppointmentsApi();
-      }
+      apptRes = await listAppointmentsApi(params);
     } catch {
-      try {
-        apptRes = isFiltered ? await listAppointmentsApi(params) : await getTodayAppointmentsApi();
-      } catch {
-        // fallback
-      }
+      // fallback
     }
 
     let items = Array.isArray(apptRes?.data)
       ? apptRes.data
       : ((apptRes?.data as any)?.items ?? (Array.isArray(apptRes) ? apptRes : []));
 
-    if (!isFromTodayQueueApi && !isFiltered && (!Array.isArray(items) || items.length === 0)) {
+    if (!isFiltered && (!Array.isArray(items) || items.length === 0)) {
       const fallbackRes = await listAppointmentsApi({ page: 1, size: 1000 });
       if (fallbackRes?.success && fallbackRes?.data) {
         items = Array.isArray(fallbackRes.data)
@@ -619,31 +599,5 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
 }
 
 export async function getCurrentQueueToken(): Promise<QueueToken | null> {
-  try {
-    const res = await getCurrentQueueApi();
-    const raw = res?.data ?? res;
-    const rawObj = raw as any;
-    const item = (rawObj && typeof rawObj === 'object' && 'id' in rawObj) ? rawObj : (rawObj?.data ?? null);
-    if (item && item.id) {
-      const appt = mapApiAppointmentToFrontend(item);
-      const queueToken = item.queue_token || item.token_number || `T-${item.token_number || item.id}`;
-      return {
-        tokenId: `TK-${item.id}`,
-        appointmentId: String(item.id),
-        tokenNumber: String(queueToken).startsWith('T-') ? String(queueToken) : `T-${queueToken}`,
-        patientName: appt.patientName || `Patient #${item.patient_id}`,
-        doctorId: String(item.doctor_id || ''),
-        doctorName: appt.doctorName || 'Doctor',
-        departmentId: String(item.department_id || ''),
-        departmentName: appt.specialty || 'General Medicine',
-        appointmentDate: item.appointment_date || appt.date || '',
-        appointmentTime: item.appointment_time || appt.time || '',
-        status: mapQueueStatus(item.queue_status),
-        createdAt: item.created_at || new Date().toISOString(),
-      };
-    }
-  } catch (err) {
-    console.warn('Failed to fetch current queue token:', err);
-  }
   return null;
 }

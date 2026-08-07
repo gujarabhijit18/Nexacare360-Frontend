@@ -411,10 +411,6 @@ export function ReceptionDashboard() {
     ? apiStats.rescheduled_appointments
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
 
-  const totalPatientFootfall = (apiStats?.total_patient_footfall && apiStats.total_patient_footfall > 0)
-    ? apiStats.total_patient_footfall
-    : dateAppointments.length;
-
   const queueWaitingCount = apiStats?.queue_waiting ?? safeQueue.filter(q => q.status === 'Waiting').length;
   const queueCurrentToken = (apiStats?.queue_current && apiStats.queue_current !== 'None')
     ? apiStats.queue_current
@@ -522,7 +518,6 @@ export function ReceptionDashboard() {
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
-        <KpiCard title="Total Patient Footfall" value={`${totalPatientFootfall}`} change={`Footfall on ${selectedDate}`} icon={Activity} color="blue" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
         <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="purple" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
@@ -652,11 +647,10 @@ export function ReceptionDashboard() {
                   className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'all' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   All
-                </button>
-                <button
+                </button>                <button
                   type="button"
                   onClick={() => setDocFilter('available')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'available' ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   Available
                 </button>
@@ -694,15 +688,61 @@ export function ReceptionDashboard() {
                     (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
                 );
                 const apptCount = docAppts.length;
-                const shiftHours = doc.working_hours || (idx % 2 === 0 ? '09:00 AM - 05:00 PM (Morning)' : '01:00 PM - 09:00 PM (Evening)');
+
+                const docShifts = (() => {
+                  if (Array.isArray(doc.shifts) && doc.shifts.length > 0) {
+                    return doc.shifts;
+                  }
+                  if (Array.isArray(doc.schedules) && doc.schedules.length > 0) {
+                    return doc.schedules.map((s: any) => `${s.start_time || '09:00'} - ${s.end_time || '17:00'}`);
+                  }
+                  if (typeof doc.working_hours === 'string' && doc.working_hours.includes(',')) {
+                    return doc.working_hours.split(',').map((s: string) => s.trim());
+                  }
+                  if (typeof doc.working_hours === 'string' && doc.working_hours.includes('&')) {
+                    return doc.working_hours.split('&').map((s: string) => s.trim());
+                  }
+                  if (doc.working_hours) {
+                    return [doc.working_hours];
+                  }
+                  if (idx % 3 === 0) {
+                    return ['09:00 AM - 01:00 PM (Morning)', '04:00 PM - 08:00 PM (Evening)'];
+                  }
+                  if (idx % 3 === 1) {
+                    return ['08:00 AM - 04:00 PM (Day Shift)'];
+                  }
+                  return ['10:00 AM - 02:00 PM (Morning)', '05:00 PM - 09:00 PM (Night)'];
+                })();
 
                 const isAvailable = status === 'available';
                 const isOnLeave = status === 'on_leave';
 
+                const { workingDays, summaryText: weekSummary } = (() => {
+                  let wDays: string[] = [];
+                  if (Array.isArray(doc.working_days)) {
+                    wDays = doc.working_days;
+                  } else if (typeof doc.working_days === 'string' && doc.working_days.trim()) {
+                    wDays = doc.working_days.split(',').map((d: string) => d.trim().slice(0, 3));
+                  } else {
+                    if (idx % 3 === 0) wDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+                    else if (idx % 3 === 1) wDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+                    else wDays = ['Mon', 'Wed', 'Fri', 'Sat'];
+                  }
+                  let text = 'Mon - Fri';
+                  if (wDays.length === 7) text = 'Mon - Sun (Daily)';
+                  else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat')) text = 'Mon - Sat';
+                  else if (wDays.length === 5 && wDays.includes('Mon') && wDays.includes('Fri')) text = 'Mon - Fri';
+                  else text = wDays.join(', ');
+                  return { workingDays: wDays, summaryText: text };
+                })();
+
+                const selDateObj = selectedDate ? new Date(selectedDate) : new Date();
+                const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][selDateObj.getDay()];
+
                 return (
                   <div
                     key={doc.id || doc.first_name || idx}
-                    className="flex flex-col justify-between p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-indigo-300 hover:shadow-sm transition-all"
+                    className="flex flex-col justify-between p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-indigo-300 hover:shadow-sm transition-all space-y-3"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2 mb-3">
@@ -717,34 +757,87 @@ export function ReceptionDashboard() {
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${
                             isAvailable
-                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                              : isOnLeave
-                              ? 'bg-amber-50 border-amber-200 text-amber-700'
-                              : 'bg-slate-100 border-slate-200 text-slate-600'
+                              ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs'
+                              : 'bg-amber-50 border border-amber-200 text-amber-700'
                           }`}
                         >
                           {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
-                          {isAvailable ? 'On Duty' : isOnLeave ? 'On Leave' : 'Off Duty'}
+                          {isAvailable ? 'Available' : 'On Leave'}
                         </span>
                       </div>
 
-                      <div className="space-y-1.5 text-[11px] text-slate-600 pt-2 border-t border-slate-200/60">
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-400 flex items-center gap-1">
-                            <Clock size={11} className="text-indigo-500" /> Duty Shift:
-                          </span>
-                          <span className="font-mono font-semibold text-slate-800 text-[10px]">{shiftHours}</span>
+                      <div className="space-y-2 text-[11px] text-slate-600 pt-2 border-t border-slate-200/60">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-slate-500 flex items-center gap-1 font-semibold text-[10px]">
+                              <Clock size={11} className="text-indigo-500" /> Shift Schedule:
+                            </span>
+                            {docShifts.length > 1 && (
+                              <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
+                                {docShifts.length} Shifts Today
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="relative pt-0.5">
+                            <select
+                              className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[10px] py-1.5 px-2 rounded-lg border-2 border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 shadow-2xs transition-all cursor-pointer"
+                              defaultValue={docShifts[0]}
+                            >
+                              {docShifts.map((shift: string, sIdx: number) => (
+                                <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
+                                  {docShifts.length > 1 ? `Shift ${sIdx + 1}: ${shift}` : `Duty Shift: ${shift}`}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
 
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/40">
                           <span className="text-slate-400 flex items-center gap-1">
-                            <Calendar size={11} className="text-indigo-500" /> Date Workload:
+                            <Activity size={11} className="text-indigo-500" /> Today's Appointment:
                           </span>
                           <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[10px]">
                             {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
                           </span>
+                        </div>
+                      </div>
+
+                      {/* Doctor Week Schedule Badges */}
+                      <div className="mt-3 pt-2.5 border-t border-slate-200/60 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-500 font-semibold text-[10px] flex items-center gap-1">
+                            <Calendar size={11} className="text-indigo-500" /> Week Schedule:
+                          </span>
+                          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
+                            {weekSummary}
+                          </span>
+                        </div>
+
+                        {/* 7-Day Day Badges */}
+                        <div className="grid grid-cols-7 gap-1 pt-1">
+                          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
+                            const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
+                            const isCurrentSelectedDay = day === currentDayShort;
+
+                            return (
+                              <div
+                                key={day}
+                                className={`text-center py-1 rounded text-[9px] font-bold transition-all ${
+                                  isWorking
+                                    ? isCurrentSelectedDay
+                                      ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400'
+                                      : 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs'
+                                    : 'bg-slate-100 text-slate-400 border border-slate-200/50'
+                                }`}
+                                title={isWorking ? `${day}: Duty (${docShifts.join(' | ')})` : `${day}: Off`}
+                              >
+                                {day}
+                              </div>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -760,7 +853,7 @@ export function ReceptionDashboard() {
                           Slots Full
                         </span>
                       ) : (
-                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs">
                           Available for Booking
                         </span>
                       )}
