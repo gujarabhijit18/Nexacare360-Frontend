@@ -184,6 +184,10 @@ export function LabReportsPage() {
       const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
       if (patId !== String(orderPatientId)) return false;
 
+      if (orderAppointmentId && String(a.id) === String(orderAppointmentId)) {
+        return true;
+      }
+
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
         if (!isAppointmentForDoctor(a)) return false;
       }
@@ -192,7 +196,7 @@ export function LabReportsPage() {
       // STRICTLY COMPLETED ONLY: Exclude cancelled, pending, scheduled, confirmed, in-progress, etc.
       return st === 'completed';
     });
-  }, [orderPatientId, appointmentsList, currentUser, loggedInDoctorId, isAppointmentForDoctor]);
+  }, [orderPatientId, orderAppointmentId, appointmentsList, currentUser, loggedInDoctorId, isAppointmentForDoctor]);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [downloadingOrderId, setDownloadingOrderId] = useState<number | null>(null);
 
@@ -876,6 +880,9 @@ export function LabReportsPage() {
           const matchedDropdownTest = dropdownTests.find(
             (t: any) => String(t.id) === String(order.lab_test_id)
           );
+          const pat = patientsList.find(
+            (p: any) => String(p.id) === String(order.patient_id)
+          );
           const resolvedTestName =
             testObj.test_name ||
             testObj.name ||
@@ -888,11 +895,27 @@ export function LabReportsPage() {
             order.price ??
             order.test_price ??
             matchedDropdownTest?.price;
+          const resolvedPatientName =
+            order.patient_name ||
+            (order.patient
+              ? `${order.patient.first_name || ''} ${order.patient.last_name || ''}`.trim() || order.patient.name
+              : null) ||
+            (pat
+              ? `${pat.first_name || ''} ${pat.last_name || ''}`.trim() || pat.name || `Patient #${pat.id}`
+              : null) ||
+            (order.patient_id ? `Patient #${order.patient_id}` : '—');
 
           return {
             ...testObj,
             test_name: resolvedTestName,
             price: resolvedPrice,
+            patient_name: resolvedPatientName,
+            patient_id: order.patient_id,
+            doctor_id: order.doctor_id,
+            lab_test_id: order.lab_test_id,
+            appointment_id: order.appointment_id,
+            priority: order.priority,
+            notes: order.notes,
             id: order.lab_test_id || order.id,
             order_id: order.id,
             status: order.status,
@@ -918,7 +941,7 @@ export function LabReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter, dropdownTests]);
+  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter, dropdownTests, patientsList]);
 
   useEffect(() => {
     const handler = setTimeout(() => {
@@ -986,17 +1009,42 @@ export function LabReportsPage() {
     setShowEditModal(true);
   };
 
-  const openEditModal = (t: any) => {
+  const openEditModal = async (t: any) => {
     setEditTest(t);
-    setOrderPatientId(t.patient_id ? String(t.patient_id) : '');
-    setOrderDoctorId(t.doctor_id ? String(t.doctor_id) : '');
-    setOrderLabTestId(t.lab_test_id ? String(t.lab_test_id) : '');
-    setOrderAppointmentId(t.appointment_id ? String(t.appointment_id) : '');
+    const patId = t.patient_id || t.patientId || (t.patient?.id ? String(t.patient.id) : '');
+    const docId = t.doctor_id || t.doctorId || (t.doctor?.id ? String(t.doctor.id) : '');
+    const testId = t.lab_test_id || t.labTestId || (t.lab_test?.id ? String(t.lab_test.id) : '');
+    const apptId = t.appointment_id || t.appointmentId || (t.appointment?.id ? String(t.appointment.id) : '');
+
+    setOrderPatientId(patId ? String(patId) : '');
+    setOrderDoctorId(docId ? String(docId) : '');
+    setOrderLabTestId(testId ? String(testId) : '');
+    setOrderAppointmentId(apptId ? String(apptId) : '');
     setOrderPriority(t.priority || 'normal');
     setOrderStatus(t.status || 'ordered');
     setOrderNotes(t.notes || '');
     setOrderErrors({});
     setShowEditModal(true);
+
+    const orderIdToFetch = t.order_id || t.test_order_id || t.id;
+    if (orderIdToFetch && hasApiAccessToken()) {
+      try {
+        const res = await getLabOrderByIdApi(orderIdToFetch);
+        if (res?.success && res?.data) {
+          const detail = res.data as any;
+          setEditTest((prev: any) => ({ ...prev, ...detail }));
+          if (detail.patient_id) setOrderPatientId(String(detail.patient_id));
+          if (detail.doctor_id) setOrderDoctorId(String(detail.doctor_id));
+          if (detail.lab_test_id) setOrderLabTestId(String(detail.lab_test_id));
+          if (detail.appointment_id) setOrderAppointmentId(String(detail.appointment_id));
+          if (detail.priority) setOrderPriority(detail.priority);
+          if (detail.status) setOrderStatus(detail.status);
+          if (detail.notes !== undefined && detail.notes !== null) setOrderNotes(detail.notes);
+        }
+      } catch (err) {
+        console.error('Failed to auto-fetch lab order details for edit:', err);
+      }
+    }
   };
 
   const [togglingStatusId, setTogglingStatusId] = useState<number | null>(null);
@@ -1195,8 +1243,17 @@ export function LabReportsPage() {
                   key: 'test_name',
                   label: 'Test Name',
                   render: (row: LabTest) => (
-                    <span className="font-semibold text-slate-900 dark:text-white">
+                    <span className="font-semibold text-slate-900">
                       <ExpandableText text={row.test_name} maxLength={25} />
+                    </span>
+                  )
+                },
+                {
+                  key: 'patient_name',
+                  label: 'Patient Name',
+                  render: (row: any) => (
+                    <span className="font-semibold text-slate-800">
+                      <ExpandableText text={row.patient_name} maxLength={22} />
                     </span>
                   )
                 },
@@ -1222,7 +1279,7 @@ export function LabReportsPage() {
                   key: 'price',
                   label: 'Price',
                   render: (row: LabTest) => (
-                    <span className="font-semibold text-slate-900 dark:text-white">
+                    <span className="font-semibold text-slate-900">
                       ₹{row.price}
                     </span>
                   )

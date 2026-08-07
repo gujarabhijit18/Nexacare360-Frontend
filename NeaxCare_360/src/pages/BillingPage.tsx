@@ -131,6 +131,23 @@ const formatStatusLabel = (statusStr: string | undefined): string => {
   return statusStr;
 };
 
+const MONTHS_LIST = [
+  { value: 1, label: 'January' },
+  { value: 2, label: 'February' },
+  { value: 3, label: 'March' },
+  { value: 4, label: 'April' },
+  { value: 5, label: 'May' },
+  { value: 6, label: 'June' },
+  { value: 7, label: 'July' },
+  { value: 8, label: 'August' },
+  { value: 9, label: 'September' },
+  { value: 10, label: 'October' },
+  { value: 11, label: 'November' },
+  { value: 12, label: 'December' },
+];
+
+const YEARS_LIST = [2024, 2025, 2026, 2027, 2028, 2029, 2030];
+
 export const BillingPage: React.FC = () => {
   // Navigation Tabs
   const [activeTab, setActiveTab] = useState<'dashboard' | 'ledger' | 'reports'>('dashboard');
@@ -168,6 +185,8 @@ export const BillingPage: React.FC = () => {
   // Reports States
   const [reportsTab, setReportsTab] = useState<'daily' | 'monthly' | 'yearly' | 'pending'>('daily');
   const [dailyDate, setDailyDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [monthlyMonth, setMonthlyMonth] = useState<number>(() => new Date().getMonth() + 1);
+  const [monthlyYear, setMonthlyYear] = useState<number>(() => new Date().getFullYear());
   const [dailyReport, setDailyReport] = useState<any>(null);
   const [monthlyReport, setMonthlyReport] = useState<any>(null);
   const [yearlyReport, setYearlyReport] = useState<any>(null);
@@ -396,7 +415,7 @@ export const BillingPage: React.FC = () => {
           }
         } else if (dashboardTimeFilter === 'monthly') {
           try {
-            const monthlyRes = await getMonthlyReportApi();
+            const monthlyRes = await getMonthlyReportApi({ month: monthlyMonth, year: monthlyYear });
             setMonthlyReport(monthlyRes?.data ?? monthlyRes);
           } catch (e) {
             console.warn('Monthly report fetch error (falling back to summary):', e);
@@ -420,7 +439,7 @@ export const BillingPage: React.FC = () => {
 
         if (reportsTab === 'monthly') {
           try {
-            const res = await getMonthlyReportApi();
+            const res = await getMonthlyReportApi({ month: monthlyMonth, year: monthlyYear });
             setMonthlyReport(res?.data ?? res);
           } catch (e) {
             console.warn('Monthly report fetch error:', e);
@@ -455,7 +474,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingReports(false);
     }
-  }, [activeTab, dashboardTimeFilter, reportsTab, dailyDate]);
+  }, [activeTab, dashboardTimeFilter, reportsTab, dailyDate, monthlyMonth, monthlyYear]);
 
   // Initial and reactive loads
   useEffect(() => {
@@ -1186,6 +1205,33 @@ export const BillingPage: React.FC = () => {
                       onChange={(e) => setDailyDate(e.target.value)}
                       className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium"
                     />
+                  </div>
+                )}
+                {dashboardTimeFilter === 'monthly' && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Month & Year</span>
+                    <select
+                      value={monthlyMonth}
+                      onChange={(e) => setMonthlyMonth(Number(e.target.value))}
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                    >
+                      {MONTHS_LIST.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={monthlyYear}
+                      onChange={(e) => setMonthlyYear(Number(e.target.value))}
+                      className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                    >
+                      {YEARS_LIST.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 )}
                 <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200/80">
@@ -2013,9 +2059,36 @@ export const BillingPage: React.FC = () => {
                   {/* MONTHLY REVENUE */}
                   {reportsTab === 'monthly' && (
                     <div className="space-y-6">
-                      <div>
-                        <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Monthly Billing & Performance</h4>
-                        <p className="text-[10px] text-slate-500 mt-0.5">Performance tracking for current month.</p>
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Monthly Billing & Performance</h4>
+                          <p className="text-[10px] text-slate-500 mt-0.5">Performance tracking for selected month.</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Month & Year</span>
+                          <select
+                            value={monthlyMonth}
+                            onChange={(e) => setMonthlyMonth(Number(e.target.value))}
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                          >
+                            {MONTHS_LIST.map((m) => (
+                              <option key={m.value} value={m.value}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
+                          <select
+                            value={monthlyYear}
+                            onChange={(e) => setMonthlyYear(Number(e.target.value))}
+                            className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-medium cursor-pointer"
+                          >
+                            {YEARS_LIST.map((y) => (
+                              <option key={y} value={y}>
+                                {y}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
