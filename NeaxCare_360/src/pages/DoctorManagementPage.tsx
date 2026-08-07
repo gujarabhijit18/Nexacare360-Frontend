@@ -570,6 +570,7 @@ export function DoctorManagementPage() {
   const [licenseNumber, setLicenseNumber] = useState('');
   const [availabilityStatus, setAvailabilityStatus] = useState<AvailabilityStatus>('available');
   const [profileImage, setProfileImage] = useState('');
+  const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
   const [bio, setBio] = useState('');
   const [editDoctorCode, setEditDoctorCode] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
@@ -580,6 +581,8 @@ export function DoctorManagementPage() {
     id: number;
     label: string;
   } | null>(null);
+
+  const [statusUpdating, setStatusUpdating] = useState<number | null>(null);
 
   const [staffFormErrors, setStaffFormErrors] = useState<StaffFormErrors>({});
 
@@ -843,6 +846,7 @@ export function DoctorManagementPage() {
       e.target.value = '';
       return;
     }
+    setProfileImageFile(file);
     setPhotoCompressing(true);
     try {
       const compressed = await compressImageFile(file);
@@ -869,6 +873,7 @@ export function DoctorManagementPage() {
     setLicenseNumber('');
     setAvailabilityStatus('available');
     setProfileImage('');
+    setProfileImageFile(null);
     setBio('');
     setEditDoctorCode('');
     setStaffPassword('');
@@ -952,6 +957,9 @@ export function DoctorManagementPage() {
     setAvailabilityStatus(doctor.availability_status);
     setProfileImage(doctor.profile_image ?? '');
     setBio(doctor.bio ?? '');
+    setStaffGender(doctor.gender ?? 'MALE');
+    setStaffDateOfBirth(doctor.date_of_birth ?? '');
+    setStaffPassword('');
     setEditDoctorCode(doctor.doctor_code ?? String(doctor.id));
     setStaffFormErrors({});
     setShowStaffModal(true);
@@ -995,7 +1003,34 @@ export function DoctorManagementPage() {
     setSubmitting(true);
     try {
       if (staffModalMode === 'add') {
-        const res = await createDoctorApi(buildCreatePayload());
+        const matchedDept = departments.find(
+          (d) => d.department_name.trim().toLowerCase() === department.trim().toLowerCase()
+        );
+
+        const formData = new FormData();
+        formData.append('first_name', firstName.trim());
+        formData.append('last_name', lastName.trim());
+        formData.append('specialization', staffSpecialization.trim());
+        formData.append('license_number', licenseNumber.trim());
+        formData.append('experience', experience);
+        formData.append('phone', staffPhone);
+        formData.append('email', staffEmail.trim().toLowerCase());
+        formData.append('password', staffPassword);
+
+        if (qualification.trim()) formData.append('qualification', qualification.trim());
+        if (matchedDept?.department_id) formData.append('department_id', matchedDept.department_id.toString());
+        if (consultationFee) formData.append('consultation_fee', consultationFee);
+        if (availabilityStatus) formData.append('availability_status', availabilityStatus);
+        if (bio.trim()) formData.append('bio', bio.trim());
+        if (staffGender) formData.append('gender', staffGender);
+        if (staffDateOfBirth) formData.append('date_of_birth', staffDateOfBirth);
+
+        if (profileImageFile) {
+          formData.append('profile_image', profileImageFile);
+        }
+
+        const res = await createDoctorApi(formData);
+
         const doctor = res?.data;
         showToast(
           res?.message ?? 'Doctor registered successfully.',
@@ -1010,18 +1045,53 @@ export function DoctorManagementPage() {
           setSuccessPopupOpen(true);
         }
       } else if (editingDoctorId != null) {
-        const res = await updateDoctorApi(editingDoctorId, buildUpdatePayload());
-        const doctor = res?.data;
-        if (doctor) {
-          setSuccessPopupConfig({
-            title: 'Doctor Profile Updated!',
-            type: 'update',
-            doctorInfo: doctor,
-          });
-          setSuccessPopupOpen(true);
-        } else {
-          showToast(res?.message ?? getUpdateSuccessMessage('Doctor'), 'success');
+        const matchedDept = departments.find(
+          (d) => d.department_name.trim().toLowerCase() === department.trim().toLowerCase()
+        );
+
+        const formData = new FormData();
+        formData.append('first_name', firstName.trim());
+        formData.append('last_name', lastName.trim());
+        formData.append('specialization', staffSpecialization.trim());
+        if (licenseNumber.trim()) formData.append('license_number', licenseNumber.trim());
+        if (experience) formData.append('experience', experience);
+        formData.append('phone', staffPhone);
+        formData.append('email', staffEmail.trim().toLowerCase());
+        
+        if (staffPassword.trim()) {
+          formData.append('password', staffPassword);
         }
+
+        if (qualification.trim()) formData.append('qualification', qualification.trim());
+        if (matchedDept?.department_id) formData.append('department_id', matchedDept.department_id.toString());
+        if (consultationFee) formData.append('consultation_fee', consultationFee);
+        if (availabilityStatus) formData.append('availability_status', availabilityStatus);
+        if (bio.trim()) formData.append('bio', bio.trim());
+        if (staffGender) formData.append('gender', staffGender);
+        if (staffDateOfBirth) formData.append('date_of_birth', staffDateOfBirth);
+
+        if (profileImageFile) {
+          formData.append('profile_image', profileImageFile);
+        }
+
+        const res = await updateDoctorApi(editingDoctorId, formData);
+        
+        // Ensure we always have doctor info for the success popup
+        const updatedDoctorData = (res?.data && res.data.first_name) ? res.data : {
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          specialization: staffSpecialization.trim(),
+          department: matchedDept ? matchedDept.department_name : department.trim(),
+          profile_image: profileImage,
+          doctor_code: editDoctorCode
+        };
+
+        setSuccessPopupConfig({
+          title: 'Doctor Profile Updated!',
+          type: 'update',
+          doctorInfo: updatedDoctorData,
+        });
+        setSuccessPopupOpen(true);
       }
       setShowStaffModal(false);
       resetStaffForm();
@@ -1122,6 +1192,8 @@ export function DoctorManagementPage() {
     const prevAllDoctors = allDoctors;
     const prevDoctorDetail = doctorDetail;
 
+    setStatusUpdating(doctorId);
+
     // Optimistically update UI immediately
     const updater = (d: typeof doctors[0]) =>
       d.id === doctorId ? { ...d, availability_status: newStatus } : d;
@@ -1133,34 +1205,36 @@ export function DoctorManagementPage() {
     }
 
     try {
-      // Find the full doctor data to send a complete payload.
-      // Sending only availability_status causes a 409 Conflict because the
-      // backend's multipart/form-data PUT interprets missing fields as "clear them".
       const fullDoctor =
         (doctorDetail?.id === doctorId ? doctorDetail : null) ??
         allDoctors.find((d) => d.id === doctorId) ??
         doctors.find((d) => d.id === doctorId);
 
-      const fullPayload = fullDoctor
-        ? {
-          first_name: fullDoctor.first_name,
-          last_name: fullDoctor.last_name,
-          specialization: fullDoctor.specialization,
-          qualification: fullDoctor.qualification ?? undefined,
-          experience: fullDoctor.experience ?? undefined,
-          phone: fullDoctor.phone,
-          email: fullDoctor.email,
-          department: fullDoctor.department,
-          department_id: (fullDoctor as any).department_id ?? undefined,
-          profile_image: fullDoctor.profile_image ?? undefined,
-          consultation_fee: fullDoctor.consultation_fee ?? undefined,
-          license_number: fullDoctor.license_number ?? undefined,
-          bio: fullDoctor.bio ?? undefined,
-          availability_status: newStatus,
-        }
-        : { availability_status: newStatus };
+      let payloadToSubmit: any;
+      if (fullDoctor) {
+        const fd = new FormData();
+        fd.append('first_name', fullDoctor.first_name);
+        fd.append('last_name', fullDoctor.last_name);
+        fd.append('specialization', fullDoctor.specialization);
+        if (fullDoctor.license_number) fd.append('license_number', fullDoctor.license_number);
+        if (fullDoctor.experience != null) fd.append('experience', String(fullDoctor.experience));
+        fd.append('phone', fullDoctor.phone);
+        fd.append('email', fullDoctor.email);
+        
+        if (fullDoctor.qualification) fd.append('qualification', fullDoctor.qualification);
+        if ((fullDoctor as any).department_id) fd.append('department_id', String((fullDoctor as any).department_id));
+        if (fullDoctor.consultation_fee != null) fd.append('consultation_fee', String(fullDoctor.consultation_fee));
+        fd.append('availability_status', newStatus);
+        if (fullDoctor.bio) fd.append('bio', fullDoctor.bio);
+        if (fullDoctor.gender) fd.append('gender', fullDoctor.gender);
+        if (fullDoctor.date_of_birth) fd.append('date_of_birth', fullDoctor.date_of_birth);
+        
+        payloadToSubmit = fd;
+      } else {
+        payloadToSubmit = { availability_status: newStatus };
+      }
 
-      await updateDoctorApi(doctorId, fullPayload);
+      await updateDoctorApi(doctorId, payloadToSubmit);
       await fetchDoctors();
       toast.success(getUpdateSuccessMessage('Availability'));
     } catch (err) {
@@ -1169,6 +1243,8 @@ export function DoctorManagementPage() {
       setAllDoctors(prevAllDoctors);
       setDoctorDetail(prevDoctorDetail);
       showApiError(err);
+    } finally {
+      setStatusUpdating(null);
     }
   };
 
@@ -1977,6 +2053,7 @@ export function DoctorManagementPage() {
 
             {!drawerLoading && selectedDoctor && (
               <DetailViewBody showClose={false}>
+                {/* Profile Header Card */}
                 <div className="flex items-center gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100">
                   {selectedDoctor.profile_image ? (
                     <img
@@ -1989,12 +2066,12 @@ export function DoctorManagementPage() {
                       {getInitials(selectedDoctor)}
                     </div>
                   )}
-                  <div>
+                  <div className="flex-1">
                     <h2 className="text-lg font-bold text-slate-900 leading-tight">
                       {displayName(selectedDoctor)}
                     </h2>
                     <p className="text-xs text-slate-400 mt-0.5">
-                      {selectedDoctor.doctor_code ?? `#${selectedDoctor.id}`} • Doctor
+                      {selectedDoctor.doctor_code ?? `#${selectedDoctor.id}`} • {selectedDoctor.specialization || 'General'}
                     </p>
                     <div className="mt-2 flex gap-1.5 flex-wrap">
                       <Badge
@@ -2004,100 +2081,105 @@ export function DoctorManagementPage() {
                       >
                         {formatAvailabilityLabel(selectedDoctor.availability_status)}
                       </Badge>
-                      <Badge variant="secondary">
-                        {formatCurrency(selectedDoctor.consultation_fee)}
+                      <Badge variant="secondary" className="bg-cyan-50 text-cyan-700 border-0">
+                        {selectedDoctor.department || 'Unassigned'}
                       </Badge>
                     </div>
                   </div>
                 </div>
 
-                {/* Availability Toggle */}
-                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 shrink-0">
-                    Status
+                {/* Status Toggle */}
+                <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pl-1 shrink-0 flex items-center gap-2">
+                    Availability
                   </span>
                   <div className="flex gap-1.5 ml-auto">
                     <button
                       type="button"
+                      disabled={statusUpdating === selectedDoctor.id}
                       onClick={() =>
                         selectedDoctor.availability_status !== 'available' &&
                         handleAvailabilityChange(selectedDoctor.id, 'available')
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'available'
-                          ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30 scale-105'
-                          : 'bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 hover:border-emerald-300'
+                      className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1 ${selectedDoctor.availability_status === 'available'
+                          ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30'
+                          : 'bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 disabled:opacity-50'
                         }`}
                     >
-                      ✓ Available
+                      <div className={`w-2 h-2 rounded-full ${selectedDoctor.availability_status === 'available' ? 'bg-white' : 'bg-emerald-500'}`} />
+                      Available
                     </button>
                     <button
                       type="button"
+                      disabled={statusUpdating === selectedDoctor.id}
                       onClick={() =>
                         selectedDoctor.availability_status !== 'on_leave' &&
                         handleAvailabilityChange(selectedDoctor.id, 'on_leave')
                       }
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 ${selectedDoctor.availability_status === 'on_leave'
-                          ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30 scale-105'
-                          : 'bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-100 hover:border-amber-300'
+                      className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1 ${selectedDoctor.availability_status === 'on_leave'
+                          ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30'
+                          : 'bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-100 disabled:opacity-50'
                         }`}
                     >
-                      ⏸ On Leave
+                      <div className={`w-2 h-2 rounded-full ${selectedDoctor.availability_status === 'on_leave' ? 'bg-white' : 'bg-amber-500'}`} />
+                      On Leave
                     </button>
                   </div>
                 </div>
 
-                {selectedDoctor.bio && (
-                  <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    <ExpandableText text={selectedDoctor.bio} maxLength={100} />
-                  </p>
-                )}
+                {/* Card 1: Personal Information */}
+                <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
+                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-100">
+                    <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">Personal Information</h3>
+                  </div>
+                  <div className="p-4 grid grid-cols-2 gap-4">
+                    <DetailViewField label="First Name" value={selectedDoctor.first_name || '—'} />
+                    <DetailViewField label="Last Name" value={selectedDoctor.last_name || '—'} />
+                    <DetailViewField label="Phone Number" value={format10DigitPhone(selectedDoctor.phone)} />
+                    <DetailViewField label="Email Address" value={selectedDoctor.email || '—'} fullWidth />
+                  </div>
+                </div>
 
-                <DetailViewGrid>
-                  <DetailViewField label="Department" value={selectedDoctor.department || 'None'} />
-                  <DetailViewField label="Doctor Code" value={selectedDoctor.doctor_code ?? selectedDoctor.id} variant="highlight" />
-                  <DetailViewField label="Specialization" value={selectedDoctor.specialization} />
-                  {selectedDoctor.qualification && (
-                    <DetailViewField label="Qualification" value={selectedDoctor.qualification} />
-                  )}
-                  <DetailViewField label="Consultation Fee" value={formatCurrency(selectedDoctor.consultation_fee)} variant="highlight" />
-                  <DetailViewField label="Joined" value={formatDate(selectedDoctor.created_at)} variant="mono" />
-                  <DetailViewField label="Phone" value={format10DigitPhone(selectedDoctor.phone)} variant="mono" />
-                  <DetailViewField label="Email" value={selectedDoctor.email} fullWidth />
-                </DetailViewGrid>
+                {/* Card 2: Professional Information */}
+                <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
+                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-100">
+                    <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">Professional Information</h3>
+                  </div>
+                  <div className="p-4 grid grid-cols-2 gap-4">
+                    <DetailViewField label="Doctor Code" value={selectedDoctor.doctor_code ?? String(selectedDoctor.id)} variant="highlight" />
+                    <DetailViewField label="Specialization" value={selectedDoctor.specialization || '—'} />
+                    <DetailViewField label="Qualification" value={selectedDoctor.qualification || '—'} />
+                    <DetailViewField label="Experience" value={selectedDoctor.experience ? `${selectedDoctor.experience} Years` : '—'} />
+                    <DetailViewField label="Department" value={selectedDoctor.department || '—'} />
+                    <DetailViewField label="License Number" value={selectedDoctor.license_number || '—'} />
+                    <DetailViewField label="Consultation Fee" value={formatCurrency(selectedDoctor.consultation_fee)} variant="highlight" />
+                  </div>
+                </div>
 
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
-                    <Calendar size={12} /> Weekly Schedule
-                  </h4>
-                  {drawerSchedule.length === 0 ? (
-                    <p className="text-xs text-slate-400 italic bg-slate-50 p-3 rounded-xl border border-slate-100">
-                      No schedule slots configured.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {groupScheduleByDay(drawerSchedule).map(([day, slots]) => (
-                        <div
-                          key={day}
-                          className="text-xs bg-slate-50 border border-slate-100 p-3 rounded-xl flex justify-between gap-3"
-                        >
-                          <span className="font-semibold text-slate-800 shrink-0">
-                            {DAYS.find((d) => DAY_TO_API[d] === day) ?? `Day ${day}`}
-                          </span>
-                          <span className="text-slate-500 text-right">
-                            {slots
-                              .map(
-                                (s) =>
-                                  `${formatShiftRange(s)}` +
-                                  (s.slot_duration_minutes
-                                    ? ` (${s.slot_duration_minutes}m slots)`
-                                    : '')
-                              )
-                              .join(', ')}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                {/* Card 3: Biography */}
+                <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
+                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-100">
+                    <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">Biography</h3>
+                  </div>
+                  <div className="p-4 text-xs text-slate-600">
+                    {selectedDoctor.bio ? (
+                      <ExpandableText text={selectedDoctor.bio} maxLength={200} />
+                    ) : (
+                      <span className="italic text-slate-400">No biography available.</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Card 4: System Information */}
+                <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm">
+                  <div className="bg-slate-50 px-4 py-3 border-b border-slate-100">
+                    <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">System Information</h3>
+                  </div>
+                  <div className="p-4 grid grid-cols-2 gap-4">
+                    <DetailViewField label="Doctor ID" value={selectedDoctor.id} variant="mono" />
+                    <DetailViewField label="Created Date" value={formatDate(selectedDoctor.created_at)} />
+                    <DetailViewField label="Last Updated" value={formatDate(selectedDoctor.updated_at || selectedDoctor.created_at)} />
+                  </div>
                 </div>
               </DetailViewBody>
             )}
@@ -2254,49 +2336,47 @@ export function DoctorManagementPage() {
                 </div>
               </div>
 
-              {staffModalMode === 'add' && (
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Gender</label>
-                    <select
-                      value={staffGender}
-                      onChange={(e) => {
-                        setStaffGender(e.target.value);
-                        if (!getGenderError(e.target.value)) clearFieldError('gender');
-                      }}
-                      onBlur={() => setFieldError('gender', getGenderError(staffGender))}
-                      className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.gender ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    >
-                      <option value="MALE">Male</option>
-                      <option value="FEMALE">Female</option>
-                      <option value="OTHER">Other</option>
-                    </select>
-                    {staffFormErrors.gender && (
-                      <p className="text-[10px] text-rose-600">{staffFormErrors.gender}</p>
-                    )}
-                  </div>
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Date of Birth</label>
-                    <Input
-                      type="date"
-                      value={staffDateOfBirth}
-                      onChange={(e) => {
-                        setStaffDateOfBirth(e.target.value);
-                        if (!getDateOfBirthError(e.target.value)) clearFieldError('dateOfBirth');
-                      }}
-                      onBlur={() =>
-                        setFieldError('dateOfBirth', getDateOfBirthError(staffDateOfBirth))
-                      }
-                      className={`bg-slate-50 ${staffFormErrors.dateOfBirth ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.dateOfBirth && (
-                      <p className="text-[10px] text-rose-600">{staffFormErrors.dateOfBirth}</p>
-                    )}
-                  </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Gender</label>
+                  <select
+                    value={staffGender}
+                    onChange={(e) => {
+                      setStaffGender(e.target.value);
+                      if (!getGenderError(e.target.value)) clearFieldError('gender');
+                    }}
+                    onBlur={() => setFieldError('gender', getGenderError(staffGender))}
+                    className={`w-full rounded-xl bg-slate-50 border px-3 py-2 text-slate-800 ${staffFormErrors.gender ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  >
+                    <option value="MALE">Male</option>
+                    <option value="FEMALE">Female</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                  {staffFormErrors.gender && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.gender}</p>
+                  )}
                 </div>
-              )}
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Date of Birth</label>
+                  <Input
+                    type="date"
+                    value={staffDateOfBirth}
+                    onChange={(e) => {
+                      setStaffDateOfBirth(e.target.value);
+                      if (!getDateOfBirthError(e.target.value)) clearFieldError('dateOfBirth');
+                    }}
+                    onBlur={() =>
+                      setFieldError('dateOfBirth', getDateOfBirthError(staffDateOfBirth))
+                    }
+                    className={`bg-slate-50 ${staffFormErrors.dateOfBirth ? 'border-rose-400' : 'border-slate-200'}`}
+                    required
+                  />
+                  {staffFormErrors.dateOfBirth && (
+                    <p className="text-[10px] text-rose-600">{staffFormErrors.dateOfBirth}</p>
+                  )}
+                </div>
+              </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
@@ -2480,27 +2560,39 @@ export function DoctorManagementPage() {
                 </div>
               </div>
 
-              <div className={`grid gap-4 ${staffModalMode === 'add' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                {staffModalMode === 'add' && (
-                  <div className="space-y-1">
-                    <label className="font-semibold text-slate-500">Password</label>
-                    <Input
-                      type="password"
-                      placeholder="Min. 8 characters"
-                      value={staffPassword}
-                      onChange={(e) => {
-                        setStaffPassword(e.target.value);
-                        if (!getPasswordError(e.target.value)) clearFieldError('password');
-                      }}
-                      onBlur={() => setFieldError('password', getPasswordError(staffPassword))}
-                      className={`bg-slate-50 ${staffFormErrors.password ? 'border-rose-400' : 'border-slate-200'}`}
-                      required
-                    />
-                    {staffFormErrors.password && (
-                      <p className="text-[10px] text-rose-600">{staffFormErrors.password}</p>
-                    )}
-                  </div>
-                )}
+              <div className="grid gap-4 grid-cols-2">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">
+                    Password {staffModalMode === 'edit' && <span className="font-normal text-xs">(Optional - send only if changed)</span>}
+                  </label>
+                  <Input
+                    type="password"
+                    placeholder="Min. 8 characters"
+                    value={staffPassword}
+                    onChange={(e) => {
+                      setStaffPassword(e.target.value);
+                      if (staffModalMode === 'add') {
+                        if (e.target.value.length >= 8) clearFieldError('password');
+                      } else {
+                        if (!e.target.value || e.target.value.length >= 8) clearFieldError('password');
+                      }
+                    }}
+                    onBlur={() => {
+                      if (staffModalMode === 'add' && staffPassword.length < 8) {
+                        setFieldError('password', 'Password must be at least 8 characters');
+                      } else if (staffModalMode === 'edit' && staffPassword.length > 0 && staffPassword.length < 8) {
+                        setFieldError('password', 'Password must be at least 8 characters');
+                      }
+                    }}
+                    className={`bg-slate-50 ${staffFormErrors.password ? 'border-rose-400' : 'border-slate-200'}`}
+                    required={staffModalMode === 'add'}
+                  />
+                  {staffFormErrors.password && (
+                    <p className="text-[10px] text-rose-600 font-medium mt-0.5">
+                      {staffFormErrors.password}
+                    </p>
+                  )}
+                </div>
                 <div className="space-y-1">
                   <label className="font-semibold text-slate-500">Availability Status</label>
                   <select
@@ -2517,7 +2609,6 @@ export function DoctorManagementPage() {
                     required={staffModalMode === 'add'}
                   >
                     <option value="available">Available</option>
-                    <option value="unavailable">Unavailable</option>
                     <option value="on_leave">On Leave</option>
                   </select>
                   {staffFormErrors.availabilityStatus && (
