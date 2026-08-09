@@ -917,7 +917,8 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           phone: patientData.contact,
           email: `${firstName.toLowerCase().replace(/[^a-z0-9]/g, '')}@example.com`,
           address: patientData.address || 'Registered via Lab Diagnostics',
-          status: 'active'
+          status: 'active',
+          diagnosis: '',
         });
 
         if (newPatientRes?.success && newPatientRes?.data) {

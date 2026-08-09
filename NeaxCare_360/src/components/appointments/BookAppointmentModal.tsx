@@ -16,6 +16,7 @@ import {
   createPatientApi,
   createAppointmentApi,
   updateAppointmentApi,
+  getDoctorScheduleApi,
 } from '@/api/api';
 
 type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked' | 'not_available';
@@ -578,29 +579,44 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     setAvailableSlots([]);
 
     try {
-      const res = await listPublicDoctorsApi({ date: form.date });
-      const doctors = Array.isArray(res?.data) ? res.data : [];
-      const matched = doctors.find((d: any) => String(d.id) === form.doctorId);
-
-      if (!matched) {
-        setSlotStatus('not_available');
-        setAvailableSlots([]);
-        return;
-      }
+      const res = await getDoctorScheduleApi(form.doctorId);
+      const slots = Array.isArray(res?.data) ? res.data : [];
+      
+      const dateObj = new Date(form.date);
+      // JS getDay(): 0=Sun, 1=Mon, ..., 6=Sat
+      // API expects: 1=Mon, ..., 7=Sun
+      const dayOfWeek = dateObj.getDay() === 0 ? 7 : dateObj.getDay();
+      
+      const daySlots = slots.filter((s: any) => s.day_of_week === dayOfWeek);
 
       let rawSlots: string[] = [];
-      if (Array.isArray(matched.availability_slots)) {
-        const seen = new Set<string>();
-        for (const raw of matched.availability_slots) {
-          const display = convert24hTo12h(String(raw).trim());
-          if (!display) continue;
-          const key = normalizeTime(display);
-          if (!key || seen.has(key)) continue;
-          seen.add(key);
-          rawSlots.push(display);
+      const seen = new Set<string>();
+      
+      for (const slot of daySlots) {
+        if (!slot.start_time || !slot.end_time) continue;
+        const startParts = slot.start_time.split(':');
+        const endParts = slot.end_time.split(':');
+        const duration = slot.slot_duration_minutes || 30;
+        
+        let currentMin = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
+        const endMin = parseInt(endParts[0], 10) * 60 + parseInt(endParts[1], 10);
+        
+        while (currentMin < endMin) {
+          const h = Math.floor(currentMin / 60);
+          const m = currentMin % 60;
+          const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+          const display = convert24hTo12h(timeStr);
+          if (display) {
+            const key = normalizeTime(display);
+            if (key && !seen.has(key)) {
+              seen.add(key);
+              rawSlots.push(display);
+            }
+          }
+          currentMin += duration;
         }
-        rawSlots.sort((a, b) => normalizeTime(a).localeCompare(normalizeTime(b)));
       }
+      rawSlots.sort((a, b) => normalizeTime(a).localeCompare(normalizeTime(b)));
 
       if (rawSlots.length === 0) {
         setSlotStatus('no_slots');
@@ -769,6 +785,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
           dob: deriveDobFromAge(form.age as number),
           phone: form.mobile,
           status: 'active',
+          diagnosis: form.symptoms.trim() || '',
         });
         if (!createRes?.data?.id) {
           throw new Error(createRes?.message || 'Failed to create patient.');

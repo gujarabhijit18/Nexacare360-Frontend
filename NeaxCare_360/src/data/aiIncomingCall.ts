@@ -252,6 +252,7 @@ export async function createRealAppointment(payload: {
         dob: '1990-01-01',
         phone: payload.phone,
         status: 'active',
+        diagnosis: '',
       });
       const createdPatient = newPatientRes?.data;
       if (createdPatient && createdPatient.id) {
