@@ -1,7 +1,7 @@
 [build]
   base = "NeaxCare_360"
   command = "npm run build"
-  publish = "NeaxCare_360/dist"
+  publish = "dist"
 
 [[redirects]]
   from = "/api/*"

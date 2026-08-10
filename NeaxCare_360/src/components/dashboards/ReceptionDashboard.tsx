@@ -92,9 +92,9 @@ export function ReceptionDashboard() {
       await Promise.allSettled([
         (async () => {
           try {
-            const res = await getReceptionDashboardStatsApi({ date: selectedDate });
+            const res = (await getReceptionDashboardStatsApi({ date: selectedDate })) as any;
             if (res) {
-              let statsObj = res;
+              let statsObj: any = res;
               if (statsObj && typeof statsObj === 'object') {
                 if ('data' in statsObj && statsObj.data && typeof statsObj.data === 'object') {
                   statsObj = statsObj.data;
@@ -102,7 +102,7 @@ export function ReceptionDashboard() {
                 if ('data' in statsObj && statsObj.data && typeof statsObj.data === 'object') {
                   statsObj = statsObj.data;
                 }
-                setApiStats(statsObj as any);
+                setApiStats(statsObj);
               }
             }
           } catch (err) {
@@ -386,7 +386,7 @@ export function ReceptionDashboard() {
 
   const availableDocs = (apiStats && apiStats.available_doctors !== undefined)
     ? apiStats.available_doctors
-    : safeDoctors.filter(d => (d.availability_status || (d.is_available ? 'available' : 'available')) === 'available').length;
+    : safeDoctors.filter(d => (d.availability_status || ((d as any).is_available ? 'available' : 'available')) === 'available').length;
 
   const walkinCount = (apiStats && apiStats.walk_in_patients !== undefined)
     ? apiStats.walk_in_patients
