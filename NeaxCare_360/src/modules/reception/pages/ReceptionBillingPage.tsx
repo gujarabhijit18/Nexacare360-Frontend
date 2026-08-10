@@ -589,7 +589,7 @@ export function ReceptionBillingPage() {
         />
       </div>
 
-      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap">
             <SearchFilterBar

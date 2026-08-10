@@ -625,29 +625,7 @@ export function PharmacyBillingPage() {
               onChange={(e) => {
                 const presId = e.target.value;
                 setSelectedPrescriptionId(presId);
-                if (presId) {
-                  const pres = prescriptions.find((p) => p.id === presId);
-                  if (pres) {
-                    const patientObj = patients.find(
-                      (p: any) => (p.name || `${p.first_name} ${p.last_name}`).toLowerCase() === pres.patientName.toLowerCase()
-                    );
-                    const prefilledPatientName = patientObj
-                      ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
-                      : pres.patientName;
-                    setPatientName(prefilledPatientName);
-
-                    const invoiceItems = pres.medicines.map((medName) => {
-                      const med = medicines.find((m) => m.name.toLowerCase() === medName.toLowerCase());
-                      return {
-                        medicineId: med?.id ?? `MED-TEMP-${Date.now()}`,
-                        medicineName: med?.name ?? medName,
-                        unitPrice: med?.price ?? 50,
-                        quantity: 1,
-                      };
-                    });
-                    setItems(invoiceItems);
-                  }
-                } else {
+                if (!presId) {
                   setPatientName('');
                   if (medicines.length > 0) {
                     setItems([
@@ -661,6 +639,101 @@ export function PharmacyBillingPage() {
                   } else {
                     setItems([]);
                   }
+                  return;
+                }
+
+                const pres = prescriptions.find((p) => String(p.id) === String(presId));
+                if (!pres) return;
+
+                // Prefill patient name
+                const patientObj = patients.find(
+                  (p: any) => (p.name || `${p.first_name || ''} ${p.last_name || ''}`).toLowerCase() === pres.patientName.toLowerCase()
+                );
+                const prefilledPatientName = patientObj
+                  ? `${patientObj.name || `${patientObj.first_name} ${patientObj.last_name}`} (#${patientObj.id})`
+                  : pres.patientName;
+                setPatientName(prefilledPatientName);
+
+                // Fetch & extract medicines from prescription
+                const rawMeds = (pres as any).medicines || (pres as any).items || (pres as any).medication || [];
+                const prescribedList: Array<{ name: string; quantity: number }> = [];
+
+                if (Array.isArray(rawMeds)) {
+                  rawMeds.forEach((m: any) => {
+                    if (typeof m === 'string') {
+                      const qtyMatch = m.match(/\(Qty:\s*(\d+)\)/i) || m.match(/(\d+)\s*units?/i);
+                      const name = m.replace(/\(Qty:\s*\d+\)/i, '').replace(/\(\d+\)/, '').trim();
+                      prescribedList.push({ name: name || m, quantity: qtyMatch ? Number(qtyMatch[1]) : 1 });
+                    } else if (typeof m === 'object' && m !== null) {
+                      const name = m.name || m.medicine_name || m.medicineName || m.medicine || `Medicine #${m.medicine_id || m.id || ''}`;
+                      const quantity = Number(m.quantity || m.qty || 1);
+                      prescribedList.push({ name, quantity });
+                    }
+                  });
+                } else if (typeof rawMeds === 'string') {
+                  rawMeds.split(',').forEach((part) => {
+                    const trimmed = part.trim();
+                    if (trimmed) {
+                      const qtyMatch = trimmed.match(/\((\d+)\)/);
+                      const name = trimmed.replace(/\(\d+\)/, '').trim();
+                      prescribedList.push({ name: name || trimmed, quantity: qtyMatch ? Number(qtyMatch[1]) : 1 });
+                    }
+                  });
+                }
+
+                const newInvoiceItems: InvoiceItem[] = [];
+                const unavailableList: string[] = [];
+
+                prescribedList.forEach((pItem) => {
+                  const pNameLower = pItem.name.toLowerCase();
+                  const matchedMed = medicines.find((m) => {
+                    const mNameLower = m.name.toLowerCase();
+                    return mNameLower === pNameLower || mNameLower.includes(pNameLower) || pNameLower.includes(mNameLower);
+                  });
+
+                  if (!matchedMed) {
+                    // Medicine not found in system database
+                    unavailableList.push(`'${pItem.name}' (not in system)`);
+                    newInvoiceItems.push({
+                      medicineId: '',
+                      medicineName: pItem.name,
+                      unitPrice: 0,
+                      quantity: pItem.quantity || 1,
+                      isNotAvailable: true,
+                      availabilityError: `Medicine '${pItem.name}' is not in system or not available`,
+                    } as any);
+                  } else if (Number(matchedMed.quantity || 0) <= 0) {
+                    // Medicine found but out of stock (Available: 0)
+                    unavailableList.push(`'${matchedMed.name}' (out of stock)`);
+                    newInvoiceItems.push({
+                      medicineId: '',
+                      medicineName: matchedMed.name,
+                      unitPrice: matchedMed.price || 0,
+                      quantity: pItem.quantity || 1,
+                      isNotAvailable: true,
+                      availabilityError: `Medicine '${matchedMed.name}' is out of stock (Available: 0)`,
+                    } as any);
+                  } else {
+                    // Medicine in stock
+                    newInvoiceItems.push({
+                      medicineId: matchedMed.id,
+                      medicineName: matchedMed.name,
+                      unitPrice: matchedMed.price || 0,
+                      quantity: Math.min(pItem.quantity || 1, matchedMed.quantity),
+                    });
+                  }
+                });
+
+                if (newInvoiceItems.length > 0) {
+                  setItems(newInvoiceItems);
+                }
+
+                if (unavailableList.length > 0) {
+                  const errorAlertMsg = `Prescription Warning: The following medicine(s) are not available: ${unavailableList.join(', ')}. Item field highlighted below. Please select available medicines or remove unavailable items.`;
+                  setValidationError(errorAlertMsg);
+                  toast.error(errorAlertMsg);
+                } else {
+                  toast.success(`Prescription ${pres.id} medicines fetched successfully!`);
                 }
               }}
               className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 transition-all shadow-xs"
@@ -752,87 +825,114 @@ export function PharmacyBillingPage() {
           )}
 
           <div className="space-y-2">
-            {items.map((item, index) => (
-              <div key={`${item.medicineId}-${index}`} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center bg-white p-2.5 rounded-xl border border-slate-200 shadow-xs hover:border-slate-300 transition-all">
-                <div className="sm:col-span-5">
-                  <select
-                    value={item.medicineId}
-                    onChange={(e) => {
-                      const med = medicines.find((m) => m.id === e.target.value);
-                      if (!med) return;
-                      setItems((prev) =>
-                        prev.map((row, rowIndex) =>
-                          rowIndex === index
-                            ? { ...row, medicineId: med.id, medicineName: med.name, unitPrice: med.price }
-                            : row
-                        )
-                      );
-                    }}
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    {medicines.map((medicine) => (
-                      <option key={medicine.id} value={medicine.id}>
-                        {medicine.name} (Available: {medicine.quantity})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            {items.map((item, index) => {
+              const currentMed = medicines.find((m) => m.id === item.medicineId);
+              const isMissingOrOutOfStock = !item.medicineId || (item as any).isNotAvailable || (currentMed && currentMed.quantity <= 0);
+              const isNotFoundInSystem = !currentMed && !item.medicineId;
+              const errorMsg = (item as any).availabilityError || (isNotFoundInSystem ? `Medicine '${item.medicineName}' is not in system or not available` : (currentMed && currentMed.quantity <= 0 ? `Medicine '${currentMed.name}' is out of stock` : null));
 
-                <div className="sm:col-span-3 flex items-center">
-                  <div className="relative w-full">
-                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">Rs.</span>
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={item.unitPrice}
-                      onChange={(e) =>
-                        setItems((prev) =>
-                          prev.map((row, rowIndex) =>
-                            rowIndex === index
-                              ? { ...row, unitPrice: Math.max(0, Number(e.target.value)) }
-                              : row
+              return (
+                <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
+                  <div className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${isMissingOrOutOfStock ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs' : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'}`}>
+                    <div className="sm:col-span-5">
+                      <select
+                        value={item.medicineId}
+                        onChange={(e) => {
+                          const medId = e.target.value;
+                          const med = medicines.find((m) => m.id === medId);
+                          if (!med) return;
+                          setItems((prev) =>
+                            prev.map((row, rowIndex) =>
+                              rowIndex === index
+                                ? {
+                                    ...row,
+                                    medicineId: med.id,
+                                    medicineName: med.name,
+                                    unitPrice: med.price,
+                                    isNotAvailable: false,
+                                    availabilityError: undefined,
+                                  }
+                                : row
+                            )
+                          );
+                        }}
+                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${isMissingOrOutOfStock ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400' : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'}`}
+                      >
+                        <option value="" className="text-rose-700 font-bold">
+                          {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}
+                        </option>
+                        {medicines.map((medicine) => (
+                          <option key={medicine.id} value={medicine.id} className="text-slate-800 font-medium">
+                            {medicine.name} (Available: {medicine.quantity}) {medicine.quantity <= 0 ? ' [OUT OF STOCK]' : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-3 flex items-center">
+                      <div className="relative w-full">
+                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">Rs.</span>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={item.unitPrice}
+                          onChange={(e) =>
+                            setItems((prev) =>
+                              prev.map((row, rowIndex) =>
+                                rowIndex === index
+                                  ? { ...row, unitPrice: Math.max(0, Number(e.target.value)) }
+                                  : row
+                              )
+                            )
+                          }
+                          className="w-full text-right rounded-xl border border-slate-200 bg-white pl-7 pr-2.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2 flex items-center justify-center">
+                      <input
+                        type="number"
+                        min={1}
+                        value={item.quantity}
+                        onChange={(e) =>
+                          setItems((prev) =>
+                            prev.map((row, rowIndex) =>
+                              rowIndex === index ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
+                            )
                           )
-                        )
-                      }
-                      className="w-full text-right rounded-lg border border-slate-200 bg-slate-50/50 pl-7 pr-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                    />
+                        }
+                        className="w-full text-center rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-bold"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-1 flex items-center justify-between sm:justify-end gap-1.5 px-1">
+                      <span className="text-[10px] text-slate-500 sm:hidden">Total:</span>
+                      <span className="text-xs font-extrabold font-mono text-emerald-700">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</span>
+                    </div>
+
+                    <div className="sm:col-span-1 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== index))}
+                        className="p-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer shadow-2xs"
+                        title="Remove medicine item"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div className="sm:col-span-2 flex items-center justify-center">
-                  <input
-                    type="number"
-                    min={1}
-                    value={item.quantity}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((row, rowIndex) =>
-                          rowIndex === index ? { ...row, quantity: Math.max(1, Number(e.target.value)) } : row
-                        )
-                      )
-                    }
-                    className="w-full text-center rounded-lg border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500 font-semibold"
-                  />
+                  {errorMsg && (
+                    <div className="flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-xs animate-in fade-in duration-150">
+                      <AlertCircle size={16} className="shrink-0 text-rose-600" />
+                      <span className="font-bold text-rose-900">{errorMsg}</span>
+                    </div>
+                  )}
                 </div>
-
-                <div className="sm:col-span-1 flex items-center justify-between sm:justify-end gap-1.5 px-1">
-                  <span className="text-[10px] text-slate-500 sm:hidden">Total:</span>
-                  <span className="text-xs font-bold font-mono text-emerald-600">Rs. {(item.unitPrice * item.quantity).toFixed(2)}</span>
-                </div>
-
-                <div className="sm:col-span-1 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setItems((prev) => prev.filter((_, rowIndex) => rowIndex !== index))}
-                    className="p-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer"
-                    title="Remove medicine item"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
 
             {items.length === 0 && (
               <div className="text-center py-6 text-xs text-slate-500 italic bg-white rounded-xl border border-slate-200">
@@ -895,6 +995,11 @@ export function PharmacyBillingPage() {
                 }
                 if (items.length === 0) {
                   setValidationError('Please add at least one medicine item.');
+                  return;
+                }
+                const invalidItem = items.find((i) => !i.medicineId || (i as any).isNotAvailable);
+                if (invalidItem) {
+                  setValidationError(`Cannot generate invoice: Medicine '${invalidItem.medicineName}' is not in system or not available in stock. Please select an available medicine or remove the item.`);
                   return;
                 }
                 if (taxPercent !== '' && Number(taxPercent) < 0) {

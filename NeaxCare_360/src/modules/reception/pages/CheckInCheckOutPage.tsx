@@ -463,7 +463,7 @@ export function CheckInCheckOutPage() {
         <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
       </div>
 
-      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
             <div className="flex-1">

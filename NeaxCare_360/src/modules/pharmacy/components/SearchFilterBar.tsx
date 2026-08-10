@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { RotateCcw, Search } from 'lucide-react';
 
 export interface FilterOption {
   value: string;
@@ -26,6 +26,8 @@ interface SearchFilterBarProps {
   secondaryFilterOptions?: (string | FilterOption)[];
   onSecondaryFilterChange?: (value: string) => void;
   filters?: FilterConfig[];
+  onClearFilters?: () => void;
+  hasActiveFilters?: boolean;
 }
 
 export function SearchFilterBar({
@@ -41,6 +43,8 @@ export function SearchFilterBar({
   secondaryFilterOptions = ['All'],
   onSecondaryFilterChange,
   filters,
+  onClearFilters,
+  hasActiveFilters,
 }: SearchFilterBarProps) {
   const filterList: FilterConfig[] = filters || [
     ...(onFilterChange
@@ -61,12 +65,12 @@ export function SearchFilterBar({
   return (
     <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-start flex-wrap">
       <div className="relative w-full md:w-80">
-        <Search size={14} className="absolute left-3 top-3 text-slate-500" />
+        <Search size={14} className="absolute left-3 top-3 text-slate-400" />
         <input
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={placeholder}
-          className="w-full pl-9 pr-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+          className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white transition-all shadow-xs"
         />
       </div>
       <div className="flex items-center gap-2.5 flex-wrap">
@@ -76,13 +80,13 @@ export function SearchFilterBar({
             <select
               value={f.value}
               onChange={(e) => f.onChange(e.target.value)}
-              className={`bg-black/30 border border-white/10 rounded-lg px-1.5 py-0.5 text-[10px] sm:text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer truncate ${f.className || 'w-auto max-w-[110px]'}`}
+              className={`bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:border-indigo-500 focus:bg-white cursor-pointer truncate shadow-xs transition-all ${f.className || 'w-auto max-w-[130px]'}`}
             >
               {(f.options || ['All']).map((opt) => {
                 const val = typeof opt === 'string' ? opt : opt.value;
                 const lbl = typeof opt === 'string' ? opt : opt.label;
                 return (
-                  <option key={val} value={val} className="bg-slate-900 text-slate-200">
+                  <option key={val} value={val} className="bg-white text-slate-800 font-medium">
                     {lbl}
                   </option>
                 );
@@ -90,6 +94,17 @@ export function SearchFilterBar({
             </select>
           </div>
         ))}
+        {onClearFilters && (hasActiveFilters ?? true) && (
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold text-xs px-3.5 py-2 shadow-xs transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap shrink-0"
+            title="Reset search and filters to default"
+          >
+            <RotateCcw size={14} className="stroke-[2.5]" />
+            Clear Filters
+          </button>
+        )}
       </div>
     </div>
   );
