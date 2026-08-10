@@ -1,4 +1,4 @@
-import { listAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
 import { getMockVisits, setMockVisitStatus, setMockVisits } from '../data/mockVisits';
@@ -299,11 +299,6 @@ export async function advanceVisitStatus(
         await checkInAppointmentApi(targetId);
       } catch {
         // Ignore if check-in fails or is already checked in
-      }
-      try {
-        await checkOutAppointmentApi(targetId);
-      } catch {
-        // Fallback
       }
       try {
         await completeQueueTokenApi(targetId);

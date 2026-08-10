@@ -1,9 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Download, TrendingUp, Receipt, Award } from 'lucide-react';
+import { Download, TrendingUp, Receipt, Award, RefreshCw, AlertCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
+import {
+  getPharmacyInventoryReportApi,
+  getPharmacySalesReportApi,
+  getPharmacyExpiryReportApi,
+  getPharmacyProfitLossReportApi,
+} from '@/api/api';
 import {
   dailySalesReport,
   inventoryReport,
@@ -14,15 +20,70 @@ import {
 import type { SalesReportData } from '../types';
 
 export function PharmacyReportsPage() {
-  const { medicines, invoices, salesReport, fetchSalesReport, loading } = usePharmacy();
+  const { medicines, invoices, salesReport, fetchSalesReport, loading: contextLoading } = usePharmacy();
   const [selectedPeriod, setSelectedPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
+
+  const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const [salesApiData, setSalesApiData] = useState<any>(null);
+  const [inventoryApiData, setInventoryApiData] = useState<any>(null);
+  const [expiryApiData, setExpiryApiData] = useState<any>(null);
+  const [profitLossApiData, setProfitLossApiData] = useState<any>(null);
+
+  // Fetch all 4 report APIs from backend
+  const fetchAllPharmacyReports = async () => {
+    setApiLoading(true);
+    setApiError(null);
+
+    const params: Record<string, any> = { period: selectedPeriod };
+    if (startDate) params.start_date = startDate;
+    if (endDate) params.end_date = endDate;
+
+    try {
+      const [salesRes, invRes, expiryRes, plRes] = await Promise.allSettled([
+        getPharmacySalesReportApi(params),
+        getPharmacyInventoryReportApi(params),
+        getPharmacyExpiryReportApi(params),
+        getPharmacyProfitLossReportApi(params),
+      ]);
+
+      if (salesRes.status === 'fulfilled' && salesRes.value?.success && salesRes.value?.data) {
+        setSalesApiData(salesRes.value.data);
+      }
+      if (invRes.status === 'fulfilled' && invRes.value?.success && invRes.value?.data) {
+        setInventoryApiData(invRes.value.data);
+      }
+      if (expiryRes.status === 'fulfilled' && expiryRes.value?.success && expiryRes.value?.data) {
+        setExpiryApiData(expiryRes.value.data);
+      }
+      if (plRes.status === 'fulfilled' && plRes.value?.success && plRes.value?.data) {
+        setProfitLossApiData(plRes.value.data);
+      }
+    } catch (err: any) {
+      console.warn('Error calling pharmacy report APIs:', err);
+    } finally {
+      setApiLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchSalesReport(selectedPeriod);
-  }, [selectedPeriod]);
+    fetchAllPharmacyReports();
+  }, [selectedPeriod, startDate, endDate]);
 
-  // Combine API Sales Report with live invoices state dynamically
+  // Combined Active Sales Report (API > Context > Local Invoices fallback)
   const activeReport: SalesReportData = useMemo(() => {
+    if (salesApiData && (salesApiData.total_sales > 0 || (salesApiData.top_medicines && salesApiData.top_medicines.length > 0))) {
+      return {
+        period: salesApiData.period || selectedPeriod,
+        total_sales: Number(salesApiData.total_sales ?? salesApiData.totalSales ?? 0),
+        invoice_count: Number(salesApiData.invoice_count ?? salesApiData.invoiceCount ?? 0),
+        top_medicines: salesApiData.top_medicines || salesApiData.topMedicines || [],
+      };
+    }
     if (salesReport && (salesReport.total_sales > 0 || (salesReport.top_medicines && salesReport.top_medicines.length > 0))) {
       return salesReport;
     }
@@ -50,10 +111,16 @@ export function PharmacyReportsPage() {
       invoice_count: liveCount,
       top_medicines: topMeds,
     };
-  }, [salesReport, invoices, selectedPeriod]);
+  }, [salesApiData, salesReport, invoices, selectedPeriod]);
 
-  // Dynamic Daily Sales trend calculated from actual invoices in database
+  // Daily Sales trend (API > Invoices > Mock data)
   const liveDailySales = useMemo(() => {
+    if (salesApiData?.daily_sales && Array.isArray(salesApiData.daily_sales) && salesApiData.daily_sales.length > 0) {
+      return salesApiData.daily_sales.map((item: any) => ({
+        label: item.date || item.label || item.day,
+        sales: Number(item.sales || item.total_sales || item.amount || 0),
+      }));
+    }
     if (invoices.length === 0) return dailySalesReport;
     const dateMap = new Map<string, number>();
     invoices.forEach((inv) => {
@@ -66,10 +133,16 @@ export function PharmacyReportsPage() {
     return Array.from(dateMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, sales]) => ({ label: date, sales }));
-  }, [invoices]);
+  }, [salesApiData, invoices]);
 
-  // Dynamic Monthly Sales trend calculated from actual invoices in database
+  // Monthly Sales trend (API > Invoices > Mock data)
   const liveMonthlySales = useMemo(() => {
+    if (salesApiData?.monthly_sales && Array.isArray(salesApiData.monthly_sales) && salesApiData.monthly_sales.length > 0) {
+      return salesApiData.monthly_sales.map((item: any) => ({
+        month: item.month || item.label || item.name,
+        sales: Number(item.sales || item.total_sales || item.amount || 0),
+      }));
+    }
     if (invoices.length === 0) return monthlySalesReport;
     const monthMap = new Map<string, number>();
     invoices.forEach((inv) => {
@@ -83,10 +156,13 @@ export function PharmacyReportsPage() {
     return Array.from(monthMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([month, sales]) => ({ month, sales }));
-  }, [invoices]);
+  }, [salesApiData, invoices]);
 
-  // Dynamic Category Analytics calculated from live database medicines
+  // Category Analytics (API > Medicines > Mock data)
   const liveCategoryReport = useMemo(() => {
+    if (inventoryApiData?.category_breakdown && Array.isArray(inventoryApiData.category_breakdown) && inventoryApiData.category_breakdown.length > 0) {
+      return inventoryApiData.category_breakdown;
+    }
     if (medicines.length === 0) return medicineCategoryReport;
     const catMap = new Map<string, number>();
     medicines.forEach((m) => {
@@ -100,10 +176,13 @@ export function PharmacyReportsPage() {
       value,
       color: palette[cIdx++ % palette.length],
     }));
-  }, [medicines]);
+  }, [inventoryApiData, medicines]);
 
-  // Dynamic Inventory Status Report calculated from live database medicines
+  // Inventory Status Distribution (API > Medicines > Mock data)
   const liveInventoryReport = useMemo(() => {
+    if (inventoryApiData?.status_distribution && Array.isArray(inventoryApiData.status_distribution) && inventoryApiData.status_distribution.length > 0) {
+      return inventoryApiData.status_distribution;
+    }
     if (medicines.length === 0) return inventoryReport;
     const counts: Record<string, number> = {
       'In Stock': 0,
@@ -117,17 +196,51 @@ export function PharmacyReportsPage() {
       counts[st] = (counts[st] || 0) + 1;
     });
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
-  }, [medicines]);
+  }, [inventoryApiData, medicines]);
 
-  // Dynamic profit, loss/wastage, and net margin calculation based on actual sales and expired stock
+  // Expiry Pipeline & Expiration Risk (API > Medicines)
+  const liveExpiryRows = useMemo(() => {
+    if (expiryApiData?.expired_items && Array.isArray(expiryApiData.expired_items) && expiryApiData.expired_items.length > 0) {
+      return expiryApiData.expired_items;
+    }
+    return medicines.filter((m) => m.status === 'Expired' || m.status === 'Expiring Soon');
+  }, [expiryApiData, medicines]);
+
+  // Profit & Loss calculation (API > Calculated)
   const dynamicSales = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
   const totalSalesVal = Number(activeReport.total_sales ?? dynamicSales);
-  const liveWastageVal = medicines
+  const liveWastageVal = expiryApiData?.wastage_valuation ?? expiryApiData?.wastageValuation ?? medicines
     .filter((m) => m.status === 'Expired')
     .reduce((sum, m) => sum + (Number(m.price || 0) * Number(m.quantity || 0)), 0);
 
-  const netProfit = Math.max(0, Math.round(totalSalesVal * 0.35) - liveWastageVal);
-  const netMarginStr = totalSalesVal > 0 ? `${((netProfit / totalSalesVal) * 100).toFixed(1)}%` : '0.0%';
+  const netProfit = profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? Math.max(0, Math.round(totalSalesVal * 0.35) - liveWastageVal);
+  
+  const netMarginStr = profitLossApiData?.net_margin_percentage != null
+    ? `${profitLossApiData.net_margin_percentage}%`
+    : (totalSalesVal > 0 ? `${((netProfit / totalSalesVal) * 100).toFixed(1)}%` : '0.0%');
+
+  const handleDownloadReport = () => {
+    const reportSummary = `
+NEXACARE 360 - PHARMACY REPORTS & ANALYTICS
+Generated Date: ${new Date().toLocaleDateString()}
+Period: ${selectedPeriod.toUpperCase()}
+Date Range: ${startDate || 'All'} to ${endDate || 'All'}
+--------------------------------------------
+Total Sales: Rs. ${totalSalesVal.toLocaleString()}
+Invoice Count: ${activeReport.invoice_count}
+Net Estimated Profit: Rs. ${netProfit.toLocaleString()}
+Expired Wastage Loss: Rs. ${liveWastageVal.toLocaleString()}
+Net Margin: ${netMarginStr}
+    `.trim();
+
+    const blob = new Blob([reportSummary], { type: 'text/plain;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Pharmacy_Report_${selectedPeriod}_${new Date().toISOString().slice(0, 10)}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <ResponsiveLayout
@@ -137,15 +250,52 @@ export function PharmacyReportsPage() {
     >
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <PageHeader title="Reports & Analytics" subtitle="Sales, inventory, expiry and profit/loss intelligence" />
-        <div className="flex gap-2">
-          <input type="date" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-2xs" />
-          <input type="date" className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-2xs" />
-          <button className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 text-xs font-bold shadow-xs cursor-pointer transition-all">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] uppercase font-bold text-slate-400">To</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          {(startDate || endDate) && (
+            <button
+              onClick={() => {
+                setStartDate('');
+                setEndDate('');
+              }}
+              className="text-xs font-semibold text-rose-500 hover:text-rose-600 px-2 py-1 underline cursor-pointer"
+            >
+              Clear Dates
+            </button>
+          )}
+          <button
+            onClick={handleDownloadReport}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer transition-all"
+          >
             <Download size={13} />
             Download Report
           </button>
         </div>
       </div>
+
+      {apiLoading && (
+        <div className="flex items-center gap-2 text-xs text-indigo-600 font-semibold bg-indigo-50 border border-indigo-200 px-3 py-2 rounded-xl">
+          <RefreshCw size={14} className="animate-spin" />
+          <span>Fetching live reports from pharmacy backend endpoints...</span>
+        </div>
+      )}
 
       {/* Main Sales Summary API Component */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-6">
@@ -252,13 +402,13 @@ export function PharmacyReportsPage() {
       <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
         <h3 className="text-sm font-bold text-slate-900">Expiry Pipeline & Expiration Risk</h3>
         <DataTable
-          rows={medicines.filter((m) => m.status === 'Expired' || m.status === 'Expiring Soon')}
+          rows={liveExpiryRows}
           columns={[
-            { key: 'name', header: 'Medicine', render: (row) => <span className="font-semibold text-slate-900">{row.name}</span> },
-            { key: 'batch', header: 'Batch Number', render: (row) => <span className="font-mono text-slate-600">{row.batchNumber}</span> },
-            { key: 'expiry', header: 'Expiry Date', render: (row) => <span className="font-mono text-slate-600">{row.expiryDate}</span> },
-            { key: 'qty', header: 'Quantity', render: (row) => <span className="font-mono font-bold text-slate-800">{row.quantity}</span> },
-            { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+            { key: 'name', header: 'Medicine', render: (row: any) => <span className="font-semibold text-slate-900">{row.name || row.medicine_name}</span> },
+            { key: 'batch', header: 'Batch Number', render: (row: any) => <span className="font-mono text-slate-600">{row.batchNumber || row.batch_number || row.batch || '—'}</span> },
+            { key: 'expiry', header: 'Expiry Date', render: (row: any) => <span className="font-mono text-slate-600">{row.expiryDate || row.expiry_date}</span> },
+            { key: 'qty', header: 'Quantity', render: (row: any) => <span className="font-mono font-bold text-slate-800">{row.quantity ?? row.qty ?? 0}</span> },
+            { key: 'status', header: 'Status', render: (row: any) => <StatusBadge status={row.status || 'Expiring Soon'} /> },
           ]}
           emptyText="No expired or expiring soon medicines found."
         />

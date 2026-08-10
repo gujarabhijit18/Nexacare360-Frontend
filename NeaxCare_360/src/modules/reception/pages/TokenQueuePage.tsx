@@ -8,7 +8,7 @@ import { listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByI
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason } from '../services/tokenService';
+import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate } from '../services/tokenService';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
@@ -198,27 +198,13 @@ export function TokenQueuePage() {
     return options;
   }, [doctorsList, tokens]);
 
-  const loadTokens = useCallback(async (docFilter?: string, deptFilter?: string, stFilter?: string) => {
+  const loadTokens = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const isFiltered = Boolean(
-        (docFilter && docFilter !== 'All Doctors' && docFilter !== 'All') ||
-        (deptFilter && deptFilter !== 'All Departments' && deptFilter !== 'All') ||
-        (stFilter && stFilter !== 'All')
-      );
-
-      const [data, allData] = await Promise.all([
-        fetchTokens(docFilter, deptFilter, stFilter),
-        isFiltered ? fetchTokens() : Promise.resolve([]),
-      ]);
-
+      const data = await fetchTokens();
       setTokens(data);
-      if (allData.length > 0) {
-        setAllTokens(allData);
-      } else if (!isFiltered) {
-        setAllTokens(data);
-      }
+      setAllTokens(data);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -227,8 +213,8 @@ export function TokenQueuePage() {
   }, []);
 
   useEffect(() => {
-    loadTokens(doctorFilter, departmentFilter, statusFilter);
-  }, [loadTokens, doctorFilter, departmentFilter, statusFilter]);
+    loadTokens();
+  }, [loadTokens]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
@@ -429,6 +415,10 @@ export function TokenQueuePage() {
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
+      if (t.status === 'Cancelled' && !isTodayTokenDate(t.appointmentDate, t.createdAt)) {
+        return false;
+      }
+
       return matchesSearch && matchesStatus && matchesDepartment && matchesDoctor;
     });
   }, [tokens, search, statusFilter, departmentFilter, doctorFilter, doctorsList, departmentsList]);
@@ -447,6 +437,20 @@ export function TokenQueuePage() {
       completed: statsTokens.filter((t) => t.status === 'Completed' || t.status === 'Confirmed').length,
     }),
     [statsTokens]
+  );
+
+  const handleResetFilters = () => {
+    setSearch('');
+    setStatusFilter('All');
+    setDepartmentFilter('All Departments');
+    setDoctorFilter('All Doctors');
+  };
+
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    statusFilter !== 'All' ||
+    departmentFilter !== 'All Departments' ||
+    doctorFilter !== 'All Doctors'
   );
 
   const showSuccess = (msg: string) => {
@@ -644,7 +648,10 @@ export function TokenQueuePage() {
         action={
           <button
             type="button"
-            onClick={() => loadTokens(doctorFilter, departmentFilter, statusFilter)}
+            onClick={() => {
+              clearQueueLookupCache();
+              loadTokens();
+            }}
             disabled={loading}
             className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 shadow-xs hover:border-indigo-400/50 transition-all cursor-pointer disabled:opacity-50"
           >
@@ -664,8 +671,9 @@ export function TokenQueuePage() {
             type="button"
             disabled={actionLoading}
             onClick={() => handleStatusUpdate(activeCurrentToken.tokenId, 'Completed')}
-            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs shadow-md shadow-emerald-500/25 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer disabled:opacity-50"
           >
+            <CheckCircle2 size={14} className="stroke-[2.5]" />
             Mark Consultation Complete
           </button>
         </div>
@@ -697,7 +705,7 @@ export function TokenQueuePage() {
         <StatCard title="COMPLETED" value={`${stats.completed}`} hint="Finished consultations" icon={UserCheck} />
       </div>
 
-      <div className="rounded-2xl border border-white/5 bg-[#0b0f19]/70 p-4 space-y-4">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 space-y-4 shadow-sm">
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <SearchFilterBar
             searchValue={search}
@@ -731,6 +739,8 @@ export function TokenQueuePage() {
                 onChange: setDoctorFilter,
               },
             ]}
+            onClearFilters={handleResetFilters}
+            hasActiveFilters={hasActiveFilters}
           />
           <div className="flex items-center justify-start sm:justify-end gap-2 shrink-0 whitespace-nowrap">
             <button
@@ -742,14 +752,6 @@ export function TokenQueuePage() {
               <PhoneCall size={14} className="text-white stroke-[2.5]" />
               Call Patient
             </button>
-            <button
-              type="button"
-              onClick={() => setGenerateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-3.5 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98] whitespace-nowrap shrink-0"
-            >
-              <Plus size={14} className="text-white" />
-              Generate Token
-            </button>
           </div>
         </div>
 
@@ -760,7 +762,7 @@ export function TokenQueuePage() {
         ) : (
           <DataTable
             rows={filtered}
-            emptyText="No tokens found. Generate a token to start the queue."
+            emptyText="No tokens found in the queue."
             columns={[
               {
                 key: 'srNo',
@@ -1014,61 +1016,6 @@ export function TokenQueuePage() {
         </>
       )}
 
-      {generateOpen && (
-        <>
-          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setGenerateOpen(false)} />
-          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-white/10 bg-[#0b0f19] p-5">
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-4">Generate Token</h3>
-            <div className="space-y-3 text-xs text-slate-300">
-              <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Select Appointment</label>
-                <select
-                  value={selectedAppointment}
-                  onChange={(e) => setSelectedAppointment(e.target.value)}
-                  className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="">Choose appointment</option>
-                  {appointments.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.id} — {a.patientName} — {a.doctorName || 'Dr. Sarah Vance'} ({a.departmentName || 'Cardiology'}, {a.appointmentTime || '09:30 AM'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {selectedAppointment && (() => {
-                const sel = appointments.find((a) => a.id === selectedAppointment);
-                if (!sel) return null;
-                return (
-                  <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs space-y-1">
-                    <div className="text-slate-400 font-medium">Selected Appointment Details:</div>
-                    <div className="font-semibold text-white">Patient: <span className="text-indigo-300">{sel.patientName}</span></div>
-                    <div className="font-semibold text-white">Doctor: <span className="text-indigo-400 font-bold">{sel.doctorName || 'Dr. Sarah Vance'}</span></div>
-                    <div className="font-semibold text-white">Department: <span className="text-sky-300 font-bold">{sel.departmentName || 'Cardiology'}</span></div>
-                    <div className="font-semibold text-white">Appointment Time: <span className="text-emerald-300 font-bold">{sel.appointmentTime || '09:30 AM'}</span></div>
-                  </div>
-                );
-              })()}
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setGenerateOpen(false)}
-                  className="flex-1 rounded-xl border border-white/10 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!selectedAppointment || actionLoading}
-                  onClick={handleGenerate}
-                  className="flex-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-300 px-3 py-2 text-xs font-semibold disabled:opacity-50"
-                >
-                  {actionLoading ? 'Generating...' : 'Generate'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }

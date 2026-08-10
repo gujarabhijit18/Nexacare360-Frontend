@@ -1077,8 +1077,8 @@ export const getYearlyReportApi = async (params = {}) => {
   );
 };
 
-export const getPendingPaymentsApi = async () =>
-  handleApiRequest(() => api.get("/billing/pending-payments"));
+export const getPendingPaymentsApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/billing/pending-payments", { params }));
 
 export const getRevenueSummaryApi = async () =>
   handleApiRequest(() => api.get("/billing/revenue-summary"));
@@ -2286,5 +2286,18 @@ export const deleteNurseMedicationLogApi = async (prescriptionId, logId) =>
 
 export const listNurseMedicationSchedulesApi = async () =>
   handleApiRequest(() => api.get("/nurses/medication-schedules"));
+
+// PHARMACY REPORTS APIs
+export const getPharmacyInventoryReportApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/reports/pharmacy/inventory", { params }));
+
+export const getPharmacySalesReportApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/reports/pharmacy/sales", { params }));
+
+export const getPharmacyExpiryReportApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params }));
+
+export const getPharmacyProfitLossReportApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/reports/pharmacy/profit-loss", { params }));
 
 export default api;

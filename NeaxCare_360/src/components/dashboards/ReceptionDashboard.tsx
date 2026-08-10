@@ -133,65 +133,15 @@ export function ReceptionDashboard() {
             console.error("Failed to fetch doctors:", err);
           }
         })(),
-        refreshAppointments ? refreshAppointments() : Promise.resolve(),
-        refreshPatients ? refreshPatients() : Promise.resolve(),
       ]);
     } finally {
       setFetchingStats(false);
       setFetchingDateAppts(false);
       setLoadingDoctors(false);
     }
-  }, [selectedDate, refreshAppointments, refreshPatients]);
-
-  useEffect(() => {
-    async function loadDoctors() {
-      try {
-        const response = await listDoctorsApi({ page: 1, size: 1000 });
-        const raw = response?.data ?? response;
-        const rawObj = raw as any;
-        const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
-        if (items.length > 0) {
-          setDoctors(items.filter((d: any) => !d.is_deleted));
-        }
-      } catch (err) {
-        console.error("Failed to fetch doctors:", err);
-      } finally {
-        setLoadingDoctors(false);
-      }
-    }
-    loadDoctors();
-  }, []);
-
-  // Fetch appointments from calendar API specifically when selectedDate changes
-  useEffect(() => {
-    let active = true;
-    async function fetchForDate() {
-      setFetchingDateAppts(true);
-      try {
-        const res = await getCalendarAppointmentsApi({
-          start_date: selectedDate,
-          end_date: selectedDate,
-        });
-        const raw = res?.data ?? res;
-        const rawObj = raw as any;
-        const items = Array.isArray(raw) ? raw : (Array.isArray(rawObj?.items) ? rawObj.items : []);
-        if (items.length > 0 && active) {
-          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
-          setDateApiAppointments(mapped);
-        }
-      } catch (err) {
-        // Fallback to local context/demo data
-      } finally {
-        if (active) setFetchingDateAppts(false);
-      }
-    }
-    fetchForDate();
-    return () => {
-      active = false;
-    };
   }, [selectedDate]);
 
-  // Fetch Reception Dashboard Stats from GET /api/v1/dashboard/reception?date={selectedDate}
+  // Fetch Reception Dashboard Stats and page data from API (triggered once per selectedDate change)
   useEffect(() => {
     fetchReceptionStats();
   }, [fetchReceptionStats]);
@@ -282,14 +232,21 @@ export function ReceptionDashboard() {
     return Array.from(map.values());
   }, [safeAppointments, dateApiAppointments]);
 
-  // Filter appointments for the selected date
+  // Filter appointments for the selected date or all dates
   const dateAppointments = useMemo(
     () => combinedAppointments.filter((a) => dateMatches(a.date, selectedDate)),
     [combinedAppointments, selectedDate]
   );
 
+  const [showAllDates, setShowAllDates] = useState<boolean>(false);
+  const [apptPage, setApptPage] = useState<number>(1);
+
+  const activeApptsList = useMemo(() => {
+    return showAllDates ? combinedAppointments : dateAppointments;
+  }, [showAllDates, combinedAppointments, dateAppointments]);
+
   const enrichedDateAppointments = useMemo(() => {
-    return dateAppointments.map((appt) => {
+    return activeApptsList.map((appt) => {
       let pName = appt.patientName;
       if (!pName || pName.startsWith('Patient #') || pName === 'Unknown Patient' || /^\d+$/.test(pName.trim())) {
         const found = safePatients.find(
@@ -332,7 +289,7 @@ export function ReceptionDashboard() {
         type: rawCategory as any,
       };
     });
-  }, [dateAppointments, safePatients, safeDoctors]);
+  }, [activeApptsList, safePatients, safeDoctors]);
 
   const filteredDateAppointments = useMemo(() => {
     const q = apptSearch.trim().toLowerCase();
@@ -344,16 +301,30 @@ export function ReceptionDashboard() {
       const room = (a.room || '').toLowerCase();
       const status = (a.status || '').toLowerCase();
       const time = (a.time || '').toLowerCase();
+      const date = (a.date || '').toLowerCase();
       return (
         pName.includes(q) ||
         dName.includes(q) ||
         type.includes(q) ||
         room.includes(q) ||
         status.includes(q) ||
-        time.includes(q)
+        time.includes(q) ||
+        date.includes(q)
       );
     });
   }, [enrichedDateAppointments, apptSearch]);
+
+  useEffect(() => {
+    setApptPage(1);
+  }, [selectedDate, apptSearch, showAllDates]);
+
+  const APPT_PAGE_SIZE = 10;
+  const totalApptPages = Math.max(1, Math.ceil(filteredDateAppointments.length / APPT_PAGE_SIZE));
+
+  const paginatedDateAppointments = useMemo(() => {
+    const startIndex = (apptPage - 1) * APPT_PAGE_SIZE;
+    return filteredDateAppointments.slice(startIndex, startIndex + APPT_PAGE_SIZE);
+  }, [filteredDateAppointments, apptPage]);
 
   const filteredDoctorsList = useMemo(() => {
     return safeDoctors.filter((doc) => {
@@ -530,23 +501,44 @@ export function ReceptionDashboard() {
         <GlassCard className="p-0 overflow-hidden bg-white dark:!bg-white border-slate-200 dark:!border-slate-200">
           <div className="px-6 py-4 border-b border-slate-200 dark:!border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h4 className="font-bold text-sm uppercase tracking-wider text-slate-800">
                   Appointments Overview
                 </h4>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  {dateAppointments.filter(a => a.status === 'Scheduled').length} Scheduled ({dateAppointments.length} Total)
-                </span>
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDates(false)}
+                    className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
+                      !showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Selected Date ({dateAppointments.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDates(true)}
+                    className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
+                      showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    All Appointments ({combinedAppointments.length})
+                  </button>
+                </div>
               </div>
-              <p className="text-[10px] text-slate-500 mt-0.5">
-                Appointments and consultations scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.
+              <p className="text-[10px] text-slate-500 mt-1">
+                {showAllDates ? (
+                  <span>Showing all system appointments across all dates.</span>
+                ) : (
+                  <span>Appointments scheduled for <strong className="text-slate-700">{formattedDateLabel}</strong>.</span>
+                )}
               </p>
             </div>
             <div className="relative w-full md:w-64">
               <Search size={12} className="absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
-                placeholder="Filter by patient, doctor, type..."
+                placeholder="Filter patient, doctor, type, date..."
                 value={apptSearch}
                 onChange={(e) => setApptSearch(e.target.value)}
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
@@ -554,45 +546,47 @@ export function ReceptionDashboard() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
             <table className="w-full text-left text-xs text-slate-700">
-              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold">
+              <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
                 <tr>
-                  <th className="py-2.5 px-4">Time</th>
-                  <th className="py-2.5 px-4">Patient Name</th>
-                  <th className="py-2.5 px-4">Physician Assigned</th>
-                  <th className="py-2.5 px-4">Category</th>
-                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-2.5">Time</th>
+                  {showAllDates && <th className="py-2.5 px-2.5">Date</th>}
+                  <th className="py-2.5 px-2.5">Patient Name</th>
+                  <th className="py-2.5 px-2.5">Physician Assigned</th>
+                  <th className="py-2.5 px-2.5">Category</th>
+                  <th className="py-2.5 px-2.5">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {fetchingDateAppts ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                    <td colSpan={showAllDates ? 6 : 5} className="py-8 text-center text-slate-500">
                       <div className="flex items-center justify-center gap-2">
                         <Loader2 size={16} className="animate-spin text-indigo-500" />
-                        <span>Loading appointments for {formattedDateLabel}...</span>
+                        <span>Loading appointments...</span>
                       </div>
                     </td>
                   </tr>
                 ) : filteredDateAppointments.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-400 italic">
-                      No appointments found for {formattedDateLabel}.
+                    <td colSpan={showAllDates ? 6 : 5} className="py-8 text-center text-slate-400 italic">
+                      No appointments found.
                     </td>
                   </tr>
                 ) : (
-                  filteredDateAppointments.map((appt) => (
+                  paginatedDateAppointments.map((appt) => (
                     <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-2.5 px-4 font-mono font-bold text-slate-800">{appt.time}</td>
-                      <td className="py-2.5 px-4 font-medium text-slate-900">{appt.patientName}</td>
-                      <td className="py-2.5 px-4 text-slate-600">{appt.doctorName}</td>
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800">{appt.time}</td>
+                      {showAllDates && <td className="py-2.5 px-2.5 font-mono text-slate-600">{appt.date}</td>}
+                      <td className="py-2.5 px-2.5 font-medium text-slate-900">{appt.patientName}</td>
+                      <td className="py-2.5 px-2.5 text-slate-600">{appt.doctorName}</td>
+                      <td className="py-2.5 px-2.5">
                         <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">
                           {appt.type}
                         </span>
                       </td>
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-2.5">
                         <span
                           className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
                             appt.status === 'Completed'
@@ -612,6 +606,79 @@ export function ReceptionDashboard() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Always Visible Appointments Overview Pagination Footer */}
+          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+            <div className="font-medium text-slate-600">
+              Showing <strong className="text-slate-900 font-mono">{filteredDateAppointments.length > 0 ? (apptPage - 1) * APPT_PAGE_SIZE + 1 : 0}</strong> to{' '}
+              <strong className="text-slate-900 font-mono">{Math.min(apptPage * APPT_PAGE_SIZE, filteredDateAppointments.length)}</strong> of{' '}
+              <strong className="text-slate-900 font-mono">{filteredDateAppointments.length}</strong> appointments
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (apptPage > 1) {
+                    setApptPage((p) => p - 1);
+                  } else if (!showAllDates) {
+                    handlePrevDay();
+                  } else {
+                    setApptPage(totalApptPages);
+                  }
+                }}
+                title={apptPage > 1 ? "Previous Page" : (!showAllDates ? "Previous Day Appointments" : "Last Page")}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              >
+                <ChevronLeft size={14} />
+                Prev
+              </button>
+
+              {/* Direct Page Number Buttons */}
+              <div className="flex items-center gap-1 px-1">
+                {Array.from({ length: totalApptPages }, (_, i) => i + 1)
+                  .filter((p) => p === 1 || p === totalApptPages || Math.abs(p - apptPage) <= 1)
+                  .map((p, idx, arr) => {
+                    const prevP = arr[idx - 1];
+                    const showEllipsis = prevP && p - prevP > 1;
+                    return (
+                      <span key={p} className="flex items-center">
+                        {showEllipsis && <span className="px-1 text-slate-400 font-bold">...</span>}
+                        <button
+                          type="button"
+                          onClick={() => setApptPage(p)}
+                          className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${
+                            apptPage === p
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      </span>
+                    );
+                  })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (apptPage < totalApptPages) {
+                    setApptPage((p) => p + 1);
+                  } else if (!showAllDates) {
+                    handleNextDay();
+                  } else {
+                    setApptPage(1);
+                  }
+                }}
+                title={apptPage < totalApptPages ? "Next Page" : (!showAllDates ? "Next Day Appointments" : "First Page")}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              >
+                Next
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         </GlassCard>
 

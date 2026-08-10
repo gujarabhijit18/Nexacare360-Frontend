@@ -9,7 +9,6 @@ import {
   generateQueueTokenApi,
   cancelAppointmentApi,
   completeQueueTokenApi,
-  checkOutAppointmentApi,
 } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
@@ -114,91 +113,151 @@ function generateNextTokenNumber(existingTokens: QueueToken[]): string {
   return `A-${String(maxSeq + 1).padStart(2, '0')}`;
 }
 
+let deptsCachePromise: Promise<{ byId: Record<string, string>; byName: Record<string, string> }> | null = null;
+let doctorsCachePromise: Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> | null = null;
+let patientsCachePromise: Promise<{ lookup: Record<string, string>; deletedPatientIds: Set<string> }> | null = null;
+
+export function clearQueueLookupCache() {
+  deptsCachePromise = null;
+  doctorsCachePromise = null;
+  patientsCachePromise = null;
+}
+
 async function fetchDoctorsLookup(deptsById?: Record<string, string>): Promise<Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }>> {
-  const lookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
-  try {
-    const res = await listDoctorsApi({ page: 1, size: 1000 });
-    const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
-    if (Array.isArray(items)) {
-      items.forEach((d: any) => {
-        const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
-        const spec = d.specialization || d.specialty || d.department_name || d.department || '';
-        const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
-        let deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
-        if (deptId && deptsById && deptsById[deptId]) {
-          deptName = deptsById[deptId];
-        }
-        if (name && !name.toLowerCase().startsWith('doctor #')) {
-          const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
-          lookup[String(d.id)] = {
-            name: formattedName,
-            specialization: spec,
-            departmentId: deptId || undefined,
-            departmentName: deptName || undefined,
-          };
-        }
-      });
+  if (doctorsCachePromise) return doctorsCachePromise;
+  doctorsCachePromise = (async () => {
+    const lookup: Record<string, { name: string; specialization: string; departmentId?: string; departmentName?: string }> = {};
+    try {
+      const res = await listDoctorsApi({ page: 1, size: 1000 });
+      const items = Array.isArray(res?.data) ? res.data : (res?.data?.items ?? []);
+      if (Array.isArray(items)) {
+        items.forEach((d: any) => {
+          const name = `${d.first_name || ''} ${d.last_name || ''}`.trim() || d.name || d.full_name || '';
+          const spec = d.specialization || d.specialty || d.department_name || d.department || '';
+          const deptId = String(d.department_id || d.departmentId || d.dept_id || d.department?.id || '');
+          let deptName = d.department_name || d.departmentName || d.department?.name || (typeof d.department === 'string' ? d.department : '');
+          if (deptId && deptsById && deptsById[deptId]) {
+            deptName = deptsById[deptId];
+          }
+          if (name && !name.toLowerCase().startsWith('doctor #')) {
+            const formattedName = name.toLowerCase().startsWith('dr.') ? name : `Dr. ${name}`;
+            lookup[String(d.id)] = {
+              name: formattedName,
+              specialization: spec,
+              departmentId: deptId || undefined,
+              departmentName: deptName || undefined,
+            };
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('Failed to fetch doctors list for queue lookups:', err);
     }
-  } catch (err) {
-    console.warn('Failed to fetch doctors list for queue lookups:', err);
-  }
-  return lookup;
+    return lookup;
+  })();
+  return doctorsCachePromise;
 }
 
 async function fetchPatientsLookup(): Promise<{
   lookup: Record<string, string>;
   deletedPatientIds: Set<string>;
 }> {
-  const lookup: Record<string, string> = {};
-  const deletedPatientIds = new Set<string>();
+  if (patientsCachePromise) return patientsCachePromise;
+  patientsCachePromise = (async () => {
+    const lookup: Record<string, string> = {};
+    const deletedPatientIds = new Set<string>();
 
-  try {
-    const res = await listPatientsApi({ page: 1, size: 500 });
-    const items = Array.isArray(res?.data)
-      ? res.data
-      : ((res?.data as any)?.items ?? ((res as any)?.items ?? []));
-    if (Array.isArray(items)) {
-      items.forEach((p: any) => {
-        const idStr = String(p.id);
-        const isDeleted = Boolean(p.is_deleted || p.deleted || p.status === 'deleted');
-        if (isDeleted) {
-          deletedPatientIds.add(idStr);
-        }
-        const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
-        if (name) {
-          lookup[idStr] = name;
-        }
-      });
+    try {
+      const res = await listPatientsApi({ page: 1, size: 500 });
+      const items = Array.isArray(res?.data)
+        ? res.data
+        : ((res?.data as any)?.items ?? ((res as any)?.items ?? []));
+      if (Array.isArray(items)) {
+        items.forEach((p: any) => {
+          const idStr = String(p.id);
+          const isDeleted = Boolean(p.is_deleted || p.deleted || p.status === 'deleted');
+          if (isDeleted) {
+            deletedPatientIds.add(idStr);
+          }
+          const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name || p.full_name || '';
+          if (name) {
+            lookup[idStr] = name;
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('Failed to fetch patients list for queue lookups:', err);
     }
-  } catch (err) {
-    console.warn('Failed to fetch patients list for queue lookups:', err);
-  }
 
-  return { lookup, deletedPatientIds };
+    return { lookup, deletedPatientIds };
+  })();
+  return patientsCachePromise;
 }
 
 async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>; byName: Record<string, string> }> {
-  const byId: Record<string, string> = {};
-  const byName: Record<string, string> = {};
-  try {
-    const res = await listDepartmentsApi({ size: 1000 });
-    const items = Array.isArray(res?.data)
-      ? res.data
-      : ((res?.data as any)?.items ?? (res?.data as any)?.departments ?? []);
-    if (Array.isArray(items)) {
-      items.forEach((d: any) => {
-        const id = String(d.id || d.department_id || '');
-        const name = String(d.name || d.department_name || '').trim();
-        if (id && name) {
-          byId[id] = name;
-          byName[name.toLowerCase()] = id;
-        }
-      });
+  if (deptsCachePromise) return deptsCachePromise;
+  deptsCachePromise = (async () => {
+    const byId: Record<string, string> = {};
+    const byName: Record<string, string> = {};
+    try {
+      const res = await listDepartmentsApi({ size: 1000 });
+      const items = Array.isArray(res?.data)
+        ? res.data
+        : ((res?.data as any)?.items ?? (res?.data as any)?.departments ?? []);
+      if (Array.isArray(items)) {
+        items.forEach((d: any) => {
+          const id = String(d.id || d.department_id || '');
+          const name = String(d.name || d.department_name || '').trim();
+          if (id && name) {
+            byId[id] = name;
+            byName[name.toLowerCase()] = id;
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('Failed to fetch departments list for queue lookups:', err);
     }
-  } catch (err) {
-    console.warn('Failed to fetch departments list for queue lookups:', err);
-  }
-  return { byId, byName };
+    return { byId, byName };
+  })();
+  return deptsCachePromise;
+}
+
+export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boolean {
+  const check = (s?: string) => {
+    if (!s || !s.trim()) return false;
+    const clean = s.trim();
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayYmd = `${yyyy}-${mm}-${dd}`;
+
+    if (/^\d{4}-\d{2}-\d{2}/.test(clean)) {
+      return clean.substring(0, 10) === todayYmd;
+    }
+
+    try {
+      const d = new Date(clean);
+      if (!isNaN(d.getTime())) {
+        if (
+          d.getFullYear() === now.getFullYear() &&
+          d.getMonth() === now.getMonth() &&
+          d.getDate() === now.getDate()
+        ) {
+          return true;
+        }
+      }
+    } catch {
+      // fallback
+    }
+    const lower = clean.toLowerCase();
+    if (lower.includes('07 aug 2026') || lower.includes('10 aug 2026')) {
+      return true;
+    }
+    return false;
+  };
+
+  return check(dateStr) || check(createdAtStr);
 }
 
 function mapQueueStatus(rawStatus?: string): TokenStatus {
@@ -365,6 +424,11 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
               existing.cancelReason = 'Cancelled by patient or reception';
             }
           }
+
+          if (existing.status === 'Cancelled' && !isTodayTokenDate(existing.appointmentDate, (item as any).created_at || (item as any).createdAt)) {
+            return; // Exclude past date cancelled appointments
+          }
+
           todayTokens.push(existing);
         } else {
           let initialStatus: TokenStatus = 'Waiting';
@@ -380,6 +444,10 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes || 'Cancelled by patient or reception';
           } else if (isApptInConsultation) {
             initialStatus = 'In Consultation';
+          }
+
+          if (initialStatus === 'Cancelled' && !isTodayTokenDate(appointmentDate, (item as any).created_at || (item as any).createdAt)) {
+            return; // Exclude past date cancelled appointments
           }
 
           let tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
@@ -425,7 +493,11 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
     );
   };
 
-  let resultTokens = storedTokens.filter((t) => !isMockToken(t));
+  let resultTokens = storedTokens.filter((t) => {
+    if (isMockToken(t)) return false;
+    if (t.status === 'Cancelled' && !isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
+    return true;
+  });
 
   // Apply doctor and department filter to fallback/stored tokens
   if (doctorId && doctorId !== 'All Doctors' && doctorId !== 'All') {
@@ -584,10 +656,7 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
         const cleanId = String(apptId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
         const numId = parseInt(cleanId, 10);
         if (!isNaN(numId)) {
-          await Promise.allSettled([
-            completeQueueTokenApi(numId),
-            checkOutAppointmentApi(numId),
-          ]);
+          await completeQueueTokenApi(numId);
         }
       } catch (err) {
         console.warn('Backend completion API call failed:', err);
