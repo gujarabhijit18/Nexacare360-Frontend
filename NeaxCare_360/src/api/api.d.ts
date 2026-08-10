@@ -698,6 +698,11 @@ export declare const updateAppointmentApi: (
     appointment_date?: string;
     appointment_time?: string;
     notes?: string;
+    appointment_status?: string;
+    status?: string;
+    doctor_id?: number | string;
+    patient_id?: number | string;
+    [key: string]: any;
   }
 ) => Promise<{
   success?: boolean;
@@ -1726,6 +1731,7 @@ export interface LabReport {
   report_number: string;
   status: string;
   summary: string;
+  remarks?: string | null;
   report_path: string | null;
   approved_by: number | null;
   approved_at: string | null;

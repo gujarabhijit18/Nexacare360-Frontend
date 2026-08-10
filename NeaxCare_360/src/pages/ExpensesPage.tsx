@@ -1593,7 +1593,7 @@ export const ExpensesPage: React.FC = () => {
                             <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Expense Categories</h3>
                             <button
                                 onClick={() => setShowCategoryModal(true)}
-                                className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                             >
                                 <Plus size={14} /> Add Category
                             </button>

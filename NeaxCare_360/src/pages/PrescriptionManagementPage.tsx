@@ -155,8 +155,42 @@ export function PrescriptionManagementPage() {
     return false;
   }, [currentUser, loggedInDoctorId]);
 
+  const isAppointmentToday = useCallback((a: any): boolean => {
+    if (!a) return false;
+    const rawDate = a.appointment_date || a.date || a.created_at || '';
+    if (!rawDate) return false;
+
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    if (typeof rawDate === 'string') {
+      const trimmed = rawDate.trim();
+      const datePart = trimmed.split('T')[0].split(' ')[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        return datePart === todayStr;
+      }
+    }
+
+    try {
+      const d = new Date(rawDate);
+      if (!isNaN(d.getTime())) {
+        const dY = d.getFullYear();
+        const dM = String(d.getMonth() + 1).padStart(2, '0');
+        const dD = String(d.getDate()).padStart(2, '0');
+        return `${dY}-${dM}-${dD}` === todayStr;
+      }
+    } catch (e) {
+      // fallback
+    }
+
+    return false;
+  }, []);
+
   // Dynamic patient list filtering for doctor role:
-  // Show ONLY patients who have a Completed appointment with the currently logged-in doctor.
+  // Show ONLY patients who have a Completed appointment TODAY with the currently logged-in doctor.
   const filteredPatientsList = useMemo(() => {
     if (currentUser?.role !== 'doctor') {
       return patientsList;
@@ -185,6 +219,9 @@ export function PrescriptionManagementPage() {
         notes.includes('completed');
 
       if (!isCompleted) return;
+
+      const isToday = isAppointmentToday(a) || isAppointmentToday(frontendAppt);
+      if (!isToday) return;
 
       const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
       if (patId) {
@@ -232,7 +269,7 @@ export function PrescriptionManagementPage() {
 
       return false;
     });
-  }, [currentUser, isAppointmentForDoctor, patientsList, appointmentsList, selectedPatientId, modalMode]);
+  }, [currentUser, isAppointmentForDoctor, isAppointmentToday, patientsList, appointmentsList, selectedPatientId, modalMode]);
 
   // Auto-select logged-in doctor if role is doctor
   useEffect(() => {
@@ -316,9 +353,12 @@ export function PrescriptionManagementPage() {
         notes.includes('visit_status:completed') ||
         notes.includes('completed');
 
-      return isCompleted;
+      if (!isCompleted) return false;
+
+      const isToday = isAppointmentToday(a) || isAppointmentToday(frontendAppt);
+      return isToday;
     });
-  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId, isAppointmentForDoctor, patientsList]);
+  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId, isAppointmentForDoctor, isAppointmentToday, patientsList]);
 
   // Dialog state
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
