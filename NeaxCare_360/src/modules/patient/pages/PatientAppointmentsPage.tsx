@@ -27,6 +27,7 @@ import {
 } from '../components';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   Sheet,
   SheetContent,
@@ -117,6 +118,12 @@ export function PatientAppointmentsPage() {
   const [filter, setFilter] = useState('All');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filter, customFrom, customTo]);
 
   const doctorSearchRef = useRef<HTMLDivElement>(null);
   const todayStr = new Date().toISOString().split('T')[0];
@@ -268,6 +275,13 @@ export function PatientAppointmentsPage() {
       return true;
     });
   }, [appointments, filter, customFrom, customTo]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredHistory.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedHistory = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredHistory.slice(start, start + pageSize);
+  }, [filteredHistory, safePage, pageSize]);
 
   const summary = useMemo(() => {
     const today = new Date().toISOString().split('T')[0];
@@ -455,8 +469,14 @@ export function PatientAppointmentsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <p className="text-sm font-bold text-slate-900">
-              Showing {filteredHistory.length} of {summary.total} appointment
-              {summary.total === 1 ? '' : 's'}
+              {filteredHistory.length > 0 ? (
+                <>
+                  Showing {Math.min((safePage - 1) * pageSize + 1, filteredHistory.length)}–{Math.min(safePage * pageSize, filteredHistory.length)} of {filteredHistory.length} appointment
+                  {filteredHistory.length === 1 ? '' : 's'}
+                </>
+              ) : (
+                <>Showing 0 of {summary.total} appointment{summary.total === 1 ? '' : 's'}</>
+              )}
             </p>
             <p className="text-xs text-slate-500 mt-0.5">
               Filter: <span className="font-semibold text-slate-700">{filter}</span>
@@ -582,17 +602,17 @@ export function PatientAppointmentsPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody>
-                  {filteredHistory.map((appt, index) => {
-                    const canModify = appt.status === 'Upcoming' || appt.status === 'Today';
-                    return (
-                      <tr
-                        key={appt.id}
-                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors"
-                      >
-                        <td className="px-4 py-3 text-xs font-semibold text-slate-600 whitespace-nowrap">
-                          {index + 1}
-                        </td>
+                 <tbody>
+                   {paginatedHistory.map((appt, index) => {
+                     const canModify = appt.status === 'Upcoming' || appt.status === 'Today';
+                     return (
+                       <tr
+                         key={appt.id}
+                         className="border-b border-slate-100 last:border-0 hover:bg-slate-50/80 transition-colors"
+                       >
+                         <td className="px-4 py-3 text-xs font-semibold text-slate-600 whitespace-nowrap">
+                           {(safePage - 1) * pageSize + index + 1}
+                         </td>
                         <td className="px-4 py-3 text-[11px] font-mono text-slate-500 whitespace-nowrap">
                           {appt.id}
                         </td>
@@ -667,11 +687,22 @@ export function PatientAppointmentsPage() {
                     );
                   })}
                 </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </section>
+               </table>
+             </div>
+             <Pagination
+               page={safePage}
+               totalPages={totalPages}
+               totalItems={filteredHistory.length}
+               pageSize={pageSize}
+               onPageChange={setPage}
+               onPageSizeChange={(size) => {
+                 setPageSize(size);
+                 setPage(1);
+               }}
+             />
+           </div>
+         )}
+       </section>
 
       {/* View dialog */}
       <Dialog open={Boolean(viewAppt)} onOpenChange={(open) => !open && setViewAppt(null)}>

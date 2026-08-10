@@ -86,7 +86,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
         const parsed = JSON.parse(saved);
         if (parsed.displayName) return parsed.displayName;
       }
-    } catch {}
+    } catch { }
     return currentUser?.name || '';
   });
 
@@ -292,32 +292,28 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
   const cleanUser = currentUser?.avatar && currentUser.avatar !== 'string' && currentUser.avatar !== 'null' && !currentUser.avatar.includes('/media/null') ? currentUser.avatar : '';
   const avatarSrc = cleanCustom || (customAvatar === 'removed' ? '' : cleanUser);
 
-  const resultRowClass = `w-full text-left px-4 py-2.5 flex flex-col gap-0.5 transition-colors ${
-    theme === 'dark'
+  const resultRowClass = `w-full text-left px-4 py-2.5 flex flex-col gap-0.5 transition-colors ${theme === 'dark'
       ? 'hover:bg-white/5 text-slate-200'
       : 'hover:bg-slate-50 text-slate-800'
-  }`;
+    }`;
 
-  const sectionHeaderClass = `px-4 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide ${
-    theme === 'dark' ? 'text-slate-500' : 'text-slate-400'
-  }`;
+  const sectionHeaderClass = `px-4 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wide ${theme === 'dark' ? 'text-slate-500' : 'text-slate-400'
+    }`;
 
   const hasAnyResults = pageResults.length > 0 || contentResults.length > 0;
 
   return (
     <header
-      className={`min-h-[4.5rem] w-full sticky top-0 flex flex-col border-b z-20 ${
-        theme === 'dark'
+      className={`min-h-[4.5rem] w-full sticky top-0 flex flex-col border-b z-20 ${theme === 'dark'
           ? 'bg-[#030712]/90 border-white/5 backdrop-blur-xl'
           : 'bg-white border-slate-200 shadow-sm'
-      }`}
+        }`}
     >
       <div
-        className={`hidden lg:flex items-center px-4 py-1 border-b text-[10px] ${
-          theme === 'dark'
+        className={`hidden lg:flex items-center px-4 py-1 border-b text-[10px] ${theme === 'dark'
             ? 'border-white/5 bg-blue-500/5 text-slate-400'
             : 'border-slate-100 bg-slate-50 text-slate-600'
-        }`}
+          }`}
       >
         <Zap size={12} className="text-cyan-600 dark:text-cyan-400 mr-2 shrink-0" />
         <p className="truncate">
@@ -329,7 +325,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
         <div ref={searchRef} className="flex items-center flex-1 min-w-[140px] max-w-md relative group">
           <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400 z-10" />
           <Input
-            className="pl-10"
+            className="pl-10 min-w-0"
             placeholder="Search pages, patients, doctors..."
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
@@ -338,11 +334,10 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
           />
           {showResults && search.trim().length >= 1 && (
             <div
-              className={`absolute top-full left-0 right-0 mt-1.5 rounded-xl border shadow-lg overflow-hidden z-50 ${
-                theme === 'dark'
+              className={`absolute top-full left-0 right-0 mt-1.5 rounded-xl border shadow-lg overflow-hidden z-50 ${theme === 'dark'
                   ? 'bg-[#0b0f19] border-white/10'
                   : 'bg-white border-slate-200'
-              }`}
+                }`}
             >
               {!hasAnyResults && !contentLoading ? (
                 <p className="px-4 py-3 text-xs text-slate-500 font-medium">No matching results.</p>
@@ -396,17 +391,18 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
         </div>
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 ml-auto justify-end">
           <div
-            className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${
-              theme === 'dark'
+            className={`hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${theme === 'dark'
                 ? 'border-white/5 bg-[#0b0f19] text-cyan-300'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
-            }`}
+              }`}
           >
             <Clock size={14} />
             <span>{time}</span>
           </div>
-          <AIQuickAction actions={quickActions} onAction={(id) => go(id as PageId)} />
-          <Button variant="secondary" size="icon" onClick={toggleTheme}>
+          <div className="hidden md:block">
+            <AIQuickAction actions={quickActions} onAction={(id) => go(id as PageId)} />
+          </div>
+          <Button variant="secondary" size="icon" onClick={toggleTheme} aria-label="Toggle theme">
             {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
           </Button>
           <div className="relative">
@@ -415,6 +411,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
               size="icon"
               onClick={() => setShowNotifications(!showNotifications)}
               className="relative"
+              aria-label="Notifications"
             >
               <Bell size={16} />
               {unread.length > 0 && (
@@ -427,11 +424,10 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
               <>
                 <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
                 <div
-                  className={`absolute right-0 mt-2 w-80 md:w-96 p-4 z-50 rounded-2xl border shadow-lg ${
-                    theme === 'dark'
+                  className={`absolute right-0 mt-2 w-80 md:w-96 p-4 z-50 rounded-2xl border shadow-lg ${theme === 'dark'
                       ? 'glass-card border-white/10'
                       : 'bg-white border-slate-200'
-                  }`}
+                    }`}
                 >
                   <div className="flex justify-between mb-3">
                     <h4 className="text-xs font-bold uppercase text-slate-900 dark:text-white">
@@ -466,23 +462,20 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className={`flex items-center gap-2 p-1.5 rounded-xl transition-all cursor-pointer ${
-                  theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-100'
-                }`}
+                className={`flex items-center gap-2 p-1.5 rounded-xl transition-all cursor-pointer ${theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-100'
+                  }`}
               >
                 {avatarSrc ? (
                   <img
                     src={avatarSrc}
                     alt=""
-                    className={`h-9 w-9 rounded-xl object-cover ring-2 ${
-                      theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
-                    }`}
+                    className={`h-9 w-9 rounded-xl object-cover ring-2 shrink-0 ${theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
+                      }`}
                   />
                 ) : (
                   <div
-                    className={`h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ${
-                      theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
-                    }`}
+                    className={`h-9 w-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400 ring-2 shrink-0 ${theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
+                      }`}
                   >
                     <User size={18} />
                   </div>

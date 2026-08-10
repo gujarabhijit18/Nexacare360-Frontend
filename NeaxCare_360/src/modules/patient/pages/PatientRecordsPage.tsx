@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Eye, Download, FileText, Stethoscope, Calendar } from 'lucide-react';
 import type { MedicalRecord } from '../types';
@@ -6,6 +6,7 @@ import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, SearchFilterBar, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { patientCard } from '../styles';
 
 function formatVisitDate(value: string): string {
@@ -23,6 +24,12 @@ export function PatientRecordsPage() {
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('All Dates');
   const [viewRecord, setViewRecord] = useState<MedicalRecord | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, dateFilter]);
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -49,6 +56,13 @@ export function PatientRecordsPage() {
     });
   }, [records, search, dateFilter]);
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedData = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
   if (isLoading) return <SkeletonList count={4} />;
 
   return (
@@ -67,17 +81,24 @@ export function PatientRecordsPage() {
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                <FileText size={16} />
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <FileText size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Visit History</p>
+                  <p className="text-[11px] text-slate-500">
+                    {filtered.length > 0 ? (
+                      <>
+                        Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} record
+                        {filtered.length === 1 ? '' : 's'}
+                      </>
+                    ) : (
+                      <>Showing 0 records</>
+                    )}
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Visit History</p>
-                <p className="text-[11px] text-slate-500">
-                  Showing {filtered.length} record{filtered.length === 1 ? '' : 's'}
-                </p>
-              </div>
-            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -108,14 +129,14 @@ export function PatientRecordsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((record, index) => (
-                  <tr
-                    key={record.id}
-                    className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
-                      {index + 1}
-                    </td>
+                 {paginatedData.map((record, index) => (
+                   <tr
+                     key={record.id}
+                     className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
+                   >
+                     <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                       {(safePage - 1) * pageSize + index + 1}
+                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
                       {record.id}
                     </td>
@@ -164,12 +185,23 @@ export function PatientRecordsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+             </table>
+           </div>
+           <Pagination
+             page={safePage}
+             totalPages={totalPages}
+             totalItems={filtered.length}
+             pageSize={pageSize}
+             onPageChange={setPage}
+             onPageSizeChange={(size) => {
+               setPageSize(size);
+               setPage(1);
+             }}
+           />
+         </div>
+       )}
 
-      <Dialog open={!!viewRecord} onOpenChange={(open) => !open && setViewRecord(null)}>
+       <Dialog open={!!viewRecord} onOpenChange={(open) => !open && setViewRecord(null)}>
         <DialogContent className="max-w-lg border-slate-200 bg-white text-slate-900">
           <DialogHeader>
             <DialogTitle className="text-slate-900">

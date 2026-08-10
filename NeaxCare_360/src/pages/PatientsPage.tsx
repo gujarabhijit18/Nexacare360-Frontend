@@ -394,6 +394,7 @@ export function PatientsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
+  const [isDeletingPatient, setIsDeletingPatient] = useState(false);
   const { toast } = useToast();
 
   const [successPopupOpen, setSuccessPopupOpen] = useState(false);
@@ -919,6 +920,7 @@ export function PatientsPage() {
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
     const targetPatient = patients.find((p) => p.id === deleteConfirm.id) || (selectedPatientId === deleteConfirm.id ? patientDetail : null);
+    setIsDeletingPatient(true);
     try {
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
@@ -940,6 +942,7 @@ export function PatientsPage() {
     } catch (err) {
       showApiError(err);
     } finally {
+      setIsDeletingPatient(false);
       setDeleteConfirm(null);
     }
   };
@@ -1454,6 +1457,7 @@ export function PatientsPage() {
                 ]}
                 data={tableData}
                 aiBadgeKey="critical"
+                hidePagination
               />
               {patients.length === 0 && (
                 <p className="text-center py-12 text-slate-400 italic">
@@ -1651,9 +1655,8 @@ export function PatientsPage() {
           totalPages={pagination.pages}
           totalItems={pagination.total}
           pageSize={pagination.size}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
+          onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+          onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
         />
       )}
 
@@ -2494,6 +2497,7 @@ export function PatientsPage() {
         description="This will permanently remove the patient record. This action cannot be undone."
         itemLabel={deleteConfirm?.label}
         confirmLabel="Delete patient"
+        isDeleting={isDeletingPatient}
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />

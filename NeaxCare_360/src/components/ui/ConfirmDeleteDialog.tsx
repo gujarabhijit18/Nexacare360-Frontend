@@ -11,6 +11,7 @@ export interface ConfirmDeleteDialogProps {
   cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
+  isDeleting?: boolean;
 }
 
 export function ConfirmDeleteDialog({
@@ -22,6 +23,7 @@ export function ConfirmDeleteDialog({
   cancelLabel = 'Cancel',
   onConfirm,
   onCancel,
+  isDeleting = false,
 }: ConfirmDeleteDialogProps) {
   return (
     <AnimatePresence>
@@ -30,8 +32,10 @@ export function ConfirmDeleteDialog({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          onClick={onCancel}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs pointer-events-auto"
+          onClick={(e) => {
+            if (!isDeleting) onCancel();
+          }}
         >
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
@@ -68,16 +72,18 @@ export function ConfirmDeleteDialog({
                 type="button"
                 variant="outline"
                 onClick={onCancel}
-                className="border-slate-200 text-slate-700 hover:bg-slate-50"
+                disabled={isDeleting}
+                className="border-slate-200 text-slate-700 hover:bg-slate-50 pointer-events-auto"
               >
                 {cancelLabel}
               </Button>
               <Button
                 type="button"
                 onClick={onConfirm}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold"
+                disabled={isDeleting}
+                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold pointer-events-auto"
               >
-                {confirmLabel}
+                {isDeleting ? 'Deleting...' : confirmLabel}
               </Button>
             </div>
           </motion.div>

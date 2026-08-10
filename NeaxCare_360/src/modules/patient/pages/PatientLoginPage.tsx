@@ -183,8 +183,12 @@ export function PatientLoginPage() {
 
           <div className="relative flex-1 flex flex-col">
             <div className="relative z-20 max-w-[360px]">
-              <h1 className="text-[1.85rem] sm:text-[2.35rem] lg:text-[2.55rem] font-bold leading-[1.15] tracking-tight text-slate-800">
-                Your Health, <span className="text-blue-600">Our Priority</span>
+              <h1 className="text-[1.85rem] sm:text-[2.35rem] lg:text-[2.55rem] font-bold leading-[1.15] tracking-tight text-slate-800 relative">
+                Your Health, <br className="hidden sm:block" />
+                <span className="text-blue-600">Our Priority</span>
+                <svg className="absolute right-0 top-12 sm:right-16 sm:top-12 h-9 w-9 text-blue-400 rotate-12 opacity-80 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                </svg>
               </h1>
               <p className="mt-3.5 text-slate-500 text-sm sm:text-[15px] leading-relaxed">
                 Access multi-hospital health records, book appointments, view prescriptions and manage family profiles — all in one secure portal.
@@ -232,11 +236,15 @@ export function PatientLoginPage() {
           </div>
         </div>
 
-        <div className="relative z-10 px-6 sm:px-8 lg:px-10 xl:px-12 py-3.5 bg-[#eef2f7]/95 border-t border-slate-200/60">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <div className="relative z-10 px-6 sm:px-8 lg:px-10 xl:px-12 py-4 bg-[#eef2f7]/95 border-t border-slate-200/60">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]">
             <span className="text-slate-600">Support Desk:</span>
             <a href="tel:+911234567890" className="inline-flex items-center gap-1.5 text-blue-600 font-medium hover:underline">
               <Phone size={14} /> +91 12345 67890
+            </a>
+            <span className="text-slate-300">|</span>
+            <a href="mailto:support@nexacare.com" className="inline-flex items-center gap-1.5 text-slate-600 font-medium hover:text-blue-600 transition-colors">
+              <Mail size={14} /> support@nexacare.com
             </a>
           </div>
         </div>
@@ -357,47 +365,39 @@ export function PatientLoginPage() {
                   </motion.form>
                 )}
               </AnimatePresence>
-            </div>
-
-            {/* DEMO SCENARIO QUICK SELECTOR CARDS */}
-            <div className="mt-6 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-2 mb-3">
-                <Sparkles size={16} className="text-blue-600" />
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  Test Flow Scenarios (1-Click Demo)
-                </h3>
-              </div>
-              <p className="text-xs text-slate-500 mb-3">
-                Click any scenario below to test all 4 prompt cases instantly:
-              </p>
-
-              <div className="space-y-2.5">
-                {DEMO_SCENARIOS.map((sc) => (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    onClick={() => handleTestScenario(sc.phone)}
-                    className="w-full text-left p-3 rounded-2xl border border-slate-100 hover:border-blue-300 bg-slate-50/70 hover:bg-blue-50/50 transition-all group flex items-start justify-between gap-2"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
-                          {sc.name}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5"><ExpandableText text={sc.description} maxLength={50} /></p>
-                      <span className="inline-block mt-1 text-[10px] font-bold text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-md">
-                        {sc.tag}
-                      </span>
-                    </div>
-                    <ArrowRight size={14} className="text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0 mt-1" />
-                  </button>
-                ))}
+              
+              <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-center gap-2.5 text-xs font-medium text-slate-400">
+                <Lock size={12} className="text-slate-300" />
+                <span>Secure</span> <span className="text-slate-300">•</span> <span>Private</span> <span className="text-slate-300">•</span> <span>Trusted</span>
               </div>
             </div>
 
-            <p className="text-center text-xs text-slate-400 mt-6">
-              © {new Date().getFullYear()} NexaCare Enterprise Health Systems.
+            <div className="mt-10 grid grid-cols-3 gap-3 px-2">
+              <div className="text-center flex flex-col items-center">
+                <div className="h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center mb-3">
+                  <ShieldCheck size={18} className="text-blue-600" />
+                </div>
+                <h4 className="text-[11px] font-bold text-slate-800">Secure & Private</h4>
+                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed px-1">Your data is encrypted and 100% secure</p>
+              </div>
+              <div className="text-center flex flex-col items-center">
+                <div className="h-10 w-10 rounded-full bg-emerald-50 flex items-center justify-center mb-3">
+                  <CheckCircle2 size={18} className="text-emerald-600" />
+                </div>
+                <h4 className="text-[11px] font-bold text-slate-800">Trusted by Millions</h4>
+                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed px-1">Used by 1M+ patients across hospitals</p>
+              </div>
+              <div className="text-center flex flex-col items-center">
+                <div className="h-10 w-10 rounded-full bg-purple-50 flex items-center justify-center mb-3">
+                  <Building2 size={18} className="text-purple-600" />
+                </div>
+                <h4 className="text-[11px] font-bold text-slate-800">Multi-Hospital Access</h4>
+                <p className="text-[10px] text-slate-500 mt-1 leading-relaxed px-1">Access your records across multiple hospitals</p>
+              </div>
+            </div>
+
+            <p className="text-center text-[11px] text-slate-500 font-medium mt-12">
+              © {new Date().getFullYear()} NexaCare Enterprise Health Systems. All rights reserved.
             </p>
           </div>
         </div>

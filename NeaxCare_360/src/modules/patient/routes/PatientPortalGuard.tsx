@@ -2,8 +2,10 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { usePatientPortal } from '../context/PatientPortalContext';
 
 export function PatientPortalGuard({ children }: { children: React.ReactNode }) {
-  const { isLoggedIn, isGuest, selectedHospitalId, selectedPatientId } = usePatientPortal();
+  const { isLoggedIn, isGuest, isLoading, selectedHospitalId, selectedPatientId } = usePatientPortal();
   const location = useLocation();
+
+  if (isLoading) return null;
 
   if (!isLoggedIn && !isGuest) {
     return <Navigate to="/patient/login" replace />;

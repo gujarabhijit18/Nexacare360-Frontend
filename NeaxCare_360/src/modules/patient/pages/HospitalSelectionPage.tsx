@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -9,8 +9,15 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 export function HospitalSelectionPage() {
   const navigate = useNavigate();
-  const { availableHospitalsForPhone, selectHospital, loggedInPhone, logout } = usePatientPortal();
+  const { availableHospitalsForPhone, selectHospital, loggedInPhone, logout, isLoggedIn, isLoading } = usePatientPortal();
   const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isLoggedIn) {
+      navigate('/patient/login', { replace: true });
+    }
+  }, [isLoading, isLoggedIn, navigate]);
 
   const filteredHospitals = useMemo(() => {
     if (!searchTerm.trim()) return availableHospitalsForPhone;
@@ -127,8 +134,10 @@ export function HospitalSelectionPage() {
                         className="h-14 w-14 rounded-2xl object-cover border border-slate-100 shadow-sm shrink-0 group-hover:scale-105 transition-transform"
                       />
                     ) : (
-                      <div className="h-14 w-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-xl shrink-0">
-                        {hospital.name[0]}
+                      <div className={`h-14 w-14 rounded-2xl flex items-center justify-center font-bold text-lg shrink-0 text-white shadow-sm ${
+                        ['bg-blue-600', 'bg-sky-600', 'bg-teal-600', 'bg-indigo-600', 'bg-violet-600'][idx % 5]
+                      }`}>
+                        {hospital.name.split(' ').map(n => n[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()}
                       </div>
                     )}
                     <div className="min-w-0">
@@ -147,7 +156,7 @@ export function HospitalSelectionPage() {
                   <div className="space-y-2 text-xs text-slate-600 border-t border-slate-100 pt-3.5">
                     <div className="flex items-start gap-2">
                       <MapPin size={14} className="text-slate-400 shrink-0 mt-0.5" />
-                      <span>
+                      <span className="flex-1 min-w-0 break-words overflow-hidden">
                         <ExpandableText text={`${hospital.address}, ${hospital.city}, ${hospital.state}`} maxLength={50} />
                       </span>
                     </div>

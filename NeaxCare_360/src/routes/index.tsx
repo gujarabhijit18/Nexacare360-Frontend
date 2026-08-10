@@ -55,6 +55,7 @@ import {
   PharmacyReportsPage,
   PharmacySuppliersPage,
 } from '@/modules/pharmacy/pages';
+import { VoiceAiControlCenterPage } from '@/modules/voice-ai/pages';
 import {
   NurseVitalsPage,
   NurseMedicationsPage,
@@ -217,6 +218,7 @@ export function AppRoutes() {
         <Route path="lab-report-approval" element={<LabReportApprovalPage />} />
         <Route path="lab-result-sharing" element={<LabResultSharingPage />} />
         <Route path="lab-analytics" element={<LabAnalyticsPage />} />
+        <Route path="voice-ai" element={<VoiceAiControlCenterPage />} />
         <Route path="ai-voice-reminder" element={<AIVoiceReminderPage />} />
         <Route path="ai-message-reminder" element={<AIMessageReminderPage />} />
         <Route path="ai-incoming-call" element={<AIIncomingCallPage />} />

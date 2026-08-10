@@ -1,15 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Search,
   User,
   ArrowRight,
+  ArrowLeft,
   Droplets,
   Heart,
   Phone,
   Hospital,
-  ArrowLeft,
   UserX,
   Sparkles,
 } from 'lucide-react';
@@ -20,6 +20,8 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 export function PatientSelectionPage() {
   const navigate = useNavigate();
   const {
+    isLoggedIn,
+    isLoading,
     availablePatientsForHospital,
     selectedHospital,
     selectPatient,
@@ -27,6 +29,15 @@ export function PatientSelectionPage() {
     logout,
     loggedInPhone,
   } = usePatientPortal();
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (!isLoggedIn) {
+      navigate('/patient/login', { replace: true });
+    } else if (!selectedHospital) {
+      navigate('/patient/select-hospital', { replace: true });
+    }
+  }, [isLoading, isLoggedIn, selectedHospital, navigate]);
   const [searchTerm, setSearchTerm] = useState('');
 
   const filteredPatients = useMemo(() => {
@@ -50,9 +61,9 @@ export function PatientSelectionPage() {
             variant="outline"
             size="sm"
             onClick={switchHospital}
-            className="rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50 gap-1.5"
+            className="rounded-full border-slate-200 bg-white text-slate-700 hover:bg-slate-50 gap-1.5 px-4 font-semibold shadow-sm"
           >
-            <ArrowLeft size={16} /> Switch Hospital
+            <ArrowLeft size={16} className="text-slate-500" /> Switch Hospital
           </Button>
 
           {selectedHospital && (
@@ -131,9 +142,6 @@ export function PatientSelectionPage() {
             </p>
 
             <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-              <Button onClick={switchHospital} variant="outline" className="rounded-xl border-slate-200">
-                Change Hospital
-              </Button>
               <Button onClick={() => setSearchTerm('')} className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white">
                 Reset Search
               </Button>

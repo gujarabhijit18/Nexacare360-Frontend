@@ -523,9 +523,8 @@ export function DepartmentManagementPage() {
               totalPages={paginatedDepartments.pages}
               totalItems={paginatedDepartments.total}
               pageSize={pagination.size}
-              onPageChange={(nextPage) =>
-                setPagination((p) => ({ ...p, page: nextPage }))
-              }
+              onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+              onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
             />
           )}
         </div>

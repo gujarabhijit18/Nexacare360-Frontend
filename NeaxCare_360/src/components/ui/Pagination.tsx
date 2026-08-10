@@ -9,6 +9,8 @@ export interface PaginationProps {
   onPageChange: (page: number) => void;
   className?: string;
   alwaysShow?: boolean;
+  pageSizeOptions?: number[];
+  onPageSizeChange?: (size: number) => void;
 }
 
 const MAX_VISIBLE_PAGES = 5;
@@ -21,6 +23,8 @@ export function Pagination({
   onPageChange,
   className = '',
   alwaysShow = true,
+  pageSizeOptions = [10, 20, 50, 100],
+  onPageSizeChange,
 }: PaginationProps) {
   // Hide pagination only when there are 0 items, or if explicitly requested to hide on single page
   if (totalItems === 0) return null;
@@ -49,9 +53,27 @@ export function Pagination({
     <div
       className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white ${className}`}
     >
-      <span className="text-xs text-slate-500 font-medium">
-        Showing {start}-{end} of {totalItems} results
-      </span>
+      <div className="flex flex-col sm:flex-row items-center gap-3">
+        <select
+          value={pageSize}
+          onChange={(e) => {
+            if (onPageSizeChange) {
+              onPageSizeChange(Number(e.target.value));
+            }
+          }}
+          className="h-8 rounded-full border border-slate-200 bg-white px-2.5 text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-100 cursor-pointer shadow-xs"
+        >
+          {pageSizeOptions.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt} / page
+            </option>
+          ))}
+        </select>
+        <span className="text-xs text-slate-500 font-medium">
+          Showing {start}-{end} of {totalItems} results
+        </span>
+      </div>
+
       <div className="flex items-center gap-1.5">
         <button
           type="button"

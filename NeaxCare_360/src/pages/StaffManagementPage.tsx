@@ -893,9 +893,8 @@ export function StaffManagementPage() {
           totalPages={pagination.pages}
           totalItems={pagination.total}
           pageSize={pagination.size}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
+          onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+          onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
         />
       )}
         </>
