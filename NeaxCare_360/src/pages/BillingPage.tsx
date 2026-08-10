@@ -1310,9 +1310,9 @@ export const BillingPage: React.FC = () => {
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Pending</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
                       {dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                        ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
                         : dashboardTimeFilter === 'yearly'
-                        ? formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                        ? formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
                         : formatCurrency(revenueSummary?.total_pending ?? revenueSummary?.totalPending)}
                     </h3>
                     <span className="text-[9px] text-amber-600 font-medium flex items-center gap-0.5">
@@ -1332,8 +1332,8 @@ export const BillingPage: React.FC = () => {
                       {dashboardTimeFilter === 'daily'
                         ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
                         : dashboardTimeFilter === 'monthly'
-                        ? (monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                        : (yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
+                        ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                        : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
                     </h3>
                     <span className="text-[9px] text-slate-500 font-medium">Receipts / Bills count</span>
                   </div>
@@ -1350,9 +1350,9 @@ export const BillingPage: React.FC = () => {
                     </p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
                       {dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
+                        ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
                         : dashboardTimeFilter === 'yearly'
-                        ? formatCurrency(yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
+                        ? formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
                         : formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? 0))}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
@@ -1567,7 +1567,7 @@ export const BillingPage: React.FC = () => {
                           {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
                         </h3>
                         <span className="text-[9px] text-slate-500 font-medium block">
-                          Period: <span className="font-mono text-slate-700">{monthlyReport?.month ?? 'Current Month'}</span>
+                          Period: <span className="font-mono text-slate-700">{monthlyReport?.period ?? monthlyReport?.month ?? 'Current Month'}</span>
                         </span>
                       </div>
 
@@ -1582,7 +1582,7 @@ export const BillingPage: React.FC = () => {
                       <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                         <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Pending Amount</span>
                         <h3 className="text-2xl font-bold text-amber-600 tracking-tight">
-                          {formatCurrency(monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? 0)}
+                          {formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? 0)}
                         </h3>
                         <span className="text-[9px] text-slate-500 font-medium block">In arrears</span>
                       </div>
@@ -1590,7 +1590,7 @@ export const BillingPage: React.FC = () => {
                       <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                         <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Refunded Amount</span>
                         <h3 className="text-2xl font-bold text-rose-600 tracking-tight">
-                          {formatCurrency(monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)}
+                          {formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)}
                         </h3>
                         <span className="text-[9px] text-slate-500 font-medium block">Processed refunds</span>
                       </div>

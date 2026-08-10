@@ -98,6 +98,7 @@ export const ExpensesPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'categories' | 'vendors'>('dashboard');
     const [vendorSubTab, setVendorSubTab] = useState<'vendors' | 'payments'>('vendors');
     const [vendorViewMode, setVendorViewMode] = useState<'grid' | 'list'>('grid');
+    const [categoryViewMode, setCategoryViewMode] = useState<'grid' | 'list'>('grid');
     const [vendorTypeFilter, setVendorTypeFilter] = useState<string>('All');
 
     // Core State
@@ -1591,12 +1592,30 @@ export const ExpensesPage: React.FC = () => {
                     <motion.div key="categories" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-5">
                         <div className="flex justify-between items-center mb-5">
                             <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Expense Categories</h3>
-                            <button
-                                onClick={() => setShowCategoryModal(true)}
-                                className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                            >
-                                <Plus size={14} /> Add Category
-                            </button>
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+                                    <button
+                                        onClick={() => setCategoryViewMode('list')}
+                                        className={`p-1.5 rounded-md transition-all ${categoryViewMode === 'list' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                        title="List View"
+                                    >
+                                        <List size={14} />
+                                    </button>
+                                    <button
+                                        onClick={() => setCategoryViewMode('grid')}
+                                        className={`p-1.5 rounded-md transition-all ${categoryViewMode === 'grid' ? 'bg-white shadow-sm text-indigo-600' : 'text-slate-500 hover:text-slate-700'}`}
+                                        title="Grid View"
+                                    >
+                                        <LayoutGrid size={14} />
+                                    </button>
+                                </div>
+                                <button
+                                    onClick={() => setShowCategoryModal(true)}
+                                    className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                >
+                                    <Plus size={14} /> Add Category
+                                </button>
+                            </div>
                         </div>
 
                         <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center mb-5">
@@ -1630,49 +1649,109 @@ export const ExpensesPage: React.FC = () => {
                             </div>
                         ) : (
                             <>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                                    {filteredCategories.map(cat => (
-                                        <div key={cat.id} className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col h-full">
-                                            <div className="flex-1 mb-3">
-                                                <div className="flex justify-between items-start mb-2">
-                                                    <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
-                                                        <List size={14} />
+                                {categoryViewMode === 'grid' ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                                        {filteredCategories.map(cat => (
+                                            <div key={cat.id} className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col h-full">
+                                                <div className="flex-1 mb-3">
+                                                    <div className="flex justify-between items-start mb-2">
+                                                        <div className="w-7 h-7 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                                            <List size={14} />
+                                                        </div>
+                                                        <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase border ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                                            {cat.status}
+                                                        </span>
                                                     </div>
-                                                    <span className={`px-2 py-0.5 rounded text-[8px] font-bold uppercase border ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
-                                                        {cat.status}
-                                                    </span>
+                                                    <h4 className="font-bold text-sm text-slate-900 break-words">{cat.name}</h4>
+                                                    <p className="text-[11px] text-slate-500 break-words line-clamp-3 leading-relaxed mt-0.5">{cat.description}</p>
                                                 </div>
-                                                <h4 className="font-bold text-sm text-slate-900 break-words">{cat.name}</h4>
-                                                <p className="text-[11px] text-slate-500 break-words line-clamp-3 leading-relaxed mt-0.5">{cat.description}</p>
+                                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-auto">
+                                                    <ViewActionButton
+                                                        onClick={() => handleViewCategory(cat)}
+                                                        title="View Category"
+                                                    />
+                                                    <button
+                                                        onClick={() => handleStartEditCategory(cat)}
+                                                        className="p-1.5 rounded-lg bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
+                                                        title="Edit Category"
+                                                    >
+                                                        <Edit size={15} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteCategory(cat.id)}
+                                                        className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
+                                                        title="Delete Category"
+                                                    >
+                                                        <Trash2 size={15} />
+                                                    </button>
+                                                </div>
                                             </div>
-                                            <div className="pt-3 border-t border-slate-100 flex items-center justify-between mt-auto">
-                                                <ViewActionButton
-                                                    onClick={() => handleViewCategory(cat)}
-                                                    title="View Category"
-                                                />
-                                                <button
-                                                    onClick={() => handleStartEditCategory(cat)}
-                                                    className="p-1.5 rounded-lg bg-cyan-50 text-cyan-600 hover:bg-cyan-100 transition-all cursor-pointer"
-                                                    title="Edit Category"
-                                                >
-                                                    <Edit size={15} />
-                                                </button>
-                                                <button
-                                                    onClick={() => handleDeleteCategory(cat.id)}
-                                                    className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition-all cursor-pointer"
-                                                    title="Delete Category"
-                                                >
-                                                    <Trash2 size={15} />
-                                                </button>
+                                        ))}
+                                        {filteredCategories.length === 0 && (
+                                            <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
+                                                No expense categories found matching your filters.
                                             </div>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
+                                        <div className="overflow-x-auto">
+                                            <table className="w-full text-left text-xs text-slate-700">
+                                                <thead>
+                                                    <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                                        <th className="py-3 px-3">Name</th>
+                                                        <th className="py-3 px-3">Description</th>
+                                                        <th className="py-3 px-3">Status</th>
+                                                        <th className="py-3 px-3 text-right">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody className="divide-y divide-slate-100">
+                                                    {filteredCategories.map(cat => (
+                                                        <tr key={cat.id} className="hover:bg-slate-50/50">
+                                                            <td className="py-3 px-3 font-bold text-slate-900">{cat.name}</td>
+                                                            <td className="py-3 px-3 text-slate-500 max-w-md break-words">{cat.description}</td>
+                                                            <td className="py-3 px-3">
+                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                                                                    {cat.status}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right">
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    <ViewActionButton
+                                                                        onClick={() => handleViewCategory(cat)}
+                                                                        title="View Category"
+                                                                        size={13}
+                                                                    />
+                                                                    <button
+                                                                        onClick={() => handleStartEditCategory(cat)}
+                                                                        className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                        title="Edit Category"
+                                                                    >
+                                                                        <Edit size={13} />
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => handleDeleteCategory(cat.id)}
+                                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                        title="Delete Category"
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                    {filteredCategories.length === 0 && (
+                                                        <tr>
+                                                            <td colSpan={4} className="py-8 text-center text-slate-500 italic">
+                                                                No expense categories found matching your filters.
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </tbody>
+                                            </table>
                                         </div>
-                                    ))}
-                                    {filteredCategories.length === 0 && (
-                                        <div className="col-span-full py-12 text-center text-slate-500 italic bg-white border border-slate-200 rounded-2xl shadow-sm">
-                                            No expense categories found matching your filters.
-                                        </div>
-                                    )}
-                                </div>
+                                    </div>
+                                )}
 
                                 {totalCategoriesCount > 0 && (
                                     <Pagination

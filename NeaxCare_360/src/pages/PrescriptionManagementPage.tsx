@@ -34,7 +34,8 @@ import {
   listMedicinesApi,
   getPrescriptionByIdApi,
   deletePrescriptionApi,
-  updatePrescriptionApi
+  updatePrescriptionApi,
+  updateAppointmentApi
 } from '../api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
@@ -749,7 +750,15 @@ export function PrescriptionManagementPage() {
           }))
         };
 
-        const res = await createPrescriptionApi(payload);
+        if (payload.appointment_id) {
+          try {
+            await updateAppointmentApi(payload.appointment_id, { appointment_status: 'completed' });
+          } catch (e) {
+            // ignore pre-sync error
+          }
+        }
+
+        let res = await createPrescriptionApi(payload);
         if (res?.success && res?.data) {
           const apiPresc = res.data as any;
           setRawPrescriptions(prev => [apiPresc, ...prev]);
@@ -760,6 +769,38 @@ export function PrescriptionManagementPage() {
           showToast(res?.message || 'Failed to create prescription', 'error');
         }
       } catch (err: any) {
+        const errMsg = err?.response?.data?.detail || err?.response?.data?.message || err?.message || '';
+        if (/confirmed or completed/i.test(errMsg) && selectedAppointmentId) {
+          try {
+            await updateAppointmentApi(parseInt(selectedAppointmentId, 10), { appointment_status: 'completed' });
+            const retryPayload = {
+              patient_id: parseInt(selectedPatientId, 10),
+              doctor_id: parseInt(selectedDoctorId, 10),
+              appointment_id: parseInt(selectedAppointmentId, 10),
+              instructions: notes.trim(),
+              items: finalMedicines.map(med => ({
+                medicine_id: med.medicine_id,
+                dosage: med.dosage,
+                frequency: med.frequency,
+                duration_days: med.duration_days,
+                quantity: med.quantity,
+                instructions: med.instructions
+              }))
+            };
+            const retryRes = await createPrescriptionApi(retryPayload);
+            if (retryRes?.success && retryRes?.data) {
+              const apiPresc = retryRes.data as any;
+              setRawPrescriptions(prev => [apiPresc, ...prev]);
+              showToast(retryRes.message || 'Prescription created successfully', 'success');
+              setShowModal(false);
+              resetForm();
+              return;
+            }
+          } catch (retryErr: any) {
+            showApiError(retryErr);
+            return;
+          }
+        }
         showApiError(err);
       } finally {
         setSubmitting(false);

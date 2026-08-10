@@ -690,8 +690,17 @@ export const AppointmentsPage: React.FC = () => {
   const handleCompleteVisit = async (apptId: string) => {
     try {
       setLoading(true);
-      const res = await confirmAppointmentApi({ appointment_id: parseInt(apptId, 10) });
-      if (res?.success) {
+      const apptIdNum = parseInt(apptId, 10);
+      const [updateRes, confirmRes] = await Promise.allSettled([
+        updateAppointmentApi(apptIdNum, { appointment_status: 'completed' }),
+        confirmAppointmentApi({ appointment_id: apptIdNum })
+      ]);
+
+      const isSuccess =
+        (updateRes.status === 'fulfilled' && updateRes.value?.success) ||
+        (confirmRes.status === 'fulfilled' && confirmRes.value?.success);
+
+      if (isSuccess) {
         showStatus('Appointment marked as completed.', 'success');
         setAppointmentsList((prev) =>
           prev.map((appt) => (appt.id === apptId ? { ...appt, status: 'Completed' } : appt))
@@ -706,7 +715,11 @@ export const AppointmentsPage: React.FC = () => {
         fetchCounts();
         refreshAppointments();
       } else {
-        showStatus(res?.message || 'Failed to complete appointment.', 'error');
+        const errorMsg =
+          (updateRes.status === 'fulfilled' ? updateRes.value?.message : '') ||
+          (confirmRes.status === 'fulfilled' ? confirmRes.value?.message : '') ||
+          'Failed to complete appointment.';
+        showStatus(errorMsg, 'error');
       }
     } catch (err: any) {
       showStatus(err?.message || 'Failed to complete appointment.', 'error');
