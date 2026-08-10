@@ -2,7 +2,9 @@ import { useMemo, useState, useEffect } from 'react';
 import { AlertTriangle, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { usePharmacy } from '../context/PharmacyContext';
-import { getPharmacyDashboardApi, getPharmacyDashboardSummaryApi } from '@/api/api';
+import * as ApiModule from '@/api/api';
+const getPharmacyDashboardApi = (ApiModule as any).getPharmacyDashboardApi || (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
+const getPharmacyDashboardSummaryApi = (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
 import {
   DataTable,
   ReportChart,

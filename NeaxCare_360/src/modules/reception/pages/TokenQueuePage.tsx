@@ -198,7 +198,7 @@ export function TokenQueuePage() {
     return options;
   }, [doctorsList, tokens]);
 
-  const loadTokens = useCallback(async () => {
+  const loadTokens = useCallback(async (..._args: any[]) => {
     setLoading(true);
     setError(null);
     try {

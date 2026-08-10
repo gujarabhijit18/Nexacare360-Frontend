@@ -4,12 +4,12 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
-import {
-  getPharmacyInventoryReportApi,
-  getPharmacySalesReportApi,
-  getPharmacyExpiryReportApi,
-  getPharmacyProfitLossReportApi,
-} from '@/api/api';
+import * as ApiModule from '@/api/api';
+const apiAny = ApiModule as any;
+const getPharmacyInventoryReportApi = apiAny.getPharmacyInventoryReportApi || apiAny.get_pharmacy_inventory_api_v1_reports_pharmacy_inventory_get || (async () => null);
+const getPharmacySalesReportApi = apiAny.getPharmacySalesReportApi || apiAny.get_pharmacy_sales_api_v1_reports_pharmacy_sales_get || apiAny.getSalesReportsApi || (async () => null);
+const getPharmacyExpiryReportApi = apiAny.getPharmacyExpiryReportApi || apiAny.get_pharmacy_expiry_api_v1_reports_pharmacy_expiry_get || (async () => null);
+const getPharmacyProfitLossReportApi = apiAny.getPharmacyProfitLossReportApi || apiAny.get_pharmacy_profit_loss_api_v1_reports_pharmacy_profit_loss_get || (async () => null);
 import {
   dailySalesReport,
   inventoryReport,

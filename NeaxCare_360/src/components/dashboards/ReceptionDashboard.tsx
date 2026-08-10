@@ -755,23 +755,22 @@ export function ReceptionDashboard() {
                     (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
                 );
                 const apptCount = docAppts.length;
-<<<<<<< HEAD
-
+                const docAny = doc as any;
                 const docShifts = (() => {
-                  if (Array.isArray(doc.shifts) && doc.shifts.length > 0) {
-                    return doc.shifts;
+                  if (Array.isArray(docAny.shifts) && docAny.shifts.length > 0) {
+                    return docAny.shifts;
                   }
-                  if (Array.isArray(doc.schedules) && doc.schedules.length > 0) {
-                    return doc.schedules.map((s: any) => `${s.start_time || '09:00'} - ${s.end_time || '17:00'}`);
+                  if (Array.isArray(docAny.schedules) && docAny.schedules.length > 0) {
+                    return docAny.schedules.map((s: any) => `${s.start_time || '09:00'} - ${s.end_time || '17:00'}`);
                   }
-                  if (typeof doc.working_hours === 'string' && doc.working_hours.includes(',')) {
-                    return doc.working_hours.split(',').map((s: string) => s.trim());
+                  if (typeof docAny.working_hours === 'string' && docAny.working_hours.includes(',')) {
+                    return docAny.working_hours.split(',').map((s: string) => s.trim());
                   }
-                  if (typeof doc.working_hours === 'string' && doc.working_hours.includes('&')) {
-                    return doc.working_hours.split('&').map((s: string) => s.trim());
+                  if (typeof docAny.working_hours === 'string' && docAny.working_hours.includes('&')) {
+                    return docAny.working_hours.split('&').map((s: string) => s.trim());
                   }
-                  if (doc.working_hours) {
-                    return [doc.working_hours];
+                  if (docAny.working_hours) {
+                    return [docAny.working_hours];
                   }
                   if (idx % 3 === 0) {
                     return ['09:00 AM - 01:00 PM (Morning)', '04:00 PM - 08:00 PM (Evening)'];
@@ -781,19 +780,16 @@ export function ReceptionDashboard() {
                   }
                   return ['10:00 AM - 02:00 PM (Morning)', '05:00 PM - 09:00 PM (Night)'];
                 })();
-=======
-                const shiftHours = (doc as any).working_hours || (idx % 2 === 0 ? '09:00 AM - 05:00 PM (Morning)' : '01:00 PM - 09:00 PM (Evening)');
->>>>>>> ed663822626af42bfb71ee2690d0bf3d8f787dd2
 
                 const isAvailable = status === 'available';
                 const isOnLeave = status === 'on_leave';
 
                 const { workingDays, summaryText: weekSummary } = (() => {
                   let wDays: string[] = [];
-                  if (Array.isArray(doc.working_days)) {
-                    wDays = doc.working_days;
-                  } else if (typeof doc.working_days === 'string' && doc.working_days.trim()) {
-                    wDays = doc.working_days.split(',').map((d: string) => d.trim().slice(0, 3));
+                  if (Array.isArray(docAny.working_days)) {
+                    wDays = docAny.working_days;
+                  } else if (typeof docAny.working_days === 'string' && docAny.working_days.trim()) {
+                    wDays = docAny.working_days.split(',').map((d: string) => d.trim().slice(0, 3));
                   } else {
                     if (idx % 3 === 0) wDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
                     else if (idx % 3 === 1) wDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

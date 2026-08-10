@@ -173,7 +173,7 @@ export function updateStoredLocalBill(billId: string, updates: Partial<Reception
 
 async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   try {
-    const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
+    const res = await (getPendingPaymentsApi as any)({ size: 1000, page: 1 });
     if (!res?.data) return [];
     
     let bills = unwrapBillList(res.data);
@@ -183,7 +183,7 @@ async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
     if (pages > 1 && bills.length < Number(record.total ?? 0)) {
       const pagePromises = [];
       for (let p = 2; p <= pages; p++) {
-        pagePromises.push(getPendingPaymentsApi({ size: 1000, page: p }));
+        pagePromises.push((getPendingPaymentsApi as any)({ size: 1000, page: p }));
       }
       const pageResults = await Promise.all(pagePromises);
       pageResults.forEach((pRes) => {
@@ -194,10 +194,12 @@ async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
     }
     return bills;
   } catch (err) {
-    console.warn('Failed to fetch pending payments:', err);
+    console.warn('Failed to fetch pending payments from API:', err);
     return [];
   }
 }
+
+
 
 async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bills: ReceptionBill[]; totalCount: number }> {
   try {
@@ -654,7 +656,7 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
     todayRevenue = todayRevenueFromApi;
   } else {
     const todayPaid = bills.filter(
-      (b) => b.paymentStatus === 'Paid' && (isToday(b.billDate) || isToday(b.updatedAt) || isToday(b.createdAt))
+      (b) => b.paymentStatus === 'Paid' && (isToday((b as any).billDate) || isToday(b.updatedAt) || isToday(b.createdAt))
     );
     todayRevenue = todayPaid.reduce((sum, b) => sum + Number(b.totalAmount || b.consultationFee || 0), 0);
   }

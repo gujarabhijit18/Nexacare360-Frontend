@@ -170,7 +170,7 @@ export function PharmacyInventoryPage() {
           sku: m.barcode || `MED-${m.id}`,
           category: m.category || 'Pharmaceuticals',
           quantity: m.quantity,
-          unit_cost: m.pricePerUnit || m.unitPrice || m.price || 10.0,
+          unit_cost: (m as any).pricePerUnit || (m as any).unitPrice || m.price || 10.0,
           reorder_level: m.reorderLevel || 10,
           status: m.status,
           created_at: new Date().toISOString(),
@@ -185,7 +185,7 @@ export function PharmacyInventoryPage() {
         sku: m.barcode || `MED-${m.id}`,
         category: m.category || 'Pharmaceuticals',
         quantity: m.quantity,
-        unit_cost: m.pricePerUnit || m.unitPrice || m.price || 10.0,
+        unit_cost: (m as any).pricePerUnit || (m as any).unitPrice || m.price || 10.0,
         reorder_level: m.reorderLevel || 10,
         status: m.status,
         created_at: new Date().toISOString(),
@@ -858,7 +858,7 @@ export function PharmacyInventoryPage() {
         (m.dbId && Number(m.dbId) === Number(item.medicine_id))
     );
     const targetId = match ? match.id : String(item.medicine_id);
-    const numericId = Number(item.medicine_id || item.id || (match?.dbId ?? (typeof targetId === 'number' ? targetId : 0)));
+    const numericId = Number(item.medicine_id || (item as any).id || (match?.dbId ?? (typeof targetId === 'number' ? targetId : 0)));
 
     if (window.confirm(`Are you sure you want to dispose "${item.name}"? This will post an OUTWARD stock transaction to the backend, delete the batch from the database, and remove it from UI.`)) {
       try {
@@ -879,7 +879,7 @@ export function PharmacyInventoryPage() {
         await deleteMedicine(targetId);
 
         // 3. Immediately update UI state so item is removed from view without delay
-        setApiReorderAlerts((prev) => prev.filter((i) => String(i.id || i.medicine_id) !== String(item.id || item.medicine_id) && String(i.item_id) !== String(numericId)));
+        setApiReorderAlerts((prev) => prev.filter((i) => String((i as any).id || i.medicine_id) !== String((item as any).id || item.medicine_id) && String(i.item_id) !== String(numericId)));
         setInventoryItems((prev) => prev.filter((i) => String(i.id) !== String(numericId) && String(i.id) !== String(targetId)));
         setTransactions((prev) => prev.filter((t) => String(t.item_id) !== String(numericId)));
 
