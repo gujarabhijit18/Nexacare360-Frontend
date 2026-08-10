@@ -1593,12 +1593,12 @@ export const ExpensesPage: React.FC = () => {
                             <h3 className="font-bold text-sm uppercase tracking-wider text-slate-900">Expense Categories</h3>
                             <button
                                 onClick={() => setShowCategoryModal(true)}
-                                className="px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                                className="px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
                             >
                                 <Plus size={14} /> Add Category
                             </button>
                         </div>
-                        
+
                         <div className="p-4 rounded-xl border bg-white border-slate-200 shadow-sm flex flex-wrap gap-4 items-center mb-5">
                             <div className="relative flex-1 min-w-[200px]">
                                 <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
@@ -1878,101 +1878,101 @@ export const ExpensesPage: React.FC = () => {
                                 </div>
                                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm">
                                     <div className="overflow-x-auto">
-                                    <table className="w-full text-left text-xs text-slate-700">
-                                        <thead>
-                                            <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
-                                                <th className="py-3 px-3">Payment ID</th>
-                                                <th className="py-3 px-3">Vendor</th>
-                                                <th className="py-3 px-3">Amount</th>
-                                                <th className="py-3 px-3">Date</th>
-                                                <th className="py-3 px-3">Status</th>
-                                                <th className="py-3 px-3 text-right">Actions</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-100">
-                                            {loadingPayments ? (
-                                                <tr>
-                                                    <td colSpan={6} className="py-12 text-center">
-                                                        <div className="flex flex-col items-center justify-center space-y-2">
-                                                            <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
-                                                            <span className="text-xs text-slate-500 font-medium">Loading payments...</span>
-                                                        </div>
-                                                    </td>
+                                        <table className="w-full text-left text-xs text-slate-700">
+                                            <thead>
+                                                <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                                    <th className="py-3 px-3">Payment ID</th>
+                                                    <th className="py-3 px-3">Vendor</th>
+                                                    <th className="py-3 px-3">Amount</th>
+                                                    <th className="py-3 px-3">Date</th>
+                                                    <th className="py-3 px-3">Status</th>
+                                                    <th className="py-3 px-3 text-right">Actions</th>
                                                 </tr>
-                                            ) : (
-                                                <>
-                                                    {vendorPayments.map((pay, idx) => (
-                                                        <tr key={`${pay.id}-${idx}`} className="hover:bg-slate-50/50">
-                                                            <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
-                                                            <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
-                                                            <td className="py-3 px-3 font-mono font-bold text-slate-900">
-                                                                {formatCurrency(pay.amount)}
-                                                            </td>
-                                                            <td className="py-3 px-3 font-mono text-slate-500">{pay.date}</td>
-                                                            <td className="py-3 px-3">
-                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${pay.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                                    pay.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                                        'bg-rose-50 text-rose-600 border-rose-200'
-                                                                    }`}>
-                                                                    {pay.status}
-                                                                </span>
-                                                            </td>
-                                                            <td className="py-3 px-3 text-right">
-                                                                <div className="flex justify-end gap-1.5">
-                                                                    <ViewActionButton
-                                                                        onClick={() => handleViewPayment(pay)}
-                                                                        title="View Details"
-                                                                        size={13}
-                                                                    />
-                                                                    {pay.status === 'Pending' || pay.status === 'Paid' ? (
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {loadingPayments ? (
+                                                    <tr>
+                                                        <td colSpan={6} className="py-12 text-center">
+                                                            <div className="flex flex-col items-center justify-center space-y-2">
+                                                                <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
+                                                                <span className="text-xs text-slate-500 font-medium">Loading payments...</span>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    <>
+                                                        {vendorPayments.map((pay, idx) => (
+                                                            <tr key={`${pay.id}-${idx}`} className="hover:bg-slate-50/50">
+                                                                <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
+                                                                <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
+                                                                <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                                                                    {formatCurrency(pay.amount)}
+                                                                </td>
+                                                                <td className="py-3 px-3 font-mono text-slate-500">{pay.date}</td>
+                                                                <td className="py-3 px-3">
+                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${pay.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                                                        pay.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                                                            'bg-rose-50 text-rose-600 border-rose-200'
+                                                                        }`}>
+                                                                        {pay.status}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 px-3 text-right">
+                                                                    <div className="flex justify-end gap-1.5">
+                                                                        <ViewActionButton
+                                                                            onClick={() => handleViewPayment(pay)}
+                                                                            title="View Details"
+                                                                            size={13}
+                                                                        />
+                                                                        {pay.status === 'Pending' || pay.status === 'Paid' ? (
+                                                                            <button
+                                                                                onClick={() => handleStartEditPayment(pay)}
+                                                                                className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                                title="Edit"
+                                                                            >
+                                                                                <Edit size={13} />
+                                                                            </button>
+                                                                        ) : (
+                                                                            <button
+                                                                                className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
+                                                                                title="Edit not allowed for Cancelled payments"
+                                                                                disabled
+                                                                            >
+                                                                                <Edit size={13} />
+                                                                            </button>
+                                                                        )}
                                                                         <button
-                                                                            onClick={() => handleStartEditPayment(pay)}
-                                                                            className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                                            title="Edit"
+                                                                            onClick={() => handleDeletePayment(pay.id)}
+                                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                            title="Delete Payment"
                                                                         >
-                                                                            <Edit size={13} />
+                                                                            <Trash2 size={13} />
                                                                         </button>
-                                                                    ) : (
-                                                                        <button
-                                                                            className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
-                                                                            title="Edit not allowed for Cancelled payments"
-                                                                            disabled
-                                                                        >
-                                                                            <Edit size={13} />
-                                                                        </button>
-                                                                    )}
-                                                                    <button
-                                                                        onClick={() => handleDeletePayment(pay.id)}
-                                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                        title="Delete Payment"
-                                                                    >
-                                                                        <Trash2 size={13} />
-                                                                    </button>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
-                                                    {vendorPayments.length === 0 && (
-                                                        <tr>
-                                                            <td colSpan={6} className="py-8 text-center text-slate-500 italic">No vendor payments recorded.</td>
-                                                        </tr>
-                                                    )}
-                                                </>
-                                            )}
-                                        </tbody>
-                                    </table>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                        {vendorPayments.length === 0 && (
+                                                            <tr>
+                                                                <td colSpan={6} className="py-8 text-center text-slate-500 italic">No vendor payments recorded.</td>
+                                                            </tr>
+                                                        )}
+                                                    </>
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    {totalVendorPaymentsCount > 0 && (
+                                        <Pagination
+                                            page={vendorPaymentsPage}
+                                            totalPages={totalVendorPaymentsPages}
+                                            totalItems={totalVendorPaymentsCount}
+                                            pageSize={20}
+                                            onPageChange={setVendorPaymentsPage}
+                                            className="mt-5 rounded-2xl border border-slate-200"
+                                        />
+                                    )}
                                 </div>
-                                {totalVendorPaymentsCount > 0 && (
-                                    <Pagination
-                                        page={vendorPaymentsPage}
-                                        totalPages={totalVendorPaymentsPages}
-                                        totalItems={totalVendorPaymentsCount}
-                                        pageSize={20}
-                                        onPageChange={setVendorPaymentsPage}
-                                        className="mt-5 rounded-2xl border border-slate-200"
-                                    />
-                                )}
-                            </div>
                             </motion.div>
                         )}
                     </motion.div>

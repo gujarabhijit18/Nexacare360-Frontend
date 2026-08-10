@@ -10,6 +10,8 @@ import type {
   RevenueDateRange,
   VoiceReminderAnalytics,
   WhatsappAnalytics,
+  AnalyticsReportResponse,
+  ExportHistoryResponse,
 } from '@/types/analytics';
 
 interface AnalyticsDashboardResponse {
@@ -212,6 +214,156 @@ export const getKpiList = async (category?: string): Promise<KpiItem[]> => {
     }
 
     return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error });
+  }
+};
+
+interface GetAnalyticsReportsParams {
+  page?: number;
+  size?: number;
+  report_type?: string;
+  status?: string;
+}
+
+interface AnalyticsReportsApiResponse {
+  success?: boolean;
+  message?: string;
+  data?: AnalyticsReportResponse;
+}
+
+export const getAnalyticsReports = async (
+  params: GetAnalyticsReportsParams
+): Promise<AnalyticsReportResponse> => {
+  try {
+    const response = await api.get<AnalyticsReportsApiResponse>('/analytics/reports', {
+      params,
+    });
+    const data = response.data?.data;
+
+    if (!data) {
+      throw new Error('Invalid reports response');
+    }
+
+    return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error });
+  }
+};
+
+interface GetExportHistoryParams {
+  page?: number;
+  size?: number;
+  report_type?: string | null;
+  export_id?: number | null;
+}
+
+interface ExportHistoryApiResponse {
+  success?: boolean;
+  message?: string;
+  data?: ExportHistoryResponse;
+}
+
+export const getExportHistory = async (
+  params: GetExportHistoryParams
+): Promise<ExportHistoryResponse> => {
+  try {
+    const response = await api.get<ExportHistoryApiResponse>('/analytics/exports', {
+      params,
+    });
+    const data = response.data?.data;
+
+    if (!data) {
+      throw new Error('Invalid export history response');
+    }
+
+    return data;
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error });
+  }
+};
+
+export interface ExportReportParams {
+  report_type: string;
+  start_date?: string | null;
+  end_date?: string | null;
+}
+
+export const exportAnalyticsPdf = async (params: ExportReportParams): Promise<void> => {
+  try {
+    const response = await api.get('/analytics/export/pdf', {
+      params,
+      responseType: 'blob', // Important for file downloads
+    });
+    
+    // Use Blob directly from the response
+    const file = response.data as Blob;
+    const fileURL = URL.createObjectURL(file);
+    
+    const a = document.createElement('a');
+    a.href = fileURL;
+    a.download = `Analytics_Report_${params.report_type}_${new Date().getTime()}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(fileURL);
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error });
+  }
+};
+
+export const exportAnalyticsExcel = async (params: ExportReportParams): Promise<void> => {
+  try {
+    const response = await api.get('/analytics/export/excel', {
+      params,
+      responseType: 'blob', // Important for file downloads
+    });
+    
+    // Use Blob directly from the response
+    const file = response.data as Blob;
+    const fileURL = URL.createObjectURL(file);
+    
+    const a = document.createElement('a');
+    a.href = fileURL;
+    a.download = `Analytics_Report_${params.report_type}_${new Date().getTime()}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(fileURL);
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error), { cause: error });
+  }
+};
+
+export const downloadAnalyticsExport = async (exportId: string | number): Promise<void> => {
+  try {
+    const response = await api.get(`/analytics/exports/${exportId}/download`, {
+      responseType: 'blob', // Important for file downloads
+    });
+    
+    const headers = response.headers as Record<string, string | undefined>;
+    
+    const file = response.data as Blob;
+    const fileURL = URL.createObjectURL(file);
+    
+    // Try to extract filename from content-disposition header if present
+    const disposition = headers['content-disposition'];
+    let filename = `Export_${exportId}_${new Date().getTime()}`;
+    if (disposition && disposition.indexOf('attachment') !== -1) {
+      const filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
+      const matches = filenameRegex.exec(disposition);
+      if (matches != null && matches[1]) { 
+        filename = matches[1].replace(/['"]/g, '');
+      }
+    }
+    
+    const a = document.createElement('a');
+    a.href = fileURL;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(fileURL);
   } catch (error) {
     throw new Error(getApiErrorMessage(error), { cause: error });
   }

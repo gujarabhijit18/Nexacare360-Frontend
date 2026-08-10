@@ -17,10 +17,11 @@ export interface Doctor {
   availability_status: AvailabilityStatus;
   profile_image?: string | null;
   bio?: string;
-  working_hours?: string;
-  shift?: string;
+  gender?: string;
+  date_of_birth?: string;
   user_id?: number;
   created_at?: string;
+  updated_at?: string;
   is_deleted?: boolean;
 }
 
@@ -242,12 +243,12 @@ export declare const getDoctorByIdApi: (
 ) => Promise<ApiResponse<Doctor>>;
 
 export declare const createDoctorApi: (
-  payload: CreateDoctorPayload
+  payload: CreateDoctorPayload | FormData
 ) => Promise<ApiResponse<Doctor>>;
 
 export declare const updateDoctorApi: (
   id: number | string,
-  payload: Partial<CreateDoctorPayload>
+  payload: Partial<CreateDoctorPayload> | FormData
 ) => Promise<ApiResponse<Doctor>>;
 
 export declare const deleteDoctorApi: (
@@ -698,6 +699,11 @@ export declare const updateAppointmentApi: (
     appointment_date?: string;
     appointment_time?: string;
     notes?: string;
+    appointment_status?: string;
+    status?: string;
+    doctor_id?: number | string;
+    patient_id?: number | string;
+    [key: string]: any;
   }
 ) => Promise<{
   success?: boolean;
@@ -1726,6 +1732,7 @@ export interface LabReport {
   report_number: string;
   status: string;
   summary: string;
+  remarks?: string | null;
   report_path: string | null;
   approved_by: number | null;
   approved_at: string | null;

@@ -408,6 +408,19 @@ export const getDoctorByIdApi = async (id) =>
 
 export const createDoctorApi = async (payload) => {
   clearApiCache("/doctors");
+  if (payload instanceof FormData) {
+    const response = await handleDoctorRequest(() =>
+      api.post("/doctors/onboard", payload, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+    );
+    return {
+      success: response?.success ?? true,
+      message: response?.message ?? "Doctor onboarded successfully",
+      data: response?.data?.doctor || response?.data,
+    };
+  }
+
   let department_id = payload.department_id;
   if (!department_id && payload.department) {
     try {
@@ -463,6 +476,13 @@ export const createDoctorApi = async (payload) => {
 
 export const updateDoctorApi = async (id, payload) => {
   clearApiCache("/doctors");
+  if (payload instanceof FormData) {
+    return handleDoctorRequest(() =>
+      api.put(`/doctors/${id}`, payload, {
+        headers: { "Content-Type": "multipart/form-data" },
+      })
+    );
+  }
   let department_id = payload.department_id;
   if (!department_id && payload.department) {
     try {

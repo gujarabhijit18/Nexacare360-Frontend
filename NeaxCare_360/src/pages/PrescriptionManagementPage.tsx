@@ -36,6 +36,7 @@ import {
   deletePrescriptionApi,
   updatePrescriptionApi
 } from '../api/api';
+import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 
@@ -139,7 +140,7 @@ export function PrescriptionManagementPage() {
   const isAppointmentForDoctor = useCallback((a: any) => {
     if (!currentUser || currentUser.role !== 'doctor') return true;
 
-    const docId = String(a.doctor_id || a.doctorId || a.doctor?.id || '');
+    const docId = String(a.doctor_id || a.doctorId || a.doctor?.id || a.doctor_info?.id || '');
     if (loggedInDoctorId && docId && docId === String(loggedInDoctorId)) return true;
     if (currentUser.id && docId === String(currentUser.id)) return true;
     if ((currentUser as any).doctor_id && docId === String((currentUser as any).doctor_id)) return true;
@@ -148,30 +149,94 @@ export function PrescriptionManagementPage() {
     if (curEmail && a.doctor?.email && String(a.doctor.email).toLowerCase().trim() === curEmail) return true;
 
     const curNameClean = (currentUser.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
-    const apptDocName = String(a.doctor_name || a.doctorName || a.doctor?.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
+    const apptDocName = String(a.doctor_name || a.doctorName || a.doctor?.name || a.doctor_info?.name || '').toLowerCase().replace(/^dr\.\s*/i, '').trim();
     if (curNameClean && apptDocName && (apptDocName.includes(curNameClean) || curNameClean.includes(apptDocName))) return true;
 
     return false;
   }, [currentUser, loggedInDoctorId]);
 
+  const isAppointmentToday = useCallback((a: any): boolean => {
+    if (!a) return false;
+    const rawDate = a.appointment_date || a.date || a.created_at || '';
+    if (!rawDate) return false;
+
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const todayStr = `${yyyy}-${mm}-${dd}`;
+
+    if (typeof rawDate === 'string') {
+      const trimmed = rawDate.trim();
+      const datePart = trimmed.split('T')[0].split(' ')[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+        return datePart === todayStr;
+      }
+    }
+
+    try {
+      const d = new Date(rawDate);
+      if (!isNaN(d.getTime())) {
+        const dY = d.getFullYear();
+        const dM = String(d.getMonth() + 1).padStart(2, '0');
+        const dD = String(d.getDate()).padStart(2, '0');
+        return `${dY}-${dM}-${dD}` === todayStr;
+      }
+    } catch (e) {
+      // fallback
+    }
+
+    return false;
+  }, []);
+
   // Dynamic patient list filtering for doctor role:
-  // Show ONLY patients who have a Completed appointment with the currently logged-in doctor.
+  // Show ONLY patients who have a Completed appointment TODAY with the currently logged-in doctor.
   const filteredPatientsList = useMemo(() => {
     if (currentUser?.role !== 'doctor') {
       return patientsList;
     }
 
     const completedDoctorPatientIds = new Set<string>();
+    const completedDoctorPatientNames = new Set<string>();
+
     appointmentsList.forEach((a: any) => {
       if (!isAppointmentForDoctor(a)) return;
 
-      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
-      if (!patId) return;
+      const frontendAppt = mapApiAppointmentToFrontend(a);
+      const st = String(frontendAppt.status || a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
 
-      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
-      const isCompleted = st === 'completed' || st === 'in-progress' || st === 'in_progress' || st === 'confirmed';
-      if (isCompleted) {
+      // STRICTLY INCLUDE COMPLETED APPOINTMENTS ONLY: Exclude cancelled, pending, scheduled, etc.
+      const isCompleted =
+        st === 'completed' ||
+        st === 'done' ||
+        st === 'attended' ||
+        st === 'visited' ||
+        st === 'fulfilled' ||
+        st === 'served' ||
+        st.includes('completed') ||
+        notes.includes('visit_status:completed') ||
+        notes.includes('completed');
+
+      if (!isCompleted) return;
+
+      const isToday = isAppointmentToday(a) || isAppointmentToday(frontendAppt);
+      if (!isToday) return;
+
+      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      if (patId) {
         completedDoctorPatientIds.add(patId);
+      }
+
+      const patName = String(
+        a.patient_name ||
+        a.patientName ||
+        (a.patient ? `${a.patient.first_name || ''} ${a.patient.last_name || ''}`.trim() || a.patient.name : '') ||
+        ''
+      ).toLowerCase().replace(/^patient\s*#/i, '').trim();
+
+      if (patName) {
+        completedDoctorPatientNames.add(patName);
       }
     });
 
@@ -183,9 +248,28 @@ export function PrescriptionManagementPage() {
         return true;
       }
 
-      return completedDoctorPatientIds.has(pId);
+      if (completedDoctorPatientIds.has(pId)) {
+        return true;
+      }
+
+      const pFullName = `${p.first_name || ''} ${p.last_name || ''}`.toLowerCase().trim();
+      const pName = (p.name || '').toLowerCase().trim();
+
+      if (pFullName && completedDoctorPatientNames.has(pFullName)) {
+        return true;
+      }
+      if (pName && completedDoctorPatientNames.has(pName)) {
+        return true;
+      }
+
+      for (const name of completedDoctorPatientNames) {
+        if (pFullName && (pFullName.includes(name) || name.includes(pFullName))) return true;
+        if (pName && (pName.includes(name) || name.includes(pName))) return true;
+      }
+
+      return false;
     });
-  }, [currentUser, isAppointmentForDoctor, patientsList, appointmentsList, selectedPatientId, modalMode]);
+  }, [currentUser, isAppointmentForDoctor, isAppointmentToday, patientsList, appointmentsList, selectedPatientId, modalMode]);
 
   // Auto-select logged-in doctor if role is doctor
   useEffect(() => {
@@ -227,28 +311,54 @@ export function PrescriptionManagementPage() {
     if (!selectedPatientId) return [];
     const listToFilter = appointmentsListForPatient.length > 0 ? appointmentsListForPatient : appointmentsList;
 
-    const today = new Date();
-    const yyyy = today.getFullYear();
-    const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const dd = String(today.getDate()).padStart(2, '0');
-    const todayStr = `${yyyy}-${mm}-${dd}`;
-
     return listToFilter.filter((a: any) => {
-      if (String(a.patient_id || a.patientId || '') !== String(selectedPatientId)) return false;
+      const patId = String(a.patient_id || a.patientId || a.patient?.id || '');
+      const selectedId = String(selectedPatientId);
+
+      const patName = String(
+        a.patient_name ||
+        a.patientName ||
+        (a.patient ? `${a.patient.first_name || ''} ${a.patient.last_name || ''}`.trim() || a.patient.name : '') ||
+        ''
+      ).toLowerCase();
+
+      const selectedPatObj = patientsList.find((p: any) => String(p.id) === selectedId);
+      const selectedPatName = selectedPatObj
+        ? `${selectedPatObj.first_name || ''} ${selectedPatObj.last_name || ''}`.trim().toLowerCase() || (selectedPatObj.name || '').toLowerCase()
+        : '';
+
+      const isPatientMatch =
+        (patId && patId === selectedId) ||
+        (selectedPatName && patName && (patName.includes(selectedPatName) || selectedPatName.includes(patName)));
+
+      if (!isPatientMatch) return false;
+
       if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        const docId = String(a.doctor_id || a.doctorId || '');
-        if (docId && docId !== String(loggedInDoctorId)) return false;
+        if (!isAppointmentForDoctor(a)) return false;
       }
-      const st = String(a.appointment_status || a.status || '').trim().toLowerCase();
-      const isCompleted = st === 'completed' || st === 'in-progress' || st === 'in_progress' || st === 'confirmed';
+
+      const frontendAppt = mapApiAppointmentToFrontend(a);
+      const st = String(frontendAppt.status || a.appointment_status || a.status || a.visit_status || a.visitStatus || '').trim().toLowerCase();
+      const notes = String(a.notes || a.case_notes || a.caseNotes || '').trim().toLowerCase();
+
+      // STRICTLY INCLUDE COMPLETED APPOINTMENTS ONLY
+      const isCompleted =
+        st === 'completed' ||
+        st === 'done' ||
+        st === 'attended' ||
+        st === 'visited' ||
+        st === 'fulfilled' ||
+        st === 'served' ||
+        st.includes('completed') ||
+        notes.includes('visit_status:completed') ||
+        notes.includes('completed');
+
       if (!isCompleted) return false;
 
-      const apptDate = a.appointment_date || a.date;
-      if (!apptDate) return false;
-      const apptDateOnly = String(apptDate).split(/[T ]/)[0];
-      return apptDateOnly <= todayStr;
+      const isToday = isAppointmentToday(a) || isAppointmentToday(frontendAppt);
+      return isToday;
     });
-  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId]);
+  }, [selectedPatientId, appointmentsList, appointmentsListForPatient, currentUser, loggedInDoctorId, isAppointmentForDoctor, isAppointmentToday, patientsList]);
 
   // Dialog state
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; label: string } | null>(null);
@@ -323,17 +433,21 @@ export function PrescriptionManagementPage() {
         apptItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
       }
 
-      // Fallback: if listAppointmentsApi with doctor_id returned empty, fetch all appointments
-      if (apptItems.length === 0) {
-        try {
-          const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
-          if (fallbackApptRes?.success && fallbackApptRes?.data) {
-            const data = fallbackApptRes.data as any;
-            apptItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
-          }
-        } catch (e) {
-          // ignore fallback error
+      // Merge all appointments to ensure completed appointments are available
+      try {
+        const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
+        if (fallbackApptRes?.success && fallbackApptRes?.data) {
+          const data = fallbackApptRes.data as any;
+          const fallbackItems = Array.isArray(data) ? data : (data?.items || data?.data || []);
+          const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
+          fallbackItems.forEach((item: any) => {
+            if (!existingIds.has(String(item.id))) {
+              apptItems.push(item);
+            }
+          });
         }
+      } catch (e) {
+        // ignore fallback error
       }
       setAppointmentsList(apptItems);
 
@@ -1269,50 +1383,50 @@ export function PrescriptionManagementPage() {
                     )}
                   </DetailViewGrid>
 
-                {selectedPrescription.instructions && (
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Instructions / Notes</span>
-                    <p className="text-xs text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-line">
-                      {selectedPrescription.instructions}
-                    </p>
-                  </div>
-                )}
+                  {selectedPrescription.instructions && (
+                    <div className="space-y-1">
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Instructions / Notes</span>
+                      <p className="text-xs text-slate-800 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-line">
+                        {selectedPrescription.instructions}
+                      </p>
+                    </div>
+                  )}
 
-                <div className="space-y-2">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Medicines / Items</span>
-                  <div className="border border-slate-150 rounded-xl overflow-hidden">
-                    <table className="w-full text-left border-collapse text-[11px]">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
-                          <th className="p-3">Medicine Name</th>
-                          <th className="p-3">Dosage</th>
-                          <th className="p-3">Frequency</th>
-                          <th className="p-3">Duration</th>
-                          <th className="p-3 text-right">Qty</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-150">
-                        {selectedPrescription.items && selectedPrescription.items.length > 0 ? (
-                          selectedPrescription.items.map((item: any, idx: number) => (
-                            <tr key={idx} className="hover:bg-slate-50/50">
-                              <td className="p-3 font-semibold text-slate-900">
-                                <ExpandableText text={medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`} maxLength={28} />
-                              </td>
-                              <td className="p-3">{item.dosage}</td>
-                              <td className="p-3">{item.frequency}</td>
-                              <td className="p-3">{item.duration_days} Days</td>
-                              <td className="p-3 text-right font-semibold">{item.quantity}</td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={5} className="p-3 text-center text-slate-400">No prescription items found.</td>
+                  <div className="space-y-2">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Medicines / Items</span>
+                    <div className="border border-slate-150 rounded-xl overflow-hidden">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-150 text-slate-500 font-bold uppercase text-[9px] tracking-wider">
+                            <th className="p-3">Medicine Name</th>
+                            <th className="p-3">Dosage</th>
+                            <th className="p-3">Frequency</th>
+                            <th className="p-3">Duration</th>
+                            <th className="p-3 text-right">Qty</th>
                           </tr>
-                        )}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-150">
+                          {selectedPrescription.items && selectedPrescription.items.length > 0 ? (
+                            selectedPrescription.items.map((item: any, idx: number) => (
+                              <tr key={idx} className="hover:bg-slate-50/50">
+                                <td className="p-3 font-semibold text-slate-900">
+                                  <ExpandableText text={medicinesMap[String(item.medicine_id)] || item.medicine_name || `Medicine #${item.medicine_id}`} maxLength={28} />
+                                </td>
+                                <td className="p-3">{item.dosage}</td>
+                                <td className="p-3">{item.frequency}</td>
+                                <td className="p-3">{item.duration_days} Days</td>
+                                <td className="p-3 text-right font-semibold">{item.quantity}</td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={5} className="p-3 text-center text-slate-400">No prescription items found.</td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
                 </DetailViewBody>
               </div>
             </GlassCard>

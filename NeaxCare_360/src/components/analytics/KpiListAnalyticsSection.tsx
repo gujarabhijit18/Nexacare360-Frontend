@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { RefreshCw, Target, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
+import { RefreshCw, Target } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useKpiList } from '@/hooks/useKpiList';
@@ -42,28 +42,7 @@ export function KpiListAnalyticsSection() {
   const selectedCategory = category === 'all' ? undefined : category;
   const { data, isLoading, isFetching, isError, error, refetch } = useKpiList(selectedCategory);
 
-  const insights = useMemo(() => {
-    if (!data || data.length === 0) return [];
-    const onTrack = data.filter((kpi) => kpi.status.toLowerCase() === 'on_track').length;
-    const atRisk = data.filter((kpi) => kpi.status.toLowerCase() === 'at_risk').length;
-    const offTrack = data.length - onTrack - atRisk;
-    const highestGap = [...data].sort(
-      (a, b) => b.target_value - b.current_value - (a.target_value - a.current_value)
-    )[0];
 
-    const messages: string[] = [
-      `${onTrack}/${data.length} KPIs are currently on track.`,
-    ];
-
-    if (atRisk > 0) messages.push(`${atRisk} KPI${atRisk > 1 ? 's are' : ' is'} at risk.`);
-    if (offTrack > 0) messages.push(`${offTrack} KPI${offTrack > 1 ? 's are' : ' is'} off track.`);
-    if (highestGap) {
-      messages.push(
-        `Largest KPI gap: ${highestGap.kpi_name} (${formatKpiValue(highestGap)} vs target ${formatTargetValue(highestGap)}).`
-      );
-    }
-    return messages;
-  }, [data]);
 
   return (
     <section className="space-y-4">
@@ -160,22 +139,7 @@ export function KpiListAnalyticsSection() {
             ))}
           </div>
 
-          <Card className="border-slate-200 bg-white shadow-sm">
-            <CardContent className="space-y-2 pt-6">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-indigo-600" />
-                <p className="text-sm font-semibold text-slate-900">KPI Insights</p>
-              </div>
-              {insights.map((item) => (
-                <p
-                  key={item}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-                >
-                  {item}
-                </p>
-              ))}
-            </CardContent>
-          </Card>
+
         </>
       ) : (
         <Card className="border-slate-200 bg-white shadow-sm">

@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { PhoneCall, RefreshCw, Sparkles } from 'lucide-react';
+
+import { PhoneCall, RefreshCw } from 'lucide-react';
 import { AnalyticsPeriodBanner } from './AnalyticsPeriodBanner';
 import { VoiceReminderKPICards } from './VoiceReminderKPICards';
 import { VoiceReminderChart } from './VoiceReminderChart';
@@ -7,7 +7,7 @@ import { VoiceReminderLanguageChart } from './VoiceReminderLanguageChart';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useVoiceReminderAnalytics } from '@/hooks/useVoiceReminderAnalytics';
-import { formatLabelText, formatNumberIN, formatPercent } from '@/utils/analyticsFormat';
+import { formatLabelText, formatNumberIN } from '@/utils/analyticsFormat';
 
 export function VoiceReminderAnalyticsSection() {
   const {
@@ -19,61 +19,7 @@ export function VoiceReminderAnalyticsSection() {
     refetch,
   } = useVoiceReminderAnalytics();
 
-  const insights = useMemo(() => {
-    if (!voice) return [];
-    const { metrics } = voice;
-    const messages: string[] = [];
 
-    if (metrics.total_calls > 0) {
-      messages.push(
-        `${formatNumberIN(metrics.total_calls)} voice reminder call${metrics.total_calls > 1 ? 's were' : ' was'} initiated in the reporting period.`
-      );
-    } else {
-      messages.push('No voice reminder calls recorded in the current reporting period.');
-    }
-
-    if (metrics.pending_calls > 0) {
-      const pendingRate = metrics.total_calls > 0
-        ? Math.round((metrics.pending_calls / metrics.total_calls) * 100)
-        : 0;
-      messages.push(
-        `${formatNumberIN(metrics.pending_calls)} call${metrics.pending_calls > 1 ? 's are' : ' is'} pending (${pendingRate}%). Monitor the outbound dialer queue.`
-      );
-    }
-
-    if (metrics.failed_calls > 0) {
-      messages.push(
-        `${formatNumberIN(metrics.failed_calls)} call${metrics.failed_calls > 1 ? 's' : ''} failed. Review patient numbers and telecom connectivity.`
-      );
-    }
-
-    if (metrics.completed_calls > 0 && metrics.total_calls > 0) {
-      const rate = (metrics.completed_calls / metrics.total_calls) * 100;
-      messages.push(`Call completion rate is ${formatPercent(rate)} across all reminders.`);
-    }
-
-    const calling = metrics.status_breakdown.find(
-      (item) => item.status.toLowerCase() === 'calling'
-    );
-    if (calling && calling.count > 0) {
-      messages.push(
-        `${formatNumberIN(calling.count)} call${calling.count > 1 ? 's are' : ' is'} currently in progress.`
-      );
-    }
-
-    if (metrics.language_breakdown.length === 1) {
-      const lang = metrics.language_breakdown[0];
-      messages.push(
-        `All ${formatNumberIN(lang.count)} calls used ${lang.language.toUpperCase()} language prompts.`
-      );
-    }
-
-    if (messages.length === 0) {
-      messages.push('Voice reminder analytics will populate as outbound calls are triggered.');
-    }
-
-    return messages;
-  }, [voice]);
 
   return (
     <section className="space-y-4">
@@ -180,22 +126,7 @@ export function VoiceReminderAnalyticsSection() {
             </Card>
           )}
 
-          <Card className="border-slate-200 bg-white shadow-sm">
-            <CardContent className="space-y-3 pt-6">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-sky-600" />
-                <p className="text-sm font-semibold text-slate-900">Voice Reminder Insights</p>
-              </div>
-              {insights.map((insight) => (
-                <p
-                  key={insight}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-                >
-                  {insight}
-                </p>
-              ))}
-            </CardContent>
-          </Card>
+
 
           <Card className="border-slate-200 bg-white shadow-sm">
             <CardContent className="flex items-center gap-3 pt-6">

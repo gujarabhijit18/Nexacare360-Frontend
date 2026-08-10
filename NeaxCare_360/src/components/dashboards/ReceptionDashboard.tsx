@@ -755,6 +755,7 @@ export function ReceptionDashboard() {
                     (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
                 );
                 const apptCount = docAppts.length;
+<<<<<<< HEAD
 
                 const docShifts = (() => {
                   if (Array.isArray(doc.shifts) && doc.shifts.length > 0) {
@@ -780,6 +781,9 @@ export function ReceptionDashboard() {
                   }
                   return ['10:00 AM - 02:00 PM (Morning)', '05:00 PM - 09:00 PM (Night)'];
                 })();
+=======
+                const shiftHours = (doc as any).working_hours || (idx % 2 === 0 ? '09:00 AM - 05:00 PM (Morning)' : '01:00 PM - 09:00 PM (Evening)');
+>>>>>>> ed663822626af42bfb71ee2690d0bf3d8f787dd2
 
                 const isAvailable = status === 'available';
                 const isOnLeave = status === 'on_leave';
