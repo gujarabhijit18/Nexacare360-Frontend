@@ -60,6 +60,7 @@ export function ReceptionDashboard() {
   const [apptSearch, setApptSearch] = useState<string>('');
   const [docFilter, setDocFilter] = useState<'all' | 'available' | 'on_leave'>('all');
   const [docSearch, setDocSearch] = useState<string>('');
+  const [docPage, setDocPage] = useState<number>(1);
   const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
 
@@ -93,10 +94,15 @@ export function ReceptionDashboard() {
           try {
             const res = await getReceptionDashboardStatsApi({ date: selectedDate });
             if (res) {
-              const raw = res.data ?? res;
-              const dataObj = (raw && typeof raw === 'object' && 'data' in raw && (raw as any).data) ? (raw as any).data : raw;
-              if (dataObj && typeof dataObj === 'object') {
-                setApiStats(dataObj);
+              let statsObj = res;
+              if (statsObj && typeof statsObj === 'object') {
+                if ('data' in statsObj && statsObj.data && typeof statsObj.data === 'object') {
+                  statsObj = statsObj.data;
+                }
+                if ('data' in statsObj && statsObj.data && typeof statsObj.data === 'object') {
+                  statsObj = statsObj.data;
+                }
+                setApiStats(statsObj as any);
               }
             }
           } catch (err) {
@@ -318,6 +324,10 @@ export function ReceptionDashboard() {
     setApptPage(1);
   }, [selectedDate, apptSearch, showAllDates]);
 
+  useEffect(() => {
+    setDocPage(1);
+  }, [selectedDate, docSearch, docFilter]);
+
   const APPT_PAGE_SIZE = 10;
   const totalApptPages = Math.max(1, Math.ceil(filteredDateAppointments.length / APPT_PAGE_SIZE));
 
@@ -341,53 +351,70 @@ export function ReceptionDashboard() {
     });
   }, [safeDoctors, docSearch, docFilter]);
 
-  // Statistics counters for selected date (prefers API stats when non-zero, falls back to dateAppointments)
-  const totalRegisteredPatients = (apiStats?.total_registered_patients && apiStats.total_registered_patients > 0)
+  const DOC_PAGE_SIZE = 6;
+  const totalDocPages = Math.max(1, Math.ceil(filteredDoctorsList.length / DOC_PAGE_SIZE));
+
+  const paginatedDoctorsList = useMemo(() => {
+    const startIndex = (docPage - 1) * DOC_PAGE_SIZE;
+    return filteredDoctorsList.slice(startIndex, startIndex + DOC_PAGE_SIZE);
+  }, [filteredDoctorsList, docPage]);
+
+  // Statistics counters for selected date (strictly reflects backend API stats when present)
+  const totalRegisteredPatients = (apiStats && apiStats.total_registered_patients !== undefined)
     ? apiStats.total_registered_patients
     : safePatients.length;
 
-  const dateScheduledAppts = (apiStats?.today_scheduled_appointments && apiStats.today_scheduled_appointments > 0)
+  const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined)
     ? apiStats.today_scheduled_appointments
     : dateAppointments.length;
 
-  const checkedInCount = (apiStats?.checked_in_patients && apiStats.checked_in_patients > 0)
+  const checkedInCount = (apiStats && apiStats.checked_in_patients !== undefined)
     ? apiStats.checked_in_patients
     : (isTodaySelected ? safeQueue.length : dateAppointments.filter(a => a.status === 'In-Progress' || (a.status as string) === 'Checked In' || a.status === 'Completed').length);
 
-  const waitingCount = (apiStats?.waiting_patients && apiStats.waiting_patients > 0)
+  const waitingCount = (apiStats && apiStats.waiting_patients !== undefined)
     ? apiStats.waiting_patients
     : (isTodaySelected ? safeQueue.filter(q => q.status === 'Waiting' || q.status === 'Calling').length : dateAppointments.filter(a => a.status === 'Scheduled').length);
 
-  const completedCount = (apiStats?.completed_visits && apiStats.completed_visits > 0)
+  const completedCount = (apiStats && apiStats.completed_visits !== undefined)
     ? apiStats.completed_visits
     : dateAppointments.filter(a => a.status === 'Completed').length;
 
-  const cancelledCount = (apiStats?.cancelled_appointments && apiStats.cancelled_appointments > 0)
+  const cancelledCount = (apiStats && apiStats.cancelled_appointments !== undefined)
     ? apiStats.cancelled_appointments
     : dateAppointments.filter(a => a.status === 'Cancelled').length;
 
-  const availableDocs = (apiStats?.available_doctors && apiStats.available_doctors > 0)
+  const availableDocs = (apiStats && apiStats.available_doctors !== undefined)
     ? apiStats.available_doctors
-    : safeDoctors.filter(d => d.availability_status === 'available').length;
+    : safeDoctors.filter(d => (d.availability_status || (d.is_available ? 'available' : 'available')) === 'available').length;
 
-  const walkinCount = (apiStats?.walk_in_patients && apiStats.walk_in_patients > 0)
+  const walkinCount = (apiStats && apiStats.walk_in_patients !== undefined)
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const pendingBillingCount = (apiStats?.pending_billing && apiStats.pending_billing > 0)
+  const pendingBillingCount = (apiStats && apiStats.pending_billing !== undefined)
     ? apiStats.pending_billing
     : safeBills.filter(b => b.payment_status === 'Pending').length;
 
-  const rescheduledCount = (apiStats?.rescheduled_appointments && apiStats.rescheduled_appointments > 0)
+  const rescheduledCount = (apiStats && apiStats.rescheduled_appointments !== undefined)
     ? apiStats.rescheduled_appointments
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('rescheduled')).length;
 
-  const queueWaitingCount = apiStats?.queue_waiting ?? safeQueue.filter(q => q.status === 'Waiting').length;
-  const queueCurrentToken = (apiStats?.queue_current && apiStats.queue_current !== 'None')
-    ? apiStats.queue_current
+  const queueWaitingCount = (apiStats && apiStats.queue_waiting !== undefined)
+    ? apiStats.queue_waiting
+    : safeQueue.filter(q => q.status === 'Waiting').length;
+
+  const queueCurrentToken = (apiStats && apiStats.queue_current !== undefined && apiStats.queue_current !== null)
+    ? String(apiStats.queue_current)
     : (safeQueue.find(q => q.status === 'In Consultation' || q.status === 'Calling')?.tokenNo || 'None');
-  const queueCompletedCount = apiStats?.queue_completed ?? safeQueue.filter(q => q.status === 'Completed').length;
-  const queueSkippedCount = apiStats?.queue_skipped ?? safeQueue.filter(q => q.status === 'Absent').length;
+
+  const queueCompletedCount = (apiStats && apiStats.queue_completed !== undefined)
+    ? apiStats.queue_completed
+    : safeQueue.filter(q => q.status === 'Completed').length;
+
+  const queueSkippedCount = (apiStats && apiStats.queue_skipped !== undefined)
+    ? apiStats.queue_skipped
+    : safeQueue.filter(q => q.status === 'Absent').length;
 
   return (
     <div className="space-y-6 text-left relative">
@@ -732,7 +759,7 @@ export function ReceptionDashboard() {
             </div>
           </div>
 
-          <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {loadingDoctors ? (
               <div className="col-span-full text-center py-8 text-xs text-slate-500 flex items-center justify-center gap-2">
                 <span className="animate-spin h-4 w-4 border-2 border-indigo-600 border-t-transparent rounded-full" />
@@ -743,7 +770,7 @@ export function ReceptionDashboard() {
                 No doctors matching filter criteria for {formattedDateLabel}.
               </div>
             ) : (
-              filteredDoctorsList.map((doc, idx) => {
+              paginatedDoctorsList.map((doc, idx) => {
                 const name = `${doc.first_name || ''} ${doc.last_name || ''}`.trim();
                 const displayName = name.startsWith('Dr.') ? name : `Dr. ${name}`;
                 const initials = `${doc.first_name?.[0] ?? ''}${doc.last_name?.[0] ?? ''}`.toUpperCase() || 'DR';
@@ -809,24 +836,24 @@ export function ReceptionDashboard() {
                 return (
                   <div
                     key={doc.id || doc.first_name || idx}
-                    className="flex flex-col justify-between p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 hover:border-indigo-300 hover:shadow-sm transition-all space-y-3"
+                    className="flex flex-col justify-between p-3 rounded-xl bg-slate-50/80 border border-slate-200/90 hover:border-indigo-300 hover:shadow-xs transition-all space-y-2 text-xs"
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-2 mb-3">
-                        <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="h-8 w-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-[11px] shadow-2xs shrink-0">
                             {initials}
                           </div>
-                          <div>
-                            <h5 className="font-bold text-xs text-slate-900 leading-tight">{displayName}</h5>
-                            <p className="text-[10px] text-slate-500 font-medium">{doc.specialization || 'General Medicine'}</p>
+                          <div className="min-w-0 flex-1">
+                            <h5 className="font-bold text-xs text-slate-900 leading-snug truncate">{displayName}</h5>
+                            <p className="text-[10px] text-slate-500 font-medium truncate">{doc.specialization || 'General Medicine'}</p>
                           </div>
                         </div>
 
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
                             isAvailable
-                              ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
                               : 'bg-amber-50 border border-amber-200 text-amber-700'
                           }`}
                         >
@@ -835,22 +862,22 @@ export function ReceptionDashboard() {
                         </span>
                       </div>
 
-                      <div className="space-y-2 text-[11px] text-slate-600 pt-2 border-t border-slate-200/60">
+                      <div className="space-y-1.5 text-[10px] text-slate-600 pt-1.5 border-t border-slate-200/60">
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
-                            <span className="text-slate-500 flex items-center gap-1 font-semibold text-[10px]">
-                              <Clock size={11} className="text-indigo-500" /> Shift Schedule:
+                            <span className="text-slate-500 flex items-center gap-1 font-semibold text-[9.5px]">
+                              <Clock size={10} className="text-indigo-500" /> Shift Schedule:
                             </span>
                             {docShifts.length > 1 && (
-                              <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
+                              <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
                                 {docShifts.length} Shifts Today
                               </span>
                             )}
                           </div>
 
-                          <div className="relative pt-0.5">
+                          <div className="relative">
                             <select
-                              className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[10px] py-1.5 px-2 rounded-lg border-2 border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 shadow-2xs transition-all cursor-pointer"
+                              className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[9.5px] py-1 px-2 rounded-md border border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer"
                               defaultValue={docShifts[0]}
                             >
                               {docShifts.map((shift: string, sIdx: number) => (
@@ -862,29 +889,29 @@ export function ReceptionDashboard() {
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/40">
-                          <span className="text-slate-400 flex items-center gap-1">
-                            <Activity size={11} className="text-indigo-500" /> Today's Appointment:
+                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/40">
+                          <span className="text-slate-500 flex items-center gap-1 text-[9.5px]">
+                            <Activity size={10} className="text-indigo-500" /> Today's Appointment:
                           </span>
-                          <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[10px]">
+                          <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded text-[9.5px]">
                             {apptCount} Appointment{apptCount !== 1 ? 's' : ''}
                           </span>
                         </div>
                       </div>
 
                       {/* Doctor Week Schedule Badges */}
-                      <div className="mt-3 pt-2.5 border-t border-slate-200/60 space-y-1.5">
+                      <div className="mt-2 pt-1.5 border-t border-slate-200/60 space-y-1">
                         <div className="flex items-center justify-between">
-                          <span className="text-slate-500 font-semibold text-[10px] flex items-center gap-1">
-                            <Calendar size={11} className="text-indigo-500" /> Week Schedule:
+                          <span className="text-slate-500 font-semibold text-[9.5px] flex items-center gap-1">
+                            <Calendar size={10} className="text-indigo-500" /> Week Schedule:
                           </span>
-                          <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-100">
+                          <span className="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-100">
                             {weekSummary}
                           </span>
                         </div>
 
                         {/* 7-Day Day Badges */}
-                        <div className="grid grid-cols-7 gap-1 pt-1">
+                        <div className="grid grid-cols-7 gap-0.5 pt-0.5">
                           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
                             const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
                             const isCurrentSelectedDay = day === currentDayShort;
@@ -892,11 +919,11 @@ export function ReceptionDashboard() {
                             return (
                               <div
                                 key={day}
-                                className={`text-center py-1 rounded text-[9px] font-bold transition-all ${
+                                className={`text-center py-0.5 rounded text-[8px] font-bold transition-all ${
                                   isWorking
                                     ? isCurrentSelectedDay
                                       ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400'
-                                      : 'bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs'
+                                      : 'bg-emerald-50 text-emerald-800 border border-emerald-400'
                                     : 'bg-slate-100 text-slate-400 border border-slate-200/50'
                                 }`}
                                 title={isWorking ? `${day}: Duty (${docShifts.join(' | ')})` : `${day}: Off`}
@@ -909,26 +936,67 @@ export function ReceptionDashboard() {
                       </div>
                     </div>
 
-                    <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between">
-                      <span className="text-[10px] text-slate-400 font-medium">Slot Status:</span>
-                      {isOnLeave ? (
-                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                          Unavailable (On Leave)
-                        </span>
-                      ) : apptCount >= 12 ? (
-                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                          Slots Full
-                        </span>
-                      ) : (
-                        <span className="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border-2 border-emerald-500 shadow-2xs">
-                          Available for Booking
-                        </span>
-                      )}
-                    </div>
+
                   </div>
                 );
               })
             )}
+          </div>
+
+          {/* Doctor Schedule Pagination Footer */}
+          <div className="px-6 py-3 bg-slate-50 border-t border-slate-200 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-600">
+            <div className="font-medium text-slate-600">
+              Showing <strong className="text-slate-900 font-mono">{filteredDoctorsList.length > 0 ? (docPage - 1) * DOC_PAGE_SIZE + 1 : 0}</strong> to{' '}
+              <strong className="text-slate-900 font-mono">{Math.min(docPage * DOC_PAGE_SIZE, filteredDoctorsList.length)}</strong> of{' '}
+              <strong className="text-slate-900 font-mono">{filteredDoctorsList.length}</strong> doctors
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setDocPage((p) => Math.max(1, p - 1))}
+                disabled={docPage === 1}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              >
+                <ChevronLeft size={14} />
+                Prev
+              </button>
+
+              <div className="flex items-center gap-1 px-1">
+                {Array.from({ length: totalDocPages }, (_, i) => i + 1)
+                  .filter((p) => p === 1 || p === totalDocPages || Math.abs(p - docPage) <= 1)
+                  .map((p, idx, arr) => {
+                    const prevP = arr[idx - 1];
+                    const showEllipsis = prevP && p - prevP > 1;
+                    return (
+                      <span key={p} className="flex items-center">
+                        {showEllipsis && <span className="px-1 text-slate-400 font-bold">...</span>}
+                        <button
+                          type="button"
+                          onClick={() => setDocPage(p)}
+                          className={`min-w-[26px] h-6 px-1.5 rounded-md text-xs font-bold font-mono transition-all cursor-pointer ${
+                            docPage === p
+                              ? 'bg-indigo-600 text-white shadow-xs'
+                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {p}
+                        </button>
+                      </span>
+                    );
+                  })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setDocPage((p) => Math.min(totalDocPages, p + 1))}
+                disabled={docPage === totalDocPages}
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 hover:text-indigo-600 text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              >
+                Next
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         </GlassCard>
       </div>

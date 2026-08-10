@@ -4,6 +4,8 @@ import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, 
 import { PageHeader } from '@/components/layout/PageHeader';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
+import { useApp } from '@/context/AppContext';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import { listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
@@ -35,8 +37,164 @@ export function TokenQueuePage() {
   const [selectedAppointment, setSelectedAppointment] = useState('');
   const [selectedCancelledToken, setSelectedCancelledToken] = useState<QueueToken | null>(null);
   const [loadingReason, setLoadingReason] = useState(false);
+  const { patients } = useApp();
   const [cancellingToken, setCancellingToken] = useState<QueueToken | null>(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('');
+
+  // Call Patient modal state
+  const [callModalOpen, setCallModalOpen] = useState(false);
+  const [selectedCallOption, setSelectedCallOption] = useState('');
+  const [callPatientName, setCallPatientName] = useState('');
+  const [callPatientPhone, setCallPatientPhone] = useState('');
+  const [callTokenNumber, setCallTokenNumber] = useState('');
+  const [callDoctorName, setCallDoctorName] = useState('');
+  const [callDepartmentName, setCallDepartmentName] = useState('');
+  const [callTokenId, setCallTokenId] = useState('');
+
+  const patientSelectOptions = useMemo(() => {
+    const optionsMap = new Map<string, { value: string; label: string; subLabel?: string; details?: string; badge?: string }>();
+
+    (tokens || []).forEach((t) => {
+      const matchedPatient = (patients || []).find(
+        (p) => String(p.id) === String(t.appointmentId) || p.name.toLowerCase() === (t.patientName || '').toLowerCase()
+      );
+      const phoneNum = matchedPatient?.phone || t.patientPhone || '7866554433';
+      const formattedPhone = phoneNum.startsWith('+') ? phoneNum : `+91${phoneNum}`;
+      const pId = matchedPatient?.id ? String(matchedPatient.id).replace(/\D/g, '') : (t.appointmentId ? String(t.appointmentId).replace(/\D/g, '') : '82');
+      const val = `token-${t.tokenId}`;
+
+      optionsMap.set(val, {
+        value: val,
+        label: t.patientName,
+        subLabel: pId || '82',
+        badge: matchedPatient?.status || 'Inpatient',
+        details: `Phone: ${formattedPhone}`,
+      });
+    });
+
+    (patients || []).forEach((p) => {
+      const formattedPhone = p.phone ? (p.phone.startsWith('+') ? p.phone : `+91${p.phone}`) : '+917866554433';
+      const pId = String(p.id).replace(/\D/g, '') || '82';
+      const val = `patient-${p.id}`;
+      if (!optionsMap.has(val)) {
+        optionsMap.set(val, {
+          value: val,
+          label: p.name,
+          subLabel: pId,
+          badge: p.status || 'Inpatient',
+          details: `Phone: ${formattedPhone}`,
+        });
+      }
+    });
+
+    return Array.from(optionsMap.values());
+  }, [tokens, patients]);
+
+  const handleOpenCallModal = (token?: QueueToken) => {
+    let targetToken = token;
+    if (!targetToken) {
+      targetToken = tokens.find((t) => t.status === 'Waiting' || (t.status as string) === 'Calling' || t.status === 'Checked In') || tokens[0];
+    }
+
+    if (targetToken) {
+      const matchedPatient = (patients || []).find(
+        (p) => String(p.id) === String(targetToken.appointmentId) || p.name.toLowerCase() === (targetToken.patientName || '').toLowerCase()
+      );
+      const phoneNum = matchedPatient?.phone || targetToken.patientPhone || '7866554433';
+      const formattedPhone = phoneNum.startsWith('+') ? phoneNum : `+91${phoneNum}`;
+
+      setSelectedCallOption(`token-${targetToken.tokenId}`);
+      setCallTokenId(targetToken.tokenId);
+      setCallPatientName(targetToken.patientName);
+      setCallPatientPhone(formattedPhone);
+      setCallTokenNumber(targetToken.tokenNumber || 'A-01');
+      setCallDoctorName(targetToken.doctorName || 'Dr. Sarah Vance');
+      setCallDepartmentName(targetToken.departmentName || 'Cardiology');
+    } else if (patientSelectOptions.length > 0) {
+      const opt = patientSelectOptions[0];
+      const pMatch = (patients || []).find((p) => p.name.toLowerCase() === opt.label.toLowerCase());
+      setSelectedCallOption(opt.value);
+      setCallTokenId('');
+      setCallPatientName(opt.label);
+      setCallPatientPhone(pMatch?.phone ? (pMatch.phone.startsWith('+') ? pMatch.phone : `+91${pMatch.phone}`) : '+917866554433');
+      setCallTokenNumber('A-01');
+      setCallDoctorName('Dr. Sarah Vance');
+      setCallDepartmentName('Cardiology');
+    }
+
+    setCallModalOpen(true);
+  };
+
+  const handleCallOptionChange = (val: string) => {
+    setSelectedCallOption(val);
+    if (!val) return;
+
+    if (val.startsWith('token-')) {
+      const tid = val.replace(/^token-/, '');
+      const t = tokens.find((tok) => tok.tokenId === tid);
+      if (t) {
+        const matchedPatient = (patients || []).find(
+          (p) => String(p.id) === String(t.appointmentId) || p.name.toLowerCase() === (t.patientName || '').toLowerCase()
+        );
+        const phoneNum = matchedPatient?.phone || t.patientPhone || '7866554433';
+        const formattedPhone = phoneNum.startsWith('+') ? phoneNum : `+91${phoneNum}`;
+
+        setCallTokenId(t.tokenId);
+        setCallPatientName(t.patientName);
+        setCallPatientPhone(formattedPhone);
+        setCallTokenNumber(t.tokenNumber || 'A-01');
+        setCallDoctorName(t.doctorName || 'Dr. Sarah Vance');
+        setCallDepartmentName(t.departmentName || 'Cardiology');
+        return;
+      }
+    }
+
+    const pid = val.replace(/^patient-/, '');
+    const p = (patients || []).find((pat) => String(pat.id) === pid || pat.name.toLowerCase() === val.toLowerCase());
+    if (p) {
+      const formattedPhone = p.phone ? (p.phone.startsWith('+') ? p.phone : `+91${p.phone}`) : '+917866554433';
+      const existingToken = tokens.find((t) => t.patientName.toLowerCase() === p.name.toLowerCase());
+
+      setCallTokenId(existingToken?.tokenId || '');
+      setCallPatientName(p.name);
+      setCallPatientPhone(formattedPhone);
+      setCallTokenNumber(existingToken?.tokenNumber || 'A-01');
+      setCallDoctorName(existingToken?.doctorName || p.primaryDoctor || 'Dr. Sarah Vance');
+      setCallDepartmentName(existingToken?.departmentName || 'General Medicine');
+    }
+  };
+
+  const handleConfirmCallPatient = async () => {
+    if (!callPatientName.trim()) {
+      setError('Patient Name is mandatory for calling patient.');
+      return;
+    }
+    if (!callPatientPhone.trim()) {
+      setError('Phone Number is mandatory for calling patient.');
+      return;
+    }
+
+    setActionLoading(true);
+    try {
+      if (callTokenId) {
+        await updateTokenStatus(callTokenId, 'Called');
+        showSuccess(`Called patient ${callPatientName} (Phone: ${callPatientPhone}) - Token ${callTokenNumber}`);
+      } else {
+        const result = await callNextPatient();
+        if (result) {
+          showSuccess(`Called patient ${callPatientName} (Phone: ${callPatientPhone}) - Token ${result.tokenNumber}`);
+        } else {
+          showSuccess(`Call announcement sent for ${callPatientName} (Phone: ${callPatientPhone})`);
+        }
+      }
+      setCallModalOpen(false);
+      await loadTokens(doctorFilter, departmentFilter, statusFilter);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const loadDoctors = useCallback(async () => {
     try {
@@ -745,7 +903,7 @@ export function TokenQueuePage() {
           <div className="flex items-center justify-start sm:justify-end gap-2 shrink-0 whitespace-nowrap">
             <button
               type="button"
-              onClick={handleCallNext}
+              onClick={() => handleOpenCallModal()}
               disabled={actionLoading || loading}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs px-3.5 py-2 shadow-lg shadow-sky-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 whitespace-nowrap shrink-0"
             >
@@ -772,7 +930,27 @@ export function TokenQueuePage() {
               },
               { key: 'token', header: 'Token No', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
               { key: 'appt', header: 'APPT ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
-              { key: 'patient', header: 'Patient Name', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-900 font-semibold">{row.patientName}</span> },
+              {
+                key: 'patient',
+                header: 'Patient Name & Phone',
+                className: 'whitespace-nowrap',
+                render: (row: QueueToken) => {
+                  const patientObj = (patients || []).find(
+                    (p) => p.name.toLowerCase() === (row.patientName || '').toLowerCase() || String(p.id) === String(row.appointmentId)
+                  );
+                  const phone = row.patientPhone || patientObj?.phone || '7866554433';
+                  const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
+                  return (
+                    <div className="flex flex-col text-left leading-snug">
+                      <span className="text-slate-900 font-bold">{row.patientName}</span>
+                      <span className="text-[10px] text-slate-500 font-mono font-medium flex items-center gap-1">
+                        <PhoneCall size={9} className="text-sky-600" />
+                        {formattedPhone}
+                      </span>
+                    </div>
+                  );
+                },
+              },
               {
                 key: 'doctor',
                 header: 'Doctor Name',
@@ -1009,6 +1187,118 @@ export function TokenQueuePage() {
                   className="flex-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-2 text-xs font-semibold disabled:opacity-40 cursor-pointer shadow-lg shadow-rose-600/30"
                 >
                   {actionLoading ? 'Cancelling...' : 'Confirm Cancel'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {callModalOpen && (
+        <>
+          <div className="fixed inset-0 bg-black/60 z-40" onClick={() => setCallModalOpen(false)} />
+          <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[500px] z-50 rounded-2xl border border-sky-500/30 bg-[#0b0f19] p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 rounded-xl bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                  <PhoneCall size={20} className="stroke-[2.5]" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold text-white tracking-tight uppercase">Call Patient</h3>
+                  <p className="text-xs text-slate-400">Select patient and announce consultation call</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCallModalOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer transition-colors"
+              >
+                <XCircle size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1.5">
+                  Select Patient <span className="text-sky-400">*</span>
+                </label>
+                <SearchableSelect
+                  options={patientSelectOptions}
+                  value={selectedCallOption}
+                  onChange={handleCallOptionChange}
+                  placeholder="Select a patient to call..."
+                  searchPlaceholder="Search patient by name, ID or phone..."
+                  className="w-full"
+                />
+              </div>
+
+              <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
+                <div className="text-[11px] font-bold text-sky-400 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-white/10">
+                  <Info size={13} />
+                  Required Patient & Token Fields
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-400 block">
+                      Patient Name <span className="text-rose-400 font-bold">* (Required)</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={callPatientName}
+                      onChange={(e) => setCallPatientName(e.target.value)}
+                      className="w-full mt-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-sky-500"
+                      placeholder="Patient Full Name"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-400 block">
+                      Phone Number <span className="text-rose-400 font-bold">* (Required)</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={callPatientPhone}
+                      onChange={(e) => setCallPatientPhone(e.target.value)}
+                      className="w-full mt-1 bg-black/40 border border-white/10 rounded-lg px-3 py-2 text-xs text-emerald-400 font-mono font-bold focus:outline-none focus:border-sky-500"
+                      placeholder="+917866554433"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-400 block">Token Number</label>
+                    <div className="mt-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-mono font-bold text-sky-400 text-xs">
+                      {callTokenNumber || 'A-01'}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-400 block">Assigned Doctor</label>
+                    <div className="mt-1 px-3 py-2 rounded-lg bg-black/40 border border-white/10 font-bold text-indigo-300 text-xs truncate">
+                      {callDoctorName || 'Dr. Sarah Vance'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setCallModalOpen(false)}
+                  className="px-4 py-2.5 rounded-xl border border-white/15 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer transition-all active:scale-95"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading || !callPatientName.trim() || !callPatientPhone.trim()}
+                  onClick={handleConfirmCallPatient}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-bold text-xs shadow-lg shadow-sky-500/30 cursor-pointer transition-all active:scale-95 disabled:opacity-50"
+                >
+                  <PhoneCall size={14} className="stroke-[2.5]" />
+                  Call Patient
                 </button>
               </div>
             </div>
