@@ -694,7 +694,7 @@ export function ReceptionDashboard() {
                     (a.doctorName && a.doctorName.toLowerCase().includes((doc.last_name || doc.first_name || '').toLowerCase()))
                 );
                 const apptCount = docAppts.length;
-                const shiftHours = doc.working_hours || (idx % 2 === 0 ? '09:00 AM - 05:00 PM (Morning)' : '01:00 PM - 09:00 PM (Evening)');
+                const shiftHours = (doc as any).working_hours || (idx % 2 === 0 ? '09:00 AM - 05:00 PM (Morning)' : '01:00 PM - 09:00 PM (Evening)');
 
                 const isAvailable = status === 'available';
                 const isOnLeave = status === 'on_leave';

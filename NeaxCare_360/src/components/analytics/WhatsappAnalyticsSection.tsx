@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { MessageCircle, RefreshCw, Sparkles } from 'lucide-react';
+
+import { MessageCircle, RefreshCw } from 'lucide-react';
 import { AnalyticsPeriodBanner } from './AnalyticsPeriodBanner';
 import { WhatsappKPICards } from './WhatsappKPICards';
 import { WhatsappMessageTypeChart } from './WhatsappMessageTypeChart';
@@ -7,7 +7,7 @@ import { WhatsappChart } from './WhatsappChart';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useWhatsappAnalytics } from '@/hooks/useWhatsappAnalytics';
-import { formatLabelText, formatNumberIN, formatPercent } from '@/utils/analyticsFormat';
+import { formatLabelText, formatNumberIN } from '@/utils/analyticsFormat';
 
 export function WhatsappAnalyticsSection() {
   const {
@@ -19,57 +19,9 @@ export function WhatsappAnalyticsSection() {
     refetch,
   } = useWhatsappAnalytics();
 
-  const totalMessages = useMemo(() => {
-    if (!whatsapp) return 0;
-    return whatsapp.metrics.message_type_breakdown.reduce((sum, item) => sum + item.count, 0);
-  }, [whatsapp]);
 
-  const insights = useMemo(() => {
-    if (!whatsapp) return [];
-    const { metrics } = whatsapp;
-    const messages: string[] = [];
 
-    if (metrics.total_sent > 0) {
-      messages.push(
-        `${formatNumberIN(metrics.total_sent)} WhatsApp message${metrics.total_sent > 1 ? 's were' : ' was'} sent in the reporting period.`
-      );
-    } else if (totalMessages > 0) {
-      messages.push(
-        `${formatNumberIN(totalMessages)} message${totalMessages > 1 ? 's' : ''} recorded across message types, though delivery tracking shows zero sent.`
-      );
-    } else {
-      messages.push('No WhatsApp messages sent in the current reporting period.');
-    }
 
-    if (metrics.total_failed > 0) {
-      messages.push(
-        `${formatNumberIN(metrics.total_failed)} message${metrics.total_failed > 1 ? 's' : ''} failed to deliver. Verify patient numbers and WhatsApp Business API configuration.`
-      );
-    }
-
-    if (metrics.delivery_rate > 0) {
-      messages.push(`Delivery rate is ${formatPercent(metrics.delivery_rate)} across all outbound messages.`);
-    } else if (metrics.total_sent > 0 && metrics.total_delivered === 0) {
-      messages.push('No messages have been delivered yet. Check API credentials and template approvals.');
-    }
-
-    if (metrics.read_rate > 0) {
-      messages.push(`Read rate is ${formatPercent(metrics.read_rate)} — patients are engaging with delivered messages.`);
-    }
-
-    const topType = [...metrics.message_type_breakdown].sort((a, b) => b.count - a.count)[0];
-    if (topType && topType.count > 0) {
-      messages.push(
-        `Most common message type: ${topType.type} (${formatNumberIN(topType.count)} message${topType.count > 1 ? 's' : ''}).`
-      );
-    }
-
-    if (messages.length === 0) {
-      messages.push('WhatsApp analytics will populate as messaging activity increases.');
-    }
-
-    return messages;
-  }, [totalMessages, whatsapp]);
 
   return (
     <section className="space-y-4">
@@ -171,22 +123,7 @@ export function WhatsappAnalyticsSection() {
             </Card>
           )}
 
-          <Card className="border-slate-200 bg-white shadow-sm">
-            <CardContent className="space-y-3 pt-6">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-green-600" />
-                <p className="text-sm font-semibold text-slate-900">WhatsApp Insights</p>
-              </div>
-              {insights.map((insight) => (
-                <p
-                  key={insight}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-                >
-                  {insight}
-                </p>
-              ))}
-            </CardContent>
-          </Card>
+
 
           <Card className="border-slate-200 bg-white shadow-sm">
             <CardContent className="flex items-center gap-3 pt-6">

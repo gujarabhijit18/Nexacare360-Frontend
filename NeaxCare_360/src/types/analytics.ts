@@ -155,3 +155,38 @@ export interface KpiItem {
   unit: string;
   updated_at: string;
 }
+
+export interface AnalyticsReportItem {
+  id: number;
+  report_name: string;
+  report_type: string;
+  status?: string;
+  period_start: string;
+  period_end: string;
+  created_at: string;
+}
+
+export interface AnalyticsReportResponse {
+  items: AnalyticsReportItem[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}
+
+export interface ExportHistoryItem {
+  id: number;
+  report_type: string;
+  status?: string;
+  file_url?: string;
+  created_at: string;
+  [key: string]: unknown; // Allow other properties since exact schema is unknown
+}
+
+export interface ExportHistoryResponse {
+  items: ExportHistoryItem[];
+  total: number;
+  page: number;
+  size: number;
+  pages: number;
+}

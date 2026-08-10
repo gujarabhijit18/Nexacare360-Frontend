@@ -1,9 +1,8 @@
-import { Suspense, lazy, useMemo } from 'react';
-import { Activity, Bot, CalendarClock, Phone, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
+import { RefreshCw, FileText, FileSpreadsheet, List, Download } from 'lucide-react';
 import { DashboardHeader } from '@/components/analytics/DashboardHeader';
 import { DashboardSkeleton } from '@/components/analytics/DashboardSkeleton';
 import { KPIGrid } from '@/components/analytics/KPIGrid';
-import { QuickInsights } from '@/components/analytics/QuickInsights';
 import { RevenueAnalyticsSection } from '@/components/analytics/RevenueAnalyticsSection';
 import { AppointmentAnalyticsSection } from '@/components/analytics/AppointmentAnalyticsSection';
 import { DoctorAnalyticsSection } from '@/components/analytics/DoctorAnalyticsSection';
@@ -12,13 +11,20 @@ import { AiChatbotAnalyticsSection } from '@/components/analytics/AiChatbotAnaly
 import { VoiceReminderAnalyticsSection } from '@/components/analytics/VoiceReminderAnalyticsSection';
 import { WhatsappAnalyticsSection } from '@/components/analytics/WhatsappAnalyticsSection';
 import { KpiListAnalyticsSection } from '@/components/analytics/KpiListAnalyticsSection';
+import { ReportsAnalyticsSection } from '@/components/analytics/ReportsAnalyticsSection';
+import { ExportReportDialog } from '@/components/analytics/ExportReportDialog';
+import { ExportListDialog } from '@/components/analytics/ExportListDialog';
+import { DownloadExportDialog } from '@/components/analytics/DownloadExportDialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAnalyticsDashboard } from '@/hooks/useAnalyticsDashboard';
-import { formatNumberIN } from '@/utils/analyticsFormat';
 
-const AnalyticsChart = lazy(() =>
-  import('@/components/analytics/AnalyticsChart').then((mod) => ({ default: mod.AnalyticsChart }))
+const SectionHeader = ({ title }: { title: string }) => (
+  <div className="mt-8 mb-6 border-b border-slate-200 pb-3">
+    <h2 className="text-lg font-bold text-slate-900 border-l-4 border-indigo-600 pl-3">
+      {title}
+    </h2>
+  </div>
 );
 
 export const ReportsPage = () => {
@@ -32,29 +38,21 @@ export const ReportsPage = () => {
     dataUpdatedAt,
   } = useAnalyticsDashboard();
 
-  const recentActivity = useMemo(() => {
-    if (!dashboard) return [];
-    return [
-      {
-        label: 'Pending Appointments',
-        value: formatNumberIN(dashboard.pending_appointments),
-        hint: 'Awaiting confirmation from front office',
-        Icon: CalendarClock,
-      },
-      {
-        label: 'AI Sessions Today',
-        value: formatNumberIN(dashboard.ai_chat_sessions),
-        hint: 'Patient interactions assisted by AI',
-        Icon: Bot,
-      },
-      {
-        label: 'Voice Calls Today',
-        value: formatNumberIN(dashboard.voice_calls_today),
-        hint: 'Inbound and outbound support calls',
-        Icon: Phone,
-      },
-    ];
-  }, [dashboard]);
+  const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
+  const [isExportListOpen, setIsExportListOpen] = useState(false);
+  const [isDownloadExportOpen, setIsDownloadExportOpen] = useState(false);
+  const [exportType, setExportType] = useState<'pdf' | 'excel' | 'list' | 'download' | null>(null);
+
+  const handleOpenExportDialog = (type: 'pdf' | 'excel' | 'list' | 'download') => {
+    if (type === 'list') {
+      setIsExportListOpen(true);
+    } else if (type === 'download') {
+      setIsDownloadExportOpen(true);
+    } else {
+      setExportType(type);
+      setIsExportDialogOpen(true);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -66,6 +64,38 @@ export const ReportsPage = () => {
         }}
       />
 
+      <div className="flex flex-wrap items-center gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <Button 
+          variant="outline" 
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          onClick={() => handleOpenExportDialog('pdf')}
+        >
+          <FileText size={16} className="mr-2 text-indigo-600" /> Export PDF
+        </Button>
+        <Button 
+          variant="outline" 
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          onClick={() => handleOpenExportDialog('excel')}
+        >
+          <FileSpreadsheet size={16} className="mr-2 text-emerald-600" /> Export Excel
+        </Button>
+        <Button 
+          variant="outline" 
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          onClick={() => handleOpenExportDialog('list')}
+        >
+          <List size={16} className="mr-2 text-amber-600" /> List Export
+        </Button>
+        <Button 
+          variant="outline" 
+          className="border-slate-200 text-slate-700 hover:bg-slate-50 shadow-sm"
+          onClick={() => handleOpenExportDialog('download')}
+        >
+          <Download size={16} className="mr-2 text-cyan-600" /> Download Export
+        </Button>
+      </div>
+
+      <SectionHeader title="Hospital Overview" />
       {isLoading ? (
         <DashboardSkeleton />
       ) : isError ? (
@@ -93,84 +123,48 @@ export const ReportsPage = () => {
         <KPIGrid dashboard={dashboard} />
       ) : null}
 
+      <SectionHeader title="Revenue Analytics" />
       <RevenueAnalyticsSection />
 
+      <SectionHeader title="Appointment Analytics" />
       <AppointmentAnalyticsSection />
 
+      <SectionHeader title="Doctor Analytics" />
       <DoctorAnalyticsSection />
 
+      <SectionHeader title="Patient Analytics" />
       <PatientAnalyticsSection />
 
+      <SectionHeader title="AI Chatbot Analytics" />
       <AiChatbotAnalyticsSection />
 
+      <SectionHeader title="Voice Reminder Analytics" />
       <VoiceReminderAnalyticsSection />
 
+      <SectionHeader title="WhatsApp Analytics" />
       <WhatsappAnalyticsSection />
 
+      <SectionHeader title="KPI List" />
       <KpiListAnalyticsSection />
 
-      {!isLoading && !isError && dashboard ? (
-        <>
-          <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
-              Analytics Section
-            </h2>
-            {dashboard.charts.length === 0 ? (
-              <Card className="border-slate-200 bg-white shadow-sm">
-                <CardContent className="pt-6">
-                  <p className="text-sm text-slate-700">No analytics available.</p>
-                  <p className="text-xs text-slate-500">
-                    Data will appear as hospital activity increases.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid grid-cols-1 gap-6">
-                {dashboard.charts.map((chart) => (
-                  <Suspense
-                    key={chart.name}
-                    fallback={
-                      <div className="h-80 animate-pulse rounded-2xl border border-slate-200 bg-slate-100" />
-                    }
-                  >
-                    <AnalyticsChart chart={chart} />
-                  </Suspense>
-                ))}
-              </div>
-            )}
-          </section>
+      <SectionHeader title="Analytics Section" />
+      <ReportsAnalyticsSection />
 
-          <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <QuickInsights dashboard={dashboard} />
-
-            <Card className="border-slate-200 bg-white shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-base text-slate-900">
-                  <Activity className="h-4 w-4 text-cyan-600" />
-                  Recent Activity Summary
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {recentActivity.map((item) => (
-                  <div
-                    key={item.label}
-                    className="flex items-start justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">{item.label}</p>
-                      <p className="text-xs text-slate-500">{item.hint}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <item.Icon className="h-4 w-4 text-slate-500" />
-                      <span className="text-lg font-bold text-slate-900">{item.value}</span>
-                    </div>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          </section>
-        </>
-      ) : null}
+      <ExportReportDialog 
+        open={isExportDialogOpen} 
+        onOpenChange={setIsExportDialogOpen} 
+        exportType={exportType}
+      />
+      
+      <ExportListDialog 
+        open={isExportListOpen}
+        onOpenChange={setIsExportListOpen}
+      />
+      
+      <DownloadExportDialog
+        open={isDownloadExportOpen}
+        onOpenChange={setIsDownloadExportOpen}
+      />
     </div>
   );
 };

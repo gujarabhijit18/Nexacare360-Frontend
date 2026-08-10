@@ -28,35 +28,37 @@ export function AnalyticsDateFilter({
         className
       )}
     >
-      <div className="flex items-center gap-2 text-slate-700">
+      <div className="flex w-[200px] items-center gap-2 text-slate-700 shrink-0">
         <CalendarRange className="h-4 w-4 text-indigo-600" />
         <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
       </div>
-      <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
-        <label className="space-y-1.5">
-          <span className="text-[11px] font-medium text-slate-400">Start Date</span>
-          <Input
-            type="date"
-            value={value.start_date ?? ''}
-            onChange={(event) =>
-              onChange({ ...value, start_date: event.target.value || undefined })
-            }
-          />
-        </label>
-        <label className="space-y-1.5">
-          <span className="text-[11px] font-medium text-slate-400">End Date</span>
-          <Input
-            type="date"
-            value={value.end_date ?? ''}
-            onChange={(event) =>
-              onChange({ ...value, end_date: event.target.value || undefined })
-            }
-          />
-        </label>
+      <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="text-[11px] font-medium text-slate-400">Start Date</span>
+            <Input
+              type="date"
+              value={value.start_date ?? ''}
+              onChange={(event) =>
+                onChange({ ...value, start_date: event.target.value || undefined })
+              }
+            />
+          </label>
+          <label className="space-y-1.5">
+            <span className="text-[11px] font-medium text-slate-400">End Date</span>
+            <Input
+              type="date"
+              value={value.end_date ?? ''}
+              onChange={(event) =>
+                onChange({ ...value, end_date: event.target.value || undefined })
+              }
+            />
+          </label>
+        </div>
+        <Button type="button" size="sm" className="h-10 w-full sm:w-auto shrink-0" onClick={onApply} disabled={isApplying}>
+          Apply Range
+        </Button>
       </div>
-      <Button type="button" size="sm" className="h-10 shrink-0" onClick={onApply} disabled={isApplying}>
-        Apply Range
-      </Button>
     </div>
   );
 }

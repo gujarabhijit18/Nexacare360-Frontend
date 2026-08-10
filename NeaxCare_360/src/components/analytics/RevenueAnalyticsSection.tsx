@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { RefreshCw, TrendingUp } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { AnalyticsDateFilter } from './AnalyticsDateFilter';
 import { RevenueKPICards } from './RevenueKPICards';
 import { RevenueDailyChart } from './RevenueDailyChart';
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useRevenueAnalytics } from '@/hooks/useRevenueAnalytics';
 import type { RevenueDateRange } from '@/types/analytics';
-import { formatCurrencyINR, getCurrentMonthRange } from '@/utils/analyticsFormat';
+import { getCurrentMonthRange } from '@/utils/analyticsFormat';
 
 export function RevenueAnalyticsSection() {
   const defaultRange = useMemo(() => getCurrentMonthRange(), []);
@@ -24,33 +24,7 @@ export function RevenueAnalyticsSection() {
     refetch,
   } = useRevenueAnalytics(appliedRange);
 
-  const insights = useMemo(() => {
-    if (!revenue) return [];
-    const messages: string[] = [];
 
-    if (revenue.pending_amount > 0) {
-      messages.push(
-        `${formatCurrencyINR(revenue.pending_amount, 2)} is still pending collection. Prioritize billing follow-ups.`
-      );
-    }
-
-    const peakDay = [...revenue.daily_revenue].sort((a, b) => b.value - a.value)[0];
-    if (peakDay && peakDay.value > 0) {
-      messages.push(
-        `Highest billing day: ${peakDay.label} with ${formatCurrencyINR(peakDay.value)} recorded.`
-      );
-    }
-
-    if (revenue.total_revenue > 0 && revenue.paid_amount / revenue.total_revenue >= 0.9) {
-      messages.push('Strong collection performance — over 90% of billed revenue has been collected.');
-    }
-
-    if (messages.length === 0) {
-      messages.push('Revenue activity is low for the selected period. Expand the date range to see more trends.');
-    }
-
-    return messages;
-  }, [revenue]);
 
   return (
     <section className="space-y-4">
@@ -123,22 +97,7 @@ export function RevenueAnalyticsSection() {
             <PaymentMethodChart data={revenue.payment_method_breakdown} />
           </div>
 
-          <Card className="border-slate-200 bg-white shadow-sm">
-            <CardContent className="space-y-3 pt-6">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-indigo-600" />
-                <p className="text-sm font-semibold text-slate-900">Revenue Insights</p>
-              </div>
-              {insights.map((insight) => (
-                <p
-                  key={insight}
-                  className="rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-sm text-slate-700"
-                >
-                  {insight}
-                </p>
-              ))}
-            </CardContent>
-          </Card>
+
         </>
       ) : null}
     </section>
