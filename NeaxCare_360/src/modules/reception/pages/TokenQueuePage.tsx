@@ -6,7 +6,7 @@ import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/compone
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
@@ -356,11 +356,14 @@ export function TokenQueuePage() {
     return options;
   }, [doctorsList, tokens]);
 
-  const loadTokens = useCallback(async (..._args: any[]) => {
+  const loadTokens = useCallback(async (docId?: string, deptId?: string, stFilter?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTokens();
+      const activeDoc = docId !== undefined ? docId : doctorFilter;
+      const activeDept = deptId !== undefined ? deptId : departmentFilter;
+      const activeStatus = stFilter !== undefined ? stFilter : statusFilter;
+      const data = await fetchTokens(activeDoc, activeDept, activeStatus);
       setTokens(data);
       setAllTokens(data);
     } catch (err) {
@@ -368,11 +371,11 @@ export function TokenQueuePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [doctorFilter, departmentFilter, statusFilter]);
 
   useEffect(() => {
-    loadTokens();
-  }, [loadTokens]);
+    loadTokens(doctorFilter, departmentFilter, statusFilter);
+  }, [doctorFilter, departmentFilter, statusFilter, loadTokens]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
@@ -383,10 +386,19 @@ export function TokenQueuePage() {
       if (departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All') {
         params.department_id = departmentFilter;
       }
-      if (statusFilter && statusFilter !== 'All') {
-        params.status = statusFilter;
+      let res: any;
+      let isFromTodayApi = false;
+      try {
+        res = await getTodayAppointmentsApi();
+        if (res?.success && (Array.isArray(res?.data) || Array.isArray((res?.data as any)?.items))) {
+          isFromTodayApi = true;
+        }
+      } catch {}
+
+      if (!isFromTodayApi) {
+        res = await listAppointmentsApi(params);
       }
-      const res = await listAppointmentsApi(params);
+
       if (res?.success && res?.data) {
         const items = Array.isArray(res.data)
           ? res.data
@@ -455,6 +467,11 @@ export function TokenQueuePage() {
           const activeItems = items.filter((item: any) => {
             const pId = String(item.patient_id || item.patientId || '');
             if (item.is_deleted || item.patient?.is_deleted || (pId && deletedPatientIds.has(pId))) {
+              return false;
+            }
+            const appt = mapApiAppointmentToFrontend(item);
+            const apptDate = appt.date || item.appointment_date || item.date;
+            if (!isTodayTokenDate(apptDate, item.created_at || item.createdAt)) {
               return false;
             }
             return true;
@@ -573,7 +590,7 @@ export function TokenQueuePage() {
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
-      if (t.status === 'Cancelled' && !isTodayTokenDate(t.appointmentDate, t.createdAt)) {
+      if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) {
         return false;
       }
 
@@ -932,24 +949,11 @@ export function TokenQueuePage() {
               { key: 'appt', header: 'APPT ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
               {
                 key: 'patient',
-                header: 'Patient Name & Phone',
+                header: 'Patient Name',
                 className: 'whitespace-nowrap',
-                render: (row: QueueToken) => {
-                  const patientObj = (patients || []).find(
-                    (p) => p.name.toLowerCase() === (row.patientName || '').toLowerCase() || String(p.id) === String(row.appointmentId)
-                  );
-                  const phone = row.patientPhone || patientObj?.phone || '7866554433';
-                  const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
-                  return (
-                    <div className="flex flex-col text-left leading-snug">
-                      <span className="text-slate-900 font-bold">{row.patientName}</span>
-                      <span className="text-[10px] text-slate-500 font-mono font-medium flex items-center gap-1">
-                        <PhoneCall size={9} className="text-sky-600" />
-                        {formattedPhone}
-                      </span>
-                    </div>
-                  );
-                },
+                render: (row: QueueToken) => (
+                  <span className="text-slate-900 font-bold">{row.patientName}</span>
+                ),
               },
               {
                 key: 'doctor',

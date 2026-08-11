@@ -751,7 +751,7 @@ export function ReceptionDashboard() {
                 <button
                   type="button"
                   onClick={() => setDocFilter('on_leave')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   On Leave
                 </button>
@@ -854,7 +854,7 @@ export function ReceptionDashboard() {
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
                             isAvailable
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
-                              : 'bg-amber-50 border border-amber-200 text-amber-700'
+                              : 'bg-rose-600 text-white shadow-2xs'
                           }`}
                         >
                           {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}

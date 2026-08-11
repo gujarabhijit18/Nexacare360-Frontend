@@ -409,21 +409,27 @@ export const BillingPage: React.FC = () => {
         if (dashboardTimeFilter === 'daily') {
           try {
             const dailyRes = await getDailyReportApi({ target_date: dailyDate });
-            setDailyReport(dailyRes?.data ?? dailyRes);
+            const data = dailyRes?.data ?? dailyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setDailyReport(inner);
           } catch (e) {
             console.warn('Daily report fetch error:', e);
           }
         } else if (dashboardTimeFilter === 'monthly') {
           try {
             const monthlyRes = await getMonthlyReportApi({ month: monthlyMonth, year: monthlyYear });
-            setMonthlyReport(monthlyRes?.data ?? monthlyRes);
+            const data = monthlyRes?.data ?? monthlyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setMonthlyReport(inner);
           } catch (e) {
             console.warn('Monthly report fetch error (falling back to summary):', e);
           }
         } else if (dashboardTimeFilter === 'yearly') {
           try {
             const yearlyRes = await getYearlyReportApi();
-            setYearlyReport(yearlyRes?.data ?? yearlyRes);
+            const data = yearlyRes?.data ?? yearlyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setYearlyReport(inner);
           } catch (e) {
             console.warn('Yearly report fetch error (falling back to summary):', e);
           }
@@ -432,7 +438,9 @@ export const BillingPage: React.FC = () => {
         // Financial Reports Tab
         try {
           const dailyRes = await getDailyReportApi({ target_date: dailyDate });
-          setDailyReport(dailyRes?.data ?? dailyRes);
+          const data = dailyRes?.data ?? dailyRes;
+          const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+          setDailyReport(inner);
         } catch (e) {
           console.warn('Daily report fetch error:', e);
         }
@@ -1266,14 +1274,26 @@ export const BillingPage: React.FC = () => {
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {dashboardTimeFilter === 'daily' ? 'Daily Collected' : `${dashboardTimeFilter} Revenue`}
+                      {dashboardTimeFilter === 'daily' ? "Today's Revenue" : `${dashboardTimeFilter} Revenue`}
                     </p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
                       {dashboardTimeFilter === 'daily'
-                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)
+                        ? (() => {
+                            const todayYmd = dailyDate || new Date().toISOString().split('T')[0];
+                            const todayBills = bills.filter((b: any) => {
+                              const cYmd = (b.created_at || b.createdAt || '').split('T')[0];
+                              const uYmd = (b.updated_at || b.updatedAt || '').split('T')[0];
+                              const dYmd = (b.due_date || b.dueDate || b.bill_date || b.billDate || '').split('T')[0];
+                              return cYmd === todayYmd || uYmd === todayYmd || dYmd === todayYmd;
+                            });
+                            const todayGeneratedSum = todayBills.reduce((sum: number, b: any) => {
+                              return sum + Number(b.total_amount || b.totalAmount || b.consultation_fee || b.consultationFee || 0);
+                            }, 0);
+                            return formatCurrency(todayGeneratedSum);
+                          })()
                         : dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? revenueSummary?.total_revenue)
-                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? revenueSummary?.total_revenue)}
+                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
+                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <TrendingUp size={10} /> Active ledger
@@ -1290,7 +1310,7 @@ export const BillingPage: React.FC = () => {
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
                       {dashboardTimeFilter === 'daily'
-                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)
+                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? dailyReport?.today_revenue ?? dailyReport?.todayRevenue ?? 0)
                         : dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
                         : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}

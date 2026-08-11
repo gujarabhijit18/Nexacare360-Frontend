@@ -1062,10 +1062,14 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000 });
+      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' });
       const vData = vendorsRes?.data ?? vendorsRes;
       const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData) ? vData : []);
-      if (vItems.length > 0) {
+      const invItems = vItems.filter((v: any) => !v.vendor_type || String(v.vendor_type).toLowerCase() === 'inventory');
+      if (invItems.length > 0) {
+        setLookupVendors(invItems);
+        if (vendTotal === 0) setVendTotal(invItems.length);
+      } else if (vItems.length > 0) {
         setLookupVendors(vItems);
         if (vendTotal === 0) setVendTotal(vItems.length);
       }

@@ -435,42 +435,128 @@ export function PharmacyDashboardPage() {
         </div>
       )}
 
+      {/* Detailed Backend Sales & Revenue Breakdown Cards (Replacing Charts) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <ReportChart title="Today Sales Trend" type="bar" data={activeTodaySalesTrend} xKey="label" yKey="sales" />
-        <ReportChart title="Monthly Sales Trend" type="line" data={activeMonthlySalesTrend} xKey="month" yKey="sales" />
-      </div>
+        {/* Today's Sales & Billing Summary Details */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
+                <IndianRupee size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Today Sales & Billing Breakdown</h3>
+                <p className="text-[11px] text-slate-500">Real-time daily transaction records from backend</p>
+              </div>
+            </div>
+            <span className="text-xs font-bold font-mono text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+              Rs. {Number(todaySalesVal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-1">
-          <ReportChart
-            title="Inventory Status Mix"
-            type="pie"
-            data={inventoryStatusDistribution}
-            pieNameKey="name"
-            pieValueKey="value"
-          />
-        </div>
-        <div className="xl:col-span-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-          <h3 className="text-sm font-bold text-slate-900 mb-3">Inventory Health Progress</h3>
-          <div className="space-y-3">
-            {inventoryStatusDistribution.map((entry) => {
-              const total = inventoryStatusDistribution.reduce((sum, item) => sum + item.value, 0);
-              const width = (entry.value / total) * 100;
-              return (
-                <div key={entry.name}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-slate-700 font-semibold">{entry.name}</span>
-                    <span className="text-slate-500 font-mono font-bold">{entry.value}</span>
+          <div className="grid grid-cols-3 gap-2 py-1">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] uppercase font-bold text-slate-500">Paid Invoices</p>
+              <p className="text-base font-extrabold text-emerald-600 font-mono mt-0.5">
+                {filteredInvoices.filter((i) => i.paymentStatus === 'Paid').length}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] uppercase font-bold text-slate-500">Pending</p>
+              <p className="text-base font-extrabold text-amber-600 font-mono mt-0.5">
+                {filteredInvoices.filter((i) => i.paymentStatus !== 'Paid').length}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] uppercase font-bold text-slate-500">Total Txns</p>
+              <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
+                {filteredInvoices.length}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Recent Today Transactions</h4>
+            {filteredInvoices.length === 0 ? (
+              <p className="text-xs text-slate-400 italic py-4 text-center">No sales transactions recorded for today.</p>
+            ) : (
+              <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+                {filteredInvoices.slice(0, 4).map((inv) => (
+                  <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">{inv.patientName || 'Walk-in Patient'}</span>
+                      <span className="text-[10px] font-mono text-slate-400">Inv: {inv.id}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-bold font-mono text-emerald-700 block">Rs. {inv.totalAmount}</span>
+                      <StatusBadge status={inv.paymentStatus} />
+                    </div>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                    <div className="h-full rounded-full" style={{ width: `${width}%`, backgroundColor: entry.color }} />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Monthly Sales & Revenue Analytics Details */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-purple-50 text-purple-600 border border-purple-100">
+                <Wallet size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Monthly Revenue & Dispensed Summary</h3>
+                <p className="text-[11px] text-slate-500">Period analytics and top medicine distribution</p>
+              </div>
+            </div>
+            <span className="text-xs font-bold font-mono text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-200">
+              Rs. {filteredInvoicesTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 py-1">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] uppercase font-bold text-slate-500">Prescriptions</p>
+              <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
+                {filteredPrescriptions.length}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] uppercase font-bold text-slate-500">Purchase Orders</p>
+              <p className="text-base font-extrabold text-teal-600 font-mono mt-0.5">
+                {filteredPurchases.length}
+              </p>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <p className="text-[10px] uppercase font-bold text-slate-500">Active Meds</p>
+              <p className="text-base font-extrabold text-slate-800 font-mono mt-0.5">
+                {totalMedsCount}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Top Medicines Dispensed</h4>
+            <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+              {medicines.slice(0, 4).map((med) => (
+                <div key={med.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 block">{med.name}</span>
+                    <span className="text-[10px] text-slate-400 font-mono">{med.category || 'Pharmaceuticals'} • Batch: {med.batchNumber || 'BAT-01'}</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-xs font-bold font-mono text-indigo-700 block">Rs. {med.price}</span>
+                    <span className="text-[10px] font-semibold text-slate-500">Stock: {med.quantity}</span>
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
         </div>
       </div>
+
+
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <DataTable

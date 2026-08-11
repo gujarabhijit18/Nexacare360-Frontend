@@ -849,7 +849,9 @@ export function ReceptionBillingPage() {
                   placeholder="500"
                   value={genFee}
                   onKeyDown={blockInvalidNumberKeys}
+                  disabled={Boolean(genAppointmentId)}
                   onChange={(e) => {
+                    if (genAppointmentId) return;
                     const clean = e.target.value.replace(/[^0-9.]/g, '');
                     const parts = clean.split('.');
                     if (parts.length > 2) return;
@@ -861,9 +863,11 @@ export function ReceptionBillingPage() {
                       setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200"
                 />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">Auto-set from doctor fee or enter manually.</p>
+                <p className="text-[10px] text-slate-400 mt-1 font-medium">
+                  {genAppointmentId ? 'Locked from selected appointment / doctor fee.' : 'Auto-set from doctor fee or enter manually.'}
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>

@@ -1261,6 +1261,7 @@ export declare const getSalesReportsApi: (params?: {
 }) => Promise<ApiResponse<any>>;
 
 export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
+export declare const getInventoryDashboardStatsApi: () => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;

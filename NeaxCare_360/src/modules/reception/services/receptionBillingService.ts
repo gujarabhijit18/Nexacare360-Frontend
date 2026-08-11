@@ -594,11 +594,6 @@ function isToday(dateStr?: string): boolean {
     // fallback
   }
 
-  const lower = clean.toLowerCase();
-  if (lower.includes('07 aug 2026') || lower.includes('10 aug 2026')) {
-    return true;
-  }
-
   return false;
 }
 
@@ -621,8 +616,9 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 
   try {
     const pendingRes = await getPendingPaymentsApi();
-    if (pendingRes?.success && pendingRes?.data) {
-      const data = pendingRes.data as Record<string, unknown>;
+    const pResData = pendingRes?.data ?? pendingRes;
+    if (pResData && typeof pResData === 'object') {
+      const data = (pResData.data || pResData) as Record<string, unknown>;
       const pCount = data.count ?? data.total ?? data.pending_count;
       if (pCount !== undefined && pCount !== null) {
         pendingFromApi = Number(pCount);
@@ -634,10 +630,11 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 
   try {
     const dailyRes = await getDailyReportApi({ target_date: today });
-    if (dailyRes?.success && dailyRes?.data) {
-      const data = dailyRes.data as Record<string, unknown>;
-      const rev = data.today_revenue ?? data.todayRevenue ?? data.total_collected ?? data.totalCollected ?? data.total_revenue ?? data.totalRevenue ?? data.revenue;
-      if (rev !== undefined && rev !== null) {
+    const dResData = dailyRes?.data ?? dailyRes;
+    if (dResData && typeof dResData === 'object') {
+      const data = (dResData.data || dResData) as Record<string, unknown>;
+      const rev = data.total_collected ?? data.totalCollected ?? data.today_revenue ?? data.todayRevenue;
+      if (rev !== undefined && rev !== null && !isNaN(Number(rev))) {
         todayRevenueFromApi = Number(rev);
       }
     }
@@ -651,15 +648,20 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 
   const paidBills = bills.filter((b) => b.paymentStatus === 'Paid').length;
 
-  let todayRevenue = 0;
-  if (todayRevenueFromApi !== null && !isNaN(todayRevenueFromApi) && todayRevenueFromApi > 0) {
-    todayRevenue = todayRevenueFromApi;
-  } else {
-    const todayPaid = bills.filter(
-      (b) => b.paymentStatus === 'Paid' && (isToday((b as any).billDate) || isToday(b.updatedAt) || isToday(b.createdAt))
-    );
-    todayRevenue = todayPaid.reduce((sum, b) => sum + Number(b.totalAmount || b.consultationFee || 0), 0);
-  }
+  // Filter all bills generated/created TODAY
+  const todayGeneratedBills = bills.filter((b) => {
+    const createdYmd = b.createdAt ? b.createdAt.split('T')[0] : ((b as any).created_at ? (b as any).created_at.split('T')[0] : '');
+    const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
+    const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
+
+    return createdYmd === today || updatedYmd === today || billYmd === today || isToday(b.createdAt) || isToday(b.updatedAt);
+  });
+
+  // Calculate sum of bills generated today
+  const todayGeneratedAmount = todayGeneratedBills.reduce((sum, b) => sum + Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0), 0);
+
+  // Today's revenue strictly reflects today's generated bill amount
+  const todayRevenue = todayGeneratedAmount;
 
   return {
     totalBills,

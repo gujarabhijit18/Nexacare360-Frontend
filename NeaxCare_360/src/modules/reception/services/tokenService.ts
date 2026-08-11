@@ -1,6 +1,7 @@
 import type { QueueToken, TokenStatus } from '../types';
 import {
   listAppointmentsApi,
+  getTodayAppointmentsApi,
   listPatientsApi,
   getPatientByIdApi,
   getAppointmentByIdApi,
@@ -9,6 +10,7 @@ import {
   generateQueueTokenApi,
   cancelAppointmentApi,
   completeQueueTokenApi,
+  clearApiCache,
 } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
@@ -223,7 +225,7 @@ async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>;
 }
 
 export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boolean {
-  const check = (s?: string) => {
+  const check = (s?: string): boolean => {
     if (!s || !s.trim()) return false;
     const clean = s.trim();
     const now = new Date();
@@ -236,28 +238,36 @@ export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boole
       return clean.substring(0, 10) === todayYmd;
     }
 
+    const dmyMatch = clean.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    if (dmyMatch) {
+      const formattedYmd = `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+      return formattedYmd === todayYmd;
+    }
+
     try {
       const d = new Date(clean);
       if (!isNaN(d.getTime())) {
-        if (
+        return (
           d.getFullYear() === now.getFullYear() &&
           d.getMonth() === now.getMonth() &&
           d.getDate() === now.getDate()
-        ) {
-          return true;
-        }
+        );
       }
     } catch {
       // fallback
     }
-    const lower = clean.toLowerCase();
-    if (lower.includes('07 aug 2026') || lower.includes('10 aug 2026')) {
-      return true;
-    }
     return false;
   };
 
-  return check(dateStr) || check(createdAtStr);
+  const isDateToday = check(dateStr);
+  if (isDateToday) return true;
+
+  const isCreatedToday = check(createdAtStr);
+  if (isCreatedToday) return true;
+
+  if (!dateStr && !createdAtStr) return true;
+
+  return false;
 }
 
 function mapQueueStatus(rawStatus?: string): TokenStatus {
@@ -313,19 +323,38 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
       params.status = statusFilter;
     }
     const isFiltered = Boolean(params.doctor_id || params.department_id || params.status);
+    if (isFiltered) {
+      clearApiCache('/appointments');
+    }
 
     let apptRes: any;
-    try {
-      apptRes = await listAppointmentsApi(params);
-    } catch {
-      // fallback
+    let isFromTodayApi = false;
+
+    if (!isFiltered) {
+      try {
+        apptRes = await getTodayAppointmentsApi();
+        const rawData = apptRes?.data ?? apptRes;
+        if (Array.isArray(rawData) || Array.isArray((rawData as any)?.items)) {
+          isFromTodayApi = true;
+        }
+      } catch (err) {
+        console.warn('getTodayAppointmentsApi failed, falling back to listAppointmentsApi:', err);
+      }
+    }
+
+    if (isFiltered || !isFromTodayApi) {
+      try {
+        apptRes = await listAppointmentsApi(params);
+      } catch {
+        // fallback
+      }
     }
 
     let items = Array.isArray(apptRes?.data)
       ? apptRes.data
       : ((apptRes?.data as any)?.items ?? (Array.isArray(apptRes) ? apptRes : []));
 
-    if (!isFiltered && (!Array.isArray(items) || items.length === 0)) {
+    if (!isFromTodayApi && !isFiltered && (!Array.isArray(items) || items.length === 0)) {
       const fallbackRes = await listAppointmentsApi({ page: 1, size: 1000 });
       if (fallbackRes?.success && fallbackRes?.data) {
         items = Array.isArray(fallbackRes.data)
@@ -382,6 +411,11 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         }
         const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
         const appointmentDate = appt.date || (item as any).appointment_date || (item as any).date || '';
+        const createdAtStr = (item as any).created_at || (item as any).createdAt || '';
+
+        if (!isFromTodayApi && !isTodayTokenDate(appointmentDate, createdAtStr)) {
+          return; // Exclude non-today appointments from today's token queue
+        }
 
         const apiQueueToken = (item as any).queue_token || (item as any).token_number;
         const apiQueueStatus = (item as any).queue_status;
@@ -425,10 +459,6 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             }
           }
 
-          if (existing.status === 'Cancelled' && !isTodayTokenDate(existing.appointmentDate, (item as any).created_at || (item as any).createdAt)) {
-            return; // Exclude past date cancelled appointments
-          }
-
           todayTokens.push(existing);
         } else {
           let initialStatus: TokenStatus = 'Waiting';
@@ -444,10 +474,6 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes || 'Cancelled by patient or reception';
           } else if (isApptInConsultation) {
             initialStatus = 'In Consultation';
-          }
-
-          if (initialStatus === 'Cancelled' && !isTodayTokenDate(appointmentDate, (item as any).created_at || (item as any).createdAt)) {
-            return; // Exclude past date cancelled appointments
           }
 
           let tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
@@ -495,7 +521,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
 
   let resultTokens = storedTokens.filter((t) => {
     if (isMockToken(t)) return false;
-    if (t.status === 'Cancelled' && !isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
+    if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
     return true;
   });
 

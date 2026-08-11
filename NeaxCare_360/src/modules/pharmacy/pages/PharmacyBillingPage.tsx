@@ -510,16 +510,6 @@ export function PharmacyBillingPage() {
     if (prefilled?.items && prefilled.items.length > 0) {
       return prefilled.items;
     }
-    if (medicines.length > 0) {
-      return [
-        {
-          medicineId: medicines[0].id,
-          medicineName: medicines[0].name,
-          unitPrice: medicines[0].price,
-          quantity: 1,
-        },
-      ];
-    }
     return [];
   });
   const [taxPercent, setTaxPercent] = useState<number | ''>(5);
@@ -538,18 +528,7 @@ export function PharmacyBillingPage() {
     }
   }, [validationError]);
 
-  useEffect(() => {
-    if (items.length === 0 && medicines.length > 0 && !prefilled) {
-      setItems([
-        {
-          medicineId: medicines[0].id,
-          medicineName: medicines[0].name,
-          unitPrice: medicines[0].price,
-          quantity: 1,
-        },
-      ]);
-    }
-  }, [medicines, prefilled, items.length]);
+
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -627,18 +606,7 @@ export function PharmacyBillingPage() {
                 setSelectedPrescriptionId(presId);
                 if (!presId) {
                   setPatientName('');
-                  if (medicines.length > 0) {
-                    setItems([
-                      {
-                        medicineId: medicines[0].id,
-                        medicineName: medicines[0].name,
-                        unitPrice: medicines[0].price,
-                        quantity: 1,
-                      },
-                    ]);
-                  } else {
-                    setItems([]);
-                  }
+                  setItems([]);
                   return;
                 }
 
