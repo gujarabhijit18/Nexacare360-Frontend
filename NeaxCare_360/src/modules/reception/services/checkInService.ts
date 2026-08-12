@@ -88,7 +88,7 @@ function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
     const appt = mapApiAppointmentToFrontend(item);
     const pId = String(item.patient_id || item.patientId || appt.patientId || `P-${idx + 1}`);
     const dId = String(item.doctor_id || item.doctorId || appt.doctorId || '');
-    const notes = String(item.notes || appt.reason || '');
+    const notes = String(item.notes || (appt as any).reason || '');
 
     const isCancelledStorage = cancelledIds.has(String(appt.id)) || cancelledIds.has(String(item.id));
     const visitStatus = deriveVisitStatusFromAppointment(
@@ -101,7 +101,7 @@ function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
 
     return {
       appointmentId: appt.id,
-      appointmentNumber: appt.appointmentNumber || `APT-${appt.id}`,
+      appointmentNumber: (appt as any).appointmentNumber || `APT-${appt.id}`,
       patientId: pId,
       patientName: appt.patientName || `Patient #${pId}`,
       doctorId: dId || undefined,

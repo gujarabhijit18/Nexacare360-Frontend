@@ -596,8 +596,8 @@ export function TokenQueuePage() {
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
       const isActiveToken =
-        t.status === 'Waiting' ||
-        t.status === 'Scheduled' ||
+        (t.status as string) === 'Waiting' ||
+        (t.status as string) === 'Scheduled' ||
         (t.status as string) === 'Pending' ||
         (t.status as string) === 'Arrived' ||
         (t.status as string) === 'Booked' ||

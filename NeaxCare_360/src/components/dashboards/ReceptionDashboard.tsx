@@ -507,7 +507,6 @@ export function ReceptionDashboard() {
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
-        <KpiCard title="Walk-in Patients" value={`${walkinCount}`} change={`Walk-ins on ${selectedDate}`} icon={UserPlus} color="purple" />
         <div onClick={() => goTo('reception-billing')} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>

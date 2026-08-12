@@ -551,24 +551,25 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <DetailViewGrid>
                 <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />
                 <DetailViewField label="Generic Name" value={viewing.genericName} />
+                <DetailViewField label="Barcode" value={viewing.barcode} variant="highlight" />
+                <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
                 <DetailViewField label="Category" value={viewing.category} />
-                <DetailViewField label="Barcode/SKU" value={viewing.barcode} variant="highlight" />
+                <DetailViewField label="Unit" value={viewing.unit || 'Strip'} />
                 <DetailViewField
-                  label="Quantity"
+                  label="Stock Quantity"
                   value={`${viewing.quantity} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField label="Unit Price" value={`Rs. ${viewing.price}`} />
-                <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
+                <DetailViewField
+                  label="Reorder Level"
+                  value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
+                />
                 <DetailViewField
                   label="Expiry Date"
                   value={formatDetailDate(viewing.expiryDate)}
                   variant="mono"
                 />
-                <DetailViewField
-                  label="Reorder Level"
-                  value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
-                />
-                <DetailViewField label="Manufacturer/Supplier" value={viewing.supplier} />
+                <DetailViewField label="Manufacturer" value={viewing.supplier} />
                 <DetailViewField
                   label="Description"
                   value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
