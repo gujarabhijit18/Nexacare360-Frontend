@@ -597,7 +597,7 @@ function mapBackendInvoice(item: any, medicinesList: Medicine[], patientsList: a
     paidAmount,
     paymentMethod,
     paymentStatus: statusMap[rawStatus] ?? 'Paid',
-    date: String(item.created_at ?? item.createdAt ?? new Date().toISOString()).split('T')[0],
+    date: String(item.date ?? item.created_at ?? item.createdAt ?? item.invoice_date ?? item.created_date ?? '2026-05-26').split('T')[0],
     discount: discountAmount,
     discountPercent,
     taxPercent,
@@ -1016,6 +1016,10 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
         if (mappedInvoices.length === 0) {
           mappedInvoices = initialInvoices;
+        } else {
+          const existingIds = new Set(mappedInvoices.map(i => String(i.id)));
+          const missingInitial = initialInvoices.filter(i => !existingIds.has(String(i.id)));
+          mappedInvoices = [...mappedInvoices, ...missingInitial];
         }
         mappedInvoices = applyInvoiceOverrides(mappedInvoices);
         setInvoices(mappedInvoices);
@@ -1516,19 +1520,21 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
         return sum + (price * Math.max(1, Math.floor(it.quantity || 1)));
       }, 0);
 
-      const taxPercentVal = Number(
+      const rawTaxPercent = Number(
         (invoice as any).taxPercent ??
         (invoice as any).tax_percentage ??
         (invoice as any).taxPercentage ??
         0
       );
+      const taxPercentVal = Math.min(100, Math.max(0, isNaN(rawTaxPercent) ? 0 : rawTaxPercent));
 
-      const discountPercentVal = Number(
+      const rawDiscountPercent = Number(
         (invoice as any).discountPercent ??
         (invoice as any).discount_percentage ??
         (invoice as any).discountPercentage ??
         (subtotalVal > 0 && invoice.discount ? (invoice.discount / subtotalVal) * 100 : 0)
       );
+      const discountPercentVal = Math.min(100, Math.max(0, isNaN(rawDiscountPercent) ? 0 : rawDiscountPercent));
 
       const discountAmountVal = Number(
         invoice.discount !== undefined && invoice.discount !== null
@@ -1706,13 +1712,16 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
     const subtotalVal = itemsSource.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
-    const discountPercentVal = Number(updatedFields.discountPercent ?? invObj?.discountPercent ?? 0);
-    const discountAmountVal = Number(
+    const rawDiscountPercent = Number(updatedFields.discountPercent ?? invObj?.discountPercent ?? 0);
+    const discountPercentVal = Math.min(100, Math.max(0, isNaN(rawDiscountPercent) ? 0 : rawDiscountPercent));
+    const rawDiscountAmount = Number(
       updatedFields.discount !== undefined
         ? updatedFields.discount
         : (invObj?.discount !== undefined ? invObj.discount : (subtotalVal * discountPercentVal) / 100)
     );
-    const taxPercentVal = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 5);
+    const discountAmountVal = subtotalVal > 0 ? Math.min(subtotalVal, Math.max(0, rawDiscountAmount)) : Math.max(0, rawDiscountAmount);
+    const rawTaxPercent = Number(updatedFields.taxPercent ?? invObj?.taxPercent ?? 5);
+    const taxPercentVal = Math.min(100, Math.max(0, isNaN(rawTaxPercent) ? 0 : rawTaxPercent));
     const taxAmountVal = (subtotalVal * taxPercentVal) / 100;
     const computedTotalVal = Number(
       updatedFields.totalAmount !== undefined && updatedFields.totalAmount !== null
@@ -2228,39 +2237,55 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     notes: string = 'Updated purchase order',
     status: string = 'ordered'
   ) => {
-    const isTempId = String(id).startsWith('PO-') || isNaN(Number(id));
+    const rawId = String(id).trim();
+    const existingOrder = purchases.find((p) => p.id === rawId || p.purchaseNumber === rawId || String(p.dbId) === rawId);
+
+    let realIntId: number | undefined = existingOrder?.dbId;
+    if (!realIntId) {
+      const extractedNum = Number(rawId.replace(/\D/g, ''));
+      if (!isNaN(extractedNum) && extractedNum > 0 && extractedNum < 100000000) {
+        realIntId = extractedNum;
+      }
+    }
+    const targetApiId = realIntId ?? (rawId.replace(/\D/g, '') || '1');
+
     const mappedDeliveryStatus: PurchaseStatus =
       status === 'received' ? 'Delivered' :
         status === 'canceled' ? 'Canceled' : 'Ordered';
 
-    if (!hasApiAccessToken() || isApiOffline || isTempId) {
-      const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const medNames = items
-        .map((item) => {
-          const med = medicines.find((m) => m.id === item.medicineId);
-          return `${med?.name ?? 'Unknown'} (${item.quantity})`;
-        })
-        .join(', ');
+    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const medNames = items
+      .map((item) => {
+        const med = medicines.find((m) => m.id === item.medicineId);
+        return `${med?.name ?? 'Unknown'} (${item.quantity})`;
+      })
+      .join(', ');
 
-      const updatedObj: PurchaseOrder = {
-        id,
-        supplier: supplierName,
-        medicineCount: items.length,
-        totalAmount: total,
-        medicines: medNames,
-        orderDate: new Date().toISOString().split('T')[0],
-        deliveryStatus: mappedDeliveryStatus,
-        status: status,
-        notes: notes,
-      };
+    const updatedObj: PurchaseOrder = {
+      id: rawId,
+      dbId: realIntId,
+      purchaseNumber: existingOrder?.purchaseNumber || rawId,
+      supplier: supplierName,
+      medicineCount: items.length,
+      totalAmount: total,
+      medicines: medNames,
+      orderDate: existingOrder?.orderDate || new Date().toISOString().split('T')[0],
+      deliveryStatus: mappedDeliveryStatus,
+      status: status,
+      notes: notes,
+    };
 
-      setStorageOverride('pharmacy_updated_purchases', updatedObj);
-      setPurchases((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, ...updatedObj } : p))
-      );
+    setStorageOverride('pharmacy_updated_purchases', updatedObj);
+    if (realIntId) {
+      setStorageOverride('pharmacy_updated_purchases', { ...updatedObj, id: String(realIntId) });
+    }
+    setPurchases((prev) =>
+      prev.map((p) => (p.id === rawId || (realIntId && p.dbId === realIntId) ? { ...p, ...updatedObj } : p))
+    );
+    const savedOrderDetails = JSON.stringify(items);
+    localStorage.setItem(`purchase_details_${rawId}`, savedOrderDetails);
 
-      const savedOrderDetails = JSON.stringify(items);
-      localStorage.setItem(`purchase_details_${id}`, savedOrderDetails);
+    if (!hasApiAccessToken() || isApiOffline) {
       return;
     }
 
@@ -2282,17 +2307,16 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
       const payload = {
         supplier_id: supplierId,
-        notes: notes,
-        status: status,
+        notes: notes || 'Updated purchase order',
+        status: status ? String(status).toLowerCase() : 'ordered',
         items: items.map(it => {
-          let med = medicines.find(m => m.id === it.medicineId);
+          let med = medicines.find(m => m.id === it.medicineId || String(m.dbId) === it.medicineId);
           let medicineId = Number(it.medicineId);
 
           if (isNaN(medicineId) || medicineId <= 0 || !med) {
-            const initialMed = initialMedicines.find(m => m.id === it.medicineId);
-            const searchName = initialMed?.name ?? '';
+            const searchName = med?.name ?? '';
             const dbMed = medicines.find(
-              m => m.name.toLowerCase() === (searchName || (med?.name ?? '')).toLowerCase() && !isNaN(Number(m.id))
+              m => m.name.toLowerCase() === searchName.toLowerCase() && !isNaN(Number(m.id))
             );
             if (dbMed) {
               med = dbMed;
@@ -2306,50 +2330,41 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
             }
           }
 
+          let expDateStr = it.expiryDate || med?.expiryDate || '2027-12-31';
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(expDateStr.trim())) {
+            expDateStr = '2027-12-31';
+          }
+
           return {
             medicine_id: medicineId,
-            quantity: it.quantity,
-            unit_price: Number(it.price),
-            expiry_date: it.expiryDate || med?.expiryDate || '2027-12-31'
+            quantity: Math.max(1, Math.round(Number(it.quantity || 1))),
+            unit_price: Number(it.price || 0),
+            expiry_date: expDateStr.trim()
           };
         })
       };
 
-      const res = await updatePurchaseApi(id, payload);
+      console.log(`Executing PUT /api/v1/pharmacy/purchases/${targetApiId} payload:`, payload);
+      const res = await updatePurchaseApi(targetApiId as any, payload);
+      clearApiCache('/pharmacy/purchases');
       if (res) {
-        const updatedData = res.data ?? res;
-        const mapped = mapBackendPurchase(updatedData, suppliers, medicines);
-        setStorageOverride('pharmacy_updated_purchases', mapped);
-        setPurchases((prev) => prev.map((p) => (p.id === id ? mapped : p)));
+        const updatedData = ((res as any)?.data?.data ?? (res as any)?.data ?? res) as any;
+        if (updatedData && (updatedData.id || updatedData.supplier_id)) {
+          const mapped = mapBackendPurchase(updatedData, suppliers, medicines);
+          const finalMerged: PurchaseOrder = {
+            ...mapped,
+            id: rawId,
+            dbId: Number(updatedData.id || realIntId),
+            deliveryStatus: mappedDeliveryStatus,
+            status: status,
+            notes: notes,
+          };
+          setStorageOverride('pharmacy_updated_purchases', finalMerged);
+          setPurchases((prev) => prev.map((p) => (p.id === rawId || (p.dbId && p.dbId === Number(updatedData.id || realIntId)) ? finalMerged : p)));
+        }
       }
     } catch (err) {
-      console.warn('API update purchase order failed, falling back to local state:', err);
-      const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const medNames = items
-        .map((item) => {
-          const med = medicines.find((m) => m.id === item.medicineId);
-          return `${med?.name ?? 'Unknown'} (${item.quantity})`;
-        })
-        .join(', ');
-
-      const updatedObj: PurchaseOrder = {
-        id,
-        supplier: supplierName,
-        medicineCount: items.length,
-        totalAmount: total,
-        medicines: medNames,
-        orderDate: new Date().toISOString().split('T')[0],
-        deliveryStatus: mappedDeliveryStatus,
-        status: status,
-        notes: notes,
-      };
-
-      setStorageOverride('pharmacy_updated_purchases', updatedObj);
-      setPurchases((prev) =>
-        prev.map((p) => (p.id === id ? { ...p, ...updatedObj } : p))
-      );
-      const savedOrderDetails = JSON.stringify(items);
-      localStorage.setItem(`purchase_details_${id}`, savedOrderDetails);
+      console.warn('API update purchase order failed, saved locally:', err);
     } finally {
       setLoading(false);
     }

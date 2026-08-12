@@ -34,7 +34,7 @@ import {
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
-  'Checked In': 'Start Consultation',
+  'Checked In': 'Check-Out',
   'In Consultation': 'Check-Out',
 };
 
@@ -548,8 +548,7 @@ export function CheckInCheckOutPage() {
                 header: 'Actions',
                 className: 'whitespace-nowrap min-w-[310px]',
                 render: (row) => {
-                  const next = getNextVisitStatus(row.visitStatus);
-                  const label = ACTION_LABELS[row.visitStatus] ?? next;
+                  const label = ACTION_LABELS[row.visitStatus];
                   const isFuture = isFutureDate(row.appointmentDate);
                   const isCheckInDisabled = (row.visitStatus === 'Scheduled' || label === 'Check-In') && isFuture;
 
@@ -566,15 +565,23 @@ export function CheckInCheckOutPage() {
 
                   return (
                     <div className="flex items-center gap-2 whitespace-nowrap">
-                      {next ? (
+                      {label ? (
                         <button
                           type="button"
                           disabled={actionLoading || isCheckInDisabled}
                           title={isCheckInDisabled ? "Check-In is only active for current day's appointments" : undefined}
                           onClick={() => handleSimpleAdvance(row)}
-                          className="w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-50"
+                          className={`w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed ${
+                            label === 'Check-Out'
+                              ? 'border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 disabled:hover:bg-amber-50'
+                              : 'border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 disabled:hover:bg-indigo-50'
+                          }`}
                         >
-                          <UserCheck size={13} className="shrink-0 text-indigo-600" />
+                          {label === 'Check-Out' ? (
+                            <LogOut size={13} className="shrink-0 text-amber-600" />
+                          ) : (
+                            <UserCheck size={13} className="shrink-0 text-indigo-600" />
+                          )}
                           <span className="truncate">{label}</span>
                         </button>
                       ) : (

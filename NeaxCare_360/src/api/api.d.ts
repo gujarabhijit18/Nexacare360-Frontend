@@ -1261,6 +1261,7 @@ export declare const getSalesReportsApi: (params?: {
 }) => Promise<ApiResponse<any>>;
 
 export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
+export declare const getInventoryDashboardStatsApi: () => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;
@@ -2530,9 +2531,12 @@ export declare const deleteNurseMedicationLogApi: (
 
 export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any[]>>;
 
-export declare const getReceptionDashboardStatsApi: (
-  params?: { date?: string }
-) => Promise<any>;
+export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

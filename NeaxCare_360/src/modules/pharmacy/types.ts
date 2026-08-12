@@ -9,26 +9,28 @@ export interface Medicine {
   dbId?: number;
   name: string;
   genericName?: string;
-  sku?: string;
+  generic_name?: string;
   barcode?: string;
+  batchNumber?: string;
+  batch_number?: string;
   category: string;
   unit?: string;
-  batchNumber: string;
-  expiryDate: string;
   price: number;
-  unitCost?: number;
-  unit_cost?: number;
+  unit_price?: number;
   quantity: number;
+  stock_quantity?: number;
   reorderLevel?: number;
-  supplier: string;
-  warehouseId?: number;
-  warehouse_id?: number;
-  vendorId?: number;
-  vendor_id?: number;
-  status: MedicineStatus;
-  description?: string;
+  reorder_level?: number;
+  expiryDate: string;
+  expiry_date?: string;
+  manufacturer?: string;
+  supplier?: string;
   imageUrl?: string;
+  image_url?: string;
   isActive?: boolean;
+  is_active?: boolean;
+  description?: string;
+  status?: MedicineStatus;
 }
 
 export interface InventoryMovement {
@@ -107,6 +109,7 @@ export interface PurchaseOrder {
   expiryDate?: string;
   status?: string;
   notes?: string;
+  data?: any;
 }
 
 export interface DailySalesPoint {

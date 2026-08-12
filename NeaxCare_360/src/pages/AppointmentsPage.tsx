@@ -2554,8 +2554,16 @@ export const AppointmentsPage: React.FC = () => {
                     type="date"
                     required
                     value={rescheduleDate}
+                    max="9999-12-31"
                     onChange={(e) => {
-                      setRescheduleDate(e.target.value);
+                      let val = e.target.value;
+                      if (val) {
+                        const parts = val.split('-');
+                        if (parts.length === 3 && parts[0].length > 4) {
+                          val = `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}`;
+                        }
+                      }
+                      setRescheduleDate(val);
                       setRescheduleTime('');
                     }}
                     min={new Date().toISOString().split('T')[0]}

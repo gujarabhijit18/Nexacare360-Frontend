@@ -1103,10 +1103,14 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes: any = await listVendorsApi({ page: 1, size: 100 });
+      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' });
       const vData = vendorsRes?.data ?? vendorsRes;
       const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData?.data) ? vData.data : (Array.isArray(vData) ? vData : []));
-      if (vItems.length > 0) {
+      const invItems = vItems.filter((v: any) => !v.vendor_type || String(v.vendor_type).toLowerCase() === 'inventory');
+      if (invItems.length > 0) {
+        setLookupVendors(invItems);
+        if (vendTotal === 0) setVendTotal(invItems.length);
+      } else if (vItems.length > 0) {
         setLookupVendors(vItems);
         if (vendTotal === 0) setVendTotal(vItems.length);
       }
@@ -2477,31 +2481,34 @@ export const InventoryPage: React.FC = () => {
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
                     <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold select-none">
-                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                      <th onClick={() => handleSort('name')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
+                      <th className="py-2.5 px-2.5 w-12 text-center">Sr No</th>
+                      <th onClick={() => handleSort('sku')} className="py-2.5 px-2.5 w-28 cursor-pointer hover:text-indigo-600">
+                        SKU / Code {sortBy === 'sku' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
+                      </th>
+                      <th onClick={() => handleSort('name')} className="py-2.5 px-2.5 cursor-pointer hover:text-indigo-600">
                         Item Name {sortBy === 'name' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('category')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('category')} className="py-2.5 px-2.5 w-32 cursor-pointer hover:text-indigo-600">
                         Category {sortBy === 'category' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('quantity')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('quantity')} className="py-2.5 px-2.5 w-24 cursor-pointer hover:text-indigo-600">
                         In Stock {sortBy === 'quantity' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('reorder_level')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('reorder_level')} className="py-2.5 px-2.5 w-24 cursor-pointer hover:text-indigo-600">
                         Min Target {sortBy === 'reorder_level' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th onClick={() => handleSort('unit_cost')} className="py-3 px-4 cursor-pointer hover:text-indigo-600">
+                      <th onClick={() => handleSort('unit_cost')} className="py-2.5 px-2.5 w-24 cursor-pointer hover:text-indigo-600">
                         Price/Unit {sortBy === 'unit_cost' ? (sortOrder === 'asc' ? '▲' : '▼') : ''}
                       </th>
-                      <th className="py-3 px-4">Supplier Partner</th>
-                      <th className="py-3 px-4">Status</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                      <th className="py-2.5 px-2.5 w-36">Supplier Partner</th>
+                      <th className="py-2.5 px-2.5 w-20">Status</th>
+                      <th className="py-2.5 px-2.5 w-28 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {items.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="text-center py-8 text-slate-400 font-semibold">
+                        <td colSpan={10} className="text-center py-8 text-slate-400 font-semibold">
                           {debouncedSearch.trim()
                             ? 'No items matched your search.'
                             : 'No matching records found. Register a batch or change filters.'}
@@ -2510,29 +2517,32 @@ export const InventoryPage: React.FC = () => {
                     ) : (
                       items.map((item, idx) => (
                         <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                          <td className="py-2.5 px-2.5 text-center font-mono text-slate-500">
                             {getListSerialNumber(idx, page)}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-800">
+                          <td className="py-2.5 px-2.5 font-mono text-[11px] font-semibold text-slate-600">
+                            {item.sku || `ITEM-${item.id}`}
+                          </td>
+                          <td className="py-2.5 px-2.5 font-bold text-slate-800">
                             <ExpandableText text={item.name} maxLength={28} />
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600">
+                          <td className="py-2.5 px-2.5 text-slate-600">
                             <ExpandableText text={item.category} maxLength={22} />
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
-                          <td className="py-3.5 px-4 font-mono text-slate-600">{item.minRequired}</td>
-                          <td className="py-3.5 px-4 font-mono text-slate-600">${item.pricePerUnit.toFixed(2)}</td>
-                          <td className="py-3.5 px-4 text-slate-600">
+                          <td className="py-2.5 px-2.5 font-mono font-semibold text-indigo-600">{item.quantity} {item.unit}</td>
+                          <td className="py-2.5 px-2.5 font-mono text-slate-600">{item.minRequired}</td>
+                          <td className="py-2.5 px-2.5 font-mono text-slate-600">${item.pricePerUnit.toFixed(2)}</td>
+                          <td className="py-2.5 px-2.5 text-slate-600">
                             <ExpandableText text={item.supplier} maxLength={22} />
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-2.5 px-2.5">
                             <StatusToggle
                               active={item.is_active !== false}
                               disabled={statusTogglingKey === `item:${item.id}`}
                               onToggle={() => handleToggleItemStatus(item)}
                             />
                           </td>
-                          <td className="py-3.5 px-4 text-right">
+                          <td className="py-2.5 px-2.5 text-right">
                             <div className="flex justify-end gap-1.5">
                               <ViewActionButton
                                 onClick={() => openViewItem(item)}

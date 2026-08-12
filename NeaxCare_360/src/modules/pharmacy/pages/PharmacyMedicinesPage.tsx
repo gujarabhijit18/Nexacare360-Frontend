@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power } from 'lucide-react';
+import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken } from '@/api/api';
@@ -20,6 +20,41 @@ function normalizeStatus(value?: string): MedicineStatus {
 function toNumber(value: unknown, fallback = 0): number {
   const numberValue = Number(value);
   return Number.isFinite(numberValue) ? numberValue : fallback;
+}
+
+function getMedicineAlertStatus(row: Medicine) {
+  const qty = Number(row.quantity ?? 0);
+  const reorder = Number(row.reorderLevel ?? 20);
+
+  let isOutOfStock = qty === 0;
+  let isLowStock = qty <= reorder;
+
+  let isExpired = false;
+  let isExpiringSoon = false;
+  let daysLeft: number | null = null;
+
+  if (row.expiryDate && row.expiryDate !== '-' && row.expiryDate !== '—') {
+    const exp = new Date(row.expiryDate);
+    if (!isNaN(exp.getTime())) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      exp.setHours(0, 0, 0, 0);
+      const diffTime = exp.getTime() - today.getTime();
+      daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      if (daysLeft <= 0) {
+        isExpired = true;
+      } else if (daysLeft <= 30) {
+        isExpiringSoon = true;
+      }
+    }
+  }
+
+  if (row.status === 'Expired') isExpired = true;
+  if (row.status === 'Expiring Soon') isExpiringSoon = true;
+  if (row.status === 'Low Stock') isLowStock = true;
+  if (row.status === 'Out of Stock') isOutOfStock = true;
+
+  return { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder };
 }
 
 function mapMedicine(item: any): Medicine {
@@ -95,6 +130,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   const { medicines, loading, error, addMedicine, updateMedicine, deleteMedicine, loadAllData } = usePharmacy();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
+  const [alertFilter, setAlertFilter] = useState<'All' | 'Low Stock' | 'Expiry Alerts'>('All');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Medicine | null>(null);
@@ -220,14 +256,34 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         const matchesSearch =
           !search.trim() ||
           m.name.toLowerCase().includes(search.toLowerCase()) ||
-          m.batchNumber.toLowerCase().includes(search.toLowerCase()) ||
-          m.supplier.toLowerCase().includes(search.toLowerCase());
+          (m.batchNumber || '').toLowerCase().includes(search.toLowerCase()) ||
+          (m.supplier || '').toLowerCase().includes(search.toLowerCase());
         const matchesCategory =
           categoryFilter === 'All' ||
           (m.category || '').toLowerCase() === categoryFilter.toLowerCase();
-        return matchesSearch && matchesCategory;
+
+        const { isLowStock, isOutOfStock, isExpired, isExpiringSoon } = getMedicineAlertStatus(m);
+
+        let matchesAlert = true;
+        if (alertFilter === 'Low Stock') {
+          matchesAlert = isLowStock || isOutOfStock;
+        } else if (alertFilter === 'Expiry Alerts') {
+          matchesAlert = isExpired || isExpiringSoon;
+        }
+
+        return matchesSearch && matchesCategory && matchesAlert;
       }),
-    [medicines, search, categoryFilter]
+    [medicines, search, categoryFilter, alertFilter]
+  );
+
+  const lowStockCount = useMemo(
+    () => medicines.filter((m) => getMedicineAlertStatus(m).isLowStock || getMedicineAlertStatus(m).isOutOfStock).length,
+    [medicines]
+  );
+
+  const expiryAlertCount = useMemo(
+    () => medicines.filter((m) => getMedicineAlertStatus(m).isExpired || getMedicineAlertStatus(m).isExpiringSoon).length,
+    [medicines]
   );
 
   return (
@@ -307,6 +363,46 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
         }}
       />
 
+      {/* Quick Alert Filter Toggles */}
+      <div className="flex flex-wrap items-center gap-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+        <span className="text-xs font-bold text-slate-500 mr-1">Filter Alerts:</span>
+        <button
+          type="button"
+          onClick={() => setAlertFilter('All')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            alertFilter === 'All'
+              ? 'bg-slate-800 text-white shadow-2xs'
+              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+          }`}
+        >
+          All Medicines ({medicines.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setAlertFilter((prev) => (prev === 'Low Stock' ? 'All' : 'Low Stock'))}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            alertFilter === 'Low Stock'
+              ? 'bg-amber-500 text-white shadow-2xs ring-2 ring-amber-500/30'
+              : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+          }`}
+        >
+          <AlertTriangle size={13} />
+          Low Stock ({lowStockCount})
+        </button>
+        <button
+          type="button"
+          onClick={() => setAlertFilter((prev) => (prev === 'Expiry Alerts' ? 'All' : 'Expiry Alerts'))}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            alertFilter === 'Expiry Alerts'
+              ? 'bg-rose-600 text-white shadow-2xs ring-2 ring-rose-600/30'
+              : 'bg-rose-50 text-rose-800 border border-rose-200 hover:bg-rose-100'
+          }`}
+        >
+          <Clock size={13} />
+          Expiry Alerts ({expiryAlertCount})
+        </button>
+      </div>
+
       <DataTable
         rows={filtered}
         pageSize={20}
@@ -326,6 +422,43 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           { key: 'expiry', header: 'Expiry', render: (row) => <span className="font-mono text-slate-700">{row.expiryDate}</span> },
           { key: 'price', header: 'Price', render: (row) => <span className="font-mono font-bold text-emerald-600">Rs. {row.price}</span> },
           { key: 'qty', header: 'Qty', render: (row) => <span className="font-mono font-semibold text-slate-800">{row.quantity}</span> },
+          {
+            key: 'alerts',
+            header: 'Alerts / Status',
+            render: (row) => {
+              const { isOutOfStock, isLowStock, isExpired, isExpiringSoon, daysLeft, qty, reorder } = getMedicineAlertStatus(row);
+
+              return (
+                <div className="flex flex-wrap items-center gap-1">
+                  {isExpired && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                      <Clock size={11} /> EXPIRED
+                    </span>
+                  )}
+                  {isExpiringSoon && !isExpired && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                      <Clock size={11} /> Expiring ({daysLeft !== null ? `${daysLeft}d` : 'Soon'})
+                    </span>
+                  )}
+                  {isOutOfStock && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-100 text-rose-800 border border-rose-300">
+                      <AlertTriangle size={11} /> Out of Stock
+                    </span>
+                  )}
+                  {isLowStock && !isOutOfStock && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-amber-100 text-amber-800 border border-amber-300 animate-pulse">
+                      <AlertTriangle size={11} /> Low Stock (Limit: {reorder})
+                    </span>
+                  )}
+                  {!isExpired && !isExpiringSoon && !isLowStock && !isOutOfStock && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <CheckCircle size={11} /> In Stock
+                    </span>
+                  )}
+                </div>
+              );
+            },
+          },
           { key: 'supplier', header: 'Supplier', render: (row) => <span className="text-slate-700">{row.supplier}</span> },
 
           {
@@ -418,24 +551,25 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
               <DetailViewGrid>
                 <DetailViewField label="Medicine Name" value={viewing.name} fullWidth />
                 <DetailViewField label="Generic Name" value={viewing.genericName} />
+                <DetailViewField label="Barcode" value={viewing.barcode} variant="highlight" />
+                <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
                 <DetailViewField label="Category" value={viewing.category} />
-                <DetailViewField label="Barcode/SKU" value={viewing.barcode} variant="highlight" />
+                <DetailViewField label="Unit" value={viewing.unit || 'Strip'} />
                 <DetailViewField
-                  label="Quantity"
+                  label="Stock Quantity"
                   value={`${viewing.quantity} ${viewing.unit || 'Unit'}s`}
                 />
                 <DetailViewField label="Unit Price" value={`Rs. ${viewing.price}`} />
-                <DetailViewField label="Batch Number" value={viewing.batchNumber} variant="mono" />
+                <DetailViewField
+                  label="Reorder Level"
+                  value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
+                />
                 <DetailViewField
                   label="Expiry Date"
                   value={formatDetailDate(viewing.expiryDate)}
                   variant="mono"
                 />
-                <DetailViewField
-                  label="Reorder Level"
-                  value={`${viewing.reorderLevel} ${viewing.unit || 'Unit'}s`}
-                />
-                <DetailViewField label="Manufacturer/Supplier" value={viewing.supplier} />
+                <DetailViewField label="Manufacturer" value={viewing.supplier} />
                 <DetailViewField
                   label="Description"
                   value={<ExpandableText text={viewing.description || 'No description provided.'} maxLength={100} />}
