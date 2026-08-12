@@ -1179,14 +1179,24 @@ export const getInventoryItemByIdApi = async (id) =>
     }
   });
 
+const format13DigitBarcode = (input) => {
+  const digits = String(input || '').replace(/\D/g, '');
+  if (digits.length === 13) return digits;
+  if (digits.length > 13) return digits.slice(0, 13);
+  const combined = `890${Date.now().toString()}${digits}`;
+  return combined.slice(-13);
+};
+
 export const createInventoryItemApi = async (payload) => {
   clearApiCache("/inventory/items");
   clearApiCache("/pharmacy/medicines");
   return handleApiRequest(async () => {
+    const cleanBarcode = format13DigitBarcode(payload.barcode);
+
     const formattedPayload = {
       name: String(payload.name || '').trim(),
       sku: payload.sku ? String(payload.sku).trim() : `MED-${Date.now().toString().slice(-6)}`,
-      barcode: payload.barcode ? String(payload.barcode).trim() : `890${Date.now().toString().slice(-10)}`,
+      barcode: cleanBarcode,
       category: payload.category ? String(payload.category).trim() : 'Tablet',
       quantity: Math.max(0, Math.floor(Number(payload.quantity || 0))),
       unit: payload.unit ? String(payload.unit).trim() : 'Box',
@@ -1223,10 +1233,12 @@ export const updateInventoryItemApi = async (id, payload) => {
     const numericId = rawId.replace(/\D/g, "") || "1";
     const primaryId = /^\d+$/.test(rawId) ? Number(rawId) : Number(numericId);
 
+    const cleanBarcode = format13DigitBarcode(payload.barcode);
+
     const formattedPayload = {
       ...(payload.name ? { name: String(payload.name).trim() } : {}),
       ...(payload.sku ? { sku: String(payload.sku).trim() } : {}),
-      ...(payload.barcode ? { barcode: String(payload.barcode).trim() } : {}),
+      barcode: cleanBarcode,
       ...(payload.category ? { category: String(payload.category).trim() } : {}),
       ...(payload.quantity != null ? { quantity: Math.max(0, Math.floor(Number(payload.quantity))) } : {}),
       ...(payload.unit ? { unit: String(payload.unit).trim() } : {}),
@@ -1692,62 +1704,30 @@ export const deleteStockTransactionApi = async (id) =>
 export const listVendorsApi = async (params = {}) =>
   handleApiRequest(async () => {
     try {
-      return await api.get("/inventory/vendors", { params });
+      return await api.get("/vendors", { params });
     } catch (err) {
       if (err.response?.status === 404) {
-        return await api.get("/vendors", { params });
+        try {
+          return await api.get("/inventory/vendors", { params });
+        } catch (err2) {
+          return await api.get("/pharmacy/suppliers", { params });
+        }
       }
       throw err;
     }
   });
 
 export const createVendorApi = async (payload) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.post("/inventory/vendors", payload);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.post("/vendors", payload);
-      }
-      throw err;
-    }
-  });
+  handleApiRequest(() => api.post("/vendors", payload));
 
 export const getVendorByIdApi = async (id) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.get(`/inventory/vendors/${id}`);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get(`/vendors/${id}`);
-      }
-      throw err;
-    }
-  });
+  handleApiRequest(() => api.get(`/vendors/${id}`));
 
 export const updateVendorApi = async (id, payload) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.put(`/inventory/vendors/${id}`, payload);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.put(`/vendors/${id}`, payload);
-      }
-      throw err;
-    }
-  });
+  handleApiRequest(() => api.put(`/vendors/${id}`, payload));
 
 export const deleteVendorApi = async (id) =>
-  handleApiRequest(async () => {
-    try {
-      return await api.delete(`/inventory/vendors/${id}`);
-    } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.delete(`/vendors/${id}`);
-      }
-      throw err;
-    }
-  });
+  handleApiRequest(() => api.delete(`/vendors/${id}`));
 
 // INVENTORY - WAREHOUSES
 export const listWarehousesApi = async (params = {}) =>

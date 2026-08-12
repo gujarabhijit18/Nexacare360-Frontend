@@ -1328,6 +1328,8 @@ export interface BedAnalyticsSummary {
   total_beds: number;
   occupied_beds: number;
   available_beds: number;
+  reserved_beds?: number;
+  maint_clean_beds?: number;
   utilization_percentage: number;
 }
 

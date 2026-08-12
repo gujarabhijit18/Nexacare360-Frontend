@@ -53,7 +53,7 @@ export function AppointmentStatusChart({ data }: AppointmentStatusChartProps) {
       isEmpty={pieData.length === 0}
       emptyMessage="No appointment status data for this period."
     >
-      <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
+      <PieAnalyticsChart data={pieData} variant="light" donut showLegend />
       <div className="mt-4 space-y-2">
         {pieData.map((item, index) => {
           const share = total > 0 ? Math.round((item.value / total) * 100) : 0;
@@ -64,10 +64,8 @@ export function AppointmentStatusChart({ data }: AppointmentStatusChartProps) {
             >
               <div className="flex items-center gap-2">
                 <span
-                  className={cn(
-                    'h-2.5 w-2.5 rounded-full',
-                    LEGEND_DOT_CLASSES[index % LEGEND_DOT_CLASSES.length]
-                  )}
+                  className="h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: item.color }}
                 />
                 <span className="text-xs font-medium text-slate-700">{item.name}</span>
               </div>

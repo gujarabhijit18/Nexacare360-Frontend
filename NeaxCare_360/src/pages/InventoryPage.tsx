@@ -29,7 +29,10 @@ import {
   Mail,
   DollarSign,
   ChevronDown,
-  Loader2
+  Loader2,
+  Bell,
+  Layers,
+  ShieldAlert
 } from 'lucide-react';
 import {
   Sheet,
@@ -89,6 +92,9 @@ interface Warehouse {
 interface Vendor {
   id?: number | string;
   name: string;
+  vendor_name?: string;
+  company_name?: string;
+  supplier_name?: string;
   vendor_type: 'expense' | 'expenses' | 'inventory';
   contact_person?: string;
   email?: string;
@@ -121,11 +127,15 @@ interface StockTransaction {
 }
 
 interface StockSummary {
-  total_items: number;
-  total_quantity: number;
-  low_stock_count: number;
-  expired_count: number;
-  total_value: number;
+  total_items?: number;
+  total_quantity?: number;
+  low_stock_count?: number;
+  expired_count?: number;
+  total_value?: number;
+  total_registered_items?: number;
+  stock_alerts?: number;
+  active_warehouse_units?: number;
+  total_vendors?: number;
 }
 
 const VENDOR_SERVICE_TYPES = [
@@ -478,9 +488,13 @@ function getItemSkuError(value: string): string | undefined {
 }
 
 function getItemBarcodeError(value: string): string | undefined {
-  if (!value.trim()) return 'Barcode is required.';
-  if (!/^[A-Za-z]{3}\d{5}$/.test(value.trim())) {
-    return 'Barcode must be 3 characters followed by 5 digits (e.g. MED12345).';
+  const trimmed = value.trim();
+  if (!trimmed) return 'Barcode is required.';
+  if (!/^\d+$/.test(trimmed)) {
+    return 'Barcode must contain only numeric characters (digits only).';
+  }
+  if (trimmed.length !== 13) {
+    return 'Barcode must be exactly 13 digits.';
   }
   return undefined;
 }
@@ -696,6 +710,14 @@ export const InventoryPage: React.FC = () => {
   const [showViewVendorModal, setShowViewVendorModal] = useState(false);
   const [viewVendorData, setViewVendorData] = useState<Vendor | null>(null);
 
+  // Delete Confirmation Modal State
+  const [deleteTarget, setDeleteTarget] = useState<{
+    type: 'item' | 'transaction' | 'warehouse' | 'vendor';
+    id: number | string;
+    name?: string;
+  } | null>(null);
+  const [isDeletingTarget, setIsDeletingTarget] = useState(false);
+
   // Form Fields - Item
   const [itemName, setItemName] = useState('');
   const [itemSku, setItemSku] = useState('');
@@ -745,8 +767,15 @@ export const InventoryPage: React.FC = () => {
   // Helper mapping helper to locate name of vendor
   const getVendorName = useCallback((vendorId?: number | string) => {
     if (!vendorId) return 'N/A';
-    const found = lookupVendors.find(v => String(v.id) === String(vendorId));
-    return found ? found.name : `Vendor #${vendorId}`;
+    const found = lookupVendors.find(v => 
+      String(v.id) === String(vendorId) || 
+      String((v as any).vendor_id) === String(vendorId) ||
+      String((v as any).supplier_id) === String(vendorId)
+    );
+    if (found) {
+      return found.name || (found as any).vendor_name || (found as any).company_name || (found as any).supplier_name || `Vendor #${vendorId}`;
+    }
+    return `Vendor #${vendorId}`;
   }, [lookupVendors]);
 
   // Helper mapping helper to locate name of warehouse
@@ -852,19 +881,31 @@ export const InventoryPage: React.FC = () => {
       }
 
       if (rawItems.length > 0 || totalCount >= 0) {
-        const mapItem = (i: any) => ({
-          id: String(i.id),
-          name: i.name || i.medicine_name || 'Unnamed Item',
-          category: i.category || 'Pharmaceuticals',
-          quantity: Number(i.quantity ?? i.stock_quantity ?? 0),
-          minRequired: Number(i.reorder_level ?? i.reorderLevel ?? 10),
-          unit: i.unit || 'Units',
-          expiryDate: i.expiry_date || i.expiryDate,
-          pricePerUnit: Number(i.unit_cost ?? i.unit_price ?? i.price ?? 0.0),
-          supplier: getVendorName(i.vendor_id),
-          is_active: i.is_active !== false,
-          status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
-        });
+        const mapItem = (i: any) => {
+          const directVendorName = 
+            (typeof i.vendor === 'string' ? i.vendor : (i.vendor?.name || i.vendor?.vendor_name || i.vendor?.company_name)) ||
+            (typeof i.supplier === 'string' ? i.supplier : (i.supplier?.name || i.supplier?.supplier_name || i.supplier?.company_name)) ||
+            i.vendor_name ||
+            i.vendorName ||
+            i.supplier_name ||
+            i.supplierName;
+          
+          const vId = i.vendor_id ?? i.supplier_id ?? i.vendorId ?? i.supplierId;
+
+          return {
+            id: String(i.id),
+            name: i.name || i.medicine_name || 'Unnamed Item',
+            category: i.category || 'Pharmaceuticals',
+            quantity: Number(i.quantity ?? i.stock_quantity ?? 0),
+            minRequired: Number(i.reorder_level ?? i.reorderLevel ?? 10),
+            unit: i.unit || 'Units',
+            expiryDate: i.expiry_date || i.expiryDate,
+            pricePerUnit: Number(i.unit_cost ?? i.unit_price ?? i.price ?? 0.0),
+            supplier: directVendorName || getVendorName(vId),
+            is_active: i.is_active !== false,
+            status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
+          };
+        };
 
         if (searchQuery) {
           const filtered = rawItems.filter((i: any) => matchesItemSearch(i, searchQuery));
@@ -932,7 +973,7 @@ export const InventoryPage: React.FC = () => {
       const pageSize = 10;
       const params: any = {
         page: searchQuery ? 1 : vendPage,
-        size: searchQuery ? 200 : pageSize,
+        size: searchQuery ? 20 : pageSize,
       };
 
       const vendorsRes: any = await listVendorsApi(params);
@@ -1049,7 +1090,7 @@ export const InventoryPage: React.FC = () => {
   const loadStaticLookups = useCallback(async () => {
     // 1. Load Warehouses
     try {
-      const whRes: any = await listWarehousesApi({ page: 1, size: 1000 });
+      const whRes: any = await listWarehousesApi({ page: 1, size: 100 });
       const whData = whRes?.data ?? whRes;
       const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
       if (whItems.length > 0) {
@@ -1062,9 +1103,9 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000 });
+      const vendorsRes: any = await listVendorsApi({ page: 1, size: 100 });
       const vData = vendorsRes?.data ?? vendorsRes;
-      const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData) ? vData : []);
+      const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData?.data) ? vData.data : (Array.isArray(vData) ? vData : []));
       if (vItems.length > 0) {
         setLookupVendors(vItems);
         if (vendTotal === 0) setVendTotal(vItems.length);
@@ -1075,7 +1116,7 @@ export const InventoryPage: React.FC = () => {
 
     // 3. Load Items
     try {
-      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 1000 });
+      const itemsRes: any = await listInventoryItemsApi({ page: 1, size: 100 });
       const iData = itemsRes?.data ?? itemsRes;
       const iItems = Array.isArray(iData?.items) ? iData.items : (Array.isArray(iData) ? iData : []);
       if (iItems.length > 0) {
@@ -1423,23 +1464,8 @@ export const InventoryPage: React.FC = () => {
   };
 
   // Handle Item Delete
-  const handleItemDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this inventory item? This will soft delete the record.")) return;
-    setLoading(true);
-    try {
-      const res = await deleteInventoryItemApi(id);
-      if (res?.success) {
-        toast.success("Inventory item deleted successfully.");
-        loadItemsOnly();
-        loadStockSummaryOnly();
-      } else {
-        throw new Error("Server rejected deletion");
-      }
-    } catch (err) {
-      showApiError(err);
-    } finally {
-      setLoading(false);
-    }
+  const handleItemDelete = (id: string, name?: string) => {
+    setDeleteTarget({ type: 'item', id, name });
   };
 
   const handleToggleItemStatus = async (item: InventoryItem) => {
@@ -1714,26 +1740,8 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  const handleTransactionDelete = async (transactionId: number | string) => {
-    if (!window.confirm('Are you sure you want to delete this stock transaction?')) return;
-    setLoading(true);
-    try {
-      const res = await deleteStockTransactionApi(transactionId);
-      if (res?.success) {
-        toast.success(res.message || 'Stock transaction deleted successfully.');
-        loadItemsOnly();
-        loadTransactionsOnly();
-        loadStockSummaryOnly();
-        loadReorderAlertsOnly();
-        loadConsumptionReportsOnly();
-      } else {
-        throw new Error(res?.message || 'Failed to delete stock transaction.');
-      }
-    } catch (err) {
-      showApiError(err);
-    } finally {
-      setLoading(false);
-    }
+  const handleTransactionDelete = (transactionId: number | string, name?: string) => {
+    setDeleteTarget({ type: 'transaction', id: transactionId, name });
   };
 
   // Handle Warehouse Create / Update
@@ -1876,23 +1884,8 @@ export const InventoryPage: React.FC = () => {
     }
   };
 
-  const handleWarehouseDelete = async (warehouseId: number | string) => {
-    if (!window.confirm('Are you sure you want to delete this warehouse?')) return;
-    setLoading(true);
-    try {
-      const res = await deleteWarehouseApi(warehouseId);
-      if (res?.success) {
-        toast.success(res.message || 'Warehouse deleted successfully.');
-        loadWarehousesOnly();
-        loadStaticLookups();
-      } else {
-        throw new Error(res?.message || 'Failed to delete warehouse.');
-      }
-    } catch (err) {
-      showApiError(err);
-    } finally {
-      setLoading(false);
-    }
+  const handleWarehouseDelete = (warehouseId: number | string, name?: string) => {
+    setDeleteTarget({ type: 'warehouse', id: warehouseId, name });
   };
 
   const setVendorFieldError = useCallback((field: VendorFormField, error?: string) => {
@@ -1984,22 +1977,60 @@ export const InventoryPage: React.FC = () => {
   };
 
   // Handle Vendor Delete
-  const handleVendorDelete = async (vendorId: number | string) => {
-    if (!window.confirm("Are you sure you want to delete this vendor partner?")) return;
-    setLoading(true);
+  const handleVendorDelete = (vendorId: number | string, name?: string) => {
+    setDeleteTarget({ type: 'vendor', id: vendorId, name });
+  };
+
+  // Confirm Delete Action from Modal
+  const confirmDeleteAction = async () => {
+    if (!deleteTarget) return;
+    setIsDeletingTarget(true);
     try {
-      const res = await deleteVendorApi(vendorId);
-      if (res?.success) {
-        toast.success(res.message || "Vendor partner deleted successfully.");
-        loadVendorsOnly();
-        loadStaticLookups();
-      } else {
-        throw new Error(res?.message || "Failed to delete vendor.");
+      if (deleteTarget.type === 'item') {
+        const res = await deleteInventoryItemApi(deleteTarget.id);
+        if (res?.success) {
+          toast.success("Inventory item deleted successfully.");
+          loadItemsOnly();
+          loadStockSummaryOnly();
+        } else {
+          throw new Error(res?.message || "Failed to delete inventory item.");
+        }
+      } else if (deleteTarget.type === 'transaction') {
+        const res = await deleteStockTransactionApi(deleteTarget.id);
+        if (res?.success) {
+          toast.success(res.message || 'Stock transaction deleted successfully.');
+          loadItemsOnly();
+          loadTransactionsOnly();
+          loadStockSummaryOnly();
+          loadReorderAlertsOnly();
+          loadConsumptionReportsOnly();
+        } else {
+          throw new Error(res?.message || 'Failed to delete stock transaction.');
+        }
+      } else if (deleteTarget.type === 'warehouse') {
+        const res = await deleteWarehouseApi(deleteTarget.id);
+        if (res?.success) {
+          toast.success(res.message || 'Warehouse deleted successfully.');
+          loadWarehousesOnly();
+          loadStaticLookups();
+        } else {
+          throw new Error(res?.message || 'Failed to delete warehouse.');
+        }
+      } else if (deleteTarget.type === 'vendor') {
+        const res = await deleteVendorApi(deleteTarget.id);
+        if (res?.success) {
+          toast.success(res.message || "Vendor partner deleted successfully.");
+          loadVendorsOnly();
+          loadStaticLookups();
+        } else {
+          throw new Error(res?.message || "Failed to delete vendor.");
+        }
       }
+      setDeleteTarget(null);
     } catch (err) {
       showApiError(err);
     } finally {
-      setLoading(false);
+      setIsDeletingTarget(false);
     }
   };
 
@@ -2197,6 +2228,126 @@ export const InventoryPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Main KPI / Summary Row - Rendered above section tabs */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-9 gap-2.5">
+        {/* 1. Total Items */}
+        <div className="p-3 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Items: ${stockSummary?.total_items ?? total}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider truncate" title="Total Items">Total Items</span>
+            <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+              <Package size={14} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-slate-900 leading-tight block truncate" title={`${stockSummary?.total_items ?? total}`}>
+            {stockSummary?.total_items ?? total}
+          </span>
+        </div>
+
+        {/* 2. Total Quantity */}
+        <div className="p-3 rounded-2xl border border-slate-200 bg-white flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Quantity: ${stockSummary?.total_quantity ?? 0}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider truncate" title="Total Quantity">Total Quantity</span>
+            <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 shrink-0">
+              <Activity size={14} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-slate-900 leading-tight block truncate" title={`${stockSummary?.total_quantity ?? 0}`}>
+            {stockSummary?.total_quantity ?? 0}
+          </span>
+        </div>
+
+        {/* 3. Low Stock */}
+        <div className="p-3 rounded-2xl border border-amber-200 bg-amber-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Low Stock: ${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-amber-800 tracking-wider truncate" title="Low Stock">Low Stock</span>
+            <div className="p-1.5 rounded-lg bg-amber-100/80 text-amber-700 shrink-0">
+              <AlertTriangle size={14} className={(stockSummary?.low_stock_count ?? lowStockCount) > 0 ? "animate-pulse" : ""} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-amber-900 leading-tight block truncate" title={`${stockSummary?.low_stock_count ?? lowStockCount} SKUs`}>
+            {stockSummary?.low_stock_count ?? lowStockCount} SKUs
+          </span>
+        </div>
+
+        {/* 4. Expired Items */}
+        <div className="p-3 rounded-2xl border border-rose-200 bg-rose-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Expired Items: ${stockSummary?.expired_count ?? 0}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-rose-800 tracking-wider truncate" title="Expired Items">Expired Items</span>
+            <div className="p-1.5 rounded-lg bg-rose-100/80 text-rose-600 shrink-0">
+              <Calendar size={14} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-rose-900 leading-tight block truncate" title={`${stockSummary?.expired_count ?? 0}`}>
+            {stockSummary?.expired_count ?? 0}
+          </span>
+        </div>
+
+        {/* 5. Inventory Value */}
+        <div className="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Inventory Value: $${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-emerald-800 tracking-wider truncate" title="Inventory Value">Inventory Value</span>
+            <div className="p-1.5 rounded-lg bg-emerald-100/80 text-emerald-700 shrink-0">
+              <DollarSign size={14} />
+            </div>
+          </div>
+          <span className="text-sm xl:text-base font-black text-emerald-900 leading-tight block truncate" title={`$${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+            ${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+
+        {/* 6. Registered Items */}
+        <div className="p-3 rounded-2xl border border-purple-200 bg-purple-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-purple-800 tracking-wider truncate" title="Registered Items">Registered Items</span>
+            <div className="p-1.5 rounded-lg bg-purple-100/80 text-purple-600 shrink-0">
+              <Layers size={14} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-purple-900 leading-tight block truncate" title={`${stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+            {stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}
+          </span>
+        </div>
+
+        {/* 7. Stock Alerts */}
+        <div className="p-3 rounded-2xl border border-orange-200 bg-orange-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-orange-800 tracking-wider truncate" title="Stock Alerts">Stock Alerts</span>
+            <div className="p-1.5 rounded-lg bg-orange-100/80 text-orange-600 shrink-0">
+              <Bell size={14} className={(stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-orange-900 leading-tight block truncate" title={`${stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+            {stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}
+          </span>
+        </div>
+
+        {/* 8. Active Warehouse */}
+        <div className="p-3 rounded-2xl border border-teal-200 bg-teal-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${stockSummary?.active_warehouse_units ?? whTotal}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-teal-800 tracking-wider truncate" title="Active Warehouse">Active Warehouse</span>
+            <div className="p-1.5 rounded-lg bg-teal-100/80 text-teal-600 shrink-0">
+              <Building size={14} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-teal-900 leading-tight block truncate" title={`${stockSummary?.active_warehouse_units ?? whTotal}`}>
+            {stockSummary?.active_warehouse_units ?? whTotal}
+          </span>
+        </div>
+
+        {/* 9. Total Vendors */}
+        <div className="p-3 rounded-2xl border border-sky-200 bg-sky-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${stockSummary?.total_vendors ?? vendTotal}`}>
+          <div className="flex items-center justify-between gap-1 w-full mb-1.5">
+            <span className="text-[10px] font-extrabold uppercase text-sky-800 tracking-wider truncate" title="Total Vendors">Total Vendors</span>
+            <div className="p-1.5 rounded-lg bg-sky-100/80 text-sky-600 shrink-0">
+              <Users size={14} />
+            </div>
+          </div>
+          <span className="text-base xl:text-lg font-black text-sky-900 leading-tight block truncate" title={`${stockSummary?.total_vendors ?? vendTotal}`}>
+            {stockSummary?.total_vendors ?? vendTotal}
+          </span>
+        </div>
+      </div>
+
       {/* Navigation tabs */}
       <div className="flex border-b border-slate-200 pb-1 gap-2 overflow-x-auto">
         {[
@@ -2222,107 +2373,6 @@ export const InventoryPage: React.FC = () => {
           );
         })}
       </div>
-
-      {/* Main KPI / Summary Row */}
-      {activeTab === 'reports' ? (
-        // Stock Summary Cards
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="p-4 rounded-xl border border-slate-200 bg-white flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-slate-500 font-bold block">Total Items</span>
-              <span className="text-xl font-extrabold text-slate-800">{stockSummary?.total_items ?? 0}</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600">
-              <Package size={16} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-slate-200 bg-white flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-slate-500 font-bold block">Total Quantity</span>
-              <span className="text-xl font-extrabold text-slate-800">{stockSummary?.total_quantity ?? 0}</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-blue-50 text-blue-600">
-              <Activity size={16} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-amber-800 font-bold block">Low Stock</span>
-              <span className="text-xl font-extrabold text-amber-700">{stockSummary?.low_stock_count ?? 0} SKUs</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-amber-100 text-amber-700">
-              <AlertTriangle size={16} className={(stockSummary?.low_stock_count ?? 0) > 0 ? "animate-pulse" : ""} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/50 flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-rose-800 font-bold block">Expired Items</span>
-              <span className="text-xl font-extrabold text-rose-700">{stockSummary?.expired_count ?? 0}</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-rose-100 text-rose-700">
-              <Calendar size={16} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between shadow-sm col-span-2 md:col-span-1">
-            <div>
-              <span className="text-[9px] uppercase text-emerald-800 font-bold block">Inventory Value</span>
-              <span className="text-xl font-extrabold text-emerald-700">
-                ${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-              </span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-emerald-100 text-emerald-700">
-              <DollarSign size={16} />
-            </div>
-          </div>
-        </div>
-      ) : (
-        // Standard General KPI Row
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl border border-slate-200 bg-white flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-slate-500 font-bold block">Registered Items</span>
-              <span className="text-xl font-extrabold text-slate-800">{total} Items</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-indigo-50 text-indigo-600">
-              <Package size={16} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50 flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-amber-800 font-bold block">Stock Alerts</span>
-              <span className="text-xl font-extrabold text-amber-700">{lowStockCount} SKUs</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-amber-100 text-amber-700">
-              <AlertTriangle size={16} className={lowStockCount > 0 ? "animate-pulse" : ""} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-emerald-800 font-bold block">Active Warehouse</span>
-              <span className="text-xl font-extrabold text-emerald-700">{whTotal} Units</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-emerald-100 text-emerald-700">
-              <Building size={16} />
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50 flex items-center justify-between shadow-sm">
-            <div>
-              <span className="text-[9px] uppercase text-purple-800 font-bold block">Supply Partners</span>
-              <span className="text-xl font-extrabold text-purple-700">{vendTotal} Vendors</span>
-            </div>
-            <div className="p-2.5 rounded-lg bg-purple-100 text-purple-700">
-              <Users size={16} />
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Main Tab Content */}
       <div className="min-h-[400px]">
@@ -2497,7 +2547,7 @@ export const InventoryPage: React.FC = () => {
                                 <Edit size={12} />
                               </button>
                               <button
-                                onClick={() => handleItemDelete(item.id)}
+                                onClick={() => handleItemDelete(item.id, item.name)}
                                 className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
                                 title="Delete SKU"
                               >
@@ -2616,7 +2666,7 @@ export const InventoryPage: React.FC = () => {
                                 <Edit size={12} />
                               </button>
                               <button
-                                onClick={() => handleWarehouseDelete(wh.id!)}
+                                onClick={() => handleWarehouseDelete(wh.id!, wh.name)}
                                 className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
                                 title="Delete Warehouse"
                               >
@@ -2671,22 +2721,22 @@ export const InventoryPage: React.FC = () => {
             </div>
 
             {/* Vendor Table list */}
-            <div className="p-6 rounded-2xl border bg-white border-slate-200 shadow-sm">
+            <div className="p-4 sm:p-5 rounded-2xl border bg-white border-slate-200 shadow-sm overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs text-slate-600">
                   <thead>
-                    <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
-                      <th className="py-3 px-4 w-14 text-center">Sr No</th>
-                      <th className="py-3 px-4">Vendor Partner</th>
-                      <th className="py-3 px-4">Type & Service</th>
-                      <th className="py-3 px-4">Person Name</th>
-                      <th className="py-3 px-4">Contact Info</th>
-                      <th className="py-3 px-4">GST Number</th>
-                      <th className="py-3 px-4">Logistics Depot</th>
-                      <th className="py-3 px-4">Timeline</th>
-                      <th className="py-3 px-4 text-center">Status</th>
+                    <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold whitespace-nowrap">
+                      <th className="py-2.5 px-2 w-10 text-center">Sr No</th>
+                      <th className="py-2.5 px-2.5">Vendor Partner</th>
+                      <th className="py-2.5 px-2.5">Type & Service</th>
+                      <th className="py-2.5 px-2.5">Person Name</th>
+                      <th className="py-2.5 px-2.5">Contact Info</th>
+                      <th className="py-2.5 px-2.5">GST Number</th>
+                      <th className="py-2.5 px-2.5">Logistics Depot</th>
+                      <th className="py-2.5 px-2.5">Timeline</th>
+                      <th className="py-2.5 px-2 text-center">Status</th>
                       {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="py-2.5 px-2.5 text-right">Actions</th>
                       )}
                     </tr>
                   </thead>
@@ -2702,53 +2752,53 @@ export const InventoryPage: React.FC = () => {
                     ) : (
                       vendors.map((vendor, idx) => (
                         <tr key={vendor.id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-3.5 px-4 text-center font-mono text-slate-500">
+                          <td className="py-2.5 px-2 text-center font-mono text-slate-500 text-[11px]">
                             {getListSerialNumber(idx, vendPage, 10)}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-800">
-                            <ExpandableText text={vendor.name} maxLength={25} />
+                          <td className="py-2.5 px-2.5 font-bold text-slate-800">
+                            <ExpandableText text={vendor.name} maxLength={18} />
                           </td>
-                          <td className="py-3.5 px-4">
-                            <div className="space-y-1">
+                          <td className="py-2.5 px-2.5">
+                            <div className="space-y-0.5">
                               <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase border
                                 ${vendor.vendor_type === 'inventory' ? 'bg-blue-50 border-blue-100 text-blue-600' : 'bg-amber-50 border-amber-100 text-amber-600'}`}>
                                 {vendor.vendor_type}
                               </span>
                               <div className="text-[10px] text-slate-500 font-medium">
-                                <ExpandableText text={vendor.service_type || 'N/A'} maxLength={20} />
+                                <ExpandableText text={vendor.service_type || 'N/A'} maxLength={16} />
                               </div>
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 text-slate-600 font-semibold">
-                            <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={22} />
+                          <td className="py-2.5 px-2.5 text-slate-600 font-semibold">
+                            <ExpandableText text={vendor.contact_person || 'N/A'} maxLength={16} />
                           </td>
-                          <td className="py-3.5 px-4">
-                            <div className="space-y-1 text-slate-500 font-mono text-[11px]">
+                          <td className="py-2.5 px-2.5">
+                            <div className="space-y-0.5 text-slate-500 font-mono text-[10px]">
                               {vendor.email && (
                                 <div className="flex items-center gap-1 text-indigo-600">
                                   <Mail size={10} className="text-slate-400 shrink-0" />
-                                  <ExpandableText text={vendor.email} maxLength={20} />
+                                  <ExpandableText text={vendor.email} maxLength={16} />
                                 </div>
                               )}
                               {vendor.phone && (
-                                <div className="flex items-center gap-1 text-slate-600">
+                                <div className="flex items-center gap-1 text-slate-600 whitespace-nowrap">
                                   <Phone size={10} className="text-slate-400 shrink-0" />
                                   {vendor.phone}
                                 </div>
                               )}
                             </div>
                           </td>
-                          <td className="py-3.5 px-4 font-mono text-slate-500">{vendor.gst_number || 'N/A'}</td>
-                          <td className="py-3.5 px-4 text-slate-500 max-w-[200px]" title={vendor.address}>
-                            <ExpandableText text={vendor.address || 'N/A'} maxLength={25} />
+                          <td className="py-2.5 px-2.5 font-mono text-[10px] text-slate-500 whitespace-nowrap">{vendor.gst_number || 'N/A'}</td>
+                          <td className="py-2.5 px-2.5 text-slate-500 max-w-[150px]" title={vendor.address}>
+                            <ExpandableText text={vendor.address || 'N/A'} maxLength={18} />
                           </td>
-                          <td className="py-3.5 px-4 text-[10px] text-slate-500 space-y-0.5 font-mono">
+                          <td className="py-2.5 px-2.5 text-[10px] text-slate-500 space-y-0.5 font-mono whitespace-nowrap">
                             <div>Registered: {vendor.created_at ? new Date(vendor.created_at).toLocaleDateString() : 'N/A'}</div>
                             {vendor.updated_at && (
                               <div className="text-slate-400">Updated: {new Date(vendor.updated_at).toLocaleDateString()}</div>
                             )}
                           </td>
-                          <td className="py-3.5 px-4 text-center">
+                          <td className="py-2.5 px-2 text-center">
                             <div className="inline-flex justify-center">
                               <StatusToggle
                                 active={vendor.is_active !== false}
@@ -2758,7 +2808,7 @@ export const InventoryPage: React.FC = () => {
                             </div>
                           </td>
                           {(hasVendorPermission('read') || hasVendorPermission('update') || hasVendorPermission('delete')) && (
-                            <td className="py-3.5 px-4 text-right">
+                            <td className="py-2.5 px-2.5 text-right">
                               <div className="flex justify-end gap-1.5">
                                 {hasVendorPermission('read') && (
                                   <ViewActionButton
@@ -2778,7 +2828,7 @@ export const InventoryPage: React.FC = () => {
                                 )}
                                 {hasVendorPermission('delete') && (
                                   <button
-                                    onClick={() => handleVendorDelete(vendor.id!)}
+                                    onClick={() => handleVendorDelete(vendor.id!, vendor.name || vendor.company_name)}
                                     className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 hover:text-rose-700 transition-all cursor-pointer"
                                     title="Delete Vendor"
                                   >
@@ -3300,11 +3350,13 @@ export const InventoryPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="e.g. 8901234567890"
+                    maxLength={13}
+                    placeholder="e.g. 8901234567890 (13 digits)"
                     value={itemBarcode}
                     onChange={(e) => {
-                      setItemBarcode(e.target.value);
-                      if (itemFormErrors.itemBarcode && !getItemBarcodeError(e.target.value)) {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 13);
+                      setItemBarcode(val);
+                      if (itemFormErrors.itemBarcode && !getItemBarcodeError(val)) {
                         setItemFieldError('itemBarcode');
                       }
                     }}
@@ -4260,6 +4312,62 @@ export const InventoryPage: React.FC = () => {
           </SheetBody>
         </SheetContent>
       </Sheet>
+
+      {/* --- DELETE CONFIRMATION POPUP MODAL --- */}
+      {deleteTarget && (
+        <div 
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={() => !isDeletingTarget && setDeleteTarget(null)}
+        >
+          <div 
+            className="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl max-w-md w-full border border-slate-100 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-4">
+              <div className="p-3.5 rounded-2xl bg-rose-50 text-rose-600 ring-8 ring-rose-50/50 shrink-0">
+                <Trash2 size={24} className="stroke-[2.5]" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-base font-black text-slate-900 leading-snug">
+                  Delete {deleteTarget.type === 'item' ? 'Inventory SKU' : deleteTarget.type === 'transaction' ? 'Transaction Record' : deleteTarget.type === 'warehouse' ? 'Warehouse Unit' : 'Authorized Vendor'}?
+                </h3>
+                <p className="text-xs font-semibold text-slate-500 mt-1.5 leading-relaxed">
+                  Are you sure you want to delete <span className="font-bold text-slate-800">{deleteTarget.name ? `"${deleteTarget.name}"` : 'this item'}</span>? This record will be permanently removed or soft-deleted from the system.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isDeletingTarget}
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingTarget}
+                onClick={confirmDeleteAction}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg shadow-rose-600/30 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isDeletingTarget ? (
+                  <>
+                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={14} />
+                    Confirm Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </ResponsiveLayout>
   );

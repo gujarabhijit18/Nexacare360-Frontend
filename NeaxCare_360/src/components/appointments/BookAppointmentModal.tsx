@@ -1298,6 +1298,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   <input
                     type="date"
                     min={todayStr}
+                    max="9999-12-31"
                     value={form.date}
                     disabled={disabled}
                     onChange={(e) => handleDateChange(e.target.value)}

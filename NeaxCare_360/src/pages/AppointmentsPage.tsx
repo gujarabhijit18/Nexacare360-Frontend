@@ -1246,8 +1246,10 @@ export const AppointmentsPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
-              fetchAppointmentsData();
-              fetchCounts();
+              setLoading(true);
+              setTimeout(() => {
+                window.location.reload();
+              }, 1000);
             }}
             className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
           >
