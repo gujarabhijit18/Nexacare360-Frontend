@@ -1,5 +1,21 @@
 import { useState } from 'react';
-import { RefreshCw, FileText, FileSpreadsheet, List, Download } from 'lucide-react';
+import {
+  RefreshCw,
+  FileText,
+  FileSpreadsheet,
+  List,
+  Download,
+  Building2,
+  TrendingUp,
+  Calendar,
+  Stethoscope,
+  Users,
+  Bot,
+  PhoneCall,
+  MessageCircle,
+  Target,
+  Activity,
+} from 'lucide-react';
 import { DashboardHeader } from '@/components/analytics/DashboardHeader';
 import { DashboardSkeleton } from '@/components/analytics/DashboardSkeleton';
 import { KPIGrid } from '@/components/analytics/KPIGrid';
@@ -19,13 +35,131 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAnalyticsDashboard } from '@/hooks/useAnalyticsDashboard';
 
-const SectionHeader = ({ title }: { title: string }) => (
-  <div className="mt-8 mb-6 border-b border-slate-200 pb-3">
-    <h2 className="text-lg font-bold text-slate-900 border-l-4 border-indigo-600 pl-3">
-      {title}
-    </h2>
-  </div>
-);
+interface SectionHeaderProps {
+  title: string;
+}
+
+const SECTION_CONFIG: Record<
+  string,
+  {
+    icon: React.ElementType;
+    badge: string;
+    description: string;
+    badgeStyle: string;
+    iconBg: string;
+  }
+> = {
+  'Hospital Overview': {
+    icon: Building2,
+    badge: 'Hospital Overview',
+    description: 'High-level operational metrics and key performance indicators',
+    badgeStyle: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    iconBg: 'bg-indigo-600 text-white',
+  },
+  'Revenue Analytics': {
+    icon: TrendingUp,
+    badge: 'Revenue Analytics',
+    description: 'Financial performance, billing trends, and payment methods',
+    badgeStyle: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    iconBg: 'bg-emerald-600 text-white',
+  },
+  'Appointment Analytics': {
+    icon: Calendar,
+    badge: 'Appointment Analytics',
+    description: 'Booking volume, status breakdowns, and department distribution',
+    badgeStyle: 'bg-blue-50 text-blue-700 border-blue-200',
+    iconBg: 'bg-blue-600 text-white',
+  },
+  'Doctor Analytics': {
+    icon: Stethoscope,
+    badge: 'Doctor Analytics',
+    description: 'Workforce productivity, doctor availability, and performance rankings',
+    badgeStyle: 'bg-violet-50 text-violet-700 border-violet-200',
+    iconBg: 'bg-violet-600 text-white',
+  },
+  'Patient Analytics': {
+    icon: Users,
+    badge: 'Patient Analytics',
+    description: 'Demographic insights, gender distribution, and registration trends',
+    badgeStyle: 'bg-rose-50 text-rose-700 border-rose-200',
+    iconBg: 'bg-rose-600 text-white',
+  },
+  'AI Chatbot Analytics': {
+    icon: Bot,
+    badge: 'AI Chatbot Analytics',
+    description: 'Automated assistant engagements, intent tracking, and resolution rates',
+    badgeStyle: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+    iconBg: 'bg-fuchsia-600 text-white',
+  },
+  'Voice Reminder Analytics': {
+    icon: PhoneCall,
+    badge: 'Voice Reminder Analytics',
+    description: 'Outbound voice call metrics, language distribution, and call statuses',
+    badgeStyle: 'bg-sky-50 text-sky-700 border-sky-200',
+    iconBg: 'bg-sky-600 text-white',
+  },
+  'WhatsApp Analytics': {
+    icon: MessageCircle,
+    badge: 'WhatsApp Analytics',
+    description: 'Patient notification delivery, read rates, and message breakdown',
+    badgeStyle: 'bg-green-50 text-green-700 border-green-200',
+    iconBg: 'bg-green-600 text-white',
+  },
+  'KPI List': {
+    icon: Target,
+    badge: 'KPI List',
+    description: 'Cross-module key performance indicators with target tracking',
+    badgeStyle: 'bg-amber-50 text-amber-700 border-amber-200',
+    iconBg: 'bg-amber-600 text-white',
+  },
+  'Analytics Section': {
+    icon: FileText,
+    badge: 'Analytics Section',
+    description: 'Generated analytical reports, export tools, and data archives',
+    badgeStyle: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    iconBg: 'bg-indigo-600 text-white',
+  },
+};
+
+const SectionHeader = ({ title }: SectionHeaderProps) => {
+  const config = SECTION_CONFIG[title] || {
+    icon: Activity,
+    badge: title,
+    description: 'Section analytics and reporting data',
+    badgeStyle: 'bg-slate-100 text-slate-700 border-slate-200',
+    iconBg: 'bg-slate-700 text-white',
+  };
+  const Icon = config.icon;
+
+  return (
+    <div className="mt-10 mb-6 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-slate-50 via-indigo-50/20 to-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-3.5">
+          <div className={`p-2.5 rounded-lg shadow-xs ${config.iconBg}`}>
+            <Icon size={20} className="stroke-[2.2]" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                {title}
+              </h2>
+              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${config.badgeStyle}`}>
+                Section
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {config.description}
+            </p>
+          </div>
+        </div>
+      </div>
+      {/* Horizontal Divider / Separator Line */}
+      <div className="relative pt-1">
+        <hr className="border-t-2 border-slate-200/90" />
+      </div>
+    </div>
+  );
+};
 
 export const ReportsPage = () => {
   const {
