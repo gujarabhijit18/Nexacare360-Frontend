@@ -131,6 +131,26 @@ const formatStatusLabel = (statusStr: string | undefined): string => {
   return statusStr;
 };
 
+const isAppointmentCompleted = (appt: any): boolean => {
+  if (!appt) return false;
+  const rawStatus = String(
+    appt.appointment_status ??
+    appt.status ??
+    appt.visit_status ??
+    appt.visitStatus ??
+    ''
+  ).trim().toLowerCase();
+  return (
+    rawStatus === 'completed' ||
+    rawStatus === 'done' ||
+    rawStatus === 'finished' ||
+    rawStatus === 'fulfilled' ||
+    rawStatus === 'served' ||
+    rawStatus === 'attended' ||
+    rawStatus === 'visited'
+  );
+};
+
 const MONTHS_LIST = [
   { value: 1, label: 'January' },
   { value: 2, label: 'February' },
@@ -280,13 +300,33 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  // Fetch Patients List for Create dropdown
+  // Fetch Patients List for Create dropdown (filtering only patients with Completed appointments)
   const fetchPatients = async () => {
     setLoadingPatients(true);
     try {
-      const res = await listPatientsApi({ size: 1000 });
-      const data = res?.data?.items ?? (res as any)?.items ?? [];
-      setPatientsList(data);
+      const [patientsRes, apptsRes] = await Promise.all([
+        listPatientsApi({ size: 1000 }),
+        listAppointmentsApi({ size: 1000 }),
+      ]);
+
+      const patientsData = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
+      const apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
+
+      const completedAppts = apptsData.filter(isAppointmentCompleted);
+
+      const completedPatientIds = new Set(
+        completedAppts
+          .map((app: any) => String(app.patient_id ?? app.patientId ?? app.patient?.id ?? ''))
+          .filter(Boolean)
+      );
+
+      const filteredPatients = patientsData.filter((p: any) => {
+        const pIdStr = String(p.id ?? '');
+        const pCodeStr = String(p.patient_code ?? '');
+        return completedPatientIds.has(pIdStr) || (pCodeStr && completedPatientIds.has(pCodeStr));
+      });
+
+      setPatientsList(filteredPatients);
     } catch (err) {
       console.error('Error fetching patients list:', err);
     } finally {
@@ -547,6 +587,12 @@ export const BillingPage: React.FC = () => {
   }, [showRefundModal, selectedBillDetail]);
 
   useEffect(() => {
+    if (showCreateModal) {
+      fetchPatients();
+    }
+  }, [showCreateModal]);
+
+  useEffect(() => {
     if (!newBillPatientId) {
       setAppointmentsList([]);
       setNewBillAppointmentId('');
@@ -557,10 +603,12 @@ export const BillingPage: React.FC = () => {
       setLoadingAppointments(true);
       try {
         const res = await listAppointmentsApi({ patient_id: Number(newBillPatientId), size: 1000 });
-        const data = res?.data?.items ?? (res as any)?.items ?? [];
-        setAppointmentsList(data);
+        const data = res?.data?.items ?? (res as any)?.items ?? (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
+        const completedAppts = data.filter(isAppointmentCompleted);
+        setAppointmentsList(completedAppts);
       } catch (err) {
         console.error('Error fetching patient appointments:', err);
+        setAppointmentsList([]);
       } finally {
         setLoadingAppointments(false);
       }
@@ -2577,7 +2625,7 @@ export const BillingPage: React.FC = () => {
                     ) : !newBillPatientId ? (
                       <option value="">Choose patient first</option>
                     ) : appointmentsList.length === 0 ? (
-                      <option value="">No appointments found</option>
+                      <option value="">No completed appointments found</option>
                     ) : (
                       <>
                         <option value="">Select appointment</option>

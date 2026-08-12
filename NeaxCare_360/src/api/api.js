@@ -2028,6 +2028,9 @@ export const listLabReportsApi = async (params = {}) =>
 export const getLabReportByIdApi = async (id) =>
   handleApiRequest(() => api.get(`/lab/reports/${id}`));
 
+export const deleteLabReportApi = async (id) =>
+  handleApiRequest(() => api.delete(`/lab/reports/${id}`));
+
 export const listLabPendingTestsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/pending-tests", { params }));
 

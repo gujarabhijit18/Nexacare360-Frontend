@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, X, FlaskConical, Loader2, Edit2, Trash2, Plus, ClipboardList, Download, Ban, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { useApp } from '@/context/AppContext';
-import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, downloadLabReportApi, listLabReportsApi, getLabReportByIdApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi, clearApiCache, updateAppointmentApi } from '@/api/api';
+import { listLabTestsApi, getLabTestByIdApi, updateLabTestApi, deleteLabTestApi, createLabTestApi, hasApiAccessToken, listPatientsApi, listDoctorsApi, getDoctorByIdApi, searchDoctorsApi, listLabOrdersApi, createLabOrderApi, updateLabOrderApi, deleteLabOrderApi, deleteLabReportApi, downloadLabReportApi, listLabReportsApi, getLabReportByIdApi, listAppointmentsApi, getLabOrderByIdApi, listDepartmentsApi, clearApiCache, updateAppointmentApi } from '@/api/api';
 import type { LabTest, Department } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
@@ -119,6 +119,18 @@ export function LabReportsPage() {
     return loggedInDoctor?.department || null;
   }, [loggedInDoctor]);
 
+  const patientsListRef = useRef<any[]>(patientsList);
+  patientsListRef.current = patientsList;
+
+  const doctorsListRef = useRef<any[]>(doctorsList);
+  doctorsListRef.current = doctorsList;
+
+  const dropdownTestsRef = useRef<LabTest[]>(dropdownTests);
+  dropdownTestsRef.current = dropdownTests;
+
+  const testsRef = useRef<any[]>(tests);
+  testsRef.current = tests;
+
   const loggedInDoctorId = useMemo(() => {
     if (!currentUser || currentUser.role !== 'doctor') return null;
     const curEmail = (currentUser.email || '').toLowerCase().trim();
@@ -145,6 +157,9 @@ export function LabReportsPage() {
     if (match) return String(match.id);
     return (currentUser as any).doctor_id ? String((currentUser as any).doctor_id) : currentUser.id ? String(currentUser.id) : null;
   }, [currentUser, doctorsList]);
+
+  const loggedInDoctorIdRef = useRef<string | null>(loggedInDoctorId);
+  loggedInDoctorIdRef.current = loggedInDoctorId;
 
   const isAppointmentForDoctor = useCallback((a: any) => {
     if (!currentUser || currentUser.role !== 'doctor') return true;
@@ -371,8 +386,9 @@ export function LabReportsPage() {
       const patientParams: any = { page: 1, size: 1000 };
       const appointmentParams: any = { page: 1, size: 1000 };
 
-      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        appointmentParams.doctor_id = Number(loggedInDoctorId);
+      const docId = loggedInDoctorIdRef.current || loggedInDoctorId;
+      if (currentUser?.role === 'doctor' && docId) {
+        appointmentParams.doctor_id = Number(docId);
       }
 
       const [patientsRes, doctorsRes, appointmentsRes, testsRes] = await Promise.allSettled([
@@ -397,21 +413,23 @@ export function LabReportsPage() {
         apptItems = Array.isArray(aData) ? aData : (aData?.items || aData?.data || []);
       }
 
-      // Merge all appointments to ensure completed appointments are available
-      try {
-        const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
-        if (fallbackApptRes?.success && fallbackApptRes?.data) {
-          const aData = fallbackApptRes.data as any;
-          const fallbackItems = Array.isArray(aData) ? aData : (aData?.items || aData?.data || []);
-          const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
-          fallbackItems.forEach((item: any) => {
-            if (!existingIds.has(String(item.id))) {
-              apptItems.push(item);
-            }
-          });
+      // Merge all appointments to ensure completed appointments are available if filtered by doctor_id
+      if (appointmentParams.doctor_id) {
+        try {
+          const fallbackApptRes = await listAppointmentsApi({ page: 1, size: 1000 });
+          if (fallbackApptRes?.success && fallbackApptRes?.data) {
+            const aData = fallbackApptRes.data as any;
+            const fallbackItems = Array.isArray(aData) ? aData : (aData?.items || aData?.data || []);
+            const existingIds = new Set(apptItems.map((a: any) => String(a.id)));
+            fallbackItems.forEach((item: any) => {
+              if (!existingIds.has(String(item.id))) {
+                apptItems.push(item);
+              }
+            });
+          }
+        } catch (e) {
+          // ignore fallback error
         }
-      } catch (e) {
-        // ignore fallback error
       }
       setAppointmentsList(apptItems);
 
@@ -424,7 +442,7 @@ export function LabReportsPage() {
     } finally {
       setLoadingLists(false);
     }
-  }, [currentUser, loggedInDoctorId]);
+  }, [currentUser]);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [downloadingOrderId, setDownloadingOrderId] = useState<number | null>(null);
 
@@ -482,15 +500,20 @@ export function LabReportsPage() {
             (item: any) => String(item.status).toLowerCase() === String(params.status).toLowerCase()
           );
         }
+        const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
+        const curDoctors = doctorsListRef.current.length > 0 ? doctorsListRef.current : doctorsList;
+        const curDropdownTests = dropdownTestsRef.current.length > 0 ? dropdownTestsRef.current : dropdownTests;
+        const curTests = testsRef.current.length > 0 ? testsRef.current : tests;
+
         const mappedOrders: any[] = rawItems.map((report: any) => {
           const order = report.test_order || report;
           const testOrderId = report.test_order_id || order.test_order_id || order.id;
-          const matchedTestOrder = tests.find(
+          const matchedTestOrder = curTests.find(
             (t: any) => String(t.order_id || t.id || t.test_order_id) === String(testOrderId)
           );
 
           const patientId = order.patient_id ?? report.patient_id ?? report.patient?.id ?? matchedTestOrder?.patient_id;
-          const matchedPatient = patientsList.find((p: any) => String(p.id) === String(patientId));
+          const matchedPatient = curPatients.find((p: any) => String(p.id) === String(patientId));
           const resolvedPatientName =
             order.patient_name ||
             (order.patient ? `${order.patient.first_name || ''} ${order.patient.last_name || ''}`.trim() || order.patient.name : null) ||
@@ -501,7 +524,7 @@ export function LabReportsPage() {
             (patientId ? `Patient #${patientId}` : '—');
 
           const doctorId = order.doctor_id ?? report.doctor_id ?? report.approved_by ?? matchedTestOrder?.doctor_id;
-          const matchedDoctor = doctorsList.find((d: any) => String(d.id) === String(doctorId));
+          const matchedDoctor = curDoctors.find((d: any) => String(d.id) === String(doctorId));
           const resolvedDoctorName =
             order.doctor_name ||
             (order.doctor ? `Dr. ${order.doctor.first_name || ''} ${order.doctor.last_name || ''}`.trim() : null) ||
@@ -512,7 +535,7 @@ export function LabReportsPage() {
             (doctorId ? `Doctor #${doctorId}` : '—');
 
           const labTestId = order.lab_test_id ?? report.lab_test_id ?? matchedTestOrder?.lab_test_id;
-          const matchedLabTest = dropdownTests.find((t: any) => String(t.id) === String(labTestId));
+          const matchedLabTest = curDropdownTests.find((t: any) => String(t.id) === String(labTestId));
           const resolvedLabTestName =
             order.lab_test?.test_name ||
             order.lab_test_name ||
@@ -568,7 +591,7 @@ export function LabReportsPage() {
     } finally {
       setLoadingLists(false);
     }
-  }, [ordersPagination.page, ordersPagination.size, orderStatusFilter, tests, patientsList, doctorsList, dropdownTests]);
+  }, [ordersPagination.page, ordersPagination.size, orderStatusFilter]);
 
   useEffect(() => {
     const fetchDoctorProfile = async () => {
@@ -709,16 +732,16 @@ export function LabReportsPage() {
   const executeConfirmedDeleteOrder = async () => {
     if (!deleteOrderConfirm) return;
     try {
-      const orderIdToDelete = (deleteOrderConfirm as any).test_order_id || (deleteOrderConfirm as any).order_id || deleteOrderConfirm.id;
-      const res = await deleteLabOrderApi(orderIdToDelete);
+      const reportIdToDelete = deleteOrderConfirm.id;
+      const res = await deleteLabReportApi(reportIdToDelete);
       if (res?.success) {
-        showToast(res.message || `Order ${deleteOrderConfirm.order_number} deleted successfully`, 'success');
+        showToast(res.message || `Lab report deleted successfully`, 'success');
         fetchLabOrders();
       } else {
-        showToast(res?.message || 'Failed to delete order', 'error');
+        showToast(res?.message || 'Failed to delete lab report', 'error');
       }
     } catch (err) {
-      showApiError(err, 'Failed to delete order');
+      showApiError(err, 'Failed to delete lab report');
     } finally {
       setDeleteOrderConfirm(null);
     }
@@ -1129,12 +1152,15 @@ export function LabReportsPage() {
             (order: any) => String(order.status).toLowerCase() === String(params.status).toLowerCase()
           );
         }
+        const curPatients = patientsListRef.current.length > 0 ? patientsListRef.current : patientsList;
+        const curDropdownTests = dropdownTestsRef.current.length > 0 ? dropdownTestsRef.current : dropdownTests;
+
         const mappedData = rawItems.map((order: any) => {
           const testObj = order.lab_test || {};
-          const matchedDropdownTest = dropdownTests.find(
+          const matchedDropdownTest = curDropdownTests.find(
             (t: any) => String(t.id) === String(order.lab_test_id)
           );
-          const pat = patientsList.find(
+          const pat = curPatients.find(
             (p: any) => String(p.id) === String(order.patient_id)
           );
           const resolvedTestName =
@@ -1195,7 +1221,7 @@ export function LabReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter, dropdownTests, patientsList]);
+  }, [pagination.page, pagination.size, debouncedSearch, testStatusFilter]);
 
   useEffect(() => {
     const handler = setTimeout(() => {

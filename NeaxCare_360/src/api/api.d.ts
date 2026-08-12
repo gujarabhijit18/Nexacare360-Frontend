@@ -1760,6 +1760,10 @@ export declare const getLabReportByIdApi: (
   id: number | string
 ) => Promise<ApiResponse<LabReport>>;
 
+export declare const deleteLabReportApi: (
+  id: number | string
+) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
 export declare const approveLabReportApi: (
   id: number | string,
   payload: {
