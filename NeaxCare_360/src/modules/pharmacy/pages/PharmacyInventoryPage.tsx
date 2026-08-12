@@ -1736,21 +1736,22 @@ export function PharmacyInventoryPage() {
           ) : (
             <DataTable
               rows={filteredInventoryItems}
-              cellPadding="px-2.5"
+              cellPadding="px-2"
+              tableLayout="fixed"
               columns={[
                 {
                   key: 'sku',
                   header: 'SKU / Code',
-                  className: 'w-[130px] min-w-[110px]',
-                  render: (row) => <span className="font-mono text-xs font-semibold text-slate-600">{row.sku || `ITEM-${row.id}`}</span>,
+                  className: 'w-[110px]',
+                  render: (row) => <span className="font-mono text-xs font-semibold text-slate-600 truncate block">{row.sku || `ITEM-${row.id}`}</span>,
                 },
                 {
                   key: 'name',
                   header: 'Item Name',
-                  className: 'w-[280px] min-w-[200px]',
+                  className: 'w-auto',
                   render: (row) => (
-                    <div>
-                      <span className="font-semibold text-slate-900 block">{row.name}</span>
+                    <div className="truncate">
+                      <span className="font-semibold text-slate-900 block truncate">{row.name}</span>
                       {row.description && <span className="text-[11px] text-slate-400 block truncate max-w-xs">{row.description}</span>}
                     </div>
                   ),
@@ -1758,9 +1759,9 @@ export function PharmacyInventoryPage() {
                 {
                   key: 'category',
                   header: 'Category',
-                  className: 'w-[150px] min-w-[120px]',
+                  className: 'w-[130px]',
                   render: (row) => (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 truncate inline-block max-w-full">
                       {row.category || 'General'}
                     </span>
                   ),
@@ -1768,7 +1769,7 @@ export function PharmacyInventoryPage() {
                 {
                   key: 'quantity',
                   header: 'Stock Quantity',
-                  className: 'w-[220px] min-w-[180px]',
+                  className: 'w-[160px]',
                   render: (row) => {
                     const qty = row.quantity ?? 0;
                     const reorder = row.reorder_level ?? 10;
@@ -1777,14 +1778,14 @@ export function PharmacyInventoryPage() {
                     if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800 border border-rose-200';
                     else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse';
                     return (
-                      <div className="flex items-center gap-1.5">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
+                      <div className="flex items-center gap-1 flex-wrap">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
                           {isLow && <AlertTriangle size={11} className="text-amber-700" />}
                           {qty} units
                         </span>
                         {isLow && (
-                          <span className="text-[9.5px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
-                            Low Stock (Limit: {reorder})
+                          <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 py-0.2 rounded border border-amber-200 whitespace-nowrap">
+                            Limit: {reorder}
                           </span>
                         )}
                       </div>
@@ -1794,7 +1795,7 @@ export function PharmacyInventoryPage() {
                 {
                   key: 'unit_cost',
                   header: 'Unit Cost',
-                  className: 'w-[120px] min-w-[100px]',
+                  className: 'w-[95px]',
                   render: (row) => (
                     <span className="font-mono text-xs font-bold text-slate-800">
                       Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
@@ -1804,7 +1805,7 @@ export function PharmacyInventoryPage() {
                 {
                   key: 'actions',
                   header: 'Actions',
-                  className: 'w-[180px] text-right min-w-[150px]',
+                  className: 'w-[135px] text-right',
                   render: (row) => {
                     const lowStockAlertIds = new Set(activeLowStockAlerts.map(a => String(a.item_id || a.medicine_id || a.id)));
                     const lowStockAlertNames = new Set(activeLowStockAlerts.map(a => String(a.name || a.item_name || '').toLowerCase().trim()));
@@ -1817,15 +1818,15 @@ export function PharmacyInventoryPage() {
                       lowStockAlertNames.has(itemNameStr);
 
                     return (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center justify-end gap-1">
                         {isLow && (
                           <button
                             type="button"
                             onClick={() => openRestockModal(row)}
                             title="Restock Item using PUT API"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-white text-[10.5px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 ring-2 ring-amber-400/40"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 ring-1 ring-amber-400/40 shrink-0"
                           >
-                            <Plus size={11} />
+                            <Plus size={10} />
                             Restock
                           </button>
                         )}
@@ -1833,25 +1834,25 @@ export function PharmacyInventoryPage() {
                           type="button"
                           onClick={() => openViewItem(row.id)}
                           title="View Item"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer"
+                          className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer shrink-0"
                         >
-                          <Eye size={13} />
+                          <Eye size={12} />
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditItem(row)}
                           title="Edit Item"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer"
+                          className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
                         >
-                          <Edit2 size={13} />
+                          <Edit2 size={12} />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteItem(row.id, row.name)}
                           title="Delete Item"
-                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                          className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={12} />
                         </button>
                       </div>
                     );

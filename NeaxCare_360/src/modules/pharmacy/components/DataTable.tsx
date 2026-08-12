@@ -16,6 +16,7 @@ interface DataTableProps<T> {
   dense?: boolean;
   alwaysShowPagination?: boolean;
   cellPadding?: string;
+  tableLayout?: 'auto' | 'fixed';
 }
 
 export function DataTable<T>({
@@ -26,6 +27,7 @@ export function DataTable<T>({
   dense = true,
   alwaysShowPagination = true,
   cellPadding = 'px-4',
+  tableLayout = 'fixed',
 }: DataTableProps<T>) {
   const [page, setPage] = useState(1);
 
@@ -53,7 +55,7 @@ export function DataTable<T>({
   return (
     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-800">
+        <table className={`w-full text-left text-xs text-slate-800 ${tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'}`}>
           <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 z-10">
             <tr className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
               {columns.map((column) => (

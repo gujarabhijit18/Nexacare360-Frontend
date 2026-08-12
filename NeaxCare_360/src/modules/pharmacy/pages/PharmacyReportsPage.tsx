@@ -219,27 +219,271 @@ export function PharmacyReportsPage() {
     ? `${profitLossApiData.net_margin_percentage}%`
     : (totalSalesVal > 0 ? `${((netProfit / totalSalesVal) * 100).toFixed(1)}%` : '0.0%');
 
-  const handleDownloadReport = () => {
-    const reportSummary = `
-NEXACARE 360 - PHARMACY REPORTS & ANALYTICS
-Generated Date: ${new Date().toLocaleDateString()}
-Period: ${selectedPeriod.toUpperCase()}
-Date Range: ${startDate || 'All'} to ${endDate || 'All'}
---------------------------------------------
-Total Sales: Rs. ${totalSalesVal.toLocaleString()}
-Invoice Count: ${activeReport.invoice_count}
-Net Estimated Profit: Rs. ${netProfit.toLocaleString()}
-Expired Wastage Loss: Rs. ${liveWastageVal.toLocaleString()}
-Net Margin: ${netMarginStr}
-    `.trim();
+  const [selectedReportType, setSelectedReportType] = useState<'sales' | 'inventory' | 'expiry' | 'profit_loss' | 'all'>('sales');
+  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel'>('pdf');
+  const [downloading, setDownloading] = useState(false);
 
-    const blob = new Blob([reportSummary], { type: 'text/plain;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `Pharmacy_Report_${selectedPeriod}_${new Date().toISOString().slice(0, 10)}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
+  const handleDownloadReport = async () => {
+    setDownloading(true);
+    try {
+      const params: Record<string, any> = { period: selectedPeriod, format: downloadFormat };
+      if (startDate) params.start_date = startDate;
+      if (endDate) params.end_date = endDate;
+
+      let reportApiFn = getPharmacySalesReportApi;
+      if (selectedReportType === 'inventory') reportApiFn = getPharmacyInventoryReportApi;
+      else if (selectedReportType === 'expiry') reportApiFn = getPharmacyExpiryReportApi;
+      else if (selectedReportType === 'profit_loss') reportApiFn = getPharmacyProfitLossReportApi;
+
+      let freshData: any = null;
+      try {
+        const res = await reportApiFn(params);
+        if (res?.data) freshData = res.data;
+        else if (res instanceof Blob) {
+          const fileURL = URL.createObjectURL(res);
+          const a = document.createElement('a');
+          a.href = fileURL;
+          a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${downloadFormat === 'pdf' ? 'pdf' : 'csv'}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(fileURL);
+          setDownloading(false);
+          return;
+        }
+      } catch (err) {
+        console.warn('API call for report export fallback:', err);
+      }
+
+      const todayStr = new Date().toLocaleDateString();
+      const dateRangeStr = `${startDate || 'All Time'} to ${endDate || 'All Time'}`;
+
+      if (downloadFormat === 'pdf') {
+        const title = selectedReportType === 'sales' ? 'Sales Report'
+          : selectedReportType === 'inventory' ? 'Inventory Report'
+          : selectedReportType === 'expiry' ? 'Expiry Report'
+          : selectedReportType === 'profit_loss' ? 'Profit & Loss Report'
+          : 'All Pharmacy Reports';
+
+        let htmlContent = `
+          <div style="margin-bottom:20px; padding:15px; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">
+            <p style="margin:4px 0;"><strong>Report Type:</strong> ${title}</p>
+            <p style="margin:4px 0;"><strong>Period:</strong> ${selectedPeriod.toUpperCase()}</p>
+            <p style="margin:4px 0;"><strong>Date Range:</strong> ${dateRangeStr}</p>
+            <p style="margin:4px 0;"><strong>Generated On:</strong> ${todayStr}</p>
+          </div>
+        `;
+
+        if (selectedReportType === 'sales' || selectedReportType === 'all') {
+          const salesVal = freshData?.total_sales ?? totalSalesVal;
+          const invCount = freshData?.invoice_count ?? activeReport.invoice_count;
+          const topMeds = freshData?.top_medicines ?? activeReport.top_medicines;
+
+          htmlContent += `
+            <h2 style="color:#4338ca; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">Sales Report Summary</h2>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+              <tr style="background:#f1f5f9;">
+                <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Total Sales</th>
+                <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Invoice Count</th>
+              </tr>
+              <tr>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${Number(salesVal).toLocaleString()}</td>
+                <td style="border:1px solid #cbd5e1; padding:8px;">${invCount}</td>
+              </tr>
+            </table>
+            <h3 style="color:#1e293b;">Top Selling Medicines</h3>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+              <thead>
+                <tr style="background:#f1f5f9;">
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Medicine Name</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Quantity Sold</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Total Revenue</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${topMeds.map((m: any) => `
+                  <tr>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.medicine_name || m.name}</td>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.quantity_sold || m.quantity || 0}</td>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${Number(m.total_revenue || m.revenue || 0).toLocaleString()}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+
+        if (selectedReportType === 'inventory' || selectedReportType === 'all') {
+          htmlContent += `
+            <h2 style="color:#4338ca; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">Inventory Report</h2>
+            <h3 style="color:#1e293b;">Category Breakdown</h3>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+              <thead>
+                <tr style="background:#f1f5f9;">
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Category</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Item Count / Quantity</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${liveCategoryReport.map((c: any) => `
+                  <tr>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${c.name}</td>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${c.value}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+
+        if (selectedReportType === 'expiry' || selectedReportType === 'all') {
+          htmlContent += `
+            <h2 style="color:#4338ca; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">Expiry Report</h2>
+            <p><strong>Total Expired Wastage Valuation Loss:</strong> Rs. ${liveWastageVal.toLocaleString()}</p>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+              <thead>
+                <tr style="background:#f1f5f9;">
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Medicine Name</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Status</th>
+                  <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Batch / Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${liveExpiryRows.map((m: any) => `
+                  <tr>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.name || m.medicine_name || `Item #${m.id || ''}`}</td>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.status || m.expiry_status || 'Expired'}</td>
+                    <td style="border:1px solid #cbd5e1; padding:8px;">${m.batchNumber || m.batch_number || m.expiryDate || '—'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        }
+
+        if (selectedReportType === 'profit_loss' || selectedReportType === 'all') {
+          htmlContent += `
+            <h2 style="color:#4338ca; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">Profit & Loss Intelligence</h2>
+            <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+              <tr style="background:#f1f5f9;">
+                <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Metric</th>
+                <th style="border:1px solid #cbd5e1; padding:8px; text-align:left;">Value</th>
+              </tr>
+              <tr>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Total Revenue</td>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${totalSalesVal.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Wastage Loss</td>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${liveWastageVal.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Net Estimated Profit</td>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Rs. ${netProfit.toLocaleString()}</td>
+              </tr>
+              <tr>
+                <td style="border:1px solid #cbd5e1; padding:8px;">Net Margin</td>
+                <td style="border:1px solid #cbd5e1; padding:8px;">${netMarginStr}</td>
+              </tr>
+            </table>
+          `;
+        }
+
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          printWindow.document.write(`
+            <!DOCTYPE html>
+            <html>
+              <head>
+                <title>NexaCare 360 - Pharmacy ${title}</title>
+                <style>
+                  body { font-family: system-ui, -apple-system, sans-serif; padding: 24px; color: #0f172a; }
+                  h1 { color: #4338ca; font-size: 22px; margin-bottom: 4px; }
+                  @media print {
+                    body { padding: 0; }
+                  }
+                </style>
+              </head>
+              <body>
+                <h1>NexaCare 360 - Pharmacy ${title}</h1>
+                ${htmlContent}
+                <script>
+                  window.onload = function() { window.print(); };
+                </script>
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+        }
+      } else {
+        let csvLines: string[] = [];
+        let filename = `Pharmacy_Report_${selectedReportType}_${new Date().toISOString().slice(0, 10)}.csv`;
+
+        if (selectedReportType === 'sales' || selectedReportType === 'all') {
+          csvLines.push('=== PHARMACY SALES REPORT ===');
+          csvLines.push(`Generated Date,${todayStr}`);
+          csvLines.push(`Report Period,${selectedPeriod.toUpperCase()}`);
+          csvLines.push(`Date Range,${dateRangeStr}`);
+          csvLines.push(`Total Sales (Rs),${totalSalesVal}`);
+          csvLines.push(`Invoice Count,${activeReport.invoice_count}`);
+          csvLines.push('');
+          csvLines.push('Medicine Name,Quantity Sold,Total Revenue (Rs)');
+          activeReport.top_medicines.forEach((m) => {
+            csvLines.push(`"${m.medicine_name}",${m.quantity_sold},${m.total_revenue}`);
+          });
+          csvLines.push('');
+        }
+
+        if (selectedReportType === 'inventory' || selectedReportType === 'all') {
+          csvLines.push('=== PHARMACY INVENTORY REPORT ===');
+          csvLines.push('Category Name,Quantity / Items');
+          liveCategoryReport.forEach((c: any) => {
+            csvLines.push(`"${c.name}",${c.value}`);
+          });
+          csvLines.push('');
+          csvLines.push('Inventory Status,Count');
+          liveInventoryReport.forEach((st: any) => {
+            csvLines.push(`"${st.name}",${st.count}`);
+          });
+          csvLines.push('');
+        }
+
+        if (selectedReportType === 'expiry' || selectedReportType === 'all') {
+          csvLines.push('=== PHARMACY EXPIRY REPORT ===');
+          csvLines.push(`Total Wastage Valuation Loss (Rs),${liveWastageVal}`);
+          csvLines.push('Item / Medicine Name,Status,Batch / Details');
+          liveExpiryRows.forEach((m: any) => {
+            const name = m.name || m.medicine_name || `Item #${m.id || ''}`;
+            const st = m.status || m.expiry_status || 'Expired';
+            const batch = m.batchNumber || m.batch_number || m.expiryDate || '';
+            csvLines.push(`"${name}","${st}","${batch}"`);
+          });
+          csvLines.push('');
+        }
+
+        if (selectedReportType === 'profit_loss' || selectedReportType === 'all') {
+          csvLines.push('=== PHARMACY PROFIT & LOSS REPORT ===');
+          csvLines.push(`Total Sales Revenue (Rs),${totalSalesVal}`);
+          csvLines.push(`Wastage Loss (Rs),${liveWastageVal}`);
+          csvLines.push(`Net Estimated Profit (Rs),${netProfit}`);
+          csvLines.push(`Net Margin (%),${netMarginStr}`);
+          csvLines.push('');
+        }
+
+        const csvContent = csvLines.join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+    } finally {
+      setDownloading(false);
+    }
   };
 
   return (
@@ -252,12 +496,39 @@ Net Margin: ${netMarginStr}
         <PageHeader title="Reports & Analytics" subtitle="Sales, inventory, expiry and profit/loss intelligence" />
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1">
+            <span className="text-[10px] uppercase font-bold text-slate-400">Report</span>
+            <select
+              value={selectedReportType}
+              onChange={(e) => setSelectedReportType(e.target.value as any)}
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="sales">Sales Report</option>
+              <option value="inventory">Inventory Report</option>
+              <option value="expiry">Expiry Report</option>
+              <option value="profit_loss">Profit & Loss Report</option>
+              <option value="all">All Reports (Combined)</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <span className="text-[10px] uppercase font-bold text-slate-400">Format</span>
+            <select
+              value={downloadFormat}
+              onChange={(e) => setDownloadFormat(e.target.value as any)}
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="pdf">PDF (.pdf)</option>
+              <option value="excel">Excel (.csv)</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1">
             <span className="text-[10px] uppercase font-bold text-slate-400">From</span>
             <input
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
             />
           </div>
           <div className="flex items-center gap-1">
@@ -266,7 +537,7 @@ Net Margin: ${netMarginStr}
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 shadow-2xs focus:border-indigo-500 focus:outline-none"
             />
           </div>
           {(startDate || endDate) && (
@@ -275,17 +546,22 @@ Net Margin: ${netMarginStr}
                 setStartDate('');
                 setEndDate('');
               }}
-              className="text-xs font-semibold text-rose-500 hover:text-rose-600 px-2 py-1 underline cursor-pointer"
+              className="text-xs font-semibold text-rose-500 hover:text-rose-600 px-1.5 py-1 underline cursor-pointer"
             >
-              Clear Dates
+              Clear
             </button>
           )}
           <button
             onClick={handleDownloadReport}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs cursor-pointer transition-all"
+            disabled={downloading}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer transition-all"
           >
-            <Download size={13} />
-            Download Report
+            {downloading ? (
+              <RefreshCw size={13} className="animate-spin" />
+            ) : (
+              <Download size={13} />
+            )}
+            {downloading ? 'Downloading...' : 'Download Report'}
           </button>
         </div>
       </div>

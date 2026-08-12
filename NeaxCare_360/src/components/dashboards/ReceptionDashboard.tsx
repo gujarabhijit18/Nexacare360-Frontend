@@ -476,11 +476,6 @@ export function ReceptionDashboard() {
             <RefreshCw size={13} className={(fetchingStats || fetchingDateAppts || loadingDoctors) ? "animate-spin text-indigo-400" : ""} />
             Refresh Stats
           </button>
-
-          <Button variant="secondary" onClick={handleResetQueue} className="flex items-center gap-2 text-xs font-bold">
-            <RefreshCw size={12} />
-            Reset Board
-          </Button>
         </div>
       </div>
 
@@ -504,18 +499,18 @@ export function ReceptionDashboard() {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="Total registered" icon={Users} color="blue" />
+        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
         <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
         <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
         <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
         <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
-        <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available right now" icon={Stethoscope} color="cyan" />
+        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
+        <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
         <KpiCard title="Walk-in Patients" value={`${walkinCount}`} change={`Walk-ins on ${selectedDate}`} icon={UserPlus} color="purple" />
         <div onClick={() => goTo('reception-billing')} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>
-        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
         <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="purple" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
@@ -803,9 +798,9 @@ export function ReceptionDashboard() {
                     return ['09:00 AM - 01:00 PM (Morning)', '04:00 PM - 08:00 PM (Evening)'];
                   }
                   if (idx % 3 === 1) {
-                    return ['08:00 AM - 04:00 PM (Day Shift)'];
+                    return ['08:00 AM - 04:00 PM (Morning)'];
                   }
-                  return ['10:00 AM - 02:00 PM (Morning)', '05:00 PM - 09:00 PM (Night)'];
+                  return ['10:00 AM - 02:00 PM (Morning)', '05:00 PM - 09:00 PM (Evening)'];
                 })();
 
                 const isAvailable = status === 'available';
@@ -880,11 +875,20 @@ export function ReceptionDashboard() {
                               className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[9.5px] py-1 px-2 rounded-md border border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer"
                               defaultValue={docShifts[0]}
                             >
-                              {docShifts.map((shift: string, sIdx: number) => (
-                                <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
-                                  {docShifts.length > 1 ? `Shift ${sIdx + 1}: ${shift}` : `Duty Shift: ${shift}`}
-                                </option>
-                              ))}
+                              {docShifts.map((shift: string, sIdx: number) => {
+                                let cleanShift = shift.replace(/^(Duty\s*Shift|Shift\s*\d+):\s*/i, '').trim();
+                                cleanShift = cleanShift
+                                  .replace(/Day\s*Shift/gi, 'Morning')
+                                  .replace(/\bDay\b/gi, 'Morning')
+                                  .replace(/Night\s*Shift/gi, 'Evening')
+                                  .replace(/\bNight\b/gi, 'Evening');
+
+                                return (
+                                  <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
+                                    {`Shift ${sIdx + 1}: ${cleanShift}`}
+                                  </option>
+                                );
+                              })}
                             </select>
                           </div>
                         </div>

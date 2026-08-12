@@ -10,9 +10,9 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate } from '../services/tokenService';
+import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot } from '../services/tokenService';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
+const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -559,7 +559,12 @@ export function TokenQueuePage() {
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
-      const matchesStatus = statusFilter === 'All' || t.status === statusFilter;
+      const tokStatusLower = (t.status || '').toLowerCase().trim();
+      const matchesStatus =
+        statusFilter === 'All' ||
+        t.status === statusFilter ||
+        (statusFilter === 'Waiting' && (tokStatusLower === 'scheduled' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
+        (statusFilter === 'Scheduled' && (tokStatusLower === 'waiting' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -590,6 +595,16 @@ export function TokenQueuePage() {
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
+      const isActiveToken =
+        t.status === 'Waiting' ||
+        t.status === 'Scheduled' ||
+        (t.status as string) === 'Pending' ||
+        (t.status as string) === 'Arrived' ||
+        (t.status as string) === 'Booked' ||
+        t.status === 'Called' ||
+        t.status === 'Checked In' ||
+        t.status === 'In Consultation' ||
+        t.status === 'Confirmed';
       if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) {
         return false;
       }
@@ -647,6 +662,21 @@ export function TokenQueuePage() {
 
     if (hasActiveToken) {
       setError('This patient already has an active token in the queue.');
+      return;
+    }
+
+    // Validate Doctor Slot Conflict: Cannot book the same doctor for multiple patients at the same date and time slot
+    const normApptTime = normalizeTimeSlot(appt.appointmentTime);
+    const hasDoctorSlotConflict = tokens.some((t) => {
+      if (t.status === 'Cancelled' || t.status === 'Completed') return false;
+      const sameDoc = (t.doctorName || '').trim().toLowerCase() === (appt.doctorName || '').trim().toLowerCase();
+      const sameTime = normalizeTimeSlot(t.appointmentTime) === normApptTime;
+      const differentPatient = (t.patientName || '').trim().toLowerCase() !== (appt.patientName || '').trim().toLowerCase();
+      return sameDoc && sameTime && differentPatient;
+    });
+
+    if (hasDoctorSlotConflict) {
+      setError(`Doctor ${appt.doctorName} is already booked for another patient at ${appt.appointmentTime}. Double-booking the same doctor at the same date and time slot is not allowed.`);
       return;
     }
 
@@ -988,7 +1018,7 @@ export function TokenQueuePage() {
                 header: (
                   <div className="flex flex-col items-start leading-tight">
                     <span>APPOINTMENT</span>
-                    <span className="text-[10px] tracking-wider text-slate-500 font-bold">DATE & TIME</span>
+                    <span className="text-[10px] tracking-wider font-bold">DETAILS</span>
                   </div>
                 ),
                 className: 'whitespace-nowrap',
@@ -1011,25 +1041,24 @@ export function TokenQueuePage() {
                   );
                 },
               },
-              { key: 'status', header: 'Status', className: 'whitespace-nowrap', render: (row) => <TokenStatusBadge status={row.status} /> },
+              {
+                key: 'status',
+                header: (
+                  <div className="flex flex-col items-start leading-tight">
+                    <span>TOKEN</span>
+                    <span className="text-[10px] tracking-wider font-bold">STATUS</span>
+                  </div>
+                ),
+                className: 'whitespace-nowrap',
+                render: (row) => <TokenStatusBadge status={row.status} />,
+              },
               {
                 key: 'actions',
                 header: 'Actions',
                 className: 'whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-2 py-1 whitespace-nowrap">
-                    {row.status !== 'Checked In' && row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        onClick={() => handleCheckIn(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_22px_rgba(59,130,246,0.65)] border border-blue-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
-                      >
-                        <UserCheck size={12} className="stroke-[2.5]" />
-                        Check-In
-                      </button>
-                    )}
-                    {(row.status === 'Called' || row.status === 'Checked In') && (
+                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
                         disabled={actionLoading}

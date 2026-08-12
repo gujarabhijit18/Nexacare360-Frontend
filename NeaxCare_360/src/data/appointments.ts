@@ -251,8 +251,9 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     apiStatus === 'served' ||
     apiStatus === 'attended' ||
     apiStatus === 'visited' ||
-    apiStatus === 'confirm' ||
-    apiStatus === 'confirmed'
+    apiStatus === 'checked_out' ||
+    apiStatus === 'checked-out' ||
+    apiStatus === 'checked out'
   ) {
     status = 'Completed';
   } else if (
@@ -280,9 +281,8 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
     status = 'Scheduled';
   }
 
-  // Check date & time: if an appointment's date and scheduled time have passed, it should not remain Scheduled
+  // Check date: if an appointment's date is in the past (before today), mark as Completed
   const rawDate = item.appointment_date || item.date || '';
-  const rawTime = item.appointment_time || item.time || '';
   if (rawDate && status === 'Scheduled') {
     const now = new Date();
     const yyyy = now.getFullYear();
@@ -292,23 +292,6 @@ export function mapApiAppointmentToFrontend(item: any, lookups?: AppointmentName
 
     if (rawDate < todayStr) {
       status = 'Completed';
-    } else if (rawDate === todayStr && rawTime) {
-      let hours = 0;
-      let minutes = 0;
-      const timeMatch = String(rawTime).match(/(\d+):(\d+)\s*(AM|PM)?/i);
-      if (timeMatch) {
-        hours = parseInt(timeMatch[1], 10);
-        minutes = parseInt(timeMatch[2], 10);
-        const ampm = timeMatch[3]?.toUpperCase();
-        if (ampm === 'PM' && hours < 12) hours += 12;
-        if (ampm === 'AM' && hours === 12) hours = 0;
-
-        // Appointment scheduled time + standard 30 min duration buffer
-        const apptEndTimeObj = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes + 30);
-        if (apptEndTimeObj <= now) {
-          status = 'Completed';
-        }
-      }
     }
   }
 

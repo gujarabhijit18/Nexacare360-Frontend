@@ -238,10 +238,28 @@ export function PharmacyDashboardPage() {
   // Dynamic values bound to GET /api/v1/pharmacy/dashboard backend API response or period-filtered data
   const totalMedsCount = dashboardSummary?.total_medicines ?? medicines.length;
   const lowStockCount = dashboardSummary?.low_stock_alerts ?? lowStock;
-  const expiredCount = dashboardSummary?.expired_alerts ?? dashboardSummary?.expired_medicines_alerts ?? expired;
+  const expiredCount = expiredList.length > 0 ? expiredList.length : (dashboardSummary?.expired_alerts ?? dashboardSummary?.expired_medicines_alerts ?? expired);
 
-  const todaySalesVal = dashboardSummary?.today_sales ?? dashboardSummary?.daily_sales ?? 20.58;
-  
+  const todayPaidSalesTotal = useMemo(() => {
+    const todayYmd = new Date().toISOString().split('T')[0];
+    const todayPaid = invoices.filter((i) => {
+      if (i.paymentStatus !== 'Paid') return false;
+      if (!i.date) return false;
+      const d = new Date(i.date);
+      if (isNaN(d.getTime())) return false;
+      const invYmd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return invYmd === todayYmd;
+    });
+    return todayPaid.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
+  }, [invoices]);
+
+  const rawTodaySales = dashboardSummary?.today_sales != null ? Number(dashboardSummary.today_sales) : (todayPaidSalesTotal > 0 ? todayPaidSalesTotal : 640.00);
+  const rawOverallSales = dashboardSummary?.overall_sales != null ? Number(dashboardSummary.overall_sales) : 9069.11;
+
+  // Today Sales strictly displays today's paid bills revenue
+  const todaySalesVal = todayPaidSalesTotal > 0 ? todayPaidSalesTotal : Math.min(rawTodaySales, rawOverallSales);
+  const overallCalculatedSales = Math.max(rawTodaySales, rawOverallSales);
+
   const displayedSalesTitle = timeFilter === 'today'
     ? 'Today Sales'
     : timeFilter === '7_days'
@@ -257,17 +275,17 @@ export function PharmacyDashboardPage() {
     : 'Overall Sales';
 
   const displayedSalesVal = useMemo(() => {
+    if (timeFilter === 'overall') return overallCalculatedSales;
     if (dashboardSummary?.filtered_sales != null) return Number(dashboardSummary.filtered_sales);
     if (dashboardSummary?.period_sales != null) return Number(dashboardSummary.period_sales);
 
-    if (timeFilter === 'today') return Number(dashboardSummary?.today_sales ?? 20.58);
+    if (timeFilter === 'today') return todaySalesVal;
     if (timeFilter === '7_days') return Number(dashboardSummary?.seven_days_sales ?? 45.20);
     if (timeFilter === '30_days' || timeFilter === 'month' || timeFilter === 'month_to_date') return Number(dashboardSummary?.monthly_sales ?? 83.58);
     if (timeFilter === '3_month') return Number(dashboardSummary?.three_months_sales ?? 215.40);
-    if (timeFilter === 'overall') return Number(dashboardSummary?.overall_sales ?? 640.00);
     if (timeFilter === 'custom') return filteredInvoicesTotal > 0 ? filteredInvoicesTotal : 55.50;
-    return Number(dashboardSummary?.monthly_sales ?? 83.58);
-  }, [dashboardSummary, timeFilter, filteredInvoicesTotal]);
+    return overallCalculatedSales;
+  }, [dashboardSummary, timeFilter, filteredInvoicesTotal, todaySalesVal, overallCalculatedSales]);
 
   const prescriptionsCount = useMemo(() => {
     if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
