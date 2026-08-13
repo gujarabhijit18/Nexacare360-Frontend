@@ -22,7 +22,7 @@ export function Pagination({
   pageSize = 20,
   onPageChange,
   className = '',
-  alwaysShow = true,
+  alwaysShow = false,
   pageSizeOptions = [10, 20, 50, 100],
   onPageSizeChange,
 }: PaginationProps) {
@@ -70,7 +70,7 @@ export function Pagination({
           ))}
         </select>
         <span className="text-xs text-slate-500 font-medium">
-          Showing {start}-{end} of {totalItems} results
+          Showing {start}–{end} of {totalItems} records
         </span>
       </div>
 

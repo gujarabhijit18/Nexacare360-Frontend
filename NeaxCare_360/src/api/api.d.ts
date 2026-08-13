@@ -2055,6 +2055,18 @@ export declare const deleteStaffScheduleSlotApi: (
   slotId: number | string
 ) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
+export declare const updateStaffScheduleSlotApi: (
+  staffId: number | string,
+  slotId: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<StaffScheduleSlot>>;
+
 export interface TransactionHistoryEntry {
   id: number;
   event_type: string;
