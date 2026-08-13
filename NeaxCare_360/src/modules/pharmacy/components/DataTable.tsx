@@ -27,7 +27,7 @@ export function DataTable<T>({
   dense = true,
   alwaysShowPagination = true,
   cellPadding = 'px-4',
-  tableLayout = 'fixed',
+  tableLayout = 'auto',
 }: DataTableProps<T>) {
   const [page, setPage] = useState(1);
 

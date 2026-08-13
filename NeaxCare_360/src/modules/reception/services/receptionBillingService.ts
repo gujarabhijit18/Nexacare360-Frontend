@@ -94,7 +94,9 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ? Number(item.total_amount)
     : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
 
-  const calculatedTotal = (itemTotalSum || consultationFee) - discount;
+  const baseFee = itemTotalSum || consultationFee;
+  const gstTaxAmount = tax > 0 ? (baseFee * tax) / 100 : 0;
+  const calculatedTotal = Math.max(0, baseFee - discount) + gstTaxAmount;
   const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;
   const totalAmount = Math.max(0, finalTotal);
 
@@ -364,7 +366,7 @@ export async function generateBillSummary(payload: {
     ? payload.discountPercent
     : (fee > 0 ? (discount / fee) * 100 : 0);
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = (netAmount * gstRate) / 100;
+  const gstAmount = (fee * gstRate) / 100;
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   const today = new Date().toISOString().split('T')[0];
@@ -465,7 +467,7 @@ export async function updateReceptionBill(
   const discount = payload.discount ?? 0;
   const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = (netAmount * gstRate) / 100;
+  const gstAmount = (fee * gstRate) / 100;
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   updateStoredLocalBill(billId, {
@@ -605,48 +607,11 @@ export interface BillingStats {
 }
 
 export async function fetchBillingStats(bills: ReceptionBill[]): Promise<BillingStats> {
-  const totalBills = (bills as any).totalCount ?? bills.length;
   const d = new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   const today = `${year}-${month}-${day}`;
-  let pendingFromApi: number | null = null;
-  let todayRevenueFromApi: number | null = null;
-
-  try {
-    const pendingRes = await getPendingPaymentsApi();
-    const pResData = pendingRes?.data ?? pendingRes;
-    if (pResData && typeof pResData === 'object') {
-      const data = (pResData.data || pResData) as Record<string, unknown>;
-      const pCount = data.count ?? data.total ?? data.pending_count;
-      if (pCount !== undefined && pCount !== null) {
-        pendingFromApi = Number(pCount);
-      }
-    }
-  } catch {
-    // fallback to local calculation
-  }
-
-  try {
-    const dailyRes = await getDailyReportApi({ target_date: today });
-    const dResData = dailyRes?.data ?? dailyRes;
-    if (dResData && typeof dResData === 'object') {
-      const data = (dResData.data || dResData) as Record<string, unknown>;
-      const rev = data.total_collected ?? data.totalCollected ?? data.today_revenue ?? data.todayRevenue;
-      if (rev !== undefined && rev !== null && !isNaN(Number(rev))) {
-        todayRevenueFromApi = Number(rev);
-      }
-    }
-  } catch {
-    // fallback to local calculation
-  }
-
-  const pendingPayments = pendingFromApi !== null && !isNaN(pendingFromApi)
-    ? pendingFromApi
-    : bills.filter((b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial' || b.paymentStatus === 'Overdue').length;
-
-  const paidBills = bills.filter((b) => b.paymentStatus === 'Paid').length;
 
   // Filter all bills generated/created TODAY
   const todayGeneratedBills = bills.filter((b) => {
@@ -657,11 +622,18 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
     return createdYmd === today || updatedYmd === today || billYmd === today || isToday(b.createdAt) || isToday(b.updatedAt);
   });
 
-  // Calculate sum of bills generated today
-  const todayGeneratedAmount = todayGeneratedBills.reduce((sum, b) => sum + Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0), 0);
+  // Today's total bills, pending payments, paid bills, and revenue
+  const totalBills = todayGeneratedBills.length;
 
-  // Today's revenue strictly reflects today's generated bill amount
-  const todayRevenue = todayGeneratedAmount;
+  const pendingPayments = todayGeneratedBills.filter(
+    (b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial' || b.paymentStatus === 'Overdue'
+  ).length;
+
+  const paidBills = todayGeneratedBills.filter((b) => b.paymentStatus === 'Paid').length;
+
+  const todayRevenue = todayGeneratedBills
+    .filter((b) => b.paymentStatus === 'Paid')
+    .reduce((sum, b) => sum + Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0), 0);
 
   return {
     totalBills,

@@ -967,20 +967,22 @@ export function TokenQueuePage() {
         ) : (
           <DataTable
             rows={filtered}
+            tableLayout="auto"
+            cellPadding="px-5"
             emptyText="No tokens found in the queue."
             columns={[
               {
                 key: 'srNo',
                 header: 'Sr. No.',
-                className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
+                className: 'w-14 min-w-[55px] whitespace-nowrap text-slate-500 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
               },
-              { key: 'token', header: 'Token No', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'APPT ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
+              { key: 'token', header: 'Token No', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
+              { key: 'appt', header: 'Appt ID', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
               {
                 key: 'patient',
                 header: 'Patient Name',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[210px] whitespace-nowrap',
                 render: (row: QueueToken) => (
                   <span className="text-slate-900 font-bold">{row.patientName}</span>
                 ),
@@ -988,7 +990,7 @@ export function TokenQueuePage() {
               {
                 key: 'doctor',
                 header: 'Doctor Name',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[175px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   let name = row.doctorName;
                   if (!name || name.toLowerCase().startsWith('doctor #') || name === 'Unknown Doctor') {
@@ -1006,7 +1008,7 @@ export function TokenQueuePage() {
               {
                 key: 'department',
                 header: 'Department',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[145px] whitespace-nowrap',
                 render: (row: QueueToken) => (
                   <span className="inline-flex items-center gap-1.5 font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-md border border-sky-200/80 shadow-xs">
                     {row.departmentName || 'General Medicine'}
@@ -1015,13 +1017,8 @@ export function TokenQueuePage() {
               },
               {
                 key: 'time',
-                header: (
-                  <div className="flex flex-col items-start leading-tight">
-                    <span>APPOINTMENT</span>
-                    <span className="text-[10px] tracking-wider font-bold">DETAILS</span>
-                  </div>
-                ),
-                className: 'whitespace-nowrap',
+                header: 'Appointment Details',
+                className: 'min-w-[155px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   const displayDate = row.appointmentDate || new Date().toISOString().split('T')[0];
                   let formattedDate = displayDate;
@@ -1043,19 +1040,14 @@ export function TokenQueuePage() {
               },
               {
                 key: 'status',
-                header: (
-                  <div className="flex flex-col items-start leading-tight">
-                    <span>TOKEN</span>
-                    <span className="text-[10px] tracking-wider font-bold">STATUS</span>
-                  </div>
-                ),
-                className: 'whitespace-nowrap',
+                header: 'Token Status',
+                className: 'min-w-[130px] whitespace-nowrap',
                 render: (row) => <TokenStatusBadge status={row.status} />,
               },
               {
                 key: 'actions',
                 header: 'Actions',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[170px] whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-2 py-1 whitespace-nowrap">
                     {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (

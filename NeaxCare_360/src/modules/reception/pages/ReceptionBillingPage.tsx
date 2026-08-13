@@ -311,13 +311,16 @@ export function ReceptionBillingPage() {
     const selNum = Number(String(selectedPatientId).replace(/\D/g, ''));
     return appointments.filter((a) => {
       const aNum = Number(String(a.patientId).replace(/\D/g, ''));
-      if (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) {
-        return true;
-      }
-      return (
+      const matchesPatient =
+        (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) ||
         String(a.patientId) === String(selectedPatientId) ||
-        a.patientName.toLowerCase() === genPatientName.toLowerCase()
-      );
+        a.patientName.toLowerCase() === genPatientName.toLowerCase();
+
+      if (!matchesPatient) return false;
+
+      // Only allow bill generation for COMPLETED appointments
+      const statusStr = String(a.status || '').toLowerCase().trim();
+      return statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
     });
   }, [appointments, selectedPatientId, genPatientName]);
 
@@ -463,6 +466,36 @@ export function ReceptionBillingPage() {
       return;
     }
 
+    // Check if the patient has appointments, and require a completed appointment
+    const allPatientAppts = appointments.filter((a) => {
+      const selNum = Number(String(selectedPatientId).replace(/\D/g, ''));
+      const aNum = Number(String(a.patientId).replace(/\D/g, ''));
+      return (
+        (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) ||
+        String(a.patientId) === String(selectedPatientId) ||
+        a.patientName.toLowerCase() === genPatientName.trim().toLowerCase()
+      );
+    });
+
+    if (allPatientAppts.length > 0 && patientAppointments.length === 0) {
+      toast.warning('Bills can only be generated after an appointment is completed.');
+      setError('Bills can only be generated after an appointment is completed.');
+      return;
+    }
+
+    if (genAppointmentId) {
+      const selectedAppt = appointments.find((a) => String(a.id) === String(genAppointmentId));
+      if (selectedAppt) {
+        const s = String(selectedAppt.status || '').toLowerCase().trim();
+        const isCompleted = s === 'completed' || s === 'checked_out' || s === 'checked out' || s === 'checked-out';
+        if (!isCompleted) {
+          toast.warning('Bills can only be generated for completed appointments.');
+          setError('Bills can only be generated for completed appointments.');
+          return;
+        }
+      }
+    }
+
     // Check if the patient already has an active bill in the system
     const hasActiveBill = bills.some(
       (b) =>
@@ -578,9 +611,9 @@ export function ReceptionBillingPage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="Total Bills" value={`${stats.totalBills}`} hint="All bills on record" icon={Receipt} />
-        <StatCard title="Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment" icon={Wallet} />
-        <StatCard title="Paid Bills" value={`${stats.paidBills}`} hint="Fully paid" icon={FileText} />
+        <StatCard title="Today's Total Bills" value={`${stats.totalBills}`} hint="Bills created today" icon={Receipt} />
+        <StatCard title="Today's Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment today" icon={Wallet} />
+        <StatCard title="Today's Paid Bills" value={`${stats.paidBills}`} hint="Fully paid today" icon={FileText} />
         <StatCard
           title="Today's Revenue"
           value={`Rs. ${stats.todayRevenue.toLocaleString()}`}
@@ -815,14 +848,22 @@ export function ReceptionBillingPage() {
                 />
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment</label>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
+                  Appointment {selectedPatientId && patientAppointments.length > 0 && <span className="text-emerald-600 font-semibold">(Completed Only)</span>}
+                </label>
                 <select
                   value={genAppointmentId}
                   onChange={(e) => handleAppointmentChange(e.target.value)}
-                  disabled={!selectedPatientId}
+                  disabled={!selectedPatientId || patientAppointments.length === 0}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <option value="">Select Appointment</option>
+                  <option value="">
+                    {!selectedPatientId
+                      ? 'Select a patient first'
+                      : patientAppointments.length === 0
+                      ? 'No completed appointments available for this patient'
+                      : 'Select Completed Appointment'}
+                  </option>
                   {patientAppointments.map((a) => {
                     let docName = a.doctorName || '';
                     if (!docName || docName.includes('#') || docName.toLowerCase().includes('unknown') || docName.toLowerCase().includes('undefined') || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
@@ -951,19 +992,22 @@ export function ReceptionBillingPage() {
 
             <div className="space-y-3.5 text-xs text-slate-700">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
-                  Consultation Fee (Rs.) *
+                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
+                  <span>Consultation Fee (Rs.) *</span>
+                  <Lock size={11} className="text-slate-400" />
                 </label>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  readOnly
+                  disabled
                   placeholder="500"
                   value={editFee}
-                  onKeyDown={blockInvalidNumberKeys}
-                  onChange={(e) => handleEditFeeChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono"
+                  className="w-full bg-slate-100/80 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                 />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">Consultation fee amount.</p>
+                <p className="text-[10px] text-slate-400 mt-1 font-medium flex items-center gap-1">
+                  <Lock size={10} className="text-slate-400 shrink-0" />
+                  <span>Consultation fee is locked and cannot be edited.</span>
+                </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -1042,7 +1086,7 @@ export function ReceptionBillingPage() {
                   <div className="flex justify-between items-center text-slate-600">
                     <span>GST Tax ({editTax}%):</span>
                     <span className="font-mono font-bold text-slate-800">
-                      Rs. {(Math.round(((Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
+                      Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
                     </span>
                   </div>
                 )}
@@ -1051,7 +1095,7 @@ export function ReceptionBillingPage() {
                   <span className="font-mono text-sm text-indigo-700">
                     Rs. {(
                       Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
-                      ((Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) * (Number(editTax) || 0)) / 100)
+                      (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)
                     ).toLocaleString()}
                   </span>
                 </div>
