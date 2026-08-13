@@ -8,9 +8,9 @@ import {
     FileCheck,
     FileText,
     Edit,
-    Ban,
-    RefreshCw
+    Ban
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import {
     Sheet,
@@ -198,14 +198,10 @@ export const InsurancePage: React.FC = () => {
                     subtitle="Process claims, track status, and monitor insurance settlements."
                 />
                 <div className="flex items-center gap-2">
-                    <button
-                        onClick={handleRefresh}
-                        disabled={loading}
-                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-                    >
-                        <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-                        Refresh
-                    </button>
+                    <RefreshButton
+                        onRefresh={handleRefresh}
+                        loading={loading}
+                    />
                     <button
                         onClick={() => setShowClaimModal(true)}
                         className="flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg cursor-pointer"

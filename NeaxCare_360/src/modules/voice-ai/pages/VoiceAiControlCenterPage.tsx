@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import {
   AnalyticsSection,
@@ -53,7 +54,19 @@ export function VoiceAiControlCenterPage() {
   const [policies, setPolicies] = useState<VoicePolicy[]>(initialPolicies);
   const [documents, setDocuments] = useState<VoiceDocument[]>(initialDocuments);
   const [tickets, setTickets] = useState<CallbackTicket[]>(initialCallbackTickets);
+  const [refreshing, setRefreshing] = useState(false);
   const [analyticsRange, setAnalyticsRange] = useState<AnalyticsDateRange>('30d');
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    setFaqs(initialFaqs);
+    setPolicies(initialPolicies);
+    setDocuments(initialDocuments);
+    setTickets(initialCallbackTickets);
+    setRefreshing(false);
+    toast.success('Voice AI Control Center data refreshed');
+  };
 
   const sectionRefs = useRef<Record<VoiceAiSectionId, HTMLElement | null>>({
     'voice-configuration': null,
@@ -258,6 +271,12 @@ export function VoiceAiControlCenterPage() {
               callback workflow.
             </p>
           </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={refreshing}
+          />
         </div>
       </header>
 

@@ -13,6 +13,7 @@ import type { Prescription } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
@@ -122,7 +123,11 @@ export function PatientPrescriptionsPage() {
 
   return (
     <div className="space-y-6">
-      <PatientPageHeader title="Prescriptions" subtitle="Your medication history" />
+      <PatientPageHeader
+        title="Prescriptions"
+        subtitle="Your medication history"
+        action={<RefreshButton />}
+      />
 
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

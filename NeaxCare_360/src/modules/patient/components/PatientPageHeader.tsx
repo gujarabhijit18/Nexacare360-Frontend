@@ -1,8 +1,19 @@
-export function PatientPageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+export function PatientPageHeader({
+  title,
+  subtitle,
+  action,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+}) {
   return (
-    <div className="mb-6">
-      <h1 className="text-2xl md:text-3xl font-bold text-slate-900">{title}</h1>
-      {subtitle && <p className="text-slate-500 text-sm mt-1">{subtitle}</p>}
+    <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <h1 className="text-2xl md:text-3xl font-bold text-slate-900">{title}</h1>
+        {subtitle && <p className="text-slate-500 text-sm mt-1">{subtitle}</p>}
+      </div>
+      {action && <div className="flex items-center gap-2 shrink-0">{action}</div>}
     </div>
   );
 }

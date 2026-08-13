@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   TrendingUp,
   Filter,
-  RefreshCw,
   Percent,
   Clock,
   ArrowRight,
@@ -53,6 +52,7 @@ import {
 } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   createBillApi,
   listBillsApi,
@@ -1185,19 +1185,17 @@ export const BillingPage: React.FC = () => {
           subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
         />
         <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
-          <button
-            onClick={() => {
-              fetchRevenueSummary();
-              fetchBills();
-              fetchReports();
+          <RefreshButton
+            onRefresh={async () => {
+              await Promise.all([
+                fetchRevenueSummary(),
+                fetchBills(),
+                fetchReports(),
+              ]);
               triggerToast('Data refreshed from APIs', 'success');
             }}
-            disabled={loadingBills || loadingSummary || loadingReports}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={(loadingBills || loadingSummary || loadingReports) ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+            loading={loadingBills || loadingSummary || loadingReports}
+          />
           <button
             onClick={() => setShowCreateModal(true)}
             className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
@@ -1551,14 +1549,10 @@ export const BillingPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => fetchReports()}
-                    disabled={loadingReports}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all font-bold text-xs cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw size={13} className={loadingReports ? 'animate-spin' : ''} />
-                    Refresh
-                  </button>
+                  <RefreshButton
+                    onRefresh={fetchReports}
+                    loading={loadingReports}
+                  />
                 </div>
               </div>
 

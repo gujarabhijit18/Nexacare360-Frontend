@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export interface ConfirmDeleteDialogProps {
@@ -45,35 +45,33 @@ export function ConfirmDeleteDialog({
             aria-modal="true"
             aria-labelledby="confirm-delete-title"
             aria-describedby="confirm-delete-description"
-            className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl p-6"
+            className="w-full max-w-sm bg-white border border-slate-100 rounded-3xl shadow-xl p-8 text-center"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start gap-4">
-              <div className="p-3 rounded-xl bg-rose-50 text-rose-600 shrink-0">
-                <AlertTriangle size={22} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h3 id="confirm-delete-title" className="text-base font-bold text-slate-900">
-                  {title}
-                </h3>
-                <p id="confirm-delete-description" className="text-sm text-slate-600 mt-1.5 leading-relaxed">
-                  {description}
-                </p>
-                {itemLabel && (
-                  <p className="mt-2 text-sm font-semibold text-slate-800 truncate">
-                    {itemLabel}
-                  </p>
-                )}
-              </div>
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-rose-50 mb-6 relative before:absolute before:inset-0 before:rounded-full before:bg-rose-100/50 before:scale-125">
+              <AlertCircle className="h-6 w-6 text-rose-500 relative z-10" />
             </div>
 
-            <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-slate-100">
+            <h3 id="confirm-delete-title" className="text-xl font-bold text-slate-900 mb-2.5">
+              {title}
+            </h3>
+            
+            <p id="confirm-delete-description" className="text-sm text-slate-500 leading-relaxed mb-1">
+              {description}
+            </p>
+            {itemLabel && (
+              <p className="text-sm font-semibold text-slate-800 truncate px-2 mb-2">
+                {itemLabel}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-4 mt-8">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={onCancel}
                 disabled={isDeleting}
-                className="border-slate-200 text-slate-700 hover:bg-slate-50 pointer-events-auto"
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl h-12 text-sm pointer-events-auto"
               >
                 {cancelLabel}
               </Button>
@@ -81,7 +79,7 @@ export function ConfirmDeleteDialog({
                 type="button"
                 onClick={onConfirm}
                 disabled={isDeleting}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold pointer-events-auto"
+                className="w-full bg-[#ef4444] hover:bg-[#dc2626] text-white font-semibold rounded-xl h-12 text-sm pointer-events-auto"
               >
                 {isDeleting ? 'Deleting...' : confirmLabel}
               </Button>

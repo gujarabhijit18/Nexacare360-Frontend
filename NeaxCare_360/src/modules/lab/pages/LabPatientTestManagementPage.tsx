@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useApp } from '@/context/AppContext';
 import { useLab } from '../context/LabContext';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Badge } from '@/components/ui/badge';
 import { listLabTestsApi, listDoctorsApi, hasApiAccessToken } from '@/api/api';
@@ -31,7 +32,7 @@ const getStatusBadgeClass = (status: string) => {
 
 export function LabPatientTestManagementPage() {
   const { patients } = useApp();
-  const { registerPatientTest, testOrders } = useLab();
+  const { registerPatientTest, testOrders, refreshOrders } = useLab();
   const { toast } = useToast();
 
   // Search & Filter
@@ -261,9 +262,12 @@ export function LabPatientTestManagementPage() {
       fullWidth
       padding="none"
     >
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Patient Test Registration</h1>
-        <p className="text-slate-400 text-sm mt-0.5">Register new patients for laboratory diagnostics or select existing ones.</p>
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Patient Test Registration</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Register new patients for laboratory diagnostics or select existing ones.</p>
+        </div>
+        <RefreshButton onRefresh={refreshOrders} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

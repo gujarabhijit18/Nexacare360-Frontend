@@ -3,6 +3,7 @@ import { Plus, LayoutGrid, List, Edit2, Trash2, AlertCircle, CheckCircle } from 
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -347,36 +348,69 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        {!hideHeader ? (
-          <PageHeader title="Purchase Management" subtitle="Create and monitor medicine purchase orders" />
-        ) : (
-          <div className="w-1" />
-        )}
-        <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 self-start md:self-auto ml-auto">
-          {[
-            { id: 'list', label: 'List View', icon: List },
-            { id: 'grid', label: 'Grid View', icon: LayoutGrid },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = viewType === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${active
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+      {!hideHeader ? (
+        <PageHeader
+          title="Purchase Management"
+          subtitle="Create and monitor medicine purchase orders"
+          action={
+            <div className="flex items-center gap-2">
+              <RefreshButton />
+              <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
+                {[
+                  { id: 'list', label: 'List View', icon: List },
+                  { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const active = viewType === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setViewType(tab.id as 'list' | 'grid')}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                        active
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                      }`}
+                    >
+                      <Icon size={14} />
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          }
+        />
+      ) : (
+        <div className="flex items-center justify-end gap-2">
+          <RefreshButton />
+          <div className="flex bg-white/5 p-1 rounded-xl border border-white/10">
+            {[
+              { id: 'list', label: 'List View', icon: List },
+              { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = viewType === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewType(tab.id as 'list' | 'grid')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
                   }`}
-              >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
+                >
+                  <Icon size={14} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {(error || pageError) && (
         <div className="rounded-xl border border-rose-500/40 bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-200 flex items-center gap-2.5 shadow-lg animate-in fade-in duration-200">

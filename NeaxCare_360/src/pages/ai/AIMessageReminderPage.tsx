@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { MessageSquare, Send, CheckCircle, Clock, Users, Loader2, RefreshCw, AlertCircle, Eye, Calendar } from 'lucide-react';
+import { MessageSquare, Send, CheckCircle, Clock, Users, Loader2, AlertCircle, Eye, Calendar } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
@@ -262,6 +263,8 @@ export function AIMessageReminderPage() {
         subtitle="Automated SMS and text messaging reminders for patients"
         icon={MessageSquare}
         lastUpdated={new Date().toLocaleString()}
+        onRefresh={fetchMessages}
+        isRefreshing={loadingMessages}
         kpis={kpis}
         main={
           <div className="space-y-6">
@@ -413,13 +416,10 @@ export function AIMessageReminderPage() {
                     <option value="Failed">Failed</option>
                     <option value="Pending">Pending</option>
                   </select>
-                  <button
-                    onClick={fetchMessages}
-                    className="p-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition"
-                    title="Refresh Queue"
-                  >
-                    <RefreshCw size={14} className={loadingMessages ? 'animate-spin' : ''} />
-                  </button>
+                  <RefreshButton
+                    onRefresh={fetchMessages}
+                    loading={loadingMessages}
+                  />
                 </div>
               </div>
 

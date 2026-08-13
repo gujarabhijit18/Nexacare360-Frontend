@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -556,6 +557,7 @@ export function ReceptionBillingPage() {
       <PageHeader
         title="Basic Billing Information"
         subtitle="View consultation charges and forward bill information to the Billing Department"
+        action={<RefreshButton />}
       />
 
       {successMsg && (

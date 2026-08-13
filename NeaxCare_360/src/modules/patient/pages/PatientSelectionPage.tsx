@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 
 export function PatientSelectionPage() {
@@ -78,6 +79,7 @@ export function PatientSelectionPage() {
         </div>
 
         <div className="flex items-center gap-3">
+          <RefreshButton />
           <LanguageSwitcher />
           <Button variant="ghost" size="sm" onClick={logout} className="text-slate-600 hover:text-slate-900 rounded-xl">
             Logout

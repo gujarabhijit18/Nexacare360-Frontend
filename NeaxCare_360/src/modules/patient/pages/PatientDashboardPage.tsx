@@ -19,6 +19,7 @@ import {
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, StatusBadge, SkeletonCard } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { patientCard, patientCardHover } from '../styles';
 
 export function PatientDashboardPage() {
@@ -119,27 +120,28 @@ export function PatientDashboardPage() {
 
   return (
     <div className="space-y-6 text-slate-900">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <PatientPageHeader
-          title="Health Dashboard"
-          subtitle="Your personal health overview — records, medicines, labs & alerts"
-        />
-        <div className="flex flex-wrap gap-2 shrink-0">
-          <Button
-            variant="outline"
-            className="border-slate-200 bg-white"
-            onClick={() => navigate('/patient/profile')}
-          >
-            <User size={14} /> Profile
-          </Button>
-          <Button
-            className="bg-indigo-600 hover:bg-indigo-700 text-white"
-            onClick={() => navigate('/patient/appointments')}
-          >
-            <CalendarPlus size={14} /> Appointments
-          </Button>
-        </div>
-      </div>
+      <PatientPageHeader
+        title="Health Dashboard"
+        subtitle="Your personal health overview — records, medicines, labs & alerts"
+        action={
+          <>
+            <RefreshButton />
+            <Button
+              variant="outline"
+              className="border-slate-200 bg-white"
+              onClick={() => navigate('/patient/profile')}
+            >
+              <User size={14} /> Profile
+            </Button>
+            <Button
+              className="bg-indigo-600 hover:bg-indigo-700 text-white"
+              onClick={() => navigate('/patient/appointments')}
+            >
+              <CalendarPlus size={14} /> Appointments
+            </Button>
+          </>
+        }
+      />
 
       {/* Patient identity + health snapshot */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

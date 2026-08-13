@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Phone, Play, RotateCcw } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { AreaAnalyticsChart } from '@/components/charts/AreaAnalyticsChart';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
@@ -18,6 +19,7 @@ import {
 export function AIVoiceReminderPage() {
   const [waveformBars, setWaveformBars] = useState<number[]>(new Array(15).fill(8));
   const [queue, setQueue] = useState(callQueue);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -25,6 +27,13 @@ export function AIVoiceReminderPage() {
     }, 120);
     return () => clearInterval(timer);
   }, []);
+
+  const handleRefresh = async () => {
+    setLoading(true);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    setQueue(callQueue);
+    setLoading(false);
+  };
 
   const retry = (id: string) => {
     setQueue((prev) =>
@@ -40,6 +49,8 @@ export function AIVoiceReminderPage() {
       lastUpdated={new Date().toLocaleString()}
       quickActionLabel="Start Campaign"
       onQuickAction={() => {}}
+      onRefresh={handleRefresh}
+      isRefreshing={loading}
       kpis={voiceKpis}
       main={
         <>
@@ -77,7 +88,10 @@ export function AIVoiceReminderPage() {
             />
           </ChartCardShell>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm overflow-x-auto">
-            <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 mb-4">Retry Queue</h3>
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">Retry Queue</h3>
+              <RefreshButton onRefresh={handleRefresh} loading={loading} />
+            </div>
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase text-slate-500 border-b">

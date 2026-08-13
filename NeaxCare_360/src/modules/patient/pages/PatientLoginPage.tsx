@@ -23,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
@@ -263,7 +264,10 @@ export function PatientLoginPage() {
               <ArrowLeft size={16} /> Back to Site
             </Link>
           </Button>
-          <LanguageSwitcher />
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <LanguageSwitcher />
+          </div>
         </div>
 
         <div className="flex-1 flex flex-col items-center justify-center px-5 sm:px-8 lg:px-10 py-8">

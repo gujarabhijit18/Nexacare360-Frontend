@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -27,7 +28,7 @@ import {
   Activity,
   Phone,
   Mail,
-  DollarSign,
+  IndianRupee,
   ChevronDown,
   Loader2,
   Bell,
@@ -767,8 +768,8 @@ export const InventoryPage: React.FC = () => {
   // Helper mapping helper to locate name of vendor
   const getVendorName = useCallback((vendorId?: number | string) => {
     if (!vendorId) return 'N/A';
-    const found = lookupVendors.find(v => 
-      String(v.id) === String(vendorId) || 
+    const found = lookupVendors.find(v =>
+      String(v.id) === String(vendorId) ||
       String((v as any).vendor_id) === String(vendorId) ||
       String((v as any).supplier_id) === String(vendorId)
     );
@@ -882,14 +883,14 @@ export const InventoryPage: React.FC = () => {
 
       if (rawItems.length > 0 || totalCount >= 0) {
         const mapItem = (i: any) => {
-          const directVendorName = 
+          const directVendorName =
             (typeof i.vendor === 'string' ? i.vendor : (i.vendor?.name || i.vendor?.vendor_name || i.vendor?.company_name)) ||
             (typeof i.supplier === 'string' ? i.supplier : (i.supplier?.name || i.supplier?.supplier_name || i.supplier?.company_name)) ||
             i.vendor_name ||
             i.vendorName ||
             i.supplier_name ||
             i.supplierName;
-          
+
           const vId = i.vendor_id ?? i.supplier_id ?? i.vendorId ?? i.supplierId;
 
           return {
@@ -1095,7 +1096,7 @@ export const InventoryPage: React.FC = () => {
       const whItems = Array.isArray(whData?.items) ? whData.items : (Array.isArray(whData) ? whData : []);
       if (whItems.length > 0) {
         setLookupWarehouses(whItems);
-        if (whTotal === 0) setWhTotal(whItems.length);
+        setWhTotal(prev => prev === 0 ? whItems.length : prev);
       }
     } catch (err) {
       console.error("Failed to load warehouses lookup:", err);
@@ -1112,7 +1113,7 @@ export const InventoryPage: React.FC = () => {
         if (vendTotal === 0) setVendTotal(invItems.length);
       } else if (vItems.length > 0) {
         setLookupVendors(vItems);
-        if (vendTotal === 0) setVendTotal(vItems.length);
+        setVendTotal(prev => prev === 0 ? vItems.length : prev);
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);
@@ -1141,7 +1142,44 @@ export const InventoryPage: React.FC = () => {
     } catch (err) {
       console.error("Failed to load departments lookup:", err);
     }
-  }, [whTotal, vendTotal]);
+  }, []);
+
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Centralized Refresh Handler - refreshes lookups, summaries, dashboard analytics & all tab data
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.allSettled([
+        loadStaticLookups(),
+        loadStockSummaryOnly(),
+        loadInventoryDashboardOnly(),
+        loadReorderAlertsOnly(),
+        loadConsumptionReportsOnly(),
+        loadItemsOnly(),
+        loadWarehousesOnly(),
+        hasVendorPermission('read') ? loadVendorsOnly() : Promise.resolve(),
+        loadTransactionsOnly(),
+      ]);
+    } catch (err) {
+      console.error("Error refreshing inventory data:", err);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [
+    isRefreshing,
+    loadStaticLookups,
+    loadStockSummaryOnly,
+    loadInventoryDashboardOnly,
+    loadReorderAlertsOnly,
+    loadConsumptionReportsOnly,
+    loadItemsOnly,
+    loadWarehousesOnly,
+    loadVendorsOnly,
+    loadTransactionsOnly,
+    hasVendorPermission,
+  ]);
 
   // Initial sync & fetch analytics on load
   useEffect(() => {
@@ -1618,6 +1656,10 @@ export const InventoryPage: React.FC = () => {
     }
     if (txType === 'TRANSFER' && Number(txWarehouseId) === Number(txTargetWarehouseId)) {
       toast.error("Source and target warehouses cannot be the same.");
+      return;
+    }
+    if (txNotes.trim() && !/^[a-zA-Z0-9\s]+$/.test(txNotes.trim())) {
+      toast.error("Audit notes cannot contain symbols or special characters. Only letters, numbers, and spaces are allowed.");
       return;
     }
 
@@ -2200,25 +2242,10 @@ export const InventoryPage: React.FC = () => {
         />
 
         <div className="flex items-center gap-2 self-start md:self-auto">
-          <button
-            onClick={() => {
-              loadStaticLookups();
-              loadStockSummaryOnly();
-              if (activeTab === 'items') loadItemsOnly();
-              else if (activeTab === 'warehouses') loadWarehousesOnly();
-              else if (activeTab === 'vendors') loadVendorsOnly();
-              else if (activeTab === 'reports') {
-                loadTransactionsOnly();
-                loadReorderAlertsOnly();
-                loadConsumptionReportsOnly();
-              }
-            }}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={loading ? "animate-spin" : ""} />
-            Refresh
-          </button>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={isRefreshing || loading}
+          />
 
           {!(activeTab === 'vendors' && !hasVendorPermission('create')) && (
             <button
@@ -2287,15 +2314,15 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         {/* 5. Inventory Value */}
-        <div className="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Inventory Value: $${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+        <div className="p-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Inventory Value: ₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
           <div className="flex items-center justify-between gap-1 w-full mb-1.5">
             <span className="text-[10px] font-extrabold uppercase text-emerald-800 tracking-wider truncate" title="Inventory Value">Inventory Value</span>
             <div className="p-1.5 rounded-lg bg-emerald-100/80 text-emerald-700 shrink-0">
-              <DollarSign size={14} />
+              <IndianRupee size={14} />
             </div>
           </div>
-          <span className="text-sm xl:text-base font-black text-emerald-900 leading-tight block truncate" title={`$${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
-            ${(stockSummary?.total_value ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          <span className="text-sm xl:text-base font-black text-emerald-900 leading-tight block truncate" title={`₹${(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}>
+            ₹{(stockSummary?.total_value ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         </div>
 
@@ -3008,7 +3035,7 @@ export const InventoryPage: React.FC = () => {
                                 {tx.quantity}
                               </td>
                               <td className="py-3.5 px-4 font-mono text-slate-600">
-                                ${Number(tx.unit_cost ?? 0).toFixed(2)}
+                                ₹{Number(tx.unit_cost ?? 0).toFixed(2)}
                               </td>
                               <td className="py-3.5 px-4 font-mono text-[10px] text-slate-500">
                                 {tx.reference_type || 'N/A'} {tx.reference_id ? `(#${tx.reference_id})` : ''}
@@ -3245,7 +3272,7 @@ export const InventoryPage: React.FC = () => {
                     variant="highlight"
                   />
                   <DetailViewField label="Unit" value={viewItemData.unit} variant="mono" />
-                  <DetailViewField label="Unit Cost" value={`$${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label="Unit Cost" value={`₹${Number(viewItemData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
                   <DetailViewField label="Reorder Level" value={viewItemData.reorder_level} variant="mono" />
                   <DetailViewField label="Expiry Date" value={viewItemData.expiry_date} variant="mono" />
                   <DetailViewField
@@ -3481,7 +3508,7 @@ export const InventoryPage: React.FC = () => {
 
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
-                    Unit Cost ($) <span className="text-red-500">*</span>
+                    Unit Cost (₹) <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="number"
@@ -3681,7 +3708,9 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleTxSubmit} className="space-y-4 text-xs">
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Select Item</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Select Item <span className="text-red-500">*</span>
+                </label>
                 <select
                   value={txItemId}
                   onChange={(e) => setTxItemId(e.target.value)}
@@ -3697,7 +3726,9 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Source Warehouse</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Source Warehouse <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={txWarehouseId}
                     onChange={(e) => setTxWarehouseId(e.target.value)}
@@ -3712,7 +3743,9 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Transaction Type</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Transaction Type <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={txType}
                     onChange={(e) => setTxType(e.target.value as any)}
@@ -3726,7 +3759,9 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Quantity</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Quantity <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
                     required
@@ -3738,7 +3773,9 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Unit Cost ($)</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Unit Cost (₹) <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="number"
                     required
@@ -3781,7 +3818,7 @@ export const InventoryPage: React.FC = () => {
               {txType === 'TRANSFER' && (
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-500">
-                    Target Warehouse <span className="text-indigo-600 font-bold">(Required)</span>
+                    Target Warehouse <span className="text-red-500">*</span>
                   </label>
                   <select
                     value={txTargetWarehouseId}
@@ -3798,11 +3835,18 @@ export const InventoryPage: React.FC = () => {
               )}
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
+                <div className="flex justify-between items-center">
+                  <label className="text-[9px] uppercase font-bold text-slate-500">Audit Notes</label>
+                  <span className="text-[9px] text-slate-400 font-medium">(Letters, numbers & spaces only)</span>
+                </div>
                 <textarea
                   rows={2}
+                  placeholder="Enter audit notes (no symbols allowed)..."
                   value={txNotes}
-                  onChange={(e) => setTxNotes(e.target.value)}
+                  onChange={(e) => {
+                    const sanitized = e.target.value.replace(/[^a-zA-Z0-9\s]/g, '');
+                    setTxNotes(sanitized);
+                  }}
                   className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                 />
               </div>
@@ -3864,7 +3908,7 @@ export const InventoryPage: React.FC = () => {
                     }
                   />
                   <DetailViewField label="Quantity" value={viewTxData.quantity} variant="highlight" />
-                  <DetailViewField label="Unit Cost" value={`$${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
+                  <DetailViewField label="Unit Cost" value={`₹${Number(viewTxData.unit_cost ?? 0).toFixed(2)}`} variant="mono" />
                   <DetailViewField label="Reference Type" value={viewTxData.reference_type} variant="mono" />
                   <DetailViewField label="Reference ID" value={viewTxData.reference_id} variant="mono" />
                   <DetailViewField label="Notes" value={<ExpandableText text={viewTxData.notes} maxLength={100} />} fullWidth />
@@ -4128,7 +4172,9 @@ export const InventoryPage: React.FC = () => {
           <SheetBody>
             <form onSubmit={handleVendorSubmit} className="space-y-4 text-xs" noValidate>
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Vendor Name</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Vendor Name <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. Novartis Global Logistics"
@@ -4151,7 +4197,9 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Vendor Type</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Vendor Type <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={vendorType}
                     onChange={(e: any) => setVendorType(e.target.value)}
@@ -4164,7 +4212,9 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Service Type</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Service Type <span className="text-red-500">*</span>
+                  </label>
                   <select
                     value={vendorServiceType}
                     onChange={(e) => setVendorServiceType(e.target.value)}
@@ -4182,7 +4232,9 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">Person Name</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  Person Name <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. John Doe"
@@ -4204,7 +4256,9 @@ export const InventoryPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Email Address</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Email Address <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="email"
                     placeholder="orders@company.com"
@@ -4228,7 +4282,9 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">Phone Number</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-500">
+                    Phone Number <span className="text-red-500">*</span>
+                  </label>
                   <input
                     type="tel"
                     inputMode="numeric"
@@ -4265,7 +4321,9 @@ export const InventoryPage: React.FC = () => {
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-500">GST Number</label>
+                <label className="text-[9px] uppercase font-bold text-slate-500">
+                  GST Number <span className="text-red-500">*</span>
+                </label>
                 <input
                   type="text"
                   placeholder="e.g. 27AABCM1234K1Z5"
@@ -4325,11 +4383,11 @@ export const InventoryPage: React.FC = () => {
 
       {/* --- DELETE CONFIRMATION POPUP MODAL --- */}
       {deleteTarget && (
-        <div 
+        <div
           className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => !isDeletingTarget && setDeleteTarget(null)}
         >
-          <div 
+          <div
             className="bg-white rounded-3xl p-6 sm:p-7 shadow-2xl max-w-md w-full border border-slate-100 animate-in zoom-in-95 duration-200"
             onClick={(e) => e.stopPropagation()}
           >

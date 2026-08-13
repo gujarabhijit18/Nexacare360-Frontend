@@ -16,6 +16,7 @@ import { usePatientPortal } from '../context/PatientPortalContext';
 import type { PatientProfile } from '../types';
 import { PatientPageHeader } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { patientCard, patientInput, patientSelect } from '../styles';
 
@@ -204,30 +205,34 @@ export function PatientProfilePage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <PatientPageHeader title="My Profile" subtitle="Personal and medical information" />
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="border-slate-200 bg-white"
-            onClick={openEdit}
-          >
-            <Edit size={14} /> Edit Profile
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="border-slate-200 bg-white"
-            onClick={() => {
-              window.print();
-              showToast('Profile ready to print');
-            }}
-          >
-            <Download size={14} /> Download
-          </Button>
-        </div>
-      </div>
+      <PatientPageHeader
+        title="My Profile"
+        subtitle="Personal and medical information"
+        action={
+          <>
+            <RefreshButton />
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-slate-200 bg-white"
+              onClick={openEdit}
+            >
+              <Edit size={14} /> Edit Profile
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-slate-200 bg-white"
+              onClick={() => {
+                window.print();
+                showToast('Profile ready to print');
+              }}
+            >
+              <Download size={14} /> Download
+            </Button>
+          </>
+        }
+      />
 
       {/* Identity hero */}
       <div className={`${patientCard} overflow-hidden`}>

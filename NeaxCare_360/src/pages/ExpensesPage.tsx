@@ -18,10 +18,10 @@ import {
     Loader2,
     ChevronLeft,
     ChevronRight,
-    RefreshCw,
     LayoutGrid,
     Eye
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
     Sheet,
     SheetContent,
@@ -1337,14 +1337,10 @@ export const ExpensesPage: React.FC = () => {
                     subtitle="Track and manage institutional outgoings, vendors, and categorical expenses."
                 />
                 <div className="flex items-center gap-2">
-                    <button
-                        onClick={handleManualRefresh}
-                        disabled={loadingExpenses || loadingPayments}
-                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-                    >
-                        <RefreshCw size={12} className={(loadingExpenses || loadingPayments) ? 'animate-spin' : ''} />
-                        Refresh
-                    </button>
+                    <RefreshButton
+                        onRefresh={handleManualRefresh}
+                        loading={loadingExpenses || loadingPayments}
+                    />
                     {activeTab === 'history' && (
                         <button
                             onClick={() => setShowExpenseModal(true)}
