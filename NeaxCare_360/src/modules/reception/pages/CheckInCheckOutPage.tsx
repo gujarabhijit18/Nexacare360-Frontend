@@ -34,8 +34,10 @@ import {
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
+  Arrived: 'Check-In',
   'Checked In': 'Check-Out',
   'In Consultation': 'Check-Out',
+  Completed: 'Check-Out',
 };
 
 function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: string; formattedTime: string } {
@@ -543,6 +545,37 @@ export function CheckInCheckOutPage() {
                 },
               },
               { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
+              {
+                key: 'action',
+                header: 'Action',
+                className: 'whitespace-nowrap text-right',
+                render: (row) => {
+                  const s = row.visitStatus;
+                  if (s === 'Checked Out') {
+                    return <span className="text-slate-400 font-medium text-xs px-2">—</span>;
+                  }
+
+                  const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';
+                  const buttonText = isCheckedInOrCompleted ? 'Check-Out' : 'Check-In';
+                  const isCheckOut = isCheckedInOrCompleted;
+
+                  return (
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={() => handleSimpleAdvance(row)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+                        isCheckOut
+                          ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500/30'
+                      }`}
+                    >
+                      {isCheckOut ? <LogOut size={13} /> : <LogIn size={13} />}
+                      {buttonText}
+                    </button>
+                  );
+                },
+              },
             ]}
           />
         )}

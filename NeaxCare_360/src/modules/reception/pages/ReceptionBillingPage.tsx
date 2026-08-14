@@ -21,6 +21,7 @@ import {
 } from '../services/receptionBillingService';
 
 import { fetchDoctors } from '../services/checkInService';
+import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue'];
@@ -107,15 +108,25 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setEditTax(clean);
+    const taxNum = Number(clean);
+    if (!isNaN(taxNum) && taxNum > 100) {
+      setEditTax('100');
+    } else {
+      setEditTax(clean);
+    }
   };
 
   const handleEditDiscountPercentChange = (val: string) => {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setEditDiscountPercent(clean);
-    const percent = Number(clean) || 0;
+    let percent = Number(clean) || 0;
+    if (percent > 100) {
+      percent = 100;
+      setEditDiscountPercent('100');
+    } else {
+      setEditDiscountPercent(clean);
+    }
     const fee = Number(editFee) || 0;
     if (fee > 0 && percent >= 0) {
       const calculatedAmount = (fee * percent) / 100;
@@ -127,11 +138,17 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setEditDiscount(clean);
-    const amount = Number(clean) || 0;
+    let amount = Number(clean) || 0;
     const fee = Number(editFee) || 0;
+    if (fee > 0 && amount > fee) {
+      amount = fee;
+      setEditDiscount(String(fee));
+      setEditDiscountPercent('100');
+      return;
+    }
+    setEditDiscount(clean);
     if (fee > 0 && amount >= 0) {
-      const calculatedPercent = (amount / fee) * 100;
+      const calculatedPercent = Math.min(100, (amount / fee) * 100);
       setEditDiscountPercent(calculatedPercent > 0 ? String(Math.round(calculatedPercent * 100) / 100) : '0');
     }
   };
@@ -220,15 +237,25 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setGenTax(clean);
+    const taxNum = Number(clean);
+    if (!isNaN(taxNum) && taxNum > 100) {
+      setGenTax('100');
+    } else {
+      setGenTax(clean);
+    }
   };
 
   const handleDiscountPercentChange = (val: string) => {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setGenDiscountPercent(clean);
-    const percent = Number(clean) || 0;
+    let percent = Number(clean) || 0;
+    if (percent > 100) {
+      percent = 100;
+      setGenDiscountPercent('100');
+    } else {
+      setGenDiscountPercent(clean);
+    }
     const fee = Number(genFee) || 0;
     if (fee > 0 && percent >= 0) {
       const calculatedAmount = (fee * percent) / 100;
@@ -240,11 +267,17 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setGenDiscount(clean);
-    const amount = Number(clean) || 0;
+    let amount = Number(clean) || 0;
     const fee = Number(genFee) || 0;
+    if (fee > 0 && amount > fee) {
+      amount = fee;
+      setGenDiscount(String(fee));
+      setGenDiscountPercent('100');
+      return;
+    }
+    setGenDiscount(clean);
     if (fee > 0 && amount >= 0) {
-      const calculatedPercent = (amount / fee) * 100;
+      const calculatedPercent = Math.min(100, (amount / fee) * 100);
       setGenDiscountPercent(calculatedPercent > 0 ? String(Math.round(calculatedPercent * 100) / 100) : '0');
     }
   };
@@ -319,7 +352,8 @@ export function ReceptionBillingPage() {
       if (!matchesPatient) return false;
 
       // Only allow bill generation for COMPLETED appointments
-      const statusStr = String(a.status || '').toLowerCase().trim();
+      const override = getVisitStatusOverride(String(a.id));
+      const statusStr = String(override || a.status || '').toLowerCase().trim();
       return statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
     });
   }, [appointments, selectedPatientId, genPatientName]);
@@ -483,17 +517,21 @@ export function ReceptionBillingPage() {
       return;
     }
 
-    if (genAppointmentId) {
-      const selectedAppt = appointments.find((a) => String(a.id) === String(genAppointmentId));
-      if (selectedAppt) {
-        const s = String(selectedAppt.status || '').toLowerCase().trim();
-        const isCompleted = s === 'completed' || s === 'checked_out' || s === 'checked out' || s === 'checked-out';
-        if (!isCompleted) {
-          toast.warning('Bills can only be generated for completed appointments.');
-          setError('Bills can only be generated for completed appointments.');
-          return;
-        }
-      }
+    if (!genAppointmentId) {
+      toast.warning('Bills can only be generated for completed appointments.');
+      setError('Bills can only be generated for completed appointments. Please select a completed appointment.');
+      return;
+    }
+
+    const selectedAppt = appointments.find((a) => String(a.id) === String(genAppointmentId));
+    const override = selectedAppt ? getVisitStatusOverride(String(selectedAppt.id)) : null;
+    const statusStr = String(override || selectedAppt?.status || '').toLowerCase().trim();
+    const isCompleted = statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
+
+    if (!selectedAppt || !isCompleted) {
+      toast.warning('Bills can only be generated for completed appointments.');
+      setError('Bills can only be generated for completed appointments.');
+      return;
     }
 
     // Check if the patient already has an active bill in the system
@@ -771,40 +809,15 @@ export function ReceptionBillingPage() {
                       >
                         <Pencil size={13} className="text-indigo-600" />
                       </button>
-                      {row.sentToBilling ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold" title="Forwarded to Billing Department">
-                          <CheckCircle2 size={11} /> Sent
-                        </span>
-                      ) : (
+                      {isOverdue && (
                         <button
                           type="button"
-                          disabled={actionLoading}
-                          onClick={() => handleSendToBilling(row.billId)}
-                          title="Send Bill to Billing Department"
-                          className="p-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 hover:text-blue-800 transition-all cursor-pointer active:scale-95 shadow-2xs disabled:opacity-50"
+                          onClick={() => handleCancelOverdueBill(row)}
+                          title="Cancel Overdue Bill"
+                          className="p-1.5 rounded-lg border border-rose-500/20 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
                         >
-                          <Send size={13} className="text-blue-600" />
+                          <XCircle size={12} />
                         </button>
-                      )}
-                      {isOverdue && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleCallPatient(row)}
-                            title={`Call ${row.patientName} regarding overdue bill`}
-                            className="p-1.5 rounded-lg border border-sky-500/20 bg-sky-50 hover:bg-sky-100 text-sky-600 hover:text-sky-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
-                          >
-                            <PhoneCall size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCancelOverdueBill(row)}
-                            title="Cancel Overdue Bill"
-                            className="p-1.5 rounded-lg border border-rose-500/20 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
-                          >
-                            <XCircle size={12} />
-                          </button>
-                        </>
                       )}
                     </div>
                   );

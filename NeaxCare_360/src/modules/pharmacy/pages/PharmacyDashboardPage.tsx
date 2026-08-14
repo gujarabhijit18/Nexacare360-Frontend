@@ -5,6 +5,8 @@ import { usePharmacy } from '../context/PharmacyContext';
 import * as ApiModule from '@/api/api';
 const getPharmacyDashboardApi = (ApiModule as any).getPharmacyDashboardApi || (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
 const getPharmacyDashboardSummaryApi = (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
+const getExpiryAlertsApi = (ApiModule as any).getExpiryAlertsApi || (async () => null);
+
 import {
   DataTable,
   ReportChart,
@@ -20,6 +22,7 @@ import {
 export function PharmacyDashboardPage() {
   const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, loadAllData } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
+  const [expiryApiList, setExpiryApiList] = useState<any[]>([]);
   const [timeFilter, setTimeFilter] = useState('overall');
   const [loadingSummary, setLoadingSummary] = useState(false);
   const [startDate, setStartDate] = useState('');
@@ -38,11 +41,25 @@ export function PharmacyDashboardPage() {
       if (filter === 'custom' && sDate) params.start_date = sDate;
       if (filter === 'custom' && eDate) params.end_date = eDate;
 
-      const res: any = await getPharmacyDashboardApi(params);
-      const data = res?.data ?? res;
+      const [res, expiryRes]: any[] = await Promise.allSettled([
+        getPharmacyDashboardApi(params),
+        getExpiryAlertsApi({ days: 30 }),
+      ]);
 
-      if (data && typeof data === 'object') {
-        setDashboardSummary(data);
+      if (res.status === 'fulfilled') {
+        const data = res.value?.data ?? res.value;
+        if (data && typeof data === 'object') {
+          setDashboardSummary(data);
+        }
+      }
+
+      if (expiryRes.status === 'fulfilled') {
+        const expiryData = expiryRes.value?.data ?? expiryRes.value;
+        if (Array.isArray(expiryData)) {
+          setExpiryApiList(expiryData);
+        } else if (expiryData && Array.isArray(expiryData.items)) {
+          setExpiryApiList(expiryData.items);
+        }
       }
     } catch (err) {
       console.warn('Failed to load pharmacy dashboard API:', err);
@@ -186,16 +203,25 @@ export function PharmacyDashboardPage() {
   }, [dashboardSummary, timeFilter, rawOverallSales, todaySalesVal]);
 
   const expiredList = useMemo(() => {
-    if (expiryAlerts && expiryAlerts.length > 0) {
-      return expiryAlerts.map((it: any) => ({
+    const rawSource = (expiryApiList && expiryApiList.length > 0)
+      ? expiryApiList
+      : (expiryAlerts && expiryAlerts.length > 0)
+      ? expiryAlerts
+      : (dashboardSummary?.expired_items && Array.isArray(dashboardSummary.expired_items))
+      ? dashboardSummary.expired_items
+      : [];
+
+    if (rawSource.length > 0) {
+      return rawSource.map((it: any) => ({
         id: it.id || it.medicine_id,
-        name: it.name || it.item_name || 'Medicine',
-        batchNumber: it.sku || `BATCH-${it.medicine_id || it.id}`,
+        name: it.name || it.item_name || it.medicine_name || 'Medicine',
+        batchNumber: it.sku || it.barcode || it.batch_number || `MED-${it.medicine_id || it.id}`,
         expiryDate: it.expiry_date || it.created_at,
         days_until_expiry: it.days_until_expiry,
         isExpired: (it.days_until_expiry != null && it.days_until_expiry <= 0) || (it.expiry_date && new Date(it.expiry_date) < new Date()),
       }));
     }
+
     const now = new Date();
     return medicines
       .filter((m) => {
@@ -217,7 +243,41 @@ export function PharmacyDashboardPage() {
           isExpired,
         };
       });
-  }, [expiryAlerts, medicines]);
+  }, [expiryApiList, expiryAlerts, dashboardSummary, medicines]);
+
+  const lowStockItemsList = useMemo(() => {
+    if (dashboardSummary?.low_stock_items && Array.isArray(dashboardSummary.low_stock_items) && dashboardSummary.low_stock_items.length > 0) {
+      return dashboardSummary.low_stock_items.map((it: any) => ({
+        id: it.id || it.medicine_id,
+        name: it.medicine_name || it.name || it.item_name || 'Medicine',
+        sku: it.barcode || it.sku || (it.medicine_id ? `MED-${it.medicine_id}` : `MED-${it.id}`),
+        quantity: it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0,
+        statusLabel: it.status_label || `${it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0} Left`,
+        isOutOfStock: (it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0) <= 0 || (it.status && String(it.status).toLowerCase().includes('out')),
+      }));
+    }
+    if (dashboardSummary?.low_stock_medicines && Array.isArray(dashboardSummary.low_stock_medicines) && dashboardSummary.low_stock_medicines.length > 0) {
+      return dashboardSummary.low_stock_medicines.map((it: any) => ({
+        id: it.id || it.medicine_id,
+        name: it.medicine_name || it.name || it.item_name || 'Medicine',
+        sku: it.barcode || it.sku || (it.medicine_id ? `MED-${it.medicine_id}` : `MED-${it.id}`),
+        quantity: it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0,
+        statusLabel: it.status_label || `${it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0} Left`,
+        isOutOfStock: (it.stock_quantity ?? it.current_stock ?? it.quantity ?? 0) <= 0 || (it.status && String(it.status).toLowerCase().includes('out')),
+      }));
+    }
+
+    return medicines
+      .filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock')
+      .map((m) => ({
+        id: m.id,
+        name: m.name,
+        sku: m.barcode || `MED-${m.id}`,
+        quantity: m.quantity,
+        statusLabel: `${m.quantity} Left`,
+        isOutOfStock: m.status === 'Out of Stock' || m.quantity === 0,
+      }));
+  }, [dashboardSummary, medicines]);
 
   const isDateInFilter = (dateStr?: string) => {
     if (!dateStr) return true;
@@ -397,21 +457,21 @@ export function PharmacyDashboardPage() {
       </div>
 
       {/* Expiry and Stock Alert Banner */}
-      {(expired > 0 || lowStock > 0) && (
+      {(expiredCount > 0 || lowStockCount > 0 || expiredList.length > 0 || lowStockItemsList.length > 0) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {expired > 0 && (
+          {(expiredCount > 0 || expiredList.length > 0) && (
             <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-rose-700 font-bold text-xs uppercase tracking-wider">
                   <AlertTriangle size={16} />
-                  <span>EXPIRED / EXPIRING SOON MEDICINES ({expired})</span>
+                  <span>EXPIRED / EXPIRING SOON MEDICINES ({expiredList.length || expiredCount})</span>
                 </div>
                 <span className="text-[10px] bg-rose-100 text-rose-800 font-bold px-2.5 py-0.5 rounded-full border border-rose-300">
                   Needs Action
                 </span>
               </div>
-              <div className="max-h-48 overflow-y-auto space-y-2 text-xs pr-1">
-                {expiredList.map((m) => (
+              <div className="max-h-64 overflow-y-auto space-y-2 text-xs pr-1.5 scrollbar-thin">
+                {expiredList.map((m: any) => (
                   <div
                     key={m.id}
                     className="flex justify-between items-center bg-white hover:bg-rose-50 px-3.5 py-2.5 rounded-xl border border-rose-200 shadow-2xs transition-all"
@@ -428,7 +488,7 @@ export function PharmacyDashboardPage() {
                             : 'bg-amber-100 text-amber-800 border-amber-300'
                         }`}
                       >
-                        {m.isExpired ? `EXPIRED (${m.expiryDate})` : `Exp: ${m.expiryDate}`}
+                        {m.isExpired ? `EXPIRED (${m.expiryDate || 'N/A'})` : `Exp: ${m.expiryDate || 'N/A'}`}
                       </span>
                     </div>
                   </div>
@@ -436,30 +496,39 @@ export function PharmacyDashboardPage() {
               </div>
             </div>
           )}
-          {lowStock > 0 && (
+
+          {(lowStockCount > 0 || lowStockItemsList.length > 0) && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 space-y-3 shadow-xs">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-amber-700 font-bold text-xs uppercase tracking-wider">
                   <AlertTriangle size={16} />
-                  <span>LOW STOCK / OUT OF STOCK ({lowStock})</span>
+                  <span>LOW STOCK / OUT OF STOCK ({lowStockItemsList.length || lowStockCount})</span>
                 </div>
                 <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-2.5 py-0.5 rounded-full border border-amber-300">
                   Reorder Required
                 </span>
               </div>
-              <div className="max-h-48 overflow-y-auto space-y-2 text-xs pr-1">
-                {medicines
-                  .filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock')
-                  .slice(0, 5)
-                  .map((m) => (
-                    <div key={m.id} className="flex justify-between items-center bg-white hover:bg-amber-50 px-3.5 py-2.5 rounded-xl border border-amber-200 shadow-2xs transition-all">
-                      <div className="flex flex-col">
-                        <span className="font-bold text-slate-900">{m.name}</span>
-                        <span className="text-[10px] text-slate-500 font-mono">SKU: {m.barcode || `MED-${m.id}`}</span>
-                      </div>
-                      <span className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${m.status === 'Out of Stock' ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-amber-100 text-amber-800 border-amber-300'}`}>{m.quantity} Left</span>
+              <div className="max-h-64 overflow-y-auto space-y-2 text-xs pr-1.5 scrollbar-thin">
+                {lowStockItemsList.map((m: any) => (
+                  <div
+                    key={m.id}
+                    className="flex justify-between items-center bg-white hover:bg-amber-50 px-3.5 py-2.5 rounded-xl border border-amber-200 shadow-2xs transition-all"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-bold text-slate-900">{m.name}</span>
+                      <span className="text-[10px] text-slate-500 font-mono">SKU: {m.sku}</span>
                     </div>
-                  ))}
+                    <span
+                      className={`text-[10px] font-bold font-mono px-2.5 py-1 rounded-lg border ${
+                        m.isOutOfStock
+                          ? 'bg-rose-100 text-rose-800 border-rose-300'
+                          : 'bg-amber-100 text-amber-800 border-amber-300'
+                      }`}
+                    >
+                      {m.statusLabel}
+                    </span>
+                  </div>
+                ))}
               </div>
             </div>
           )}

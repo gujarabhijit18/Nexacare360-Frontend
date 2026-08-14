@@ -94,7 +94,19 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ? Number(item.total_amount)
     : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
 
-  const baseFee = itemTotalSum || consultationFee;
+  let baseFee = itemTotalSum || consultationFee;
+  if (tax > 0 && apiTotal !== null && baseFee > apiTotal) {
+    const unadjusted = baseFee + (baseFee * tax) / 100 - discount;
+    if (Math.abs(unadjusted - apiTotal) > 1) {
+      const deTaxed = Math.round(baseFee / (1 + tax / 100));
+      const adjusted = deTaxed + (deTaxed * tax) / 100 - discount;
+      if (Math.abs(adjusted - apiTotal) <= 2) {
+        baseFee = deTaxed;
+        consultationFee = deTaxed;
+      }
+    }
+  }
+
   const gstTaxAmount = tax > 0 ? (baseFee * tax) / 100 : 0;
   const calculatedTotal = Math.max(0, baseFee - discount) + gstTaxAmount;
   const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;

@@ -1076,6 +1076,7 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         fetchPrescriptions(pats, []),
         fetchInvoices(pats),
         fetchSalesReport(),
+        fetchExpiryAlerts(30),
       ]);
     }
 

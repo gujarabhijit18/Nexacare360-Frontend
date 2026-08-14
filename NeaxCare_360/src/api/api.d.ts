@@ -759,7 +759,8 @@ export declare const rescheduleAppointmentApi: (payload: {
 }>;
 
 export declare const checkInAppointmentApi: (
-  id: number | string
+  id: number | string,
+  payload?: any
 ) => Promise<{
   success?: boolean;
   message?: string;
@@ -772,7 +773,8 @@ export declare const checkInAppointmentApi: (
 }>;
 
 export declare const checkOutAppointmentApi: (
-  id: number | string
+  id: number | string,
+  payload?: any
 ) => Promise<{
   success?: boolean;
   message?: string;
@@ -2537,6 +2539,18 @@ export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) 
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getMeApi: (token?: string) => Promise<ApiResponse<any>>;
+export declare const updateProfileApi: (
+  payload: {
+    full_name?: string;
+    phone?: string;
+    gender?: string;
+    date_of_birth?: string;
+    profile_image?: string;
+    [key: string]: any;
+  },
+  token?: string
+) => Promise<ApiResponse<any>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

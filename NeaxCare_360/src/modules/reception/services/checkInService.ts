@@ -1,7 +1,7 @@
-import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
-import { getMockVisits, setMockVisitStatus, setMockVisits } from '../data/mockVisits';
+import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
 import { updateTokenStatus } from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
@@ -58,9 +58,17 @@ function deriveVisitStatusFromAppointment(
     if (cancelledIds.has(String(apptId))) {
       return 'Cancelled';
     }
+    const override = getVisitStatusOverride(String(apptId));
+    if (override) {
+      if (override === ('Completed' as VisitStatus)) return 'Checked Out';
+      return override;
+    }
   }
   const fromNotes = parseVisitStatusFromNotes(notes);
-  if (fromNotes) return fromNotes;
+  if (fromNotes) {
+    if (fromNotes === ('Completed' as VisitStatus)) return 'Checked Out';
+    return fromNotes;
+  }
 
   if (s === 'completed' || s === 'checked-out' || s === 'checked_out' || s === 'checked out' || s === 'success' || s === 'paid') {
     return 'Checked Out';
@@ -251,8 +259,10 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
 
 const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {
   Scheduled: 'Checked In',
+  Arrived: 'Checked In',
   'Checked In': 'Checked Out',
   'In Consultation': 'Checked Out',
+  Completed: 'Checked Out',
 };
 
 export function getNextVisitStatus(current: VisitStatus): VisitStatus | null {
@@ -290,22 +300,17 @@ export async function advanceVisitStatus(
       }
     } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
       try {
-        await checkInAppointmentApi(targetId);
-      } catch {
-        // Ignore if check-in fails or is already checked in
-      }
-      try {
-        await completeQueueTokenApi(targetId);
-      } catch {
-        // Fallback
-      }
-      try {
-        await updateAppointmentApi(targetId, {
-          notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Completed'),
-          appointment_status: 'Checked-Out',
-        } as any);
-      } catch {
-        // Fallback
+        await checkOutAppointmentApi(targetId);
+      } catch (err) {
+        console.warn(`checkOutAppointmentApi failed for ${targetId}, applying fallback:`, err);
+        try {
+          await updateAppointmentApi(targetId, {
+            notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Checked Out'),
+            appointment_status: 'Checked-Out',
+          } as any);
+        } catch {
+          // Fallback
+        }
       }
       updateTokenStatus(`TK-${targetId}`, 'Completed').catch(() => {});
     } else {
