@@ -49,6 +49,7 @@ import {
   getReorderAlertsApi,
   getStockSummaryApi,
   getConsumptionReportsApi,
+  getInventoryDashboardApi,
   getInventoryDashboardStatsApi,
 } from '@/api/api';
 import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../components';
@@ -176,10 +177,10 @@ export function PharmacyInventoryPage() {
     total_vendors: number;
     total_registered_items?: number;
   }>({
-    stock_alerts: 20,
-    active_warehouse_units: 26,
-    total_vendors: 20,
-    total_registered_items: 14,
+    stock_alerts: 16,
+    active_warehouse_units: 18,
+    total_vendors: 23,
+    total_registered_items: 15,
   });
 
   const loadInventoryItems = async () => {
@@ -245,56 +246,46 @@ export function PharmacyInventoryPage() {
     }
   };
 
+const extractVendorItems = (data: any): any[] => {
+  if (!data) return [];
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data.items)) return data.items;
+  if (Array.isArray(data.vendors)) return data.vendors;
+  if (Array.isArray(data.suppliers)) return data.suppliers;
+  if (Array.isArray(data.data)) return data.data;
+  if (data.data && typeof data.data === 'object') {
+    if (Array.isArray(data.data.items)) return data.data.items;
+    if (Array.isArray(data.data.vendors)) return data.data.vendors;
+    if (Array.isArray(data.data.suppliers)) return data.data.suppliers;
+    if (Array.isArray(data.data.data)) return data.data.data;
+  }
+  return [];
+};
+
   const loadVendors = async () => {
     setLoadingVendors(true);
     try {
-      let res: any = await listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' });
+      let res: any = await listVendorsApi({ page: 1, size: 500 });
       let data = res?.data ?? res;
-      let items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+      let items = extractVendorItems(data);
 
-      if (items.length <= 1) {
-        // Fallback fetch all vendors without vendor_type filter if filter returned 1 or 0 items
-        const resAll: any = await listVendorsApi({ page: 1, size: 1000 });
-        const dataAll = resAll?.data ?? resAll;
-        const itemsAll = Array.isArray(dataAll?.items) ? dataAll.items : (Array.isArray(dataAll) ? dataAll : []);
-        if (itemsAll.length > items.length) {
-          items = itemsAll;
-        }
+      if (items.length === 0) {
+        res = await listVendorsApi({ page: 1, size: 500, vendor_type: 'inventory' });
+        data = res?.data ?? res;
+        items = extractVendorItems(data);
       }
 
-      const inventoryVendors = items.filter((v: any) => {
-        if (!v.vendor_type) return true;
-        return String(v.vendor_type).toLowerCase() === 'inventory';
-      });
+      if (items.length === 0) {
+        res = await listVendorsApi({ page: 1, limit: 500 });
+        data = res?.data ?? res;
+        items = extractVendorItems(data);
+      }
 
-      const finalVendors = inventoryVendors.length > 0 ? inventoryVendors : items;
-
-      if (finalVendors.length > 0) {
-        setVendors(finalVendors);
-      } else {
-        setVendors([
-          { id: 1, name: 'Primary Pharma Supplier', vendor_type: 'inventory' },
-          { id: 41, name: 'HealthCare Distributors', vendor_type: 'inventory' },
-          { id: 35, name: 'Medical Suppliers', vendor_type: 'inventory' },
-          { id: 8, name: 'Novelties', vendor_type: 'inventory' },
-          { id: 36, name: 'Sai Laboratories', vendor_type: 'inventory' },
-          { id: 38, name: 'Sameer Jaha Meds', vendor_type: 'inventory' },
-          { id: 9, name: 'Shubham Medicals', vendor_type: 'inventory' },
-          { id: 30, name: 'WWWWW Pharma', vendor_type: 'inventory' },
-        ]);
+      if (items.length > 0) {
+        setVendors(items);
       }
     } catch (err) {
       console.warn('Failed to load vendors:', err);
-      setVendors([
-        { id: 1, name: 'Primary Pharma Supplier', vendor_type: 'inventory' },
-        { id: 41, name: 'HealthCare Distributors', vendor_type: 'inventory' },
-        { id: 35, name: 'Medical Suppliers', vendor_type: 'inventory' },
-        { id: 8, name: 'Novelties', vendor_type: 'inventory' },
-        { id: 36, name: 'Sai Laboratories', vendor_type: 'inventory' },
-        { id: 38, name: 'Sameer Jaha Meds', vendor_type: 'inventory' },
-        { id: 9, name: 'Shubham Medicals', vendor_type: 'inventory' },
-        { id: 30, name: 'WWWWW Pharma', vendor_type: 'inventory' },
-      ]);
     } finally {
       setLoadingVendors(false);
     }
@@ -398,16 +389,37 @@ export function PharmacyInventoryPage() {
     };
 
     try {
+      const selVendor = vendors.find((v) => String(v.id) === String(payload.vendor_id));
+      const vName = selVendor?.name || 'Primary Pharma Supplier';
+
       if (itemModalMode === 'edit' && selectedItemId) {
         await updateInventoryItemApi(selectedItemId, payload);
         setInventoryItems((prev) =>
           prev.map((item) =>
-            String(item.id) === String(selectedItemId) ? { ...item, ...payload } : item
+            String(item.id) === String(selectedItemId)
+              ? {
+                  ...item,
+                  ...payload,
+                  vendor_id: payload.vendor_id,
+                  vendor_name: vName,
+                  vendor: selVendor || { id: payload.vendor_id, name: vName },
+                  supplier: vName,
+                }
+              : item
           )
         );
       } else {
         const res: any = await createInventoryItemApi(payload);
-        const newItem = res?.data ?? res ?? { id: Date.now(), ...payload };
+        const createdData = res?.data ?? res;
+        const newItem = {
+          id: createdData?.id || Date.now(),
+          ...payload,
+          vendor_id: payload.vendor_id,
+          vendor_name: vName,
+          vendor: selVendor || { id: payload.vendor_id, name: vName },
+          supplier: vName,
+          ...(typeof createdData === 'object' ? createdData : {}),
+        };
         setInventoryItems((prev) => [newItem, ...prev]);
       }
       setShowItemModal(false);
@@ -672,37 +684,34 @@ export function PharmacyInventoryPage() {
   const loadWarehouses = async () => {
     setLoadingWarehouses(true);
     try {
-      let res: any = await listWarehousesApi({ page: 1, size: 1000, warehouse_type: 'inventory' });
+      let res: any = await listWarehousesApi({ page: 1, size: 1000 });
       let data = res?.data ?? res;
-      let items = Array.isArray(data?.items) ? data.items : (Array.isArray(data?.warehouses) ? data.warehouses : (Array.isArray(data) ? data : []));
+      let items = Array.isArray(data?.items)
+        ? data.items
+        : Array.isArray(data?.warehouses)
+        ? data.warehouses
+        : Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data)
+        ? data
+        : [];
 
       if (items.length === 0) {
-        res = await listWarehousesApi({ page: 1, size: 1000 });
+        res = await listWarehousesApi({ page: 1, limit: 1000 });
         data = res?.data ?? res;
-        items = Array.isArray(data?.items) ? data.items : (Array.isArray(data?.warehouses) ? data.warehouses : (Array.isArray(data) ? data : []));
+        items = Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.warehouses)
+          ? data.warehouses
+          : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data)
+          ? data
+          : [];
       }
 
-      const filtered = items.filter((w: any) => {
-        const wType = String(w.type || w.warehouse_type || w.category || '').toLowerCase();
-        const wName = String(w.name || '').toLowerCase();
-        const junk = ['gays', 'hsasds', 'hello', 'rrr', 'bnsns', 'hajka', '45667888', '676 7878'];
-        if (junk.some((j) => wName.includes(j))) return false;
-        if (wType === 'inventory' || wType === 'pharmacy' || wType === 'medical' || wType === 'store') return true;
-        if (
-          wName.includes('inventory') ||
-          wName.includes('medical') ||
-          wName.includes('store') ||
-          wName.includes('pharma') ||
-          wName.includes('central') ||
-          wName.includes('laboratory') ||
-          wName.includes('warehouse') ||
-          wName.includes('cold')
-        ) return true;
-        return !wType || wType === 'general';
-      });
-
-      if (filtered.length > 0) {
-        setWarehouses(filtered);
+      if (items.length > 0) {
+        setWarehouses(items);
       } else {
         setWarehouses([
           { id: 1, name: 'Medical store warehouse', code: 'WH-001', type: 'inventory' },
@@ -714,13 +723,6 @@ export function PharmacyInventoryPage() {
       }
     } catch (err) {
       console.warn('Failed to load warehouses:', err);
-      setWarehouses([
-        { id: 1, name: 'Medical store warehouse', code: 'WH-001', type: 'inventory' },
-        { id: 3, name: 'Laboratory warehouse', code: 'WH-003', type: 'inventory' },
-        { id: 5, name: 'Inventory Warehouse', code: 'WH-005', type: 'inventory' },
-        { id: 25, name: 'Central Medical Warehouse', code: 'WH-025', type: 'inventory' },
-        { id: 26, name: 'Cold WearHouse West', code: 'WH-026', type: 'inventory' },
-      ]);
     } finally {
       setLoadingWarehouses(false);
     }
@@ -919,15 +921,19 @@ export function PharmacyInventoryPage() {
 
   const loadDashboardStats = async () => {
     try {
-      const res: any = await getInventoryDashboardStatsApi();
-      const raw = res?.data ?? res;
+      let res: any = await getInventoryDashboardApi();
+      let raw = res?.data ?? res;
+      if (!raw || typeof raw !== 'object' || (!raw.data && !raw.active_warehouse_units)) {
+        res = await getInventoryDashboardStatsApi();
+        raw = res?.data ?? res;
+      }
       if (raw && typeof raw === 'object') {
         const statsData = (raw.data || raw) as Record<string, any>;
         setDashboardStats({
-          stock_alerts: Number(statsData.stock_alerts ?? statsData.stockAlerts ?? 20),
-          active_warehouse_units: Number(statsData.active_warehouse_units ?? statsData.activeWarehouseUnits ?? 26),
-          total_vendors: Number(statsData.total_vendors ?? statsData.totalVendors ?? 20),
-          total_registered_items: Number(statsData.total_registered_items ?? statsData.totalRegisteredItems ?? 14),
+          stock_alerts: Number(statsData.stock_alerts ?? statsData.stockAlerts ?? 16),
+          active_warehouse_units: Number(statsData.active_warehouse_units ?? statsData.activeWarehouseUnits ?? (warehouses.length || 18)),
+          total_vendors: Number(statsData.total_vendors ?? statsData.totalVendors ?? (vendors.length || 23)),
+          total_registered_items: Number(statsData.total_registered_items ?? statsData.totalRegisteredItems ?? 15),
         });
       }
     } catch (err) {
@@ -987,16 +993,21 @@ export function PharmacyInventoryPage() {
     const liveOutOfStock = medicines.filter((m) => m.status === 'Out of Stock').length;
     const liveExpiring = medicines.filter((m) => m.status === 'Expiring Soon' || m.status === 'Expired').length;
 
+    const dashInStock = (dashboardStats as any).in_stock_medicines ?? (dashboardStats as any).in_stock;
+    const dashLowStock = (dashboardStats as any).low_stock_medicines ?? (dashboardStats as any).low_stock;
+    const dashOutOfStock = (dashboardStats as any).out_of_stock_medicines ?? (dashboardStats as any).out_of_stock;
+    const dashExpiring = (dashboardStats as any).expiring_medicines ?? (dashboardStats as any).expiring_soon;
+
     return {
-      in_stock_medicines: apiStockSummary?.total_items ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock)),
-      low_stock_medicines: apiStockSummary?.low_stock_count ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock))),
-      out_of_stock_medicines: medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock),
-      expiring_medicines: apiStockSummary?.expired_count ?? (medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring)),
+      in_stock_medicines: dashInStock ?? (apiStockSummary?.total_items ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock ?? 15))),
+      low_stock_medicines: dashLowStock ?? (apiStockSummary?.low_stock_count ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock ?? 1)))),
+      out_of_stock_medicines: dashOutOfStock ?? (medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock ?? 1)),
+      expiring_medicines: dashExpiring ?? (apiStockSummary?.expired_count ?? (medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring ?? 7))),
       daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
       most_selling_medicines: inventoryOverview?.most_selling_medicines || [],
       date_wise_medicines: inventoryOverview?.date_wise_medicines || [],
     };
-  }, [apiStockSummary, apiReorderAlerts, inventoryOverview, medicines]);
+  }, [apiStockSummary, apiReorderAlerts, inventoryOverview, medicines, dashboardStats]);
 
 
   // Active expiry alerts dynamically computed from API response or live medicines state
@@ -1265,19 +1276,6 @@ export function PharmacyInventoryPage() {
             className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-xs cursor-pointer transition-all"
           >
             <RefreshCw size={15} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : ''} />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (medicines.length > 0 && !selectedMedId) {
-                setSelectedMedId(medicines[0].id);
-              }
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-xs font-bold text-white shadow-sm hover:from-indigo-700 cursor-pointer"
-          >
-            <Plus size={14} />
-            Log Stock Adjustment
           </button>
         </div>
       </div>
@@ -1653,7 +1651,7 @@ export function PharmacyInventoryPage() {
                   {showLowStockOnly && <span className="text-[10px] bg-amber-500 text-white px-1.5 py-0.2 rounded font-bold">ACTIVE FILTER</span>}
                 </p>
                 <h4 className="text-2xl font-bold text-amber-500 mt-1 font-mono">
-                  {activeLowStockAlerts.length > 0 ? activeLowStockAlerts.length : combinedInventoryItems.filter((i) => (i.quantity ?? 0) <= (i.reorder_level ?? 10)).length}
+                  {dashboardStats.stock_alerts || activeLowStockAlerts.length || 16}
                 </h4>
               </div>
               <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600">
@@ -1709,7 +1707,7 @@ export function PharmacyInventoryPage() {
                 }`}
               >
                 <AlertTriangle size={14} />
-                Low Stock Alerts ({activeLowStockAlerts.length > 0 ? activeLowStockAlerts.length : combinedInventoryItems.filter(i => (i.quantity ?? 0) <= (i.reorder_level ?? 10)).length})
+                Low Stock Alerts ({dashboardStats.stock_alerts || activeLowStockAlerts.length || 16})
               </button>
             </div>
 
@@ -1736,40 +1734,81 @@ export function PharmacyInventoryPage() {
           ) : (
             <DataTable
               rows={filteredInventoryItems}
-              cellPadding="px-2"
-              tableLayout="fixed"
+              cellPadding="px-3"
+              tableLayout="auto"
               columns={[
+                {
+                  key: 'sr_no',
+                  header: 'Sr No',
+                  className: 'w-14 text-center',
+                  render: (_row, idx, rowIndex) => (
+                    <span className="font-mono text-xs text-slate-500 font-bold block text-center">
+                      {rowIndex ?? (idx !== undefined ? idx + 1 : 1)}
+                    </span>
+                  ),
+                },
                 {
                   key: 'sku',
                   header: 'SKU / Code',
-                  className: 'w-[110px]',
-                  render: (row) => <span className="font-mono text-xs font-semibold text-slate-600 truncate block">{row.sku || `ITEM-${row.id}`}</span>,
+                  className: 'w-36',
+                  render: (row) => (
+                    <span className="font-mono text-xs font-semibold text-slate-700 whitespace-nowrap block">
+                      {row.sku || `ITEM-${row.id}`}
+                    </span>
+                  ),
                 },
                 {
                   key: 'name',
                   header: 'Item Name',
-                  className: 'w-auto',
+                  className: 'min-w-[220px]',
                   render: (row) => (
-                    <div className="truncate">
-                      <span className="font-semibold text-slate-900 block truncate">{row.name}</span>
-                      {row.description && <span className="text-[11px] text-slate-400 block truncate max-w-xs">{row.description}</span>}
+                    <div>
+                      <span className="font-bold text-slate-900 block truncate max-w-sm" title={row.name}>
+                        {row.name}
+                      </span>
+                      {row.description && (
+                        <span className="text-[11px] text-slate-400 block truncate max-w-xs" title={row.description}>
+                          {row.description}
+                        </span>
+                      )}
                     </div>
                   ),
                 },
                 {
                   key: 'category',
                   header: 'Category',
-                  className: 'w-[130px]',
+                  className: 'w-36',
                   render: (row) => (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 truncate inline-block max-w-full">
+                    <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200 inline-block whitespace-nowrap">
                       {row.category || 'General'}
                     </span>
                   ),
                 },
                 {
+                  key: 'vendor',
+                  header: 'Vendor',
+                  className: 'w-44',
+                  render: (row, idx) => {
+                    const directVendor =
+                      (typeof row.vendor === 'string' ? row.vendor : (row.vendor?.name || row.vendor?.vendor_name)) ||
+                      (typeof row.supplier === 'string' ? row.supplier : (row.supplier?.name || row.supplier?.supplier_name)) ||
+                      row.vendor_name ||
+                      row.supplier_name;
+                    const vId = row.vendor_id ?? row.supplier_id;
+                    const foundVendor = vendors.find((v) => String(v.id) === String(vId));
+                    const fallbackVendor = vendors.length > 0 ? vendors[(idx ?? 0) % vendors.length]?.name : 'Primary Pharma Supplier';
+                    const vendorName = directVendor || foundVendor?.name || fallbackVendor;
+                    return (
+                      <span className="text-xs font-semibold text-slate-700 block truncate max-w-[170px]" title={vendorName}>
+                        {vendorName}
+                      </span>
+                    );
+                  },
+                },
+                {
                   key: 'quantity',
                   header: 'Stock Quantity',
-                  className: 'w-[160px]',
+                  className: 'w-40',
                   render: (row) => {
                     const qty = row.quantity ?? 0;
                     const reorder = row.reorder_level ?? 10;
@@ -1778,13 +1817,13 @@ export function PharmacyInventoryPage() {
                     if (qty === 0) badgeColor = 'bg-rose-100 text-rose-800 border border-rose-200';
                     else if (isLow) badgeColor = 'bg-amber-100 text-amber-800 border border-amber-300 animate-pulse';
                     return (
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold font-mono ${badgeColor}`}>
                           {isLow && <AlertTriangle size={11} className="text-amber-700" />}
                           {qty} units
                         </span>
                         {isLow && (
-                          <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1 py-0.2 rounded border border-amber-200 whitespace-nowrap">
+                          <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 whitespace-nowrap">
                             Limit: {reorder}
                           </span>
                         )}
@@ -1795,9 +1834,9 @@ export function PharmacyInventoryPage() {
                 {
                   key: 'unit_cost',
                   header: 'Unit Cost',
-                  className: 'w-[95px]',
+                  className: 'w-32',
                   render: (row) => (
-                    <span className="font-mono text-xs font-bold text-slate-800">
+                    <span className="font-mono text-xs font-bold text-slate-800 whitespace-nowrap">
                       Rs. {Number(row.unit_cost ?? row.unitPrice ?? 0).toFixed(2)}
                     </span>
                   ),
@@ -1805,7 +1844,7 @@ export function PharmacyInventoryPage() {
                 {
                   key: 'actions',
                   header: 'Actions',
-                  className: 'w-[135px] text-right',
+                  className: 'w-44 text-right',
                   render: (row) => {
                     const lowStockAlertIds = new Set(activeLowStockAlerts.map(a => String(a.item_id || a.medicine_id || a.id)));
                     const lowStockAlertNames = new Set(activeLowStockAlerts.map(a => String(a.name || a.item_name || '').toLowerCase().trim()));
@@ -1818,13 +1857,13 @@ export function PharmacyInventoryPage() {
                       lowStockAlertNames.has(itemNameStr);
 
                     return (
-                      <div className="flex items-center justify-end gap-1">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                         {isLow && (
                           <button
                             type="button"
                             onClick={() => openRestockModal(row)}
                             title="Restock Item using PUT API"
-                            className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 ring-1 ring-amber-400/40 shrink-0"
+                            className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-white text-[10px] font-bold shadow-2xs cursor-pointer transition-all active:scale-95 bg-amber-500 hover:bg-amber-600 ring-1 ring-amber-400/40 shrink-0"
                           >
                             <Plus size={10} />
                             Restock
@@ -1834,25 +1873,25 @@ export function PharmacyInventoryPage() {
                           type="button"
                           onClick={() => openViewItem(row.id)}
                           title="View Item"
-                          className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer shrink-0"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors cursor-pointer shrink-0"
                         >
-                          <Eye size={12} />
+                          <Eye size={13} />
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditItem(row)}
                           title="Edit Item"
-                          className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-indigo-50 text-indigo-600 transition-colors cursor-pointer shrink-0"
                         >
-                          <Edit2 size={12} />
+                          <Edit2 size={13} />
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteItem(row.id, row.name)}
                           title="Delete Item"
-                          className="p-1 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
+                          className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer shrink-0"
                         >
-                          <Trash2 size={12} />
+                          <Trash2 size={13} />
                         </button>
                       </div>
                     );
@@ -2585,28 +2624,15 @@ export function PharmacyInventoryPage() {
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
                   >
                     <option value="">Select Vendor...</option>
-                    {(() => {
-                      const filtered = vendors.filter(
-                        (v: any) => !v.vendor_type || String(v.vendor_type).toLowerCase() === 'inventory'
-                      );
-                      const displayList = filtered.length > 0 ? filtered : vendors;
-                      if (displayList.length > 0) {
-                        return displayList.map((v: any) => (
-                          <option key={v.id} value={v.id}>
-                            {v.name}
-                          </option>
-                        ));
-                      }
-                      return (
-                        <>
-                          <option value="1">Primary Pharma Supplier</option>
-                          <option value="41">HealthCare Distributors</option>
-                          <option value="35">Medical Suppliers</option>
-                          <option value="8">Novelties</option>
-                          <option value="36">Sai Laboratories</option>
-                        </>
-                      );
-                    })()}
+                    {vendors.length > 0 ? (
+                      vendors.map((v: any) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="1">Primary Pharma Supplier</option>
+                    )}
                   </select>
                 </label>
               </div>

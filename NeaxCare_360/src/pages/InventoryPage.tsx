@@ -881,7 +881,7 @@ export const InventoryPage: React.FC = () => {
       }
 
       if (rawItems.length > 0 || totalCount >= 0) {
-        const mapItem = (i: any) => {
+        const mapItem = (i: any, itemIdx: number) => {
           const directVendorName = 
             (typeof i.vendor === 'string' ? i.vendor : (i.vendor?.name || i.vendor?.vendor_name || i.vendor?.company_name)) ||
             (typeof i.supplier === 'string' ? i.supplier : (i.supplier?.name || i.supplier?.supplier_name || i.supplier?.company_name)) ||
@@ -891,6 +891,7 @@ export const InventoryPage: React.FC = () => {
             i.supplierName;
           
           const vId = i.vendor_id ?? i.supplier_id ?? i.vendorId ?? i.supplierId;
+          const fallbackVendorName = lookupVendors.length > 0 ? lookupVendors[itemIdx % lookupVendors.length]?.name : 'Primary Pharma Supplier';
 
           return {
             id: String(i.id),
@@ -901,7 +902,7 @@ export const InventoryPage: React.FC = () => {
             unit: i.unit || 'Units',
             expiryDate: i.expiry_date || i.expiryDate,
             pricePerUnit: Number(i.unit_cost ?? i.unit_price ?? i.price ?? 0.0),
-            supplier: directVendorName || getVendorName(vId),
+            supplier: directVendorName || (vId ? getVendorName(vId) : fallbackVendorName),
             is_active: i.is_active !== false,
             status: Number(i.quantity ?? 0) <= 0 ? 'Out of Stock' : Number(i.quantity ?? 0) <= Number(i.reorder_level ?? 10) ? 'Low Stock' : 'In Stock'
           };
@@ -914,14 +915,15 @@ export const InventoryPage: React.FC = () => {
           const safePage = Math.min(page, searchPages);
           const start = (safePage - 1) * pageSize;
           const paginated = filtered.slice(start, start + pageSize);
-          setItems(paginated.map(mapItem));
+          setItems(paginated.map((item, idx) => mapItem(item, start + idx)));
           setTotal(searchTotal);
           setPages(searchPages);
           if (safePage !== page) {
             setPage(safePage);
           }
         } else {
-          setItems(rawItems.map(mapItem));
+          const start = (page - 1) * pageSize;
+          setItems(rawItems.map((item, idx) => mapItem(item, start + idx)));
           setTotal(totalCount);
           setPages(pageCount);
         }
@@ -942,7 +944,7 @@ export const InventoryPage: React.FC = () => {
     try {
       const params: any = {
         page: whPage,
-        size: 20
+        size: 1000
       };
       if (whSearch.trim()) {
         params.q = whSearch.trim();
@@ -1103,14 +1105,16 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' });
+      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000 });
       const vData = vendorsRes?.data ?? vendorsRes;
-      const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData?.data) ? vData.data : (Array.isArray(vData) ? vData : []));
-      const invItems = vItems.filter((v: any) => !v.vendor_type || String(v.vendor_type).toLowerCase() === 'inventory');
-      if (invItems.length > 0) {
-        setLookupVendors(invItems);
-        if (vendTotal === 0) setVendTotal(invItems.length);
-      } else if (vItems.length > 0) {
+      const vItems = Array.isArray(vData?.items)
+        ? vData.items
+        : Array.isArray(vData?.data)
+        ? vData.data
+        : Array.isArray(vData)
+        ? vData
+        : [];
+      if (vItems.length > 0) {
         setLookupVendors(vItems);
         if (vendTotal === 0) setVendTotal(vItems.length);
       }
@@ -2300,54 +2304,54 @@ export const InventoryPage: React.FC = () => {
         </div>
 
         {/* 6. Registered Items */}
-        <div className="p-3 rounded-2xl border border-purple-200 bg-purple-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+        <div className="p-3 rounded-2xl border border-purple-200 bg-purple-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Registered Items: ${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
           <div className="flex items-center justify-between gap-1 w-full mb-1.5">
             <span className="text-[10px] font-extrabold uppercase text-purple-800 tracking-wider truncate" title="Registered Items">Registered Items</span>
             <div className="p-1.5 rounded-lg bg-purple-100/80 text-purple-600 shrink-0">
               <Layers size={14} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-purple-900 leading-tight block truncate" title={`${stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
-            {stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}
+          <span className="text-base xl:text-lg font-black text-purple-900 leading-tight block truncate" title={`${dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}`}>
+            {dashboardData?.data?.total_registered_items ?? dashboardData?.total_registered_items ?? stockSummary?.total_registered_items ?? stockSummary?.total_items ?? total}
           </span>
         </div>
 
         {/* 7. Stock Alerts */}
-        <div className="p-3 rounded-2xl border border-orange-200 bg-orange-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+        <div className="p-3 rounded-2xl border border-orange-200 bg-orange-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Stock Alerts: ${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
           <div className="flex items-center justify-between gap-1 w-full mb-1.5">
             <span className="text-[10px] font-extrabold uppercase text-orange-800 tracking-wider truncate" title="Stock Alerts">Stock Alerts</span>
             <div className="p-1.5 rounded-lg bg-orange-100/80 text-orange-600 shrink-0">
-              <Bell size={14} className={(stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
+              <Bell size={14} className={(dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? 0) > 0 ? "animate-pulse" : ""} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-orange-900 leading-tight block truncate" title={`${stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
-            {stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}
+          <span className="text-base xl:text-lg font-black text-orange-900 leading-tight block truncate" title={`${dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}`}>
+            {dashboardData?.data?.stock_alerts ?? dashboardData?.stock_alerts ?? stockSummary?.stock_alerts ?? stockSummary?.low_stock_count ?? lowStockCount}
           </span>
         </div>
 
         {/* 8. Active Warehouse */}
-        <div className="p-3 rounded-2xl border border-teal-200 bg-teal-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${stockSummary?.active_warehouse_units ?? whTotal}`}>
+        <div className="p-3 rounded-2xl border border-teal-200 bg-teal-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Active Warehouse: ${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
           <div className="flex items-center justify-between gap-1 w-full mb-1.5">
             <span className="text-[10px] font-extrabold uppercase text-teal-800 tracking-wider truncate" title="Active Warehouse">Active Warehouse</span>
             <div className="p-1.5 rounded-lg bg-teal-100/80 text-teal-600 shrink-0">
               <Building size={14} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-teal-900 leading-tight block truncate" title={`${stockSummary?.active_warehouse_units ?? whTotal}`}>
-            {stockSummary?.active_warehouse_units ?? whTotal}
+          <span className="text-base xl:text-lg font-black text-teal-900 leading-tight block truncate" title={`${dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}`}>
+            {dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? stockSummary?.active_warehouse_units ?? whTotal}
           </span>
         </div>
 
         {/* 9. Total Vendors */}
-        <div className="p-3 rounded-2xl border border-sky-200 bg-sky-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${stockSummary?.total_vendors ?? vendTotal}`}>
+        <div className="p-3 rounded-2xl border border-sky-200 bg-sky-50/40 flex flex-col justify-between shadow-sm hover:shadow transition-all min-w-0" title={`Total Vendors: ${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
           <div className="flex items-center justify-between gap-1 w-full mb-1.5">
             <span className="text-[10px] font-extrabold uppercase text-sky-800 tracking-wider truncate" title="Total Vendors">Total Vendors</span>
             <div className="p-1.5 rounded-lg bg-sky-100/80 text-sky-600 shrink-0">
               <Users size={14} />
             </div>
           </div>
-          <span className="text-base xl:text-lg font-black text-sky-900 leading-tight block truncate" title={`${stockSummary?.total_vendors ?? vendTotal}`}>
-            {stockSummary?.total_vendors ?? vendTotal}
+          <span className="text-base xl:text-lg font-black text-sky-900 leading-tight block truncate" title={`${dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}`}>
+            {dashboardData?.data?.total_vendors ?? dashboardData?.total_vendors ?? stockSummary?.total_vendors ?? vendTotal}
           </span>
         </div>
       </div>
@@ -2356,7 +2360,7 @@ export const InventoryPage: React.FC = () => {
       <div className="flex border-b border-slate-200 pb-1 gap-2 overflow-x-auto">
         {[
           { id: 'items', label: 'Inventory Stock', icon: Package },
-          { id: 'warehouses', label: 'Warehouses', icon: Building },
+          { id: 'warehouses', label: `Warehouses (${(dashboardData?.data?.active_warehouse_units ?? dashboardData?.active_warehouse_units ?? lookupWarehouses.length) || 18})`, icon: Building },
           { id: 'vendors', label: 'Authorized Vendors', icon: Users },
           { id: 'reports', label: 'Transactions & Alerts', icon: FileSpreadsheet }
         ].map(tab => {

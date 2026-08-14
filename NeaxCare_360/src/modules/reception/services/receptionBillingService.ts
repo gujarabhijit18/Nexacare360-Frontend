@@ -643,9 +643,22 @@ export async function fetchBillingStats(bills: ReceptionBill[]): Promise<Billing
 
   const paidBills = todayGeneratedBills.filter((b) => b.paymentStatus === 'Paid').length;
 
-  const todayRevenue = todayGeneratedBills
+  let todayRevenue = todayGeneratedBills
     .filter((b) => b.paymentStatus === 'Paid')
     .reduce((sum, b) => sum + Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0), 0);
+
+  try {
+    const reportRes: any = await getDailyReportApi({ target_date: today });
+    const reportData = reportRes?.data?.data ?? reportRes?.data ?? reportRes;
+    if (reportData) {
+      const apiCollected = reportData.total_collected ?? reportData.totalCollected ?? reportData.today_revenue ?? reportData.todayRevenue;
+      if (apiCollected != null && !isNaN(Number(apiCollected))) {
+        todayRevenue = Number(apiCollected);
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to fetch daily collection report for stats:', err);
+  }
 
   return {
     totalBills,

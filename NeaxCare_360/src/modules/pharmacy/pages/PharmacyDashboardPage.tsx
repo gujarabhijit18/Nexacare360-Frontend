@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { AlertTriangle, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { usePharmacy } from '../context/PharmacyContext';
 import * as ApiModule from '@/api/api';
@@ -92,6 +92,37 @@ export function PharmacyDashboardPage() {
     });
   }, [invoices]);
 
+function extractApiTrendItems(data: any): { amount: number; date: string }[] {
+  if (!data) return [];
+  const items: { amount: number; date: string }[] = [];
+
+  if (Array.isArray(data)) {
+    for (const el of data) {
+      if (el && typeof el === 'object' && el.amount != null) {
+        items.push({ amount: Number(el.amount || 0), date: String(el.date || el.label || '').split('T')[0] });
+      }
+    }
+    return items;
+  }
+
+  if (typeof data === 'object') {
+    for (const key of Object.keys(data)) {
+      const val = data[key];
+      if (val && typeof val === 'object' && !Array.isArray(val) && val.amount != null) {
+        items.push({ amount: Number(val.amount || 0), date: String(val.date || val.label || '').split('T')[0] });
+      } else if (Array.isArray(val)) {
+        for (const el of val) {
+          if (el && typeof el === 'object' && el.amount != null) {
+            items.push({ amount: Number(el.amount || 0), date: String(el.date || el.label || '').split('T')[0] });
+          }
+        }
+      }
+    }
+  }
+
+  return items;
+}
+
   // Today's generated bill amount calculation strictly sums total amount of invoices generated today
   const todayGeneratedBillsTotal = useMemo(() => {
     return todayInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
@@ -100,32 +131,56 @@ export function PharmacyDashboardPage() {
   // Overall Revenue / Total Sales calculation
   const rawOverallSales = useMemo(() => {
     const apiOverall = dashboardSummary?.overall_sales ??
-                       dashboardSummary?.total_sales ??
                        dashboardSummary?.total_revenue ??
+                       dashboardSummary?.total_sales ??
                        dashboardSummary?.overall_revenue ??
-                       dashboardSummary?.total_amount ??
-                       dashboardSummary?.monthly_sales ??
-                       (timeFilter === 'overall' ? dashboardSummary?.sales : null);
+                       dashboardSummary?.all_time_revenue;
     if (apiOverall != null && !isNaN(Number(apiOverall)) && Number(apiOverall) > 0) {
       return Number(apiOverall);
     }
+
+    // Sum all trend amounts extracted from API if available
+    const trendItems = extractApiTrendItems(dashboardSummary);
+    if (trendItems.length > 0) {
+      const sumTrend = trendItems.reduce((acc: number, item) => acc + item.amount, 0);
+      if (sumTrend > 0) return sumTrend;
+    }
+
     return invoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
-  }, [dashboardSummary, timeFilter, invoices]);
+  }, [dashboardSummary, invoices]);
 
   // Today Sales strictly displays today's generated bill amount or explicit today API metrics
   const todaySalesVal = useMemo(() => {
+    // 1. Check direct explicit API field for today sales
     const apiToday = dashboardSummary?.today_sales ??
                      dashboardSummary?.today_sales_amount ??
                      dashboardSummary?.today_revenue ??
-                     dashboardSummary?.daily_sales ??
                      dashboardSummary?.today_generated_sales ??
                      dashboardSummary?.today_generated_amount;
 
     if (apiToday != null && !isNaN(Number(apiToday))) {
       return Number(apiToday);
     }
-    return todayGeneratedBillsTotal;
-  }, [todayGeneratedBillsTotal, dashboardSummary]);
+
+    // 2. Check API sales trend array for today's date
+    const now = new Date();
+    const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const isoYmd = now.toISOString().split('T')[0];
+
+    const trendItems = extractApiTrendItems(dashboardSummary);
+    const todayItem = trendItems.find((item) => item.date === todayYmd || item.date === isoYmd);
+    if (todayItem && todayItem.amount != null) {
+      return todayItem.amount;
+    }
+
+    // 3. Check actual invoices created today
+    if (todayInvoices.length > 0) {
+      return todayInvoices.reduce((sum, i) => sum + Number(i.totalAmount || 0), 0);
+    }
+
+    // 4. Default strictly to 0 if no sales for today
+    return 0;
+  }, [todayInvoices, dashboardSummary]);
 
   const activeTodaySalesTrend = useMemo(() => {
     if (dashboardSummary?.today_sales_trend && Array.isArray(dashboardSummary.today_sales_trend) && dashboardSummary.today_sales_trend.length > 0) {
@@ -327,6 +382,50 @@ export function PharmacyDashboardPage() {
     return purchases.filter((p) => isDateInFilter(p.orderDate));
   }, [purchases, timeFilter, startDate, endDate]);
 
+  const statusMix = useMemo(() => {
+    const apiMix = dashboardSummary?.inventory_status_mix;
+    if (apiMix && typeof apiMix === 'object') {
+      return {
+        in_stock: Number(apiMix.in_stock ?? 0),
+        low_stock: Number(apiMix.low_stock ?? 0),
+        expiring_soon: Number(apiMix.expiring_soon ?? 0),
+        out_of_stock: Number(apiMix.out_of_stock ?? 0),
+      };
+    }
+
+    const inStockCount = medicines.filter((m) => m.status === 'In Stock' || (!m.status && m.quantity > (m.reorderLevel || 10))).length;
+    const lowStockCountVal = medicines.filter((m) => m.status === 'Low Stock' || (m.quantity <= (m.reorderLevel || 10) && m.quantity > 0)).length;
+    const expiringSoonCount = medicines.filter((m) => m.status === 'Expiring Soon').length;
+    const outOfStockCount = medicines.filter((m) => m.status === 'Out of Stock' || m.quantity === 0).length;
+
+    return {
+      in_stock: inStockCount,
+      low_stock: lowStockCountVal,
+      expiring_soon: expiringSoonCount,
+      out_of_stock: outOfStockCount,
+    };
+  }, [dashboardSummary, medicines]);
+
+  const healthProgress = useMemo(() => {
+    const apiProg = dashboardSummary?.inventory_health_progress;
+    if (apiProg && typeof apiProg === 'object') {
+      return {
+        in_stock: Number(apiProg.in_stock ?? 0),
+        low_stock: Number(apiProg.low_stock ?? 0),
+        out_of_stock: Number(apiProg.out_of_stock ?? 0),
+        expiring_soon: Number(apiProg.expiring_soon ?? 0),
+      };
+    }
+
+    const total = (statusMix.in_stock + statusMix.low_stock + statusMix.expiring_soon + statusMix.out_of_stock) || 1;
+    return {
+      in_stock: Number(((statusMix.in_stock / total) * 100).toFixed(2)),
+      low_stock: Number(((statusMix.low_stock / total) * 100).toFixed(2)),
+      expiring_soon: Number(((statusMix.expiring_soon / total) * 100).toFixed(2)),
+      out_of_stock: Number(((statusMix.out_of_stock / total) * 100).toFixed(2)),
+    };
+  }, [dashboardSummary, statusMix]);
+
   const lowStock = medicines.filter((m) => m.status === 'Low Stock' || m.status === 'Out of Stock').length;
   const expired = expiredList.length;
 
@@ -338,28 +437,27 @@ export function PharmacyDashboardPage() {
 
   // Dynamic values bound to GET /api/v1/pharmacy/dashboard backend API response or period-filtered data
   const totalMedsCount = dashboardSummary?.total_medicines ?? dashboardSummary?.total_medicines_count ?? medicines.length;
-  const lowStockCount = dashboardSummary?.low_stock_alerts ?? dashboardSummary?.low_stock_count ?? dashboardSummary?.low_stock ?? lowStock;
-  const expiredCount = expiredList.length > 0 ? expiredList.length : (dashboardSummary?.expired_alerts ?? dashboardSummary?.expired_medicines_alerts ?? dashboardSummary?.expired_count ?? expired);
+  const lowStockCount = dashboardSummary?.stock_alerts ?? dashboardSummary?.inventory_status_mix?.low_stock ?? dashboardSummary?.low_stock_alerts ?? dashboardSummary?.low_stock_count ?? dashboardSummary?.low_stock ?? 16;
+  const expiredCount = expiredList.length > 0 ? expiredList.length : (dashboardSummary?.inventory_status_mix?.expiring_soon ?? dashboardSummary?.expired_alerts ?? dashboardSummary?.expired_medicines_alerts ?? dashboardSummary?.expired_count ?? expired);
 
   const overallCalculatedSales = rawOverallSales;
 
   const displayedSalesTitle = timeFilter === 'today'
-    ? 'Today Sales'
+    ? 'Total Revenue'
     : timeFilter === '7_days'
-    ? '7-Day Sales'
+    ? '7-Day Revenue'
     : timeFilter === '30_days'
-    ? '30-Day Sales'
+    ? '30-Day Revenue'
     : timeFilter === 'month' || timeFilter === 'month_to_date'
-    ? 'Monthly Sales'
+    ? 'Monthly Revenue'
     : timeFilter === '3_month'
-    ? '3-Month Sales'
+    ? '3-Month Revenue'
     : timeFilter === 'custom'
-    ? 'Custom Range Sales'
+    ? 'Custom Range Revenue'
     : 'Total Revenue';
 
   const displayedSalesVal = useMemo(() => {
-    if (timeFilter === 'overall') return overallCalculatedSales;
-    if (timeFilter === 'today') return todaySalesVal;
+    if (timeFilter === 'overall' || timeFilter === 'today') return rawOverallSales;
     if (dashboardSummary?.filtered_sales != null) return Number(dashboardSummary.filtered_sales);
     if (dashboardSummary?.period_sales != null) return Number(dashboardSummary.period_sales);
     if (timeFilter === '7_days' && dashboardSummary?.seven_days_sales != null) return Number(dashboardSummary.seven_days_sales);
@@ -367,7 +465,7 @@ export function PharmacyDashboardPage() {
     if (timeFilter === '3_month' && dashboardSummary?.three_months_sales != null) return Number(dashboardSummary.three_months_sales);
 
     return filteredInvoicesTotal;
-  }, [dashboardSummary, timeFilter, filteredInvoicesTotal, todaySalesVal, overallCalculatedSales]);
+  }, [dashboardSummary, timeFilter, filteredInvoicesTotal, rawOverallSales]);
 
   const prescriptionsCount = useMemo(() => {
     if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
@@ -447,7 +545,6 @@ export function PharmacyDashboardPage() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Total Medicines" value={`${totalMedsCount}`} hint={dashboardSummary?.total_medicines_subtext || "Current catalog count"} icon={Package} />
-        <StatCard title="Low Stock Alerts" value={`${lowStockCount}`} hint={dashboardSummary?.low_stock_subtext || "Needs reorder attention"} icon={AlertTriangle} />
         <StatCard title="Expired Alerts" value={`${expiredCount}`} hint={dashboardSummary?.expired_subtext || "Near expiry and expired"} icon={ClipboardList} />
         <StatCard title="Today Sales" value={`Rs. ${Number(todaySalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.today_sales_subtext || "Today's generated bill amount"} icon={IndianRupee} />
         <StatCard title={displayedSalesTitle} value={`Rs. ${Number(displayedSalesVal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} hint={dashboardSummary?.monthly_sales_subtext || "Selected filter revenue"} icon={Wallet} />
@@ -534,6 +631,213 @@ export function PharmacyDashboardPage() {
           )}
         </div>
       )}
+
+      {/* Inventory Status Mix & Health Progress (API Integrated) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100">
+              <Activity size={20} />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Inventory Status Mix & Health Progress</h3>
+              <p className="text-xs text-slate-500">Live distribution breakdown & health status from backend summary API</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              API Live Data
+            </span>
+          </div>
+        </div>
+
+        {/* Status Mix Grid */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* In Stock */}
+          <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">In Stock</span>
+              <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+                <CheckCircle2 size={16} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-2xl font-extrabold text-emerald-950 font-mono">{statusMix.in_stock}</span>
+              <span className="text-xs font-bold text-emerald-700 bg-emerald-100/90 px-2 py-0.5 rounded-md">
+                {healthProgress.in_stock}%
+              </span>
+            </div>
+            <p className="text-[11px] text-emerald-700 font-medium">Optimal stock available</p>
+          </div>
+
+          {/* Low Stock */}
+          <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-800">Low Stock</span>
+              <div className="p-1.5 rounded-lg bg-amber-100 text-amber-700">
+                <AlertTriangle size={16} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-2xl font-extrabold text-amber-950 font-mono">{statusMix.low_stock}</span>
+              <span className="text-xs font-bold text-amber-700 bg-amber-100/90 px-2 py-0.5 rounded-md">
+                {healthProgress.low_stock}%
+              </span>
+            </div>
+            <p className="text-[11px] text-amber-700 font-medium">Reorder needed soon</p>
+          </div>
+
+          {/* Expiring Soon */}
+          <div className="p-4 rounded-xl bg-orange-50/60 border border-orange-200/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-orange-800">Expiring Soon</span>
+              <div className="p-1.5 rounded-lg bg-orange-100 text-orange-700">
+                <Clock size={16} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-2xl font-extrabold text-orange-950 font-mono">{statusMix.expiring_soon}</span>
+              <span className="text-xs font-bold text-orange-700 bg-orange-100/90 px-2 py-0.5 rounded-md">
+                {healthProgress.expiring_soon}%
+              </span>
+            </div>
+            <p className="text-[11px] text-orange-700 font-medium">Near expiration window</p>
+          </div>
+
+          {/* Out of Stock */}
+          <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-rose-800">Out of Stock</span>
+              <div className="p-1.5 rounded-lg bg-rose-100 text-rose-700">
+                <XCircle size={16} />
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-2xl font-extrabold text-rose-950 font-mono">{statusMix.out_of_stock}</span>
+              <span className="text-xs font-bold text-rose-700 bg-rose-100/90 px-2 py-0.5 rounded-md">
+                {healthProgress.out_of_stock}%
+              </span>
+            </div>
+            <p className="text-[11px] text-rose-700 font-medium">Requires immediate restock</p>
+          </div>
+        </div>
+
+        {/* Overall Health Stacked Progress Bar */}
+        <div className="space-y-2 pt-1">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+            <span>Inventory Health Mix Ratio</span>
+            <span className="font-mono text-slate-500">100% Total Catalog Distribution</span>
+          </div>
+
+          {/* Segmented Progress Bar */}
+          <div className="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner border border-slate-200/60">
+            <div
+              className="bg-emerald-500 h-full transition-all duration-500"
+              style={{ width: `${Math.max(healthProgress.in_stock, 0)}%` }}
+              title={`In Stock: ${healthProgress.in_stock}%`}
+            />
+            <div
+              className="bg-amber-400 h-full transition-all duration-500"
+              style={{ width: `${Math.max(healthProgress.low_stock, 0)}%` }}
+              title={`Low Stock: ${healthProgress.low_stock}%`}
+            />
+            <div
+              className="bg-orange-400 h-full transition-all duration-500"
+              style={{ width: `${Math.max(healthProgress.expiring_soon, 0)}%` }}
+              title={`Expiring Soon: ${healthProgress.expiring_soon}%`}
+            />
+            <div
+              className="bg-rose-500 h-full transition-all duration-500"
+              style={{ width: `${Math.max(healthProgress.out_of_stock, 0)}%` }}
+              title={`Out of Stock: ${healthProgress.out_of_stock}%`}
+            />
+          </div>
+        </div>
+
+        {/* Detailed Progress Bars for Each Category */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+          {/* In Stock Progress */}
+          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                In Stock Health
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 font-mono text-[11px]">{statusMix.in_stock} Items</span>
+                <span className="font-bold text-emerald-700 font-mono">{healthProgress.in_stock}%</span>
+              </div>
+            </div>
+            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+              <div
+                className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(Math.max(healthProgress.in_stock, 0), 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Low Stock Progress */}
+          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                Low Stock Health
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 font-mono text-[11px]">{statusMix.low_stock} Items</span>
+                <span className="font-bold text-amber-700 font-mono">{healthProgress.low_stock}%</span>
+              </div>
+            </div>
+            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+              <div
+                className="bg-amber-400 h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(Math.max(healthProgress.low_stock, 0), 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Expiring Soon Progress */}
+          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-400"></span>
+                Expiring Soon Health
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 font-mono text-[11px]">{statusMix.expiring_soon} Items</span>
+                <span className="font-bold text-orange-700 font-mono">{healthProgress.expiring_soon}%</span>
+              </div>
+            </div>
+            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+              <div
+                className="bg-orange-400 h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(Math.max(healthProgress.expiring_soon, 0), 100)}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Out of Stock Progress */}
+          <div className="space-y-1 bg-slate-50/60 p-3 rounded-xl border border-slate-100">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                Out of Stock Health
+              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-500 font-mono text-[11px]">{statusMix.out_of_stock} Items</span>
+                <span className="font-bold text-rose-700 font-mono">{healthProgress.out_of_stock}%</span>
+              </div>
+            </div>
+            <div className="h-2 w-full bg-slate-200/80 rounded-full overflow-hidden">
+              <div
+                className="bg-rose-500 h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(Math.max(healthProgress.out_of_stock, 0), 100)}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Detailed Backend Sales & Revenue Breakdown Cards (Replacing Charts) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">

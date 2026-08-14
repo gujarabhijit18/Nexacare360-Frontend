@@ -203,3 +203,33 @@ export interface SalesReportData {
   top_medicines: TopMedicineSale[];
 }
 
+export interface InventoryStatusMix {
+  expiring_soon?: number;
+  in_stock?: number;
+  low_stock?: number;
+  out_of_stock?: number;
+}
+
+export interface InventoryHealthProgress {
+  in_stock?: number;
+  low_stock?: number;
+  out_of_stock?: number;
+  expiring_soon?: number;
+}
+
+export interface PharmacyDashboardSummary {
+  total_medicines?: number;
+  low_stock_alerts?: number;
+  expired_alerts?: number;
+  today_sales?: number;
+  overall_sales?: number;
+  total_revenue?: number;
+  pending_purchases?: number;
+  total_suppliers?: number;
+  prescriptions_count?: number;
+  inventory_status_mix?: InventoryStatusMix;
+  inventory_health_progress?: InventoryHealthProgress;
+  [key: string]: any;
+}
+
+
