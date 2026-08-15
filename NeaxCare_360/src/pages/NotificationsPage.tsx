@@ -1,12 +1,13 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
+  Bell, BellOff, Search, Filter, Settings, CheckCheck, Trash2,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
   Clock, Phone, Eye, Check, ChevronRight, X, Activity, Thermometer,
   Droplets, Wind, AlertTriangle, ArrowUpDown, Archive, Volume2, VolumeX,
   FileText, MessageSquare, Timer, CircleDot, Inbox,
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   nurseNotifications as initialNotifications,
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
@@ -428,13 +429,10 @@ export const NotificationsPage: React.FC = () => {
             {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
 
-          <button
-            onClick={handleRefresh}
-            className={`p-2 rounded-xl bg-white/[0.03] border border-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer ${isLoading ? 'animate-spin' : ''}`}
-            title="Refresh"
-          >
-            <RefreshCw size={14} />
-          </button>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={isLoading}
+          />
 
           {unreadCount > 0 && (
             <button

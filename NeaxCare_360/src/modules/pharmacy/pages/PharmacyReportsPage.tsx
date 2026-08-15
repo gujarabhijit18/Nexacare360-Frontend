@@ -19,6 +19,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { ReportChart, DataTable, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -575,7 +576,11 @@ export function PharmacyReportsPage() {
       padding="none"
     >
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Reports & Analytics" subtitle="Sales, inventory, expiry and profit/loss intelligence" />
+        <PageHeader
+          title="Reports & Analytics"
+          subtitle="Sales, inventory, expiry and profit/loss intelligence"
+          action={<RefreshButton />}
+        />
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1">
             <span className="text-[10px] uppercase font-bold text-slate-400">Report</span>

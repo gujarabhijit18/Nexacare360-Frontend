@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FlaskConical, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { demoLabReports, type TestOrder } from '@/data/labReports';
@@ -26,7 +27,11 @@ export function NurseLabPage() {
       fullWidth
       padding="none"
     >
-      <PageHeader title="Lab & Reports" subtitle="View lab test requests, update sample collection status, and access lab reports" />
+      <PageHeader
+        title="Lab & Reports"
+        subtitle="View lab test requests, update sample collection status, and access lab reports"
+        action={<RefreshButton />}
+      />
 
       <div className="flex gap-2">
         <Button variant={tab === 'requests' ? 'default' : 'secondary'} size="sm" onClick={() => setTab('requests')}>

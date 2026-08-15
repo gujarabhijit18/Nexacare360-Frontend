@@ -6,6 +6,7 @@ import {
   UserCheck, Shield, Bookmark, Loader2, RefreshCw, User, Camera,
   LayoutList, Grid,
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +38,7 @@ import {
   addDoctorScheduleApi,
   deleteDoctorScheduleApi,
   deleteDoctorScheduleSlotApi,
+  updateDoctorScheduleSlotApi,
   listDepartmentsApi,
   getApiErrorMessage,
 } from '@/api/api';
@@ -511,6 +513,20 @@ export function DoctorManagementPage() {
   const [allDoctors, setAllDoctors] = useState<Doctor[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // API Summary Card Metrics
+  const [apiTotalDoctors, setApiTotalDoctors] = useState<number | null>(null);
+  const [apiAvailableDoctors, setApiAvailableDoctors] = useState<number | null>(null);
+  const [apiOnLeaveDoctors, setApiOnLeaveDoctors] = useState<number | null>(null);
+
+  const applyDoctorApiCounts = useCallback((res: any) => {
+    const d = res?.data ?? res;
+    if (!d) return;
+    if (typeof d.total_doctors === 'number') setApiTotalDoctors(d.total_doctors);
+    else if (typeof d.total === 'number') setApiTotalDoctors(d.total);
+    if (typeof d.available_doctors === 'number') setApiAvailableDoctors(d.available_doctors);
+    if (typeof d.on_leave_doctors === 'number') setApiOnLeaveDoctors(d.on_leave_doctors);
+  }, []);
   const [pagination, setPagination] = useState({
     page: 1,
     size: 20,
@@ -557,6 +573,17 @@ export function DoctorManagementPage() {
     slotId: number;
     slotLabel: string;
   } | null>(null);
+
+  // Edit slot state
+  const [showEditSlotModal, setShowEditSlotModal] = useState(false);
+  const [editSlotDoctorId, setEditSlotDoctorId] = useState<number | null>(null);
+  const [editSlotId, setEditSlotId] = useState<number | null>(null);
+  const [editSlotDay, setEditSlotDay] = useState(1);
+  const [editSlotStart, setEditSlotStart] = useState('09:00');
+  const [editSlotEnd, setEditSlotEnd] = useState('17:00');
+  const [editSlotMinutes, setEditSlotMinutes] = useState(30);
+  const [editSlotIsActive, setEditSlotIsActive] = useState(true);
+  const [editSlotSubmitting, setEditSlotSubmitting] = useState(false);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -651,7 +678,7 @@ export function DoctorManagementPage() {
       setDepartments(depts);
 
       // Always fetch full list for accurate stat counts
-      const allRes = await listDoctorsApi({ page: 1, size: 999 });
+      const allRes = await listDoctorsApi({ page: 1, size: 20 });
       const allPaginated = unwrapPaginated(allRes);
       const allItems: Doctor[] = allPaginated.items
         .filter((d) => !d.is_deleted)
@@ -660,6 +687,7 @@ export function DoctorManagementPage() {
           return { ...doctor, department: dept ? dept.department_name : '' };
         });
       setAllDoctors(allItems);
+      applyDoctorApiCounts(allRes);
 
       // Perform local search and filters
       let filtered = [...allItems];
@@ -667,7 +695,7 @@ export function DoctorManagementPage() {
       // Search filter
       if (debouncedSearch.trim()) {
         const query = debouncedSearch.toLowerCase().trim();
-        filtered = filtered.filter(d => 
+        filtered = filtered.filter(d =>
           `${d.first_name || ''} ${d.last_name || ''}`.toLowerCase().includes(query) ||
           (d.specialization || '').toLowerCase().includes(query) ||
           (d.department || '').toLowerCase().includes(query) ||
@@ -1057,7 +1085,7 @@ export function DoctorManagementPage() {
         if (experience) formData.append('experience', experience);
         formData.append('phone', staffPhone);
         formData.append('email', staffEmail.trim().toLowerCase());
-        
+
         if (staffPassword.trim()) {
           formData.append('password', staffPassword);
         }
@@ -1075,7 +1103,7 @@ export function DoctorManagementPage() {
         }
 
         const res = await updateDoctorApi(editingDoctorId, formData);
-        
+
         // Ensure we always have doctor info for the success popup
         const updatedDoctorData = (res?.data && res.data.first_name) ? res.data : {
           first_name: firstName.trim(),
@@ -1220,7 +1248,7 @@ export function DoctorManagementPage() {
         if (fullDoctor.experience != null) fd.append('experience', String(fullDoctor.experience));
         fd.append('phone', fullDoctor.phone);
         fd.append('email', fullDoctor.email);
-        
+
         if (fullDoctor.qualification) fd.append('qualification', fullDoctor.qualification);
         if ((fullDoctor as any).department_id) fd.append('department_id', String((fullDoctor as any).department_id));
         if (fullDoctor.consultation_fee != null) fd.append('consultation_fee', String(fullDoctor.consultation_fee));
@@ -1228,7 +1256,7 @@ export function DoctorManagementPage() {
         if (fullDoctor.bio) fd.append('bio', fullDoctor.bio);
         if (fullDoctor.gender) fd.append('gender', fullDoctor.gender);
         if (fullDoctor.date_of_birth) fd.append('date_of_birth', fullDoctor.date_of_birth);
-        
+
         payloadToSubmit = fd;
       } else {
         payloadToSubmit = { availability_status: newStatus };
@@ -1294,6 +1322,54 @@ export function DoctorManagementPage() {
     }
   };
 
+  const openEditSlotModal = (doctorId: number, slot: DoctorScheduleSlot, dayName: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    if (slot.id == null) return;
+    setEditSlotDoctorId(doctorId);
+    setEditSlotId(slot.id);
+    setEditSlotDay(DAY_TO_API[dayName] ?? 1);
+    // Parse stored time (e.g. "09:00:00" or "09:00") to "HH:MM"
+    const parseTime = (t?: string) => {
+      if (!t) return '09:00';
+      return t.slice(0, 5);
+    };
+    setEditSlotStart(parseTime(slot.start_time));
+    setEditSlotEnd(parseTime(slot.end_time));
+    setEditSlotMinutes(slot.slot_duration_minutes ?? 30);
+    setEditSlotIsActive(slot.is_active !== false);
+    setShowEditSlotModal(true);
+  };
+
+  const handleEditSlotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editSlotDoctorId == null || editSlotId == null) return;
+    if (timeToMinutes(editSlotStart) >= timeToMinutes(editSlotEnd)) {
+      showToast('End time must be after start time.', 'error');
+      return;
+    }
+    setEditSlotSubmitting(true);
+    try {
+      await updateDoctorScheduleSlotApi(editSlotDoctorId, editSlotId, {
+        day_of_week: editSlotDay,
+        start_time: formatScheduleTime(editSlotStart),
+        end_time: formatScheduleTime(editSlotEnd),
+        slot_duration_minutes: editSlotMinutes,
+        is_active: editSlotIsActive,
+      });
+      showToast('Schedule slot updated', 'success');
+      setShowEditSlotModal(false);
+
+      const schedRes = await getDoctorScheduleApi(editSlotDoctorId);
+      const updatedSlots = deduplicateSlots(Array.isArray(schedRes?.data) ? schedRes.data : []);
+      setSchedulesByDoctorId((prev) => ({ ...prev, [String(editSlotDoctorId)]: updatedSlots }));
+      if (selectedDoctorId === editSlotDoctorId) setDrawerSchedule(updatedSlots);
+    } catch (err) {
+      showApiError(err);
+    } finally {
+      setEditSlotSubmitting(false);
+    }
+  };
+
   const handleRemoveAllSlots = async (doctorId: number) => {
     try {
       await deleteDoctorScheduleApi(doctorId);
@@ -1339,10 +1415,10 @@ export function DoctorManagementPage() {
     }
   };
 
-  // Stats always computed from the full unfiltered list
-  const totalDoctorsCount = allDoctors.length;
-  const availableCount = allDoctors.filter((d) => d.availability_status === 'available').length;
-  const onLeaveCount = allDoctors.filter((d) => d.availability_status === 'on_leave').length;
+  // Stats — API response values take priority, fallback to local computation
+  const totalDoctorsCount = typeof apiTotalDoctors === 'number' ? apiTotalDoctors : allDoctors.length;
+  const availableCount = typeof apiAvailableDoctors === 'number' ? apiAvailableDoctors : allDoctors.filter((d) => d.availability_status === 'available').length;
+  const onLeaveCount = typeof apiOnLeaveDoctors === 'number' ? apiOnLeaveDoctors : allDoctors.filter((d) => d.availability_status === 'on_leave').length;
   const selectedDoctor =
     doctorDetail ?? doctors.find((d) => d.id === selectedDoctorId) ?? null;
 
@@ -1358,14 +1434,10 @@ export function DoctorManagementPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={fetchDoctors}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+          <RefreshButton
+            onRefresh={fetchDoctors}
+            loading={loading}
+          />
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
             {[
               { id: 'staff', label: 'Doctor Directory', icon: UserCheck },
@@ -1378,8 +1450,8 @@ export function DoctorManagementPage() {
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id as typeof activeTab)}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${active
-                      ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                    ? 'bg-white text-cyan-600 shadow-sm border border-slate-200/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
                     }`}
                 >
                   <Icon size={14} />
@@ -1476,22 +1548,20 @@ export function DoctorManagementPage() {
             <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
               <button
                 onClick={() => setViewMode('list')}
-                className={`p-2 rounded-lg transition-all ${
-                  viewMode === 'list'
+                className={`p-2 rounded-lg transition-all ${viewMode === 'list'
                     ? 'bg-white text-cyan-600 shadow-xs'
                     : 'text-slate-400 hover:text-slate-700'
-                }`}
+                  }`}
                 title="List View"
               >
                 <LayoutList size={16} />
               </button>
               <button
                 onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg transition-all ${
-                  viewMode === 'grid'
+                className={`p-2 rounded-lg transition-all ${viewMode === 'grid'
                     ? 'bg-white text-cyan-600 shadow-xs'
                     : 'text-slate-400 hover:text-slate-700'
-                }`}
+                  }`}
                 title="Grid View"
               >
                 <Grid size={16} />
@@ -1946,6 +2016,15 @@ export function DoctorManagementPage() {
                                           </button>
                                           <button
                                             type="button"
+                                            title={`Edit ${formatShiftRange(slot)}`}
+                                            disabled={schedulesLoading || slot.id == null}
+                                            onClick={(e) => openEditSlotModal(doctor.id, slot, d, e)}
+                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-500 shadow-sm transition-colors hover:bg-cyan-50 hover:border-cyan-400 disabled:opacity-50"
+                                          >
+                                            <Edit2 size={10} />
+                                          </button>
+                                          <button
+                                            type="button"
                                             title={`Remove ${formatShiftRange(slot)}`}
                                             disabled={schedulesLoading}
                                             onClick={(e) => {
@@ -2100,8 +2179,8 @@ export function DoctorManagementPage() {
                         handleAvailabilityChange(selectedDoctor.id, 'available')
                       }
                       className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1 ${selectedDoctor.availability_status === 'available'
-                          ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30'
-                          : 'bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 disabled:opacity-50'
+                        ? 'bg-emerald-500 text-white shadow-md shadow-emerald-500/30'
+                        : 'bg-emerald-50 border border-emerald-200 text-emerald-600 hover:bg-emerald-100 disabled:opacity-50'
                         }`}
                     >
                       <div className={`w-2 h-2 rounded-full ${selectedDoctor.availability_status === 'available' ? 'bg-white' : 'bg-emerald-500'}`} />
@@ -2115,8 +2194,8 @@ export function DoctorManagementPage() {
                         handleAvailabilityChange(selectedDoctor.id, 'on_leave')
                       }
                       className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1 ${selectedDoctor.availability_status === 'on_leave'
-                          ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30'
-                          : 'bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-100 disabled:opacity-50'
+                        ? 'bg-amber-500 text-white shadow-md shadow-amber-500/30'
+                        : 'bg-amber-50 border border-amber-200 text-amber-600 hover:bg-amber-100 disabled:opacity-50'
                         }`}
                     >
                       <div className={`w-2 h-2 rounded-full ${selectedDoctor.availability_status === 'on_leave' ? 'bg-white' : 'bg-amber-500'}`} />
@@ -2755,6 +2834,111 @@ export function DoctorManagementPage() {
         </SheetContent>
       </Sheet>
 
+      {/* MODAL: EDIT SCHEDULE SLOT */}
+      <Sheet open={showEditSlotModal} onOpenChange={(open) => { if (!open) setShowEditSlotModal(false); }}>
+        <SheetContent className="sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>
+              <Edit2 className="text-cyan-600 inline mr-2" size={18} />
+              Edit Schedule Slot
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            <form onSubmit={handleEditSlotSubmit} className="space-y-4 text-xs">
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Day of Week</label>
+                <select
+                  className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
+                  value={editSlotDay}
+                  onChange={(e) => setEditSlotDay(Number(e.target.value))}
+                >
+                  <option value={7}>Sunday</option>
+                  <option value={1}>Monday</option>
+                  <option value={2}>Tuesday</option>
+                  <option value={3}>Wednesday</option>
+                  <option value={4}>Thursday</option>
+                  <option value={5}>Friday</option>
+                  <option value={6}>Saturday</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">Start Time</label>
+                  <Input
+                    type="time"
+                    value={editSlotStart}
+                    onChange={(e) => setEditSlotStart(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="font-semibold text-slate-500">End Time</label>
+                  <Input
+                    type="time"
+                    value={editSlotEnd}
+                    onChange={(e) => setEditSlotEnd(e.target.value)}
+                    className="bg-slate-50 border-slate-200"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="font-semibold text-slate-500">Slot Duration (minutes)</label>
+                <Input
+                  type="number"
+                  min={5}
+                  step={5}
+                  value={editSlotMinutes}
+                  onChange={(e) => setEditSlotMinutes(Number(e.target.value))}
+                  className="bg-slate-50 border-slate-200"
+                  required
+                />
+              </div>
+              <div className="flex items-center gap-3 pt-1">
+                <label className="font-semibold text-slate-500">Active</label>
+                <button
+                  type="button"
+                  onClick={() => setEditSlotIsActive((v) => !v)}
+                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                    editSlotIsActive ? 'bg-emerald-500' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                      editSlotIsActive ? 'translate-x-4' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+                <span className={`text-xs font-semibold ${editSlotIsActive ? 'text-emerald-600' : 'text-slate-400'}`}>
+                  {editSlotIsActive ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+              <div className="flex justify-end gap-2 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowEditSlotModal(false)}
+                  className="border-slate-200"
+                  disabled={editSlotSubmitting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={editSlotSubmitting}
+                  className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
+                >
+                  {editSlotSubmitting ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </div>
+            </form>
+          </SheetBody>
+        </SheetContent>
+      </Sheet>
+
       <ConfirmDeleteDialog
         open={deleteConfirm !== null}
         title="Remove doctor?"
@@ -2772,11 +2956,11 @@ export function DoctorManagementPage() {
         itemLabel={
           scheduleDeleteConfirm
             ? `${displayName(
-                doctors.find((d) => d.id === scheduleDeleteConfirm.doctorId) ?? {
-                  first_name: 'Doctor',
-                  last_name: '',
-                } as Doctor
-              )} · ${scheduleDeleteConfirm.dayLabel} · ${scheduleDeleteConfirm.slotLabel}`
+              doctors.find((d) => d.id === scheduleDeleteConfirm.doctorId) ?? {
+                first_name: 'Doctor',
+                last_name: '',
+              } as Doctor
+            )} · ${scheduleDeleteConfirm.dayLabel} · ${scheduleDeleteConfirm.slotLabel}`
             : undefined
         }
         confirmLabel="Remove slot"

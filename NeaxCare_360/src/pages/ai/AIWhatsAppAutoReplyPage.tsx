@@ -6,7 +6,6 @@ import {
   Clock,
   Users,
   Loader2,
-  RefreshCw,
   AlertCircle,
   Plus,
   Trash2,
@@ -17,6 +16,7 @@ import {
   FileCode,
   Check
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { Pagination } from '@/components/ui/Pagination';
@@ -583,6 +583,8 @@ export function AIWhatsAppAutoReplyPage() {
         subtitle="Automated WhatsApp reminders and patient response tracking"
         icon={MessageCircle}
         lastUpdated={new Date().toLocaleString()}
+        onRefresh={fetchMessages}
+        isRefreshing={loadingMessages}
         kpis={whatsappKpis}
         main={
           <div className="space-y-6">
@@ -1158,13 +1160,10 @@ export function AIWhatsAppAutoReplyPage() {
                       <option value="Failed">Failed</option>
                       <option value="Pending">Pending</option>
                     </select>
-                    <button
-                      onClick={fetchMessages}
-                      className="p-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 transition"
-                      title="Refresh Logs"
-                    >
-                      <RefreshCw size={14} className={loadingMessages ? 'animate-spin' : ''} />
-                    </button>
+                    <RefreshButton
+                      onRefresh={fetchMessages}
+                      loading={loadingMessages}
+                    />
                   </div>
                 </div>
 

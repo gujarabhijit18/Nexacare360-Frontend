@@ -17,6 +17,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { AIModulePageShell } from '@/components/ai/AIModulePageShell';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Pagination } from '@/components/ui/Pagination';
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { PieAnalyticsChart } from '@/components/charts/PieAnalyticsChart';
@@ -487,6 +488,8 @@ export function AIIncomingCallPage() {
       icon={PhoneIncoming}
       lastUpdated={new Date().toLocaleTimeString()}
       statusLabel="Agent Online"
+      onRefresh={loadHistoryFromApi}
+      isRefreshing={loadingHistory}
       kpis={kpis}
       mainColSpan="lg:col-span-8"
       sidebarColSpan="lg:col-span-4"
@@ -659,6 +662,10 @@ export function AIIncomingCallPage() {
                         </option>
                       ))}
                     </select>
+                    <RefreshButton
+                      onRefresh={loadHistoryFromApi}
+                      loading={loadingHistory}
+                    />
                   </div>
                 </div>
 

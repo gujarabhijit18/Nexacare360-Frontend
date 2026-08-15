@@ -538,13 +538,17 @@ export const addDoctorScheduleApi = async (id, payload) =>
 export const deleteDoctorScheduleApi = async (id) =>
   handleDoctorRequest(() => api.delete(`/doctors/${id}/schedule`));
 
-/** @param {number|string} doctorId - Doctor ID */
-/** @param {number|string} slotId - Schedule slot ID */
 export const deleteDoctorScheduleSlotApi = async (doctorId, slotId) =>
   handleDoctorRequest(() =>
     api.delete(`/doctors/${doctorId}/schedule/${slotId}`, {
       data: { doctor_id: doctorId, slot_id: slotId },
     })
+  );
+
+/** PUT /doctors/{doctor_id}/schedule/{slot_id} */
+export const updateDoctorScheduleSlotApi = async (doctorId, slotId, payload) =>
+  handleDoctorRequest(() =>
+    api.put(`/doctors/${doctorId}/schedule/${slotId}`, payload)
   );
 
 // DEPARTMENTS
@@ -2360,6 +2364,9 @@ export const deleteStaffScheduleApi = async (id) =>
 
 export const deleteStaffScheduleSlotApi = async (staffId, slotId) =>
   handleApiRequest(() => api.delete(`/staff/${staffId}/schedule/${slotId}`));
+
+export const updateStaffScheduleSlotApi = async (staffId, slotId, payload) =>
+  handleApiRequest(() => api.put(`/staff/${staffId}/schedule/${slotId}`, payload));
 
 // NURSES
 export const recordPatientVitalsApi = async (nurseId, patientId, payload) =>

@@ -22,7 +22,7 @@ export function Pagination({
   pageSize = 20,
   onPageChange,
   className = '',
-  alwaysShow = true,
+  alwaysShow = false,
   pageSizeOptions = [10, 20, 50, 100],
   onPageSizeChange,
 }: PaginationProps) {
@@ -53,24 +53,9 @@ export function Pagination({
     <div
       className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 border-t border-slate-100 bg-white ${className}`}
     >
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <select
-          value={pageSize}
-          onChange={(e) => {
-            if (onPageSizeChange) {
-              onPageSizeChange(Number(e.target.value));
-            }
-          }}
-          className="h-8 rounded-full border border-slate-200 bg-white px-2.5 text-xs text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-slate-100 cursor-pointer shadow-xs"
-        >
-          {pageSizeOptions.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt} / page
-            </option>
-          ))}
-        </select>
+      <div className="flex items-center gap-3">
         <span className="text-xs text-slate-500 font-medium">
-          Showing {start}-{end} of {totalItems} results
+          Showing {start}–{end} of {totalItems} records
         </span>
       </div>
 

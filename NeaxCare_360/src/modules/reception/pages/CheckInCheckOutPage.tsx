@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
@@ -437,6 +438,7 @@ export function CheckInCheckOutPage() {
       <PageHeader
         title="Check-In / Check-Out Management"
         subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
+        action={<RefreshButton />}
       />
 
       {successMsg && (

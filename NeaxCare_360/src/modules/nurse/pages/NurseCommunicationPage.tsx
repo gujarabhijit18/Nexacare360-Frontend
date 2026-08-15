@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MessageSquare, Send, AlertTriangle, Stethoscope } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,7 +43,11 @@ export function NurseCommunicationPage() {
       fullWidth
       padding="none"
     >
-      <PageHeader title="Communication" subtitle="Chat with doctors, send patient updates, and trigger emergency alerts" />
+      <PageHeader
+        title="Communication"
+        subtitle="Chat with doctors, send patient updates, and trigger emergency alerts"
+        action={<RefreshButton />}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <GlassCard>

@@ -11,32 +11,35 @@ interface DoctorAvailabilityChartProps {
 
 const AVAILABILITY_COLORS: Record<string, string> = {
   available: '#10b981',
-  on_leave: '#f59e0b',
+  on_leave: '#eab308',
   busy: '#f43f5e',
   offline: '#94a3b8',
 };
 
 const LEGEND_DOT_CLASSES: Record<string, string> = {
   available: 'bg-emerald-500',
-  on_leave: 'bg-amber-500',
+  on_leave: 'bg-yellow-500',
   busy: 'bg-rose-500',
   offline: 'bg-slate-400',
 };
 
 function getAvailabilityColor(label: string, index: number): string {
-  const key = label.toLowerCase();
-  return AVAILABILITY_COLORS[key] ?? `hsl(${(index * 55) % 360} 65% 55%)`;
+  const key = label.toLowerCase().replace(/[\s-]+/g, '_');
+  return AVAILABILITY_COLORS[key] ?? AVAILABILITY_COLORS[label.toLowerCase()] ?? `hsl(${(index * 55) % 360} 65% 55%)`;
 }
 
 export function DoctorAvailabilityChart({ data }: DoctorAvailabilityChartProps) {
   const pieData = useMemo(
     () =>
-      data.map((item, index) => ({
-        name: formatLabelText(item.label),
-        value: item.value,
-        color: getAvailabilityColor(item.label, index),
-        rawLabel: item.label.toLowerCase(),
-      })),
+      data.map((item, index) => {
+        const rawKey = item.label.toLowerCase().replace(/[\s-]+/g, '_');
+        return {
+          name: formatLabelText(item.label),
+          value: item.value,
+          color: getAvailabilityColor(item.label, index),
+          rawLabel: rawKey,
+        };
+      }),
     [data]
   );
 
@@ -47,34 +50,41 @@ export function DoctorAvailabilityChart({ data }: DoctorAvailabilityChartProps) 
       title="Availability Breakdown"
       subtitle="Current doctor roster availability status"
       variant="light"
+      height="large"
       isEmpty={pieData.length === 0}
       emptyMessage="No availability data available."
     >
-      <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
-      <div className="mt-4 space-y-2">
-        {pieData.map((item) => {
-          const share = total > 0 ? Math.round((item.value / total) * 100) : 0;
-          return (
-            <div
-              key={item.name}
-              className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"
-            >
-              <div className="flex items-center gap-2">
-                <span
-                  className={cn(
-                    'h-2.5 w-2.5 rounded-full',
-                    LEGEND_DOT_CLASSES[item.rawLabel] ?? 'bg-indigo-500'
-                  )}
-                />
-                <span className="text-xs font-medium text-slate-700">{item.name}</span>
+      <div className="flex h-full flex-col justify-between overflow-y-auto pr-1">
+        <div className="h-44 w-full shrink-0">
+          <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
+        </div>
+        <div className="mt-3 space-y-2">
+          {pieData.map((item) => {
+            const share = total > 0 ? Math.round((item.value / total) * 100) : 0;
+            const dotClass = LEGEND_DOT_CLASSES[item.rawLabel] ?? 'bg-indigo-500';
+
+            return (
+              <div
+                key={item.name}
+                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/80 px-3.5 py-2 transition-all hover:bg-slate-100/60"
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={cn('h-3 w-3 rounded-full shrink-0 shadow-xs', dotClass)}
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="text-xs font-semibold text-slate-800">{item.name}</span>
+                </div>
+                <div className="flex items-center gap-2 text-right">
+                  <span className="text-xs font-bold text-slate-900">
+                    {formatNumberIN(item.value)}
+                  </span>
+                  <span className="text-[11px] font-semibold text-slate-500">({share}%)</span>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs font-bold text-slate-900">{formatNumberIN(item.value)}</p>
-                <p className="text-[10px] text-slate-500">{share}%</p>
-              </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </ChartCardShell>
   );

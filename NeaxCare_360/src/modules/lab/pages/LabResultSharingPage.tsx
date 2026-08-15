@@ -4,13 +4,14 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 
 export function LabResultSharingPage() {
-  const { reports, resultShares, shareReport } = useLab();
+  const { reports, resultShares, shareReport, refreshOrders } = useLab();
   const { toast } = useToast();
 
   // State
@@ -89,9 +90,12 @@ export function LabResultSharingPage() {
 
   return (
     <div className="space-y-6 text-slate-100">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Result Sharing</h1>
-        <p className="text-slate-400 text-sm mt-0.5">Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.</p>
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Result Sharing</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Securely transmit approved clinical reports to patient accounts, email boxes, or mobile numbers.</p>
+        </div>
+        <RefreshButton onRefresh={refreshOrders} />
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>

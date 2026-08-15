@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { Loader2, Plus, RefreshCw, Trash2, Pencil, X, Power, AlertTriangle, Clock, CheckCircle } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage, getMedicineByIdApi, getPharmacyMedicineByIdApi, hasApiAccessToken } from '@/api/api';
 import { DataTable, MedicineFormModal, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
@@ -289,20 +290,26 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   return (
     <div className="space-y-6">
       {!hideHeader ? (
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <PageHeader title="Medicine Management" subtitle="Manage medicine catalog, stock and expiry status" />
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white"
-          >
-            <Plus size={14} />
-            Add Medicine
-          </button>
-        </div>
+        <PageHeader
+          title="Medicine Management"
+          subtitle="Manage medicine catalog, stock and expiry status"
+          action={
+            <div className="flex items-center gap-2">
+              <RefreshButton />
+              <button
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white shadow-sm hover:from-indigo-600 cursor-pointer"
+              >
+                <Plus size={14} />
+                Add Medicine
+              </button>
+            </div>
+          }
+        />
       ) : (
         <div className="flex justify-end">
           <button

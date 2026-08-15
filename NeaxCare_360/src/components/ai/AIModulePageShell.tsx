@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Sparkles, TrendingUp, RefreshCw, CheckCircle } from 'lucide-react';
+import { Sparkles, TrendingUp, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 
 export interface AIModuleKpi {
   title: string;
@@ -19,6 +20,8 @@ interface AIModulePageShellProps {
   statusLabel?: string;
   quickActionLabel?: string;
   onQuickAction?: () => void;
+  onRefresh?: () => Promise<void> | void;
+  isRefreshing?: boolean;
   kpis: AIModuleKpi[];
   main: ReactNode;
   sidebar?: ReactNode;
@@ -47,6 +50,8 @@ export function AIModulePageShell({
   statusLabel = 'AI Online',
   quickActionLabel,
   onQuickAction,
+  onRefresh,
+  isRefreshing,
   kpis,
   main,
   sidebar,
@@ -56,11 +61,22 @@ export function AIModulePageShell({
   sidebarColSpan = 'lg:col-span-5',
 }: AIModulePageShellProps) {
   const [loading, setLoading] = useState(true);
+  const [internalRefreshing, setInternalRefreshing] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 400);
     return () => clearTimeout(t);
   }, []);
+
+  const handleRefreshClick = async () => {
+    if (onRefresh) {
+      await onRefresh();
+    } else {
+      setInternalRefreshing(true);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      setInternalRefreshing(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -103,10 +119,10 @@ export function AIModulePageShell({
             <CheckCircle className="h-4 w-4 text-emerald-600" />
             <span className="text-[11px] font-bold text-emerald-700">{statusLabel}</span>
           </div>
-          <div className="px-3.5 py-1.5 rounded-xl border border-cyan-200 bg-cyan-50 flex items-center gap-2">
-            <RefreshCw className="h-4 w-4 text-cyan-600" />
-            <span className="text-[11px] font-bold text-cyan-700">Syncing Data</span>
-          </div>
+          <RefreshButton
+            onRefresh={handleRefreshClick}
+            loading={isRefreshing || internalRefreshing}
+          />
           {quickActionLabel && onQuickAction && (
             <Button size="sm" onClick={onQuickAction}>
               {quickActionLabel}

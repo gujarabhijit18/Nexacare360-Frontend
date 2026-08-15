@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Clock, ClipboardList, Filter, IndianRupee, Package, RefreshCw, ShoppingCart, Truck, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { usePharmacy } from '../context/PharmacyContext';
 import * as ApiModule from '@/api/api';
 const getPharmacyDashboardApi = (ApiModule as any).getPharmacyDashboardApi || (ApiModule as any).getPharmacyDashboardSummaryApi || (async () => null);
@@ -486,7 +487,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     <div className="space-y-6">
       {/* Header & Time Range Filter Controls */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
-        <PageHeader title="Pharmacy Dashboard" subtitle="Centralized pharmacy operations and insights" />
+        <PageHeader title="Pharmacy Dashboard" subtitle="Centralized pharmacy operations and insights" action={<RefreshButton />} />
 
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/90 rounded-xl px-3 py-2 shadow-2xs">

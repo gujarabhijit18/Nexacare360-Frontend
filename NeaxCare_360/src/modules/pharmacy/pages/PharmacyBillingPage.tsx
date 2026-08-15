@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { Plus, Trash2, AlertCircle, X, Download, Loader2, Receipt, Edit2, Eye } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { InvoiceItem, Invoice } from '../types';
@@ -552,32 +553,36 @@ export function PharmacyBillingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-2">
-        <PageHeader title="Billing & Payments" subtitle="Generate medicine invoices with tax and discount calculations" />
-        <div className="flex items-center gap-2 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={async () => {
-              if (loadAllData) {
-                await loadAllData();
-                toast.success("Refetched invoice list from backend!");
-              }
-            }}
-            title="Refetch Live Invoices"
-            className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
-          >
-            Refetch Invoices
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowDownloadModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
-          >
-            <Download size={14} />
-            Download Pharmacy Invoice
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Billing & Payments"
+        subtitle="Generate medicine invoices with tax and discount calculations"
+        action={
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <button
+              type="button"
+              onClick={async () => {
+                if (loadAllData) {
+                  await loadAllData();
+                  toast.success("Refetched invoice list from backend!");
+                }
+              }}
+              title="Refetch Live Invoices"
+              className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
+            >
+              Refetch Invoices
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDownloadModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
+            >
+              <Download size={14} />
+              Download Pharmacy Invoice
+            </button>
+          </div>
+        }
+      />
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5 shadow-sm">
         {/* Header Section */}

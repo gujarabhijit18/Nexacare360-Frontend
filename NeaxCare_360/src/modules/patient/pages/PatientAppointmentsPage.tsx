@@ -26,6 +26,7 @@ import {
   StatusBadge,
 } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import {
@@ -354,20 +355,23 @@ export function PatientAppointmentsPage() {
 
   return (
     <div className="space-y-6 text-slate-900">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <PatientPageHeader
-          title="My Appointments"
-          subtitle="View history and book a new consultation"
-        />
-        <Button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 gap-2"
-        >
-          <CalendarPlus size={16} />
-          Book Appointment
-        </Button>
-      </div>
+      <PatientPageHeader
+        title="My Appointments"
+        subtitle="View history and book a new consultation"
+        action={
+          <>
+            <RefreshButton />
+            <Button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 gap-2"
+            >
+              <CalendarPlus size={16} />
+              Book Appointment
+            </Button>
+          </>
+        }
+      />
 
       {/* Summary stats */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">

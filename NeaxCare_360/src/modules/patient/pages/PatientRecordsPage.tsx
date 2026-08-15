@@ -5,6 +5,7 @@ import type { MedicalRecord } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, SearchFilterBar, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard } from '../styles';
@@ -67,7 +68,11 @@ export function PatientRecordsPage() {
 
   return (
     <div className="space-y-6">
-      <PatientPageHeader title="Medical Records" subtitle="Your complete visit history" />
+      <PatientPageHeader
+        title="Medical Records"
+        subtitle="Your complete visit history"
+        action={<RefreshButton />}
+      />
       <SearchFilterBar
         searchValue={search}
         onSearchChange={setSearch}

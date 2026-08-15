@@ -20,6 +20,7 @@ import {
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useApp } from '@/context/AppContext';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Pagination } from '@/components/ui/Pagination';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import {
@@ -516,7 +517,8 @@ export function NurseMedicationsPage() {
             View prescribed medicines, schedules, log given medications, and track missed doses (Medication & Medication Logs)
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <RefreshButton onRefresh={fetchPrescriptionsAndSchedules} />
           <Button
             size="sm"
             onClick={() => setShowLogModal(true)}

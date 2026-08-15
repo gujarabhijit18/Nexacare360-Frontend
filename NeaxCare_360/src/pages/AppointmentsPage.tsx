@@ -21,6 +21,7 @@ import { Appointment, mapApiAppointmentToFrontend, buildAppointmentNameLookups, 
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { BookAppointmentModal } from '@/components/appointments/BookAppointmentModal';
 import { useToast } from '@/hooks/useToast';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -40,6 +41,7 @@ import {
   listDoctorsApi,
   getPatientByIdApi,
   getDoctorByIdApi,
+  getDoctorScheduleApi,
   listPublicDoctorsApi,
   listDepartmentsApi,
 } from '../api/api';
@@ -315,44 +317,44 @@ export const AppointmentsPage: React.FC = () => {
 
 
 
+  const loadDropdownData = useCallback(async () => {
+    try {
+      const [patientsRes, doctorsRes, departmentsRes] = await Promise.all([
+        listPatientsApi({ page: 1, size: 1000 }),
+        listDoctorsApi({ page: 1, size: 1000 }),
+        listDepartmentsApi({ page: 1, size: 1000 }),
+      ]);
+
+      if (patientsRes?.success && patientsRes?.data?.items) {
+        setDbPatients(patientsRes.data.items);
+        if (patientsRes.data.items.length > 0) {
+          setSelectedPatientId(String(patientsRes.data.items[0].id));
+        }
+      }
+
+      if (doctorsRes?.success && doctorsRes?.data?.items) {
+        setDbDoctors(doctorsRes.data.items);
+        if (doctorsRes.data.items.length > 0) {
+          setSelectedDoctorId(String(doctorsRes.data.items[0].id));
+        }
+      }
+
+      if (departmentsRes?.success && (departmentsRes?.data?.items || (departmentsRes as any)?.items)) {
+        const depts = departmentsRes.data?.items || (departmentsRes as any).items || [];
+        setAdvDepartments(depts);
+      }
+    } catch (err) {
+      console.error('Failed to load patients/doctors/departments for dropdowns:', err);
+      lookupDataLoadedRef.current = false;
+    }
+  }, []);
+
   // Load patients, doctors, and departments once on mount (bulk fetch — avoids N+1 per-ID API calls)
   useEffect(() => {
     if (lookupDataLoadedRef.current) return;
     lookupDataLoadedRef.current = true;
-
-    const loadDropdownData = async () => {
-      try {
-        const [patientsRes, doctorsRes, departmentsRes] = await Promise.all([
-          listPatientsApi({ page: 1, size: 1000 }),
-          listDoctorsApi({ page: 1, size: 1000 }),
-          listDepartmentsApi({ page: 1, size: 1000 }),
-        ]);
-
-        if (patientsRes?.success && patientsRes?.data?.items) {
-          setDbPatients(patientsRes.data.items);
-          if (patientsRes.data.items.length > 0) {
-            setSelectedPatientId(String(patientsRes.data.items[0].id));
-          }
-        }
-
-        if (doctorsRes?.success && doctorsRes?.data?.items) {
-          setDbDoctors(doctorsRes.data.items);
-          if (doctorsRes.data.items.length > 0) {
-            setSelectedDoctorId(String(doctorsRes.data.items[0].id));
-          }
-        }
-
-        if (departmentsRes?.success && (departmentsRes?.data?.items || (departmentsRes as any)?.items)) {
-          const depts = departmentsRes.data?.items || (departmentsRes as any).items || [];
-          setAdvDepartments(depts);
-        }
-      } catch (err) {
-        console.error('Failed to load patients/doctors/departments for dropdowns:', err);
-        lookupDataLoadedRef.current = false;
-      }
-    };
     loadDropdownData();
-  }, []);
+  }, [loadDropdownData]);
 
   // Sync temp advanced filter values when the modal opens
   useEffect(() => {
@@ -458,6 +460,7 @@ export const AppointmentsPage: React.FC = () => {
 
         const res = await listAppointmentsApi(payload);
         if (res?.success && res?.data) {
+          applyApiCounts(res.data);
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           const items = res.data.items || [];
           fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
@@ -489,6 +492,7 @@ export const AppointmentsPage: React.FC = () => {
         }
         const res = await listAppointmentsApi(payload);
         if (res?.success && res?.data) {
+          applyApiCounts(res.data);
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
           fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
@@ -538,13 +542,70 @@ export const AppointmentsPage: React.FC = () => {
     }
   };
 
+  // Helper to sync dashboard card counts from get appointment API response summary fields
+  const applyApiCounts = useCallback((data: any) => {
+    if (!data) return;
+    if (typeof data.total_appointments === 'number') {
+      setTotalAppointmentsCount(data.total_appointments);
+    } else if (typeof data.total === 'number') {
+      setTotalAppointmentsCount(data.total);
+    }
+
+    if (typeof data.today_appointments === 'number') {
+      setTodayCount(data.today_appointments);
+    }
+
+    if (typeof data.total_scheduled === 'number') {
+      setScheduledCount(data.total_scheduled);
+    }
+
+    if (typeof data.completed === 'number') {
+      setCompletedCount(data.completed);
+    }
+
+    if (typeof data.cancelled === 'number') {
+      setCancelledCount(data.cancelled);
+    }
+  }, []);
+
   // Fetch stats dashboard counts
   const fetchCounts = async () => {
     try {
-      const todayRes = await getTodayAppointmentsApi();
-      if (todayRes?.success && todayRes?.data) {
-        const filtered = todayRes.data.filter((item: any) => isDocItemMatch(item));
-        setTodayCount(filtered.length);
+      const allRes = await listAppointmentsApi({ page: 1, size: 100 });
+      if (allRes?.success && allRes?.data) {
+        const d = allRes.data as any;
+        applyApiCounts(d);
+
+        // Fallback calculations if any metric field is absent from response
+        if (
+          d.total_scheduled === undefined ||
+          d.completed === undefined ||
+          d.cancelled === undefined
+        ) {
+          const items = Array.isArray(d.items) ? d.items : [];
+          let s = 0, c = 0, cn = 0;
+          for (const item of items) {
+            const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
+            if (apiStatus === 'completed' || apiStatus === 'confirmed') {
+              c++;
+            } else if (apiStatus === 'cancelled') {
+              cn++;
+            } else {
+              s++;
+            }
+          }
+          if (d.total_scheduled === undefined) setScheduledCount(s);
+          if (d.completed === undefined) setCompletedCount(c);
+          if (d.cancelled === undefined) setCancelledCount(cn);
+        }
+
+        if (d.today_appointments === undefined) {
+          const todayRes = await getTodayAppointmentsApi();
+          if (todayRes?.success && todayRes?.data) {
+            const filtered = todayRes.data.filter((item: any) => isDocItemMatch(item));
+            setTodayCount(filtered.length);
+          }
+        }
       }
 
       const upcomingRes = await getUpcomingAppointmentsApi({ limit: currentUser?.role === 'doctor' ? 100 : 20 });
@@ -552,30 +613,32 @@ export const AppointmentsPage: React.FC = () => {
         const filtered = upcomingRes.data.filter((item: any) => isDocItemMatch(item));
         setUpcomingCount(filtered.length);
       }
-
-      const allRes = await listAppointmentsApi({ page: 1, size: 1000 });
-      if (allRes?.success && allRes?.data) {
-        setTotalAppointmentsCount(allRes.data.total || 0);
-        const items = allRes.data.items || [];
-        let s = 0, c = 0, cn = 0;
-        for (const item of items) {
-          const apiStatus = (item.appointment_status || item.status || 'Pending').toLowerCase();
-          if (apiStatus === 'completed' || apiStatus === 'confirmed') {
-            c++;
-          } else if (apiStatus === 'cancelled') {
-            cn++;
-          } else {
-            s++;
-          }
-        }
-        setScheduledCount(s);
-        setCompletedCount(c);
-        setCancelledCount(cn);
-      }
     } catch (err) {
       console.error('Failed to fetch counts:', err);
     }
   };
+
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // In-place refresh handler (refreshes data without full browser/sidebar reload)
+  const handleRefresh = useCallback(async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await Promise.allSettled([
+        fetchAppointmentsData(),
+        fetchCounts(),
+        loadDropdownData(),
+      ]);
+      if (typeof refreshAppointments === 'function') {
+        refreshAppointments();
+      }
+    } catch (err) {
+      console.error('Failed to refresh appointments:', err);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [isRefreshing, loadDropdownData, refreshAppointments]);
 
   // Keep currentMonthDate in sync with selectedDate when in list view
   useEffect(() => {
@@ -705,12 +768,7 @@ export const AppointmentsPage: React.FC = () => {
         setAppointmentsList((prev) =>
           prev.map((appt) => (appt.id === apptId ? { ...appt, status: 'Completed' } : appt))
         );
-        if (selectedApptDetails && selectedApptDetails.id === apptId) {
-          setSelectedApptDetails({
-            ...selectedApptDetails,
-            status: 'Completed',
-          });
-        }
+        setSelectedApptDetails(null);
         fetchAppointmentsData();
         fetchCounts();
         refreshAppointments();
@@ -744,10 +802,7 @@ export const AppointmentsPage: React.FC = () => {
       });
       if (res?.success) {
         showStatus('Appointment cancelled successfully!', 'success');
-        setSelectedApptDetails({
-          ...selectedApptDetails,
-          status: 'Cancelled',
-        });
+        setSelectedApptDetails(null);
         setShowCancelModal(false);
         setCancelReason('');
 
@@ -811,89 +866,67 @@ export const AppointmentsPage: React.FC = () => {
 
       // Check Doctor Availability
       const doctorIdStr = String(rescheduleDoctorId || selectedApptDetails.doctorId || '');
-      if (doctorIdStr) {
-        const doctorsRes = await listPublicDoctorsApi({ date: rescheduleDate });
-        const publicDoctors = Array.isArray(doctorsRes?.data) ? doctorsRes.data : [];
-        const matchedDoc = publicDoctors.find((d: any) => String(d.id) === doctorIdStr);
-
-        const doctorFromDb = dbDoctors.find((d) => String(d.id) === doctorIdStr);
-        if (!matchedDoc || doctorFromDb?.availability_status === 'on_leave') {
-          showStatus("Doctor not available on selected date and time slot.", "error");
-          setLoading(false);
-          return;
-        }
-
-        const normalizeSlot = (timeStr: string): string => {
-          if (!timeStr) return '';
-          const parts = timeStr.split(':');
-          if (parts.length >= 2) {
-            return `${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}`;
-          }
-          return timeStr.trim();
-        };
-
-        const normalizedInputTime = formattedTime.slice(0, 5);
-        const rawSlots: string[] = Array.isArray(matchedDoc.availability_slots) ? matchedDoc.availability_slots : [];
-        const hasSlotInAvailability = rawSlots.some(slot => normalizeSlot(slot) === normalizedInputTime);
-
-        if (!hasSlotInAvailability) {
-          showStatus("Doctor not available on selected date and time slot.", "error");
-          setLoading(false);
-          return;
-        }
-
-        // Check if slot is already booked by another appointment
-        const doctorName = matchedDoc.name
-          ? (matchedDoc.name.toLowerCase().startsWith('dr.') ? matchedDoc.name : `Dr. ${matchedDoc.name}`)
-          : selectedApptDetails.doctorName;
-
-        const allAppointments = contextAppointments || appointmentsList || [];
-        const isAlreadyBooked = allAppointments.some((appt) => {
-          if (String(appt.id) === String(apptId)) return false;
-          const sameDoctor =
-            String(appt.doctorId) === doctorIdStr ||
-            (doctorName && appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
-          return (
-            sameDoctor &&
-            appt.date === rescheduleDate &&
-            normalizeSlot(appt.time) === normalizedInputTime &&
-            appt.status !== 'Cancelled'
-          );
-        });
-
-        if (isAlreadyBooked) {
-          showStatus("Doctor not available on selected date and time slot.", "error");
-          setLoading(false);
-          return;
-        }
+      const doctorFromDb = dbDoctors.find((d) => String(d.id) === doctorIdStr);
+      if (doctorFromDb?.availability_status === 'on_leave') {
+        showStatus("Doctor is on leave on selected date.", "error");
+        setLoading(false);
+        return;
       }
 
-      const res = await rescheduleAppointmentApi({
+      const doctorName = doctorFromDb
+        ? `Dr. ${doctorFromDb.first_name || ''} ${doctorFromDb.last_name || ''}`.trim()
+        : selectedApptDetails.doctorName;
+
+      const normalizedInputTime = normalizeRescheduleSlot(rescheduleTime);
+      const allAppointments = contextAppointments || appointmentsList || [];
+      const isAlreadyBooked = allAppointments.some((appt) => {
+        if (String(appt.id) === String(apptId)) return false;
+        const sameDoctor =
+          String(appt.doctorId) === doctorIdStr ||
+          (doctorName && appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
+        return (
+          sameDoctor &&
+          appt.date === rescheduleDate &&
+          normalizeRescheduleSlot(appt.time) === normalizedInputTime &&
+          appt.status !== 'Cancelled'
+        );
+      });
+
+      if (isAlreadyBooked) {
+        showStatus("Doctor is not available on selected date and time slot.", "error");
+        setLoading(false);
+        return;
+      }
+
+      const reschedulePayload: any = {
         appointment_id: parseInt(apptId, 10),
         appointment_date: rescheduleDate,
         appointment_time: formattedTime,
         notes: rescheduleNotes,
-      });
-      if (res?.success) {
-        showStatus('Appointment rescheduled successfully!', 'success');
+      };
+      if (rescheduleDoctorId) {
+        reschedulePayload.doctor_id = parseInt(rescheduleDoctorId, 10);
+      }
 
-        let displayTime = formattedTime;
-        if (displayTime.includes(':')) {
-          const parts = displayTime.split(':');
-          let hr = parseInt(parts[0], 10);
-          const min = parts[1];
-          const ampm = hr >= 12 ? 'PM' : 'AM';
-          hr = hr % 12;
-          if (hr === 0) hr = 12;
-          displayTime = `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
+      const res = await rescheduleAppointmentApi(reschedulePayload);
+      if (res?.success) {
+        // If doctor was updated, ensure doctor_id is synced via update API if needed
+        if (rescheduleDoctorId && String(rescheduleDoctorId) !== String(selectedApptDetails.doctorId)) {
+          try {
+            await updateAppointmentApi(parseInt(apptId, 10), {
+              doctor_id: parseInt(rescheduleDoctorId, 10),
+              appointment_date: rescheduleDate,
+              appointment_time: formattedTime,
+              notes: rescheduleNotes,
+            });
+          } catch (err) {
+            console.warn('Failed to update doctor ID on appointment:', err);
+          }
         }
 
-        setSelectedApptDetails({
-          ...selectedApptDetails,
-          date: rescheduleDate,
-          time: displayTime,
-          notes: rescheduleNotes,
-        });
+        showStatus('Appointment rescheduled successfully!', 'success');
+
+        setSelectedApptDetails(null);
         setShowRescheduleModal(false);
         setRescheduleDate('');
         setRescheduleTime('');
@@ -943,10 +976,7 @@ export const AppointmentsPage: React.FC = () => {
       });
       if (res?.success) {
         showStatus('Appointment updated successfully!', 'success');
-        setSelectedApptDetails({
-          ...selectedApptDetails,
-          notes: updateNotes,
-        });
+        setSelectedApptDetails(null);
         setShowUpdateModal(false);
         setUpdateNotes('');
         fetchAppointmentsData();
@@ -1055,7 +1085,7 @@ export const AppointmentsPage: React.FC = () => {
       return;
     }
 
-    const doctorFromDb = dbDoctors.find((d) => String(d.id) === rescheduleDoctorId);
+    const doctorFromDb = dbDoctors.find((d) => String(d.id) === String(rescheduleDoctorId));
     if (doctorFromDb?.availability_status === 'on_leave') {
       setRescheduleSlotStatus('not_available');
       setRescheduleAvailableSlots([]);
@@ -1067,50 +1097,93 @@ export const AppointmentsPage: React.FC = () => {
     setRescheduleAvailableSlots([]);
 
     try {
-      const res = await listPublicDoctorsApi({ date: rescheduleDate });
-      const doctors = Array.isArray(res?.data) ? res.data : [];
-      const matched = doctors.find((d: any) => String(d.id) === rescheduleDoctorId);
-
-      if (!matched) {
-        setRescheduleSlotStatus('not_available');
-        setRescheduleAvailableSlots([]);
-        return;
-      }
+      const [scheduleRes, publicDocsRes] = await Promise.allSettled([
+        getDoctorScheduleApi(rescheduleDoctorId),
+        listPublicDoctorsApi({ date: rescheduleDate })
+      ]);
 
       let rawSlots: string[] = [];
-      if (Array.isArray(matched.availability_slots)) {
-        const seen = new Set<string>();
-        for (const raw of matched.availability_slots) {
-          const display = convertRescheduleSlotTo12h(String(raw).trim());
-          if (!display) continue;
-          const key = normalizeRescheduleSlot(display);
-          if (!key || seen.has(key)) continue;
-          seen.add(key);
-          rawSlots.push(display);
+      const seen = new Set<string>();
+
+      // 1. Doctor Schedule API slots (working hours & slot duration)
+      if (scheduleRes.status === 'fulfilled' && scheduleRes.value?.data) {
+        const slotsData = Array.isArray(scheduleRes.value.data) ? scheduleRes.value.data : [];
+        const dateObj = new Date(rescheduleDate);
+        // JS getDay(): 0=Sun, 1=Mon, ..., 6=Sat -> API day_of_week: 1=Mon...7=Sun
+        const dayOfWeek = dateObj.getDay() === 0 ? 7 : dateObj.getDay();
+        const daySlots = slotsData.filter((s: any) => s.day_of_week === dayOfWeek);
+
+        for (const slot of daySlots) {
+          if (!slot.start_time || !slot.end_time) continue;
+          const startParts = slot.start_time.split(':');
+          const endParts = slot.end_time.split(':');
+          const duration = slot.slot_duration_minutes || 30;
+
+          let currentMin = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
+          const endMin = parseInt(endParts[0], 10) * 60 + parseInt(endParts[1], 10);
+
+          while (currentMin < endMin) {
+            const h = Math.floor(currentMin / 60);
+            const m = currentMin % 60;
+            const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+            const display = convertRescheduleSlotTo12h(timeStr);
+            if (display) {
+              const key = normalizeRescheduleSlot(display);
+              if (key && !seen.has(key)) {
+                seen.add(key);
+                rawSlots.push(display);
+              }
+            }
+            currentMin += duration;
+          }
         }
-        rawSlots.sort((a, b) => normalizeRescheduleSlot(a).localeCompare(normalizeRescheduleSlot(b)));
       }
 
-      if (rawSlots.length === 0) {
-        setRescheduleSlotStatus('not_available');
-        setRescheduleAvailableSlots([]);
-        return;
+      // 2. Public Doctors API slots
+      if (publicDocsRes.status === 'fulfilled' && publicDocsRes.value?.data) {
+        const doctors = Array.isArray(publicDocsRes.value.data) ? publicDocsRes.value.data : [];
+        const matched = doctors.find((d: any) => String(d.id) === String(rescheduleDoctorId));
+        if (matched && Array.isArray(matched.availability_slots)) {
+          for (const raw of matched.availability_slots) {
+            const display = convertRescheduleSlotTo12h(String(raw).trim());
+            if (!display) continue;
+            const key = normalizeRescheduleSlot(display);
+            if (key && !seen.has(key)) {
+              seen.add(key);
+              rawSlots.push(display);
+            }
+          }
+        }
       }
+
+      // 3. Fallback: If no custom schedule entries set, generate default working slots (09:00 AM - 05:00 PM)
+      if (rawSlots.length === 0) {
+        const defaultTimes = [
+          "09:00 AM", "09:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
+          "12:00 PM", "12:30 PM", "02:00 PM", "02:30 PM", "03:00 PM", "03:30 PM",
+          "04:00 PM", "04:30 PM", "05:00 PM"
+        ];
+        for (const display of defaultTimes) {
+          const key = normalizeRescheduleSlot(display);
+          if (key && !seen.has(key)) {
+            seen.add(key);
+            rawSlots.push(display);
+          }
+        }
+      }
+
+      rawSlots.sort((a, b) => normalizeRescheduleSlot(a).localeCompare(normalizeRescheduleSlot(b)));
 
       const doctorName = doctorFromDb
         ? `Dr. ${doctorFromDb.first_name || ''} ${doctorFromDb.last_name || ''}`.trim()
-        : matched.name
-          ? (String(matched.name).toLowerCase().startsWith('dr.')
-            ? matched.name
-            : `Dr. ${matched.name}`)
-          : '';
+        : '';
 
       const currentApptId = selectedApptDetails?.id;
       const freeSlots = rawSlots.filter((slot) => {
         const isBooked = rescheduleAppointmentsRef.current.some((appt) => {
           if (currentApptId && String(appt.id) === String(currentApptId)) return false;
           const sameDoctor =
-            String(appt.doctorId) === rescheduleDoctorId ||
+            String(appt.doctorId) === String(rescheduleDoctorId) ||
             (doctorName &&
               appt.doctorName.toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim()));
           return (
@@ -1138,7 +1211,8 @@ export const AppointmentsPage: React.FC = () => {
         setRescheduleSlotStatus('available');
         setRescheduleAvailableSlots(filteredSlots);
       }
-    } catch {
+    } catch (e) {
+      console.warn('Error fetching slots:', e);
       setRescheduleSlotStatus('not_available');
       setRescheduleAvailableSlots([]);
     } finally {
@@ -1244,18 +1318,10 @@ export const AppointmentsPage: React.FC = () => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <PageHeader title="Appointments" subtitle="AI-optimized scheduling & physician slots" />
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setLoading(true);
-              setTimeout(() => {
-                window.location.reload();
-              }, 1000);
-            }}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={isRefreshing || loading}
+          />
           <button
             onClick={() => setShowAdvancedFilterModal(true)}
             className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all font-bold text-xs shadow-sm cursor-pointer ${isAdvancedFilterActive
@@ -2321,7 +2387,18 @@ export const AppointmentsPage: React.FC = () => {
                   <>
                     <button
                       onClick={() => {
-                        setRescheduleDoctorId(String(selectedApptDetails.doctorId || ''));
+                        let docId = String(selectedApptDetails.doctorId || '');
+                        if (!docId || !dbDoctors.some((d) => String(d.id) === docId)) {
+                          const matched = dbDoctors.find(
+                            (d) =>
+                              `Dr. ${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() ===
+                              (selectedApptDetails.doctorName || '').trim().toLowerCase() ||
+                              `${d.first_name || ''} ${d.last_name || ''}`.trim().toLowerCase() ===
+                              (selectedApptDetails.doctorName || '').trim().toLowerCase().replace('dr.', '').trim()
+                          );
+                          if (matched) docId = String(matched.id);
+                        }
+                        setRescheduleDoctorId(docId);
                         setRescheduleDate(selectedApptDetails.date);
                         setRescheduleTime('');
                         setRescheduleNotes(selectedApptDetails.notes);

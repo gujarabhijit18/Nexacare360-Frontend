@@ -50,6 +50,7 @@ export interface DoctorScheduleSlot {
   start_time: string;
   end_time: string;
   slot_duration_minutes?: number;
+  is_active?: boolean;
 }
 
 export interface CreateDoctorPayload {
@@ -88,26 +89,31 @@ export interface Patient {
   last_name: string;
   gender: string;
   dob: string;
-  blood_group?: string;
-  marital_status?: string;
+  blood_group?: string | null;
+  marital_status?: string | null;
   phone: string;
-  email?: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  pincode?: string;
-  emergency_contact_name?: string;
-  emergency_contact_number?: string;
-  allergies?: string;
-  medical_history?: string;
-  chronic_disease?: string;
-  diagnosis?: string;
-  preferred_language?: string;
-  insurance_provider?: string;
-  insurance_number?: string;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_number?: string | null;
+  allergies?: string | null;
+  medical_history?: string | null;
+  chronic_disease?: string | null;
+  diagnosis?: string | null;
+  preferred_language?: string | null;
+  insurance_provider?: string | null;
+  insurance_number?: string | null;
   status: PatientStatus | string;
-  preferred_language?: string;
+  bed_allocation?: string | null;
+  condition_status?: string | null;
+  guardian_patient_id?: number | null;
+  relationship_to_guardian?: string | null;
+  bed_history?: any[];
   created_at?: string;
+  updated_at?: string;
   is_deleted?: boolean;
   name?: string;
   full_name?: string;
@@ -286,6 +292,18 @@ export declare const deleteDoctorScheduleSlotApi: (
   doctorId: number | string,
   slotId: number | string
 ) => Promise<ApiResponse<DeleteDoctorScheduleSlotResponse>>;
+
+export declare const updateDoctorScheduleSlotApi: (
+  doctorId: number | string,
+  slotId: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<DoctorScheduleSlot>>;
 
 export interface Department {
   department_id: number;
@@ -2056,6 +2074,18 @@ export declare const deleteStaffScheduleSlotApi: (
   staffId: number | string,
   slotId: number | string
 ) => Promise<ApiResponse<{ message: string; success: boolean }>>;
+
+export declare const updateStaffScheduleSlotApi: (
+  staffId: number | string,
+  slotId: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<StaffScheduleSlot>>;
 
 export interface TransactionHistoryEntry {
   id: number;

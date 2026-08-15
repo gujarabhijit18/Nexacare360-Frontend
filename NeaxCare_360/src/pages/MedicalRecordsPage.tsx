@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, Upload, Loader2, Download, RefreshCw } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, FileText, ClipboardList, Upload, Loader2, Download } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
@@ -675,17 +676,13 @@ export function MedicalRecordsPage() {
             Maintain and review comprehensive patient medical files
           </p>
         </div>
-        <button
-          onClick={() => {
-            loadSelectorOptions();
-            fetchRecords();
+        <RefreshButton
+          onRefresh={async () => {
+            await loadSelectorOptions();
+            await fetchRecords();
           }}
-          disabled={loadingOptions || loadingRecords}
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw size={12} className={(loadingOptions || loadingRecords) ? 'animate-spin' : ''} />
-          Refresh
-        </button>
+          loading={loadingOptions || loadingRecords}
+        />
       </div>
 
       {/* Toolbar */}

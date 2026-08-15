@@ -16,6 +16,7 @@ import type { NotificationCategory, NotificationItem } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
@@ -143,23 +144,29 @@ export function PatientNotificationsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <PatientPageHeader title="Notifications" subtitle="Stay updated on your health" />
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-slate-200 bg-white shrink-0"
-          onClick={markAllNotificationsRead}
-          disabled={unreadCount === 0}
-        >
-          <Check size={12} /> Mark all as read
-          {unreadCount > 0 && (
-            <span className="ml-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
-              {unreadCount}
-            </span>
-          )}
-        </Button>
-      </div>
+      <PatientPageHeader
+        title="Notifications"
+        subtitle="Stay updated on your health"
+        action={
+          <>
+            <RefreshButton />
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-slate-200 bg-white shrink-0"
+              onClick={markAllNotificationsRead}
+              disabled={unreadCount === 0}
+            >
+              <Check size={12} /> Mark all as read
+              {unreadCount > 0 && (
+                <span className="ml-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                  {unreadCount}
+                </span>
+              )}
+            </Button>
+          </>
+        }
+      />
 
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

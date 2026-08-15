@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
-  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2, RefreshCw
+  Plus, Search, X, Edit2, Trash2, Building, Shield, Loader2
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -133,10 +134,10 @@ export function DepartmentManagementPage() {
       const [res, docsRes, staffRes] = await Promise.all([
         listDepartmentsApi({
           page: 1,
-          size: 1000,
+          size: 20,
         }),
-        listDoctorsApi({ size: 999 }).catch(() => null),
-        listStaffApi({ size: 999 }).catch(() => null),
+        listDoctorsApi({ size: 20 }).catch(() => null),
+        listStaffApi({ size: 20 }).catch(() => null),
       ]);
 
       const paginated = unwrapDepartmentsPaginated(res);
@@ -372,14 +373,10 @@ export function DepartmentManagementPage() {
           </h1>
           <p className="text-slate-500 text-sm mt-0.5">{pageSubtitle}</p>
         </div>
-        <button
-          onClick={fetchDepartments}
-          disabled={loading}
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
+        <RefreshButton
+          onRefresh={fetchDepartments}
+          loading={loading}
+        />
       </div>
 
       <BentoGrid>

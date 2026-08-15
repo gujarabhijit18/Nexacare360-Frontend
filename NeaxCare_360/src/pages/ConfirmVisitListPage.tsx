@@ -13,6 +13,7 @@ import {
   Printer,
   X
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   Sheet,
   SheetContent,
@@ -34,6 +35,7 @@ import {
   listDoctorsApi,
   getPatientByIdApi,
   getDoctorByIdApi,
+  getAppointmentByIdApi,
 } from '../api/api';
 
 const PAGE_SIZE = 20;
@@ -153,17 +155,25 @@ const ageFromDob = (dob?: string): string => {
   return `${Math.max(0, age)} Yrs`;
 };
 
-const generateReportHtml = (appt: Appointment, pat: any): string => {
-  const ageVal = pat ? ageFromDob(pat.dob) : 'N/A';
+const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string => {
+  const ageVal = detail?.age != null && detail?.age !== 0 ? `${detail.age} Yrs` : (pat ? ageFromDob(pat.dob) : 'N/A');
   const genderVal = pat?.gender || 'N/A';
   const phoneVal = pat?.phone || 'N/A';
-  const codeVal = pat?.patient_code || `PT-${appt.patientId}`;
+  const codeVal = pat?.patient_code || `PT-${detail?.patient_id || appt.patientId}`;
+  const apptNoVal = detail?.appointment_number || detail?.appointmentNumber || `#NCR-${appt.id}`;
+  const tokenVal = detail?.token_number || detail?.tokenNumber || detail?.queue_token || 'N/A';
+  const consultTypeVal = detail?.consultation_type || detail?.consultationType || detail?.appointment_type || 'OPD';
+  const checkInVal = detail?.check_in_time ? new Date(detail.check_in_time).toLocaleString() : 'N/A';
+  const checkOutVal = detail?.check_out_time ? new Date(detail.check_out_time).toLocaleString() : 'N/A';
+  const symptomsVal = detail?.symptoms || appt.symptoms || 'No symptoms reported.';
+  const notesVal = detail?.notes || appt.notes || 'No notes recorded.';
+  const statusVal = detail?.appointment_status || detail?.appointmentStatus || appt.status;
   
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Clinical Visit Report - ${appt.patientName}</title>
+  <title>Clinical Visit Report - ${detail?.patient_name || appt.patientName}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -320,14 +330,14 @@ const generateReportHtml = (appt: Appointment, pat: any): string => {
     <div class="header">
       <h1>NEXACARE <span>360</span></h1>
       <p>AI-Optimized Healthcare Suite</p>
-      <div class="ref-id">Report Ref ID: #NCR-${appt.id}</div>
+      <div class="ref-id">Report Ref ID: ${apptNoVal}</div>
     </div>
     
     <div class="section-title">Patient Profile</div>
     <div class="info-grid">
       <div class="info-item">
         <div class="info-label">Patient Name</div>
-        <div class="info-value">${appt.patientName}</div>
+        <div class="info-value">${detail?.patient_name || appt.patientName}</div>
       </div>
       <div class="info-item">
         <div class="info-label">Patient Code</div>
@@ -343,7 +353,7 @@ const generateReportHtml = (appt: Appointment, pat: any): string => {
       </div>
     </div>
 
-    <div class="section-title">Visit Details</div>
+    <div class="section-title">Visit & Queue Details</div>
     <div class="info-grid">
       <div class="info-item">
         <div class="info-label">Consulting Doctor</div>
@@ -354,26 +364,42 @@ const generateReportHtml = (appt: Appointment, pat: any): string => {
         <div class="info-value special-value">${appt.specialty}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Date & Time</div>
-        <div class="info-value">${appt.date} @ ${appt.time}</div>
+        <div class="info-label">Consultation Type</div>
+        <div class="info-value">${consultTypeVal}</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">Token Number</div>
+        <div class="info-value">${tokenVal}</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">Scheduled Date & Time</div>
+        <div class="info-value">${detail?.appointment_date || appt.date} @ ${detail?.appointment_time || appt.time}</div>
       </div>
       <div class="info-item">
         <div class="info-label">Status</div>
         <div class="info-value">
-          <span class="badge">${appt.status}</span>
+          <span class="badge">${statusVal}</span>
         </div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">Check-In Time</div>
+        <div class="info-value">${checkInVal}</div>
+      </div>
+      <div class="info-item">
+        <div class="info-label">Check-Out Time</div>
+        <div class="info-value">${checkOutVal}</div>
       </div>
     </div>
 
     <div class="section-title">Symptoms Presentation</div>
-    <div class="notes-box">${appt.symptoms || 'No symptoms reported.'}</div>
+    <div class="notes-box">${symptomsVal}</div>
 
     <div class="section-title">Clinical Notes & Prescriptions</div>
-    <div class="notes-box">${appt.notes || 'No notes recorded.'}</div>
+    <div class="notes-box">${notesVal}</div>
 
     <div class="footer">
       <div>
-        <span class="badge">Verified Record</span>
+        <span class="badge">Verified API Record</span>
         <div style="font-size: 9px; color: #94a3b8; margin-top: 6px;">Generated: ${new Date().toLocaleString()}</div>
       </div>
       <div class="signature-box">
@@ -395,8 +421,10 @@ export const ConfirmVisitListPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Modal View state
+  // Modal View state & API Detail state
   const [selectedReportAppointment, setSelectedReportAppointment] = useState<Appointment | null>(null);
+  const [appointmentDetail, setAppointmentDetail] = useState<any | null>(null);
+  const [viewLoading, setViewLoading] = useState(false);
 
   // Lists for dropdown options
   const [dbPatients, setDbPatients] = useState<any[]>([]);
@@ -525,7 +553,7 @@ export const ConfirmVisitListPage: React.FC = () => {
     hydrateMissingLookups();
   }, [appointmentsList, dbPatients, dbDoctors]);
 
-  const fetchConfirmedVisits = async () => {
+  const handleRefresh = async () => {
     setLoading(true);
     setError(null);
     try {
@@ -537,7 +565,19 @@ export const ConfirmVisitListPage: React.FC = () => {
         params.doctor_id = loggedInDoctorId;
       }
 
-      const res = await listAppointmentsApi(params);
+      const [res, patRes, docRes] = await Promise.all([
+        listAppointmentsApi(params),
+        listPatientsApi({ page: 1, size: 1000 }).catch(() => null),
+        listDoctorsApi({ page: 1, size: 1000 }).catch(() => null),
+      ]);
+
+      if (patRes?.success && patRes?.data) {
+        setDbPatients(parseListItems(patRes.data));
+      }
+      if (docRes?.success && docRes?.data) {
+        setDbDoctors(parseListItems(docRes.data));
+      }
+
       if (res?.success && res?.data) {
         const items = Array.isArray(res.data)
           ? res.data
@@ -556,7 +596,7 @@ export const ConfirmVisitListPage: React.FC = () => {
 
   useEffect(() => {
     if (currentUser?.role === 'doctor' && dbDoctors.length === 0) return;
-    fetchConfirmedVisits();
+    handleRefresh();
   }, [currentUser?.role, loggedInDoctorId, dbDoctors.length]);
 
   const enrichedAppointments = useMemo(
@@ -592,12 +632,32 @@ export const ConfirmVisitListPage: React.FC = () => {
     }
   }, [page, totalPages]);
 
+  const handleViewAppointment = async (appt: Appointment) => {
+    setSelectedReportAppointment(appt);
+    setViewLoading(true);
+    setAppointmentDetail(null);
+    try {
+      const res = await getAppointmentByIdApi(appt.id);
+      const rawData = res?.data || res;
+      const detailObj = (rawData && typeof rawData === 'object' && 'id' in rawData) 
+        ? rawData 
+        : (rawData?.data && typeof rawData.data === 'object' ? rawData.data : null);
+      if (detailObj) {
+        setAppointmentDetail(detailObj);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch appointment details from API:', err);
+    } finally {
+      setViewLoading(false);
+    }
+  };
+
   const handlePrintReport = (appt: Appointment) => {
     const pat = dbPatients.find((p) => String(p.id) === String(appt.patientId));
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
 
-    const reportHtml = generateReportHtml(appt, pat);
+    const reportHtml = generateReportHtml(appt, pat, appointmentDetail);
     printWindow.document.write(reportHtml);
     printWindow.document.close();
     printWindow.focus();
@@ -608,12 +668,12 @@ export const ConfirmVisitListPage: React.FC = () => {
 
   const handleDownloadReport = (appt: Appointment) => {
     const pat = dbPatients.find((p) => String(p.id) === String(appt.patientId));
-    const reportHtml = generateReportHtml(appt, pat);
+    const reportHtml = generateReportHtml(appt, pat, appointmentDetail);
     const blob = new Blob([reportHtml], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `NexaCare_Visit_Report_${appt.patientName.replace(/\s+/g, '_')}_${appt.id}.html`;
+    link.download = `NexaCare_Visit_Report_${(appt.patientName || 'Patient').replace(/\s+/g, '_')}_${appt.id}.html`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -623,28 +683,26 @@ export const ConfirmVisitListPage: React.FC = () => {
   return (
     <div className="space-y-6 text-left relative font-sans">
       {/* Header Actions */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate(`/${activeRole}/appointments`)}
-            className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer"
-            title="Back to Appointments"
-          >
-            <ChevronLeft size={16} />
-          </button>
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => navigate(`/${activeRole}/appointments`)}
+          className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-xs cursor-pointer shrink-0"
+          title="Back to Appointments"
+        >
+          <ChevronLeft size={18} />
+        </button>
+        <div className="flex-1">
           <PageHeader
             title="Confirm Visit List"
             subtitle="View and download reports for all confirmed visits from the Appointments page"
+            action={
+              <RefreshButton
+                onRefresh={handleRefresh}
+                loading={loading}
+              />
+            }
           />
         </div>
-        <button
-          onClick={fetchConfirmedVisits}
-          disabled={loading}
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
       </div>
 
       {/* Success/Error Banners */}
@@ -757,8 +815,8 @@ export const ConfirmVisitListPage: React.FC = () => {
                     <td className="py-4 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <ViewActionButton
-                          onClick={() => setSelectedReportAppointment(appt)}
-                          title="View Report"
+                          onClick={() => handleViewAppointment(appt)}
+                          title="View Report & API Details"
                           size={12}
                         />
                         <button
@@ -789,21 +847,39 @@ export const ConfirmVisitListPage: React.FC = () => {
       </div>
 
       {/* Report Sheet */}
-      <Sheet open={!!selectedReportAppointment} onOpenChange={(open) => { if (!open) setSelectedReportAppointment(null); }}>
+      <Sheet open={!!selectedReportAppointment} onOpenChange={(open) => { if (!open) { setSelectedReportAppointment(null); setAppointmentDetail(null); } }}>
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="font-extrabold text-xs text-slate-800 tracking-tight uppercase">Clinical Visit Report</span>
+                <span className="font-extrabold text-xs text-slate-800 tracking-tight uppercase">Clinical Visit Report & API Details</span>
               </div>
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
-            {selectedReportAppointment && (() => {
+            {viewLoading ? (
+              <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                <RefreshCw size={24} className="animate-spin text-indigo-500 mb-3" />
+                <p className="text-xs font-semibold">Fetching appointment details from API...</p>
+              </div>
+            ) : selectedReportAppointment && (() => {
               const appt = selectedReportAppointment;
+              const detail = appointmentDetail || {};
               const pat = dbPatients.find(p => String(p.id) === String(appt.patientId));
+
+              const formatTimeStr = (str?: string) => {
+                if (!str) return 'N/A';
+                try {
+                  const d = new Date(str);
+                  if (isNaN(d.getTime())) return str;
+                  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+                } catch {
+                  return str;
+                }
+              };
+
               return (
                 <DetailViewBody showClose={false}>
                 <div className="space-y-6 text-slate-800 text-xs">
@@ -811,23 +887,38 @@ export const ConfirmVisitListPage: React.FC = () => {
                   <div className="text-center pb-4 border-b border-slate-100 space-y-1">
                     <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">NEXACARE 360 AI HEALTHCARE</h2>
                     <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest">Medical Records & Patient Portal</p>
-                    <p className="text-[10px] text-slate-400">Report Reference ID: #NCR-${appt.id}</p>
+                    <div className="flex items-center justify-center gap-2 mt-1 flex-wrap">
+                      <span className="text-[10px] text-slate-600 font-mono bg-slate-100 px-2 py-0.5 rounded font-semibold">Ref ID: #NCR-{appt.id}</span>
+                      {(detail.appointment_number || detail.appointmentNumber) && (
+                        <span className="text-[10px] text-indigo-600 font-mono bg-indigo-50 px-2 py-0.5 rounded font-bold">Appt No: {detail.appointment_number || detail.appointmentNumber}</span>
+                      )}
+                    </div>
                   </div>
 
                   <DetailViewGrid>
-                    <DetailViewField label="Patient Name" value={appt.patientName} fullWidth />
-                    <DetailViewField label="Patient Code" value={pat?.patient_code || `PT-${appt.patientId}`} variant="highlight" />
-                    <DetailViewField label="Age / Gender" value={`${ageFromDob(pat?.dob)} / ${pat?.gender || 'N/A'}`} />
-                    <DetailViewField label="Contact Info" value={pat?.phone} variant="mono" />
+                    <DetailViewField label="Patient Name" value={detail.patient_name || detail.patientName || appt.patientName} fullWidth />
+                    <DetailViewField label="Patient Code" value={pat?.patient_code || `PT-${detail.patient_id || appt.patientId}`} variant="highlight" />
+                    <DetailViewField label="Age / Gender" value={`${detail.age != null && detail.age !== 0 ? `${detail.age} Yrs` : ageFromDob(pat?.dob)} / ${pat?.gender || 'N/A'}`} />
+                    <DetailViewField label="Contact Info" value={pat?.phone || 'N/A'} variant="mono" />
                     <DetailViewField label="Consulting Doctor" value={appt.doctorName} />
                     <DetailViewField label="Specialization" value={appt.specialty} />
-                    <DetailViewField label="Scheduled Date & Time" value={`${appt.date} · ${appt.time}`} variant="mono" fullWidth />
+                    <DetailViewField label="Consultation Type" value={detail.consultation_type || detail.consultationType || detail.appointment_type || 'OPD'} />
+                    <DetailViewField label="Token Number" value={detail.token_number || detail.tokenNumber || detail.queue_token || 'N/A'} variant="mono" />
+                    <DetailViewField label="Scheduled Date & Time" value={`${detail.appointment_date || appt.date} · ${detail.appointment_time || appt.time}`} variant="mono" fullWidth />
+                    <DetailViewField label="Check-In Time" value={formatTimeStr(detail.check_in_time || detail.checkInTime)} variant="mono" />
+                    <DetailViewField label="Check-Out Time" value={formatTimeStr(detail.check_out_time || detail.checkOutTime)} variant="mono" />
                     <DetailViewField
                       label="Visit Status"
-                      value={appt.status}
+                      value={detail.appointment_status || detail.appointmentStatus || appt.status}
                       variant="badge"
-                      badgeActive={appt.status === 'Completed'}
+                      badgeActive={(detail.appointment_status || appt.status) === 'Completed'}
                     />
+                    {detail.queue_status && (
+                      <DetailViewField label="Queue Status" value={detail.queue_status} variant="highlight" />
+                    )}
+                    {detail.reminder_sent != null && (
+                      <DetailViewField label="Reminder Sent" value={detail.reminder_sent ? 'Yes' : 'No'} />
+                    )}
                   </DetailViewGrid>
 
                   {/* Symptoms & Notes */}
@@ -835,24 +926,41 @@ export const ConfirmVisitListPage: React.FC = () => {
                     <div>
                       <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Symptoms Presentation</h4>
                       <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed">
-                        {appt.symptoms || 'No symptoms specified.'}
+                        {detail.symptoms || appt.symptoms || 'No symptoms specified.'}
                       </p>
                     </div>
 
                     <div>
                       <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Clinical Notes & Prescriptions</h4>
                       <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-wrap">
-                        <ExpandableText text={appt.notes || 'No notes available.'} maxLength={100} />
+                        <ExpandableText text={detail.notes || appt.notes || 'No notes available.'} maxLength={100} />
                       </div>
                     </div>
+
+                    {detail.cancellation_reason && (
+                      <div>
+                        <h4 className="font-bold text-[10px] text-rose-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Cancellation Reason</h4>
+                        <p className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg border border-rose-100 leading-relaxed">
+                          {detail.cancellation_reason}
+                        </p>
+                      </div>
+                    )}
                   </div>
+
+                  {/* Audit Timestamps */}
+                  {(detail.created_at || detail.updated_at) && (
+                    <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex flex-wrap justify-between gap-2 text-[10px] text-slate-500 font-mono">
+                      {detail.created_at && <span>Created: {formatTimeStr(detail.created_at)}</span>}
+                      {detail.updated_at && <span>Updated: {formatTimeStr(detail.updated_at)}</span>}
+                    </div>
+                  )}
 
                   {/* Signature & Seal */}
                   <div className="pt-6 flex justify-between items-end border-t border-slate-100">
                     <div className="space-y-1">
                       <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
                         <CheckCircle2 size={12} />
-                        Verified Visit
+                        Verified API Record
                       </span>
                       <p className="text-[9px] text-slate-400">Generated on {new Date().toLocaleString()}</p>
                     </div>
@@ -869,21 +977,21 @@ export const ConfirmVisitListPage: React.FC = () => {
             })()}
           </SheetBody>
 
-            <div className="flex justify-end gap-3 pt-4">
-              <button
-                onClick={() => selectedReportAppointment && handlePrintReport(selectedReportAppointment)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer flex items-center gap-1.5"
-              >
-                <Printer size={12} />
-                Print / Save PDF
-              </button>
-              <button
-                onClick={() => setSelectedReportAppointment(null)}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-600/10 cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
+          <div className="flex justify-end gap-3 pt-4">
+            <button
+              onClick={() => selectedReportAppointment && handlePrintReport(selectedReportAppointment)}
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer flex items-center gap-1.5"
+            >
+              <Printer size={12} />
+              Print / Save PDF
+            </button>
+            <button
+              onClick={() => { setSelectedReportAppointment(null); setAppointmentDetail(null); }}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-600/10 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         </SheetContent>
       </Sheet>
     </div>

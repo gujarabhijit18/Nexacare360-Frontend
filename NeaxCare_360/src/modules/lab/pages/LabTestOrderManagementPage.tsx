@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi } from '@/api/api';
@@ -369,15 +370,7 @@ export function LabTestOrderManagementPage() {
         </div>
         <div className="flex items-center gap-2">
           {hasApiAccessToken() && (
-            <Button
-              variant="outline"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-              className="border-white/10 hover:bg-white/5 text-slate-300 font-bold"
-            >
-              <RefreshCw size={15} className={`mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {isRefreshing ? 'Refreshing...' : 'Refresh'}
-            </Button>
+            <RefreshButton onRefresh={handleRefresh} />
           )}
           <Button
             onClick={() => setShowCreateModal(true)}
