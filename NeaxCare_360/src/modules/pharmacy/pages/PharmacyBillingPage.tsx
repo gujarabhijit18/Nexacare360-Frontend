@@ -237,6 +237,10 @@ export function PharmacyBillingPage() {
   const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
+  useEffect(() => {
+    loadAllData();
+  }, []);
+
   const handleStartEdit = (invoice: Invoice) => {
     setEditingInvoice(invoice);
     setEditPatientName(invoice.patientName);

@@ -484,6 +484,7 @@ function getItemNameError(value: string): string | undefined {
 
 function getItemSkuError(value: string): string | undefined {
   if (!value.trim()) return 'SKU code is required.';
+  if (value.trim().length > 15) return 'SKU code cannot exceed 15 characters.';
   return undefined;
 }
 
@@ -1105,18 +1106,38 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000 });
-      const vData = vendorsRes?.data ?? vendorsRes;
-      const vItems = Array.isArray(vData?.items)
-        ? vData.items
-        : Array.isArray(vData?.data)
-        ? vData.data
-        : Array.isArray(vData)
-        ? vData
-        : [];
-      if (vItems.length > 0) {
-        setLookupVendors(vItems);
-        if (vendTotal === 0) setVendTotal(vItems.length);
+      const [invRes, genRes]: any[] = await Promise.allSettled([
+        listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' }),
+        listVendorsApi({ page: 1, size: 1000 }),
+      ]);
+
+      const allVItems: any[] = [];
+      [invRes, genRes].forEach((res) => {
+        if (res.status === 'fulfilled' && res.value) {
+          const vData = res.value?.data ?? res.value;
+          const vItems = Array.isArray(vData?.items)
+            ? vData.items
+            : Array.isArray(vData?.data)
+            ? vData.data
+            : Array.isArray(vData)
+            ? vData
+            : [];
+          allVItems.push(...vItems);
+        }
+      });
+
+      const uniqueVMap = new Map();
+      allVItems.forEach((v) => {
+        const key = v?.id !== undefined && v?.id !== null ? String(v.id) : String(v?.name || JSON.stringify(v));
+        if (!uniqueVMap.has(key)) {
+          uniqueVMap.set(key, v);
+        }
+      });
+
+      const finalVItems = Array.from(uniqueVMap.values());
+      if (finalVItems.length > 0) {
+        setLookupVendors(finalVItems);
+        if (vendTotal === 0) setVendTotal(finalVItems.length);
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);
@@ -3332,17 +3353,24 @@ export const InventoryPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-500">
-                    SKU Code {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal">(Read-only)</span>}
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[9px] uppercase font-bold text-slate-500">
+                      SKU Code {itemModalMode === 'add' ? <span className="text-red-500">*</span> : <span className="text-slate-400 font-normal">(Read-only)</span>}
+                    </label>
+                    <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-slate-500 font-medium' : 'text-slate-400'}`}>
+                      {itemSku.length}/15
+                    </span>
+                  </div>
                   <input
                     type="text"
-                    placeholder="e.g. MED-PARA-500"
+                    maxLength={15}
+                    placeholder="e.g. MED-PARA-500-001"
                     value={itemSku}
                     disabled={itemModalMode === 'edit'}
                     onChange={(e) => {
-                      setItemSku(e.target.value);
-                      if (itemFormErrors.itemSku && !getItemSkuError(e.target.value)) {
+                      const val = e.target.value.slice(0, 15);
+                      setItemSku(val);
+                      if (itemFormErrors.itemSku && !getItemSkuError(val)) {
                         setItemFieldError('itemSku');
                       }
                     }}

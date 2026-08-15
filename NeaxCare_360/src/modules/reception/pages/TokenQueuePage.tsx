@@ -753,8 +753,8 @@ export function TokenQueuePage() {
   const handleConfirmAppointment = async (token: QueueToken) => {
     setActionLoading(true);
     try {
-      const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
-      const numId = Number(cleanApptId) || Number(token.appointmentId) || token.appointmentId;
+      const cleanApptId = String(token.appointmentId || '').replace(/\D/g, '');
+      const numId = cleanApptId ? parseInt(cleanApptId, 10) : (Number(token.appointmentId) || 1);
 
       let resMessage = 'Appointment confirmed successfully';
       try {
@@ -766,7 +766,7 @@ export function TokenQueuePage() {
         console.warn('API confirm appointment failed, updating token status locally:', apiErr);
       }
 
-      await updateTokenStatus(token.tokenId, 'Confirmed');
+      await updateTokenStatus(token.tokenId || token.appointmentId, 'Confirmed');
       showSuccess(resMessage);
       await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {

@@ -298,6 +298,7 @@ export async function advanceVisitStatus(
           // Fallback gracefully on backend error
         }
       }
+      updateTokenStatus(visit.appointmentId || targetId, 'Checked In').catch(() => {});
     } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
       try {
         await checkOutAppointmentApi(targetId);
@@ -312,7 +313,7 @@ export async function advanceVisitStatus(
           // Fallback
         }
       }
-      updateTokenStatus(`TK-${targetId}`, 'Completed').catch(() => {});
+      updateTokenStatus(visit.appointmentId || targetId, 'Completed').catch(() => {});
     } else {
       try {
         const payload: Record<string, unknown> = {

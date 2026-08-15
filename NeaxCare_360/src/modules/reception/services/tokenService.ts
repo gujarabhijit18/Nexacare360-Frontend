@@ -14,6 +14,7 @@ import {
 } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
+import { setMockVisitStatus } from '../data/mockVisits';
 
 export async function fetchTokenCancelReason(appointmentId: string): Promise<string | null> {
   if (!appointmentId) return null;
@@ -531,8 +532,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           }
           if (apiQueueStatus) {
             const mapped = mapQueueStatus(apiQueueStatus);
-            if (existing.status === 'Completed' && mapped !== 'Cancelled') {
-              existing.status = 'Completed';
+            if ((existing.status === 'Completed' || existing.status === 'Confirmed') && mapped === 'Waiting') {
+              // Preserve active confirmed or completed status
             } else {
               existing.status = mapped;
             }
@@ -749,9 +750,16 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
     if (raw) storedTokens = JSON.parse(raw);
   } catch {}
 
+  const targetClean = String(tokenId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim();
+
   let updatedToken: QueueToken | null = null;
   const updated = storedTokens.map((t) => {
-    if (t.tokenId === tokenId) {
+    const isMatch = t.tokenId === tokenId || t.appointmentId === tokenId || (targetClean !== '' && (
+      String(t.tokenId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim() === targetClean ||
+      String(t.appointmentId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim() === targetClean
+    ));
+
+    if (isMatch) {
       updatedToken = {
         ...t,
         status,
@@ -763,6 +771,19 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
   });
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+  if (updatedToken) {
+    const apptId = (updatedToken as QueueToken).appointmentId || tokenId;
+    if (status === 'Confirmed') {
+      setMockVisitStatus(apptId, 'Confirmed');
+    } else if (status === 'Completed') {
+      setMockVisitStatus(apptId, 'Completed');
+    } else if (status === 'Checked In') {
+      setMockVisitStatus(apptId, 'Checked In');
+    } else if (status === 'Cancelled') {
+      setMockVisitStatus(apptId, 'Cancelled');
+    }
+  }
 
   if (status === 'Cancelled' && updatedToken) {
     const target = updatedToken as QueueToken;

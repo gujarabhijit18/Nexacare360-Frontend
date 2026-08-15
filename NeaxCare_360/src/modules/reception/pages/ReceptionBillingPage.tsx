@@ -11,6 +11,7 @@ import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '.
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { parseApiDate } from '@/components/ui/detail-view';
 import {
   fetchBillSummary,
   fetchBillingStats,
@@ -58,6 +59,27 @@ export function ReceptionBillingPage() {
   const [genTax, setGenTax] = useState('');
   const [genDiscountPercent, setGenDiscountPercent] = useState('0');
   const [genDiscount, setGenDiscount] = useState('0');
+
+  const resetGenerateForm = () => {
+    setSelectedPatientId('');
+    setGenPatientName('');
+    setGenPatientId('');
+    setGenAppointmentId('');
+    setGenFee('500');
+    setGenTax('');
+    setGenDiscountPercent('0');
+    setGenDiscount('0');
+  };
+
+  const handleOpenGenerateModal = () => {
+    resetGenerateForm();
+    setGenerateOpen(true);
+  };
+
+  const handleCloseGenerateModal = () => {
+    setGenerateOpen(false);
+    resetGenerateForm();
+  };
 
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState<ReceptionBill | null>(null);
@@ -409,8 +431,8 @@ export function ReceptionBillingPage() {
         if (dateFilter !== 'All' || startDate || endDate) {
           const raw = b.createdAt;
           if (raw) {
-            const billDate = new Date(raw);
-            if (!isNaN(billDate.getTime())) {
+            const billDate = parseApiDate(raw);
+            if (billDate && !isNaN(billDate.getTime())) {
               const now = new Date();
               const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
               const billDateStr = `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`;
@@ -580,15 +602,7 @@ export function ReceptionBillingPage() {
       });
       if (created) {
         showSuccess(`Bill summary generated for ${created.patientName}`);
-        setGenerateOpen(false);
-        setSelectedPatientId('');
-        setGenPatientName('');
-        setGenPatientId('');
-        setGenAppointmentId('');
-        setGenFee('500');
-        setGenTax('');
-        setGenDiscountPercent('0');
-        setGenDiscount('0');
+        handleCloseGenerateModal();
         await loadBills(false);
       }
     } catch (err) {
@@ -728,7 +742,7 @@ export function ReceptionBillingPage() {
             </button>
             <button
               type="button"
-              onClick={() => setGenerateOpen(true)}
+              onClick={handleOpenGenerateModal}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <FileText size={14} className="text-white" />
@@ -767,8 +781,8 @@ export function ReceptionBillingPage() {
                 render: (row) => {
                   if (!row.createdAt) return <span className="text-slate-400">—</span>;
                   try {
-                    const d = new Date(row.createdAt);
-                    if (isNaN(d.getTime())) return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
+                    const d = parseApiDate(row.createdAt);
+                    if (!d || isNaN(d.getTime())) return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
                     return (
                       <span className="text-slate-600 font-medium text-xs">
                         {new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(d)}
@@ -788,6 +802,27 @@ export function ReceptionBillingPage() {
                 key: 'total',
                 header: 'Total Amount',
                 render: (row) => `Rs. ${row.totalAmount.toLocaleString()}`,
+              },
+              {
+                key: 'paid',
+                header: 'Paid Amount',
+                render: (row) => {
+                  const paid = row.paidAmount ?? (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  return <span className="font-mono text-emerald-600 font-bold">Rs. {paid.toLocaleString()}</span>;
+                },
+              },
+              {
+                key: 'balance',
+                header: 'Balance Amount',
+                render: (row) => {
+                  const paid = row.paidAmount ?? (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  const bal = row.balanceAmount ?? Math.max(0, row.totalAmount - paid);
+                  return (
+                    <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>
+                      Rs. {bal.toLocaleString()}
+                    </span>
+                  );
+                },
               },
               { key: 'status', header: 'Payment Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
               {
@@ -845,7 +880,7 @@ export function ReceptionBillingPage() {
 
       {generateOpen && (
         <>
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={() => setGenerateOpen(false)} />
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={handleCloseGenerateModal} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Generate Bill Summary</h3>
             <div className="space-y-3 text-xs text-slate-700">
@@ -964,7 +999,7 @@ export function ReceptionBillingPage() {
               <div className="flex gap-3 pt-3">
                 <button
                   type="button"
-                  onClick={() => setGenerateOpen(false)}
+                  onClick={handleCloseGenerateModal}
                   className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
                 >
                   Cancel

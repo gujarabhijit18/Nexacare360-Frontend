@@ -146,6 +146,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                   <span>Total Amount</span>
                   <span className="font-mono shrink-0 text-slate-900">Rs. {bill.totalAmount.toLocaleString()}</span>
                 </div>
+                <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-emerald-700">
+                  <span>Paid Amount</span>
+                  <span className="font-mono shrink-0">Rs. {(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-amber-700">
+                  <span>Balance Amount</span>
+                  <span className="font-mono shrink-0">Rs. {(bill.balanceAmount ?? Math.max(0, bill.totalAmount - (bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)))).toLocaleString()}</span>
+                </div>
               </div>
 
               {bill.notes && (

@@ -118,12 +118,27 @@ export function DetailViewBody({
   )
 }
 
+/** Helper to parse API ISO date strings accurately, appending 'Z' if timezone offset is missing so UTC timestamps are parsed correctly. */
+export function parseApiDate(value?: string | Date | null): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
+  let str = String(value).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
+    str += 'Z';
+  }
+  const d = new Date(str);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 /** Format a date string for detail views (matches Inventory Item view). */
 export function formatDetailDate(value?: string | Date | null): string {
-  if (!value) return '—'
+  if (!value) return '—';
   try {
-    return new Date(value).toLocaleString()
+    const d = parseApiDate(value);
+    if (!d) return String(value || '—');
+    return d.toLocaleString();
   } catch {
-    return '—'
+    return String(value || '—');
   }
 }

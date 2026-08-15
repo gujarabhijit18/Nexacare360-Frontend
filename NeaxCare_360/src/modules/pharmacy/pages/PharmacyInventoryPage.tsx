@@ -265,21 +265,34 @@ const extractVendorItems = (data: any): any[] => {
   const loadVendors = async () => {
     setLoadingVendors(true);
     try {
-      let res: any = await listVendorsApi({ page: 1, size: 500 });
-      let data = res?.data ?? res;
-      let items = extractVendorItems(data);
+      const [invRes, invLimitRes, genRes, genLimitRes]: any[] = await Promise.allSettled([
+        listVendorsApi({ page: 1, size: 500, vendor_type: 'inventory' }),
+        listVendorsApi({ page: 1, limit: 500, vendor_type: 'inventory' }),
+        listVendorsApi({ page: 1, size: 500 }),
+        listVendorsApi({ page: 1, limit: 500 }),
+      ]);
 
-      if (items.length === 0) {
-        res = await listVendorsApi({ page: 1, size: 500, vendor_type: 'inventory' });
-        data = res?.data ?? res;
-        items = extractVendorItems(data);
-      }
+      const allItems: any[] = [];
 
-      if (items.length === 0) {
-        res = await listVendorsApi({ page: 1, limit: 500 });
-        data = res?.data ?? res;
-        items = extractVendorItems(data);
-      }
+      [invRes, invLimitRes, genRes, genLimitRes].forEach((res) => {
+        if (res.status === 'fulfilled' && res.value) {
+          const data = res.value?.data ?? res.value;
+          const extracted = extractVendorItems(data);
+          if (Array.isArray(extracted)) {
+            allItems.push(...extracted);
+          }
+        }
+      });
+
+      const uniqueMap = new Map();
+      allItems.forEach((v) => {
+        const key = v?.id !== undefined && v?.id !== null ? String(v.id) : String(v?.name || JSON.stringify(v));
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, v);
+        }
+      });
+
+      const items = Array.from(uniqueMap.values());
 
       if (items.length > 0) {
         setVendors(items);
@@ -1716,6 +1729,7 @@ const extractVendorItems = (data: any): any[] => {
               onClick={() => {
                 setItemModalMode('add');
                 resetItemForm();
+                loadVendors();
                 setShowItemModal(true);
               }}
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-xs font-bold text-white shadow-xs cursor-pointer transition-all shrink-0"
@@ -2469,11 +2483,17 @@ const extractVendorItems = (data: any): any[] => {
                   />
                 </label>
                 <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
-                  SKU Code
+                  <div className="flex items-center justify-between">
+                    <span>SKU Code</span>
+                    <span className={`text-[9px] font-mono ${itemSku.length === 15 ? 'text-emerald-600 font-bold' : itemSku.length > 0 ? 'text-slate-500 font-medium' : 'text-slate-400'}`}>
+                      {itemSku.length}/15
+                    </span>
+                  </div>
                   <input
                     type="text"
+                    maxLength={15}
                     value={itemSku}
-                    onChange={(e) => setItemSku(e.target.value)}
+                    onChange={(e) => setItemSku(e.target.value.slice(0, 15))}
                     placeholder="e.g. MED-PARA-500-001"
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
@@ -2587,7 +2607,7 @@ const extractVendorItems = (data: any): any[] => {
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                 <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
                   Expiry Date
                   <input
@@ -2596,6 +2616,25 @@ const extractVendorItems = (data: any): any[] => {
                     onChange={(e) => setItemExpiryDate(e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs font-mono"
                   />
+                </label>
+                <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
+                  Department
+                  <select
+                    value={itemDepartmentId}
+                    onChange={(e) => setItemDepartmentId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-xs cursor-pointer"
+                  >
+                    <option value="">Select Department...</option>
+                    {departments.length > 0 ? (
+                      departments.map((d: any) => (
+                        <option key={d.id || d.department_id} value={d.id || d.department_id}>
+                          {d.name || d.department_name}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="1">Pharmacy Department</option>
+                    )}
+                  </select>
                 </label>
                 <label className="text-[10px] font-bold uppercase text-slate-500 block space-y-1">
                   Warehouse
@@ -2723,10 +2762,21 @@ const extractVendorItems = (data: any): any[] => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Expiry Date</span>
                     <span className="font-mono font-semibold text-slate-800 text-[11px]">{viewItemData.expiry_date || '—'}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                    <span className="text-[9px] uppercase font-bold text-slate-400 block">Department</span>
+                    <span className="font-semibold text-slate-800 text-[11px]">
+                      {(() => {
+                        if (viewItemData.department_name || viewItemData.departmentName) return viewItemData.department_name || viewItemData.departmentName;
+                        const dId = viewItemData.department_id || viewItemData.departmentId;
+                        const found = departments.find((d: any) => String(d.id || d.department_id) === String(dId));
+                        return found ? (found.name || found.department_name) : (dId ? `Department #${dId}` : 'Pharmacy Department');
+                      })()}
+                    </span>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Warehouse</span>

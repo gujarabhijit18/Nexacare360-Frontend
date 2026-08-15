@@ -894,10 +894,14 @@ export const deletePharmacyMedicineApi = async (id) => {
 export const listPharmacySuppliersApi = async (params = {}) =>
   handlePharmacyRequest(async () => {
     try {
-      return await api.get("/vendors", { params: { vendor_type: "inventory", ...params } });
+      return await api.get("/pharmacy/suppliers", { params });
     } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get("/pharmacy/suppliers", { params });
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        try {
+          return await api.get("/vendors", { params: { vendor_type: "supplier", ...params } });
+        } catch (err2) {
+          return await api.get("/vendors", { params });
+        }
       }
       throw err;
     }
@@ -906,10 +910,10 @@ export const listPharmacySuppliersApi = async (params = {}) =>
 export const getPharmacySupplierByIdApi = async (id) =>
   handlePharmacyRequest(async () => {
     try {
-      return await api.get(`/vendors/${id}`);
+      return await api.get(`/pharmacy/suppliers/${id}`);
     } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.get(`/pharmacy/suppliers/${id}`);
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.get(`/vendors/${id}`);
       }
       throw err;
     }
@@ -918,10 +922,10 @@ export const getPharmacySupplierByIdApi = async (id) =>
 export const createPharmacySupplierApi = async (payload) =>
   handlePharmacyRequest(async () => {
     try {
-      return await api.post("/vendors", { vendor_type: "inventory", ...payload });
+      return await api.post("/pharmacy/suppliers", payload);
     } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.post("/pharmacy/suppliers", payload);
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.post("/vendors", { vendor_type: "supplier", ...payload });
       }
       throw err;
     }
@@ -930,16 +934,13 @@ export const createPharmacySupplierApi = async (payload) =>
 export const updatePharmacySupplierApi = async (id, payload) =>
   handlePharmacyRequest(async () => {
     try {
-      return await api.patch(`/vendors/${id}`, payload);
+      return await api.put(`/pharmacy/suppliers/${id}`, payload);
     } catch (err) {
-      if (err.response?.status === 404 || err.response?.status === 405) {
+      if (err.response?.status === 404 || err.response?.status === 405 || err.response?.status === 500) {
         try {
-          return await api.put(`/vendors/${id}`, payload);
+          return await api.patch(`/pharmacy/suppliers/${id}`, payload);
         } catch (e) {
-          if (e.response?.status === 404) {
-            return await api.put(`/pharmacy/suppliers/${id}`, payload);
-          }
-          throw e;
+          return await api.put(`/vendors/${id}`, payload);
         }
       }
       throw err;
@@ -949,10 +950,10 @@ export const updatePharmacySupplierApi = async (id, payload) =>
 export const deletePharmacySupplierApi = async (id) =>
   handlePharmacyRequest(async () => {
     try {
-      return await api.delete(`/vendors/${id}`);
+      return await api.delete(`/pharmacy/suppliers/${id}`);
     } catch (err) {
-      if (err.response?.status === 404) {
-        return await api.delete(`/pharmacy/suppliers/${id}`);
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.delete(`/vendors/${id}`);
       }
       throw err;
     }
@@ -1619,19 +1620,65 @@ export const updatePrescriptionApi = async (id, payload) =>
 
 // PHARMACY - INVOICES
 export const createInvoiceApi = async (payload) =>
-  handleApiRequest(() => api.post("/pharmacy/invoices", payload));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.post("/pharmacy/invoices", payload);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.post("/v1/pharmacy/invoices", payload);
+      }
+      throw err;
+    }
+  });
 
 export const listInvoicesApi = async (params = {}) =>
-  handleApiRequest(() => api.get("/pharmacy/invoices", { params }));
+  handlePharmacyRequest(async () => {
+    const safeParams = { page: 1, size: 500, limit: 500, ...params };
+    try {
+      return await api.get("/pharmacy/invoices", { params: safeParams });
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.get("/v1/pharmacy/invoices", { params: safeParams });
+      }
+      throw err;
+    }
+  });
 
 export const getInvoiceByIdApi = async (id) =>
-  handleApiRequest(() => api.get(`/pharmacy/invoices/${id}`));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.get(`/pharmacy/invoices/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.get(`/v1/pharmacy/invoices/${id}`);
+      }
+      throw err;
+    }
+  });
 
 export const updateInvoiceApi = async (id, payload) =>
-  handleApiRequest(() => api.put(`/pharmacy/invoices/${id}`, payload));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.put(`/pharmacy/invoices/${id}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.put(`/v1/pharmacy/invoices/${id}`, payload);
+      }
+      throw err;
+    }
+  });
 
 export const deleteInvoiceApi = async (id) =>
-  handleApiRequest(() => api.delete(`/pharmacy/invoices/${id}`));
+  handlePharmacyRequest(async () => {
+    try {
+      return await api.delete(`/pharmacy/invoices/${id}`);
+    } catch (err) {
+      if (err.response?.status === 404 || err.response?.status === 500) {
+        return await api.delete(`/v1/pharmacy/invoices/${id}`);
+      }
+      throw err;
+    }
+  });
 
 export const updatePharmacyInvoiceApi = updateInvoiceApi;
 export const deletePharmacyInvoiceApi = deleteInvoiceApi;

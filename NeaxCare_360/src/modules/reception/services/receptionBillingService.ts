@@ -112,6 +112,33 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;
   const totalAmount = Math.max(0, finalTotal);
 
+  const paymentStatus = normalizePaymentStatus(
+    String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
+  );
+
+  const rawPaid = item.paid_amount !== undefined ? Number(item.paid_amount) : (item.paidAmount !== undefined ? Number(item.paidAmount) : (item.amount_paid !== undefined ? Number(item.amount_paid) : null));
+  const rawBalance = item.balance_amount !== undefined ? Number(item.balance_amount) : (item.balanceAmount !== undefined ? Number(item.balanceAmount) : (item.balance !== undefined ? Number(item.balance) : null));
+
+  let paidAmount = 0;
+  if (rawPaid !== null && !isNaN(rawPaid)) {
+    paidAmount = Math.max(0, rawPaid);
+  } else if (paymentStatus === 'Paid') {
+    paidAmount = totalAmount;
+  } else if (paymentStatus === 'Partial') {
+    paidAmount = Math.round(totalAmount * 0.5 * 100) / 100;
+  } else {
+    paidAmount = 0;
+  }
+
+  let balanceAmount = 0;
+  if (rawBalance !== null && !isNaN(rawBalance)) {
+    balanceAmount = Math.max(0, rawBalance);
+  } else if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
+    balanceAmount = 0;
+  } else {
+    balanceAmount = Math.max(0, totalAmount - paidAmount);
+  }
+
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
     billNumber,
@@ -120,11 +147,11 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
     consultationFee,
     totalAmount,
-    paymentStatus: normalizePaymentStatus(
-      String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
-    ),
-    createdAt: String(item.created_at ?? item.createdAt ?? ''),
-    updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
+    paidAmount,
+    balanceAmount,
+    paymentStatus,
+    createdAt: String(item.created_at || item.createdAt || new Date().toISOString()),
+    updatedAt: String(item.updated_at || item.updatedAt || new Date().toISOString()),
     sentToBilling: Boolean(
       item.sent_to_billing ??
       item.sentToBilling ??
@@ -449,6 +476,8 @@ export async function generateBillSummary(payload: {
     appointmentId: payload.appointmentId,
     consultationFee: payload.consultationFee,
     totalAmount: total,
+    paidAmount: 0,
+    balanceAmount: total,
     paymentStatus: 'Pending',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),

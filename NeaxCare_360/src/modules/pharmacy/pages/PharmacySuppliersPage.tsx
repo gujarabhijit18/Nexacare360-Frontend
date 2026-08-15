@@ -71,6 +71,10 @@ export function PharmacySuppliersPage() {
   const [fetchingSupplierId, setFetchingSupplierId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    loadAllData();
+  }, []);
+
   const handleViewSupplier = async (supplierId: string) => {
     setFetchingSupplierId(supplierId);
     setPageError(null);

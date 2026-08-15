@@ -1014,19 +1014,12 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         clearApiCache("/pharmacy/invoices");
         const invoicesRes = await apiCallWithTimeout(listInvoicesApi({ page: 1, size: 500 }), 15000);
         let mappedInvoices = unwrapItems(invoicesRes).map(inv => mapBackendInvoice(inv, mappedMeds, patsList));
-        if (mappedInvoices.length === 0) {
-          mappedInvoices = initialInvoices;
-        } else {
-          const existingIds = new Set(mappedInvoices.map(i => String(i.id)));
-          const missingInitial = initialInvoices.filter(i => !existingIds.has(String(i.id)));
-          mappedInvoices = [...mappedInvoices, ...missingInitial];
-        }
         mappedInvoices = applyInvoiceOverrides(mappedInvoices);
         setInvoices(mappedInvoices);
       } catch (err) {
         console.error('Failed to load pharmacy invoices from API', err);
         setIsApiOffline(true);
-        setInvoices(applyInvoiceOverrides(initialInvoices));
+        setInvoices(applyInvoiceOverrides([]));
       }
     };
 
@@ -2182,29 +2175,31 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
 
   const getPurchaseOrder = async (id: string) => {
     const existing = purchases.find(p => p.id === id || p.purchaseNumber === id || String(p.dbId) === id);
-    const targetId = existing?.dbId ? String(existing.dbId) : (String(id).startsWith('PUR-') ? String(id).replace(/\D/g, '') : id);
+    const targetId = existing?.dbId ? String(existing.dbId) : id;
 
-    if (hasApiAccessToken() && !isApiOffline && targetId && !isNaN(Number(targetId))) {
+    if (hasApiAccessToken() && !isApiOffline && targetId) {
       try {
         const res = await getPurchaseByIdApi(targetId);
-        const data = (res.data ?? res) as any;
-        const mapped = mapBackendPurchase(data, suppliers, medicines);
-        const itemsMapped = Array.isArray(data.items) ? data.items.map((it: any) => {
-          const med = medicines.find(m => String(m.id) === String(it.medicine_id));
+        const data = (res?.data ?? res) as any;
+        if (data && typeof data === 'object' && (data.id || data.purchase_number || data.items || data.supplier_name)) {
+          const mapped = mapBackendPurchase(data, suppliers, medicines);
+          const itemsMapped = Array.isArray(data.items) ? data.items.map((it: any) => {
+            const med = medicines.find(m => String(m.id) === String(it.medicine_id || it.medicineId));
+            return {
+              medicineId: String(it.medicine_id || it.medicineId),
+              medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id || it.medicineId}`,
+              quantity: Number(it.quantity ?? 1),
+              price: Number(it.unit_price ?? it.unitPrice ?? it.price ?? 0),
+              expiryDate: String(it.expiry_date ?? it.expiryDate ?? '').split('T')[0]
+            };
+          }) : [];
           return {
-            medicineId: String(it.medicine_id),
-            medicineName: med?.name ?? it.medicine_name ?? it.medicineName ?? `Medicine #${it.medicine_id}`,
-            quantity: it.quantity,
-            price: Number(it.unit_price),
-            expiryDate: String(it.expiry_date ?? '').split('T')[0]
+            ...mapped,
+            status: data.status ? String(data.status).toLowerCase() : mapped.status || mapped.deliveryStatus,
+            notes: data.notes ?? '',
+            items: itemsMapped
           };
-        }) : [];
-        return {
-          ...mapped,
-          status: data.status ? String(data.status).toLowerCase() : mapped.status || mapped.deliveryStatus,
-          notes: data.notes ?? '',
-          items: itemsMapped
-        };
+        }
       } catch (err) {
         console.warn('GET purchase order by ID API call failed, using local object:', err);
       }
