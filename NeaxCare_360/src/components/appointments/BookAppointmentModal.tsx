@@ -839,12 +839,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
       if (appointmentId) {
         try {
-          const deptObj = departments.find((d) => String(d.id) === String(form.departmentId));
+          const deptObj: any = departments.find((d: any) => String(d.id || d.department_id) === String(form.departmentId));
           await generateToken(
             String(appointmentId),
             form.patientName,
             selectedDoctor ? formatDoctorLabel(selectedDoctor) : undefined,
-            deptObj?.name,
+            deptObj?.name || deptObj?.department_name,
             form.slot
           );
         } catch (tokenErr) {

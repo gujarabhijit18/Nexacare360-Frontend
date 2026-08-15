@@ -775,13 +775,13 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
   if (updatedToken) {
     const apptId = (updatedToken as QueueToken).appointmentId || tokenId;
     if (status === 'Confirmed') {
-      setMockVisitStatus(apptId, 'Confirmed');
+      setMockVisitStatus(apptId, 'Confirmed' as any);
     } else if (status === 'Completed') {
-      setMockVisitStatus(apptId, 'Completed');
+      setMockVisitStatus(apptId, 'Completed' as any);
     } else if (status === 'Checked In') {
-      setMockVisitStatus(apptId, 'Checked In');
+      setMockVisitStatus(apptId, 'Checked In' as any);
     } else if (status === 'Cancelled') {
-      setMockVisitStatus(apptId, 'Cancelled');
+      setMockVisitStatus(apptId, 'Cancelled' as any);
     }
   }
 
