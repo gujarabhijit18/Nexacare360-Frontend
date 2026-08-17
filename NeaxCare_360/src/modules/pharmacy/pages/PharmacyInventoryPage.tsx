@@ -913,9 +913,14 @@ const extractVendorItems = (data: any): any[] => {
   const loadStockSummary = async () => {
     try {
       const res: any = await getStockSummaryApi();
-      const data = res?.data ?? res;
+      const raw = res?.data ?? res;
+      let data = raw?.data ?? raw?.stock_summary ?? raw?.summary ?? raw;
       if (data && typeof data === 'object') {
-        setApiStockSummary(data);
+        if ('data' in data && data.data && typeof data.data === 'object') {
+          data = data.data;
+        }
+        console.log('[PharmacyInventory] stock-summary API loaded:', data);
+        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...data }));
       }
     } catch (err) {
       console.warn('Failed to load stock summary from API:', err);
@@ -943,12 +948,14 @@ const extractVendorItems = (data: any): any[] => {
       }
       if (raw && typeof raw === 'object') {
         const statsData = (raw.data || raw) as Record<string, any>;
+        console.log('[PharmacyInventory] inventory/dashboard API loaded:', statsData);
         setDashboardStats({
           stock_alerts: Number(statsData.stock_alerts ?? statsData.stockAlerts ?? 16),
           active_warehouse_units: Number(statsData.active_warehouse_units ?? statsData.activeWarehouseUnits ?? (warehouses.length || 18)),
           total_vendors: Number(statsData.total_vendors ?? statsData.totalVendors ?? (vendors.length || 23)),
           total_registered_items: Number(statsData.total_registered_items ?? statsData.totalRegisteredItems ?? 15),
         });
+        setApiStockSummary((prev: any) => ({ ...(prev || {}), ...statsData }));
       }
     } catch (err) {
       console.warn('Failed to load inventory dashboard stats from API, using defaults:', err);
@@ -972,7 +979,9 @@ const extractVendorItems = (data: any): any[] => {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
+    if (activeTab === 'dashboard') {
+      loadStockSummary();
+    } else if (activeTab === 'low-stock' || activeTab === 'expiry-alerts' || activeTab === 'movements') {
       setActiveTab('inventory-items');
       if (activeTab === 'low-stock') {
         setShowLowStockOnly(true);
@@ -1000,7 +1009,7 @@ const extractVendorItems = (data: any): any[] => {
     setTimeout(() => setIsRefreshing(false), 500);
   };
 
-  // Active overview data dynamically computed from live medicines state & API response
+  // Active overview data dynamically computed from live medicines state & GET /api/v1/inventory/stock-summary API response
   const activeOverview: InventoryOverview = useMemo(() => {
     const liveInStock = medicines.filter((m) => m.status === 'In Stock').length;
     const liveLowStock = medicines.filter((m) => m.status === 'Low Stock').length;
@@ -1013,10 +1022,10 @@ const extractVendorItems = (data: any): any[] => {
     const dashExpiring = (dashboardStats as any).expiring_medicines ?? (dashboardStats as any).expiring_soon;
 
     return {
-      in_stock_medicines: dashInStock ?? (apiStockSummary?.total_items ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock ?? 15))),
-      low_stock_medicines: dashLowStock ?? (apiStockSummary?.low_stock_count ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock ?? 1)))),
+      in_stock_medicines: apiStockSummary?.total_items ?? apiStockSummary?.total_registered_items ?? dashInStock ?? (medicines.length > 0 ? liveInStock : (inventoryOverview?.in_stock_medicines ?? liveInStock ?? 18)),
+      low_stock_medicines: apiStockSummary?.low_stock_count ?? dashLowStock ?? (apiReorderAlerts.length > 0 ? apiReorderAlerts.length : (medicines.length > 0 ? liveLowStock : (inventoryOverview?.low_stock_medicines ?? liveLowStock ?? 3))),
       out_of_stock_medicines: dashOutOfStock ?? (medicines.length > 0 ? liveOutOfStock : (inventoryOverview?.out_of_stock_medicines ?? liveOutOfStock ?? 1)),
-      expiring_medicines: dashExpiring ?? (apiStockSummary?.expired_count ?? (medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring ?? 7))),
+      expiring_medicines: apiStockSummary?.expired_count ?? dashExpiring ?? (medicines.length > 0 ? liveExpiring : (inventoryOverview?.expiring_medicines ?? liveExpiring ?? 8)),
       daily_stock_deductions: inventoryOverview?.daily_stock_deductions || [],
       most_selling_medicines: inventoryOverview?.most_selling_medicines || [],
       date_wise_medicines: inventoryOverview?.date_wise_medicines || [],
@@ -1388,15 +1397,16 @@ const extractVendorItems = (data: any): any[] => {
       {/* TAB 1: DASHBOARD */}
       {activeTab === 'dashboard' && (
         <div className="space-y-6">
-          {/* Overview Metric Cards */}
+          {/* Overview Metric Cards (Bound directly to GET /api/v1/inventory/stock-summary API) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
-            <InventoryCard label="In Stock" count={activeOverview.in_stock_medicines} color="emerald" />
-            <InventoryCard label="Low Stock" count={activeOverview.low_stock_medicines || activeLowStockAlerts.length} color="amber" />
+            <InventoryCard label="In Stock" count={apiStockSummary ? (apiStockSummary.total_items ?? apiStockSummary.total_registered_items ?? 0) : '-'} color="emerald" />
+            <InventoryCard label="Low Stock" count={apiStockSummary ? (apiStockSummary.low_stock_count ?? 0) : '-'} color="amber" />
             <InventoryCard label="Out of Stock" count={activeOverview.out_of_stock_medicines} color="rose" />
-            <InventoryCard label="Expiring Soon" count={activeOverview.expiring_medicines || activeExpiryAlerts.length} color="indigo" />
-            <InventoryCard label="Stock Alerts" count={dashboardStats.stock_alerts} color="amber" />
-            <InventoryCard label="Active Warehouse Units" count={dashboardStats.active_warehouse_units} color="blue" />
-            <InventoryCard label="Total Vendors" count={dashboardStats.total_vendors} color="purple" />
+            <InventoryCard label="Expiring Soon" count={apiStockSummary ? (apiStockSummary.expired_count ?? 0) : '-'} color="indigo" />
+            <InventoryCard label="Stock Alerts" count={apiStockSummary ? (apiStockSummary.stock_alerts ?? 0) : '-'} color="amber" />
+            <InventoryCard label="Active Warehouse Units" count={apiStockSummary ? (apiStockSummary.active_warehouse_units ?? 0) : '-'} color="blue" />
+            <InventoryCard label="Total Vendors" count={apiStockSummary ? (apiStockSummary.total_vendors ?? 0) : '-'} color="purple" />
+            <InventoryCard label="Total Stock Quantity" count={apiStockSummary ? (apiStockSummary.total_quantity != null ? Number(apiStockSummary.total_quantity).toLocaleString() : 0) : '-'} color="teal" />
           </div>
 
 

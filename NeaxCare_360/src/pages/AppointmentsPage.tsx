@@ -2745,7 +2745,9 @@ export const AppointmentsPage: React.FC = () => {
               </h3>
               <form onSubmit={handleCancel} className="space-y-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Reason (Mandatory)</label>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">
+                    Reason <span className="text-rose-500 font-bold">*</span>
+                  </label>
                   <textarea
                     rows={3}
                     required

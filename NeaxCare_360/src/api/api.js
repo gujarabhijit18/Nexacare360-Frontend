@@ -2620,15 +2620,96 @@ export const downloadPharmacySalesReportApi = async (params = {}) => {
     });
     return response.data;
   } catch (err) {
+<<<<<<< HEAD
     console.warn("Backend report download API returned error, fallback activated:", err?.response?.status || err.message);
     return null;
+=======
+    console.warn("Backend report download API error:", err?.response?.status || err.message);
+    throw err;
+>>>>>>> Aditya
   }
 };
 
 export const getPharmacyExpiryReportApi = async (params = {}) =>
   handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params }));
 
+export const downloadPharmacyExpiryReportApi = async (params = {}) => {
+  const queryParams = { download: true };
+
+  if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
+    queryParams.start_date = params.start_date.trim();
+  }
+  if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
+    queryParams.end_date = params.end_date.trim();
+  }
+  if (params.format) {
+    queryParams.format = params.format === 'excel' ? 'csv' : params.format;
+  }
+
+  try {
+    const response = await api.get("/reports/pharmacy/expiry", {
+      params: queryParams,
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (err) {
+    console.warn("Backend Expiry report download API error:", err?.response?.status || err.message);
+    return null;
+  }
+};
+
 export const getPharmacyProfitLossReportApi = async (params = {}) =>
   handleApiRequest(() => api.get("/reports/pharmacy/profit-loss", { params }));
+
+export const downloadPharmacyProfitLossReportApi = async (params = {}) => {
+  const queryParams = { download: true };
+
+  if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
+    queryParams.start_date = params.start_date.trim();
+  }
+  if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
+    queryParams.end_date = params.end_date.trim();
+  }
+  if (params.format) {
+    queryParams.format = params.format === 'excel' ? 'csv' : params.format;
+  }
+
+  try {
+    const response = await api.get("/reports/pharmacy/profit-loss", {
+      params: queryParams,
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (err) {
+    console.warn("Backend Profit & Loss report download API error:", err?.response?.status || err.message);
+    return null;
+  }
+};
+
+export const getUserPreferencesApi = async (userId) =>
+  handleApiRequest(async () => {
+    const targetId = userId || localStorage.getItem("user_id") || "me";
+    try {
+      return await api.get(`/settings/user/${targetId}`);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.get("/settings/user/me");
+      }
+      throw err;
+    }
+  });
+
+export const updateUserPreferencesApi = async (userId, payload = {}) =>
+  handleApiRequest(async () => {
+    const targetId = userId || localStorage.getItem("user_id") || "me";
+    try {
+      return await api.patch(`/settings/user/${targetId}`, payload);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        return await api.patch("/settings/user/me", payload);
+      }
+      throw err;
+    }
+  });
 
 export default api;

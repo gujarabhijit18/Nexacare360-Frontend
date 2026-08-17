@@ -785,6 +785,7 @@ export function ReceptionDashboard() {
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
                 <tr>
+                  <th className="py-2.5 px-2.5">S.No.</th>
                   <th className="py-2.5 px-2.5">Time</th>
                   {showAllDates && <th className="py-2.5 px-2.5">Date</th>}
                   <th className="py-2.5 px-2.5">Patient Name</th>
@@ -796,7 +797,7 @@ export function ReceptionDashboard() {
               <tbody className="divide-y divide-slate-100">
                 {fetchingDateAppts ? (
                   <tr>
-                    <td colSpan={showAllDates ? 6 : 5} className="py-8 text-center text-slate-500">
+                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-slate-500">
                       <div className="flex items-center justify-center gap-2">
                         <Loader2 size={16} className="animate-spin text-indigo-500" />
                         <span>Loading appointments...</span>
@@ -805,13 +806,16 @@ export function ReceptionDashboard() {
                   </tr>
                 ) : filteredDateAppointments.length === 0 ? (
                   <tr>
-                    <td colSpan={showAllDates ? 6 : 5} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-slate-400 italic">
                       No appointments found.
                     </td>
                   </tr>
                 ) : (
-                  paginatedDateAppointments.map((appt) => (
+                  paginatedDateAppointments.map((appt, idx) => (
                     <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="py-2.5 px-2.5 font-mono text-slate-500 font-bold">
+                        {(apptPage - 1) * APPT_PAGE_SIZE + idx + 1}
+                      </td>
                       <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800">{appt.time}</td>
                       {showAllDates && <td className="py-2.5 px-2.5 font-mono text-slate-600">{appt.date}</td>}
                       <td className="py-2.5 px-2.5 font-medium text-slate-900">{appt.patientName}</td>
@@ -1009,11 +1013,41 @@ export function ReceptionDashboard() {
                 const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
 
                 const workingDaysSet = new Set<string>();
+
+                // 1. Extract working days from schedule slots API response
                 rawSchedules.forEach((s) => {
                   if (s.day_of_week !== undefined && s.day_of_week !== null) {
                     workingDaysSet.add(getDayLabelFromDow(s.day_of_week));
                   }
                 });
+
+                // 2. Extract working days from doctor entity fields returned by listDoctorsApi
+                const docWorkingDaysRaw = docAny.working_days || docAny.available_days || docAny.available_days_list || docAny.working_days_list || docAny.duty_days || docAny.days;
+                if (Array.isArray(docWorkingDaysRaw)) {
+                  docWorkingDaysRaw.forEach((d: any) => {
+                    if (typeof d === 'number') workingDaysSet.add(getDayLabelFromDow(d));
+                    else if (typeof d === 'string') {
+                      const trimmed = d.trim().substring(0, 3);
+                      const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                      if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+                        workingDaysSet.add(capitalized);
+                      }
+                    }
+                  });
+                } else if (typeof docWorkingDaysRaw === 'string') {
+                  const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+                  parts.forEach((p) => {
+                    const trimmed = p.trim().substring(0, 3);
+                    const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                    if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+                      workingDaysSet.add(capitalized);
+                    }
+                  });
+                }
+
+                // Standard day ordering: Mon -> Tue -> Wed -> Thu -> Fri -> Sat -> Sun
+                const ALL_WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+                const sortedWorkingDays = ALL_WEEK_DAYS.filter((day) => workingDaysSet.has(day));
 
                 const todaysSlots = rawSchedules.filter((s) => {
                   if (s.day_of_week === undefined || s.day_of_week === null) return true;
@@ -1023,22 +1057,22 @@ export function ReceptionDashboard() {
                   );
                 });
 
-                const activeShiftSource = todaysSlots.length > 0 ? todaysSlots : rawSchedules;
+                const activeShiftSource = todaysSlots;
 
                 const docShifts = activeShiftSource.length > 0
                   ? activeShiftSource.map((s: DoctorScheduleSlot) => {
-                      const dayLabel = s.day_of_week !== undefined ? getDayLabelFromDow(s.day_of_week) : '';
+                      const dayLabel = s.day_of_week !== undefined && s.day_of_week !== null ? getDayLabelFromDow(s.day_of_week) : currentDayShort;
                       const timeStr = `${formatShiftTime(s.start_time)} - ${formatShiftTime(s.end_time)}`;
                       return dayLabel ? `${dayLabel}: ${timeStr}` : timeStr;
                     })
-                  : ['No shifts scheduled'];
+                  : [`${currentDayShort}: No shifts scheduled today`];
 
                 const isAvailable = status === 'available';
                 const isOnLeave = status === 'on_leave';
 
                 const { workingDays, summaryText: weekSummary } = (() => {
-                  const wDays = Array.from(workingDaysSet);
-                  let text = 'Mon - Fri';
+                  const wDays = sortedWorkingDays;
+                  let text = '';
                   if (wDays.length === 0) text = 'No Schedule';
                   else if (wDays.length === 7) text = 'Mon - Sun (Daily)';
                   else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat')) text = 'Mon - Sat';
@@ -1093,15 +1127,18 @@ export function ReceptionDashboard() {
                             <select
                               onFocus={() => fetchSingleDoctorSchedule(doc.id)}
                               onClick={() => fetchSingleDoctorSchedule(doc.id)}
-                              className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[9.5px] py-1 px-2 rounded-md border border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer"
+                              className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${
+                                todaysSlots.length > 0
+                                  ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
+                                  : 'bg-slate-100/90 text-slate-600 font-medium border-slate-300 focus:ring-slate-400'
+                              }`}
                               defaultValue={docShifts[0]}
                             >
                               {docShifts.map((shift: string, sIdx: number) => {
-                                let cleanShift = shift;
-
+                                const optionText = todaysSlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
                                 return (
                                   <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
-                                    {`Shift ${sIdx + 1}: ${cleanShift}`}
+                                    {optionText}
                                   </option>
                                 );
                               })}

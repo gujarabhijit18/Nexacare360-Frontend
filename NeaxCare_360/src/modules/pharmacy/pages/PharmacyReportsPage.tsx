@@ -31,6 +31,11 @@ const getPharmacySalesReportApi = apiAny.getPharmacySalesReportApi || apiAny.get
 const getPharmacyExpiryReportApi = apiAny.getPharmacyExpiryReportApi || apiAny.get_pharmacy_expiry_api_v1_reports_pharmacy_expiry_get || (async () => null);
 const getPharmacyProfitLossReportApi = apiAny.getPharmacyProfitLossReportApi || apiAny.get_pharmacy_profit_loss_api_v1_reports_pharmacy_profit_loss_get || (async () => null);
 const downloadPharmacySalesReportApi = apiAny.downloadPharmacySalesReportApi || apiAny.get_pharmacy_sales_api_v1_reports_pharmacy_sales_get || (async () => null);
+<<<<<<< HEAD
+=======
+const downloadPharmacyProfitLossReportApi = apiAny.downloadPharmacyProfitLossReportApi || apiAny.get_pharmacy_profit_loss_api_v1_reports_pharmacy_profit_loss_get || (async () => null);
+const downloadPharmacyExpiryReportApi = apiAny.downloadPharmacyExpiryReportApi || apiAny.get_pharmacy_expiry_api_v1_reports_pharmacy_expiry_get || (async () => null);
+>>>>>>> Aditya
 
 import {
   dailySalesReport,
@@ -314,7 +319,11 @@ export function PharmacyReportsPage() {
     setDownloading(true);
     try {
       const params: Record<string, any> = {
+<<<<<<< HEAD
         format: downloadFormat,
+=======
+        format: downloadFormat === 'excel' ? 'excel' : downloadFormat,
+>>>>>>> Aditya
         download: true
       };
       if (selectedPeriod && selectedPeriod !== 'all') params.period = selectedPeriod;
@@ -333,7 +342,11 @@ export function PharmacyReportsPage() {
               const fileURL = URL.createObjectURL(blobData);
               const a = document.createElement('a');
               a.href = fileURL;
+<<<<<<< HEAD
               const ext = downloadFormat === 'pdf' ? 'pdf' : (downloadFormat === 'excel' ? 'xlsx' : 'csv');
+=======
+              const ext = downloadFormat === 'excel' ? 'xlsx' : (downloadFormat === 'pdf' ? 'pdf' : 'csv');
+>>>>>>> Aditya
               a.download = `Pharmacy_Sales_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
               document.body.appendChild(a);
               a.click();
@@ -345,10 +358,58 @@ export function PharmacyReportsPage() {
           } else if (blobData?.data) {
             freshData = blobData.data;
           }
+<<<<<<< HEAD
+=======
+        } else if (selectedReportType === 'expiry') {
+          const blobData = await downloadPharmacyExpiryReportApi(params);
+          if (blobData instanceof Blob || (blobData && blobData.size > 0 && typeof blobData.arrayBuffer === 'function')) {
+            if (blobData.type && blobData.type.includes('application/json')) {
+              const text = await blobData.text();
+              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch {}
+            } else {
+              const fileURL = URL.createObjectURL(blobData);
+              const a = document.createElement('a');
+              a.href = fileURL;
+              const ext = downloadFormat === 'excel' ? 'xlsx' : (downloadFormat === 'pdf' ? 'pdf' : 'csv');
+              a.download = `Pharmacy_Expiry_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(fileURL);
+              setDownloading(false);
+              return;
+            }
+          } else if (blobData?.data) {
+            freshData = blobData.data;
+          }
+        } else if (selectedReportType === 'profit_loss') {
+          const blobData = await downloadPharmacyProfitLossReportApi(params);
+          if (blobData instanceof Blob || (blobData && blobData.size > 0 && typeof blobData.arrayBuffer === 'function')) {
+            if (blobData.type && blobData.type.includes('application/json')) {
+              const text = await blobData.text();
+              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch {}
+            } else {
+              const fileURL = URL.createObjectURL(blobData);
+              const a = document.createElement('a');
+              a.href = fileURL;
+              const ext = downloadFormat === 'excel' ? 'xlsx' : (downloadFormat === 'pdf' ? 'pdf' : 'csv');
+              a.download = `Pharmacy_Profit_Loss_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(fileURL);
+              setDownloading(false);
+              return;
+            }
+          } else if (blobData?.data) {
+            freshData = blobData.data;
+          }
+>>>>>>> Aditya
         } else {
           let reportApiFn = getPharmacySalesReportApi;
           if (selectedReportType === 'inventory') reportApiFn = getPharmacyInventoryReportApi;
           else if (selectedReportType === 'expiry') reportApiFn = getPharmacyExpiryReportApi;
+<<<<<<< HEAD
           else if (selectedReportType === 'profit_loss') reportApiFn = getPharmacyProfitLossReportApi;
 
           const res = await reportApiFn(params);
@@ -365,6 +426,11 @@ export function PharmacyReportsPage() {
             setDownloading(false);
             return;
           }
+=======
+
+          const res = await reportApiFn(params);
+          if (res?.data) freshData = res.data;
+>>>>>>> Aditya
         }
       } catch (err) {
         console.warn('API call for report export fallback:', err);
@@ -648,7 +714,11 @@ export function PharmacyReportsPage() {
         `;
 
         const blob = new Blob(['\uFEFF' + excelDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+<<<<<<< HEAD
         const filename = `Pharmacy_Report_${selectedReportType}_${new Date().toISOString().slice(0, 10)}.xls`;
+=======
+        const filename = `Pharmacy_Report_${selectedReportType}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+>>>>>>> Aditya
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
