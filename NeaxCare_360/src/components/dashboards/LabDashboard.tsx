@@ -1,449 +1,556 @@
-import { useState, useEffect } from 'react';
-import { FlaskConical, AlertTriangle, Clock, FileText, CheckCircle, XCircle, Beaker, ClipboardList, ShieldAlert, ArrowRight } from 'lucide-react';
-import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  FlaskConical, AlertTriangle, Clock, FileText, CheckCircle, Beaker,
+  ClipboardList, ShieldAlert, ArrowRight, TestTube2,
+  Activity, Send, Filter, Loader2, Inbox, TrendingUp,
+} from 'lucide-react';
+import {
+  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid,
+  Tooltip, PieChart, Pie, Cell,
+} from 'recharts';
 import { GlassCard } from '@/components/cards/GlassCard';
-import { Button } from '@/components/ui/button';
+import { KpiCard } from '@/components/cards/KpiCard';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useLab } from '@/modules/lab/context/LabContext';
 import { useApp } from '@/context/AppContext';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from 'recharts';
+import type {
+  LabDashboardData,
+  LabDashboardRecentOrder,
+  LabDashboardCriticalAlert,
+  LabDashboardPendingApproval,
+} from '@/api/api';
+
+type TimeFilter = 'today' | 'week' | 'month' | 'overall';
+
+const FILTER_OPTIONS: { id: TimeFilter; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'This Week' },
+  { id: 'month', label: 'This Month' },
+  { id: 'overall', label: 'Overall' },
+];
+
+const CHART_COLORS = ['#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#06b6d4', '#f43f5e'];
+
+function formatRelativeTime(iso: string): string {
+  if (!iso) return '—';
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+function priorityClass(priority: string) {
+  const p = priority?.toLowerCase() ?? '';
+  if (p.includes('critical') || p.includes('stat')) return 'bg-rose-500/10 text-rose-400 border-rose-500/25';
+  if (p.includes('urgent') || p.includes('high')) return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
+  return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
+}
+
+function statusClass(status: string) {
+  const s = status?.toLowerCase() ?? '';
+  if (s.includes('approved') || s.includes('completed') || s.includes('delivered')) return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25';
+  if (s.includes('progress') || s.includes('processing')) return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
+  if (s.includes('pending') || s.includes('awaiting')) return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
+  if (s.includes('reject')) return 'bg-rose-500/10 text-rose-400 border-rose-500/25';
+  return 'bg-slate-500/10 text-slate-400 border-slate-500/25';
+}
+
+function KpiSkeleton() {
+  return (
+    <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-6 animate-pulse">
+      <div className="flex justify-between">
+        <div className="space-y-2">
+          <div className="h-3 w-24 bg-white/5 rounded" />
+          <div className="h-8 w-16 bg-white/5 rounded" />
+        </div>
+        <div className="h-12 w-12 bg-white/5 rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="flex gap-3 p-3 rounded-xl border border-white/5 animate-pulse">
+          <div className="h-10 w-10 bg-white/5 rounded-lg shrink-0" />
+          <div className="flex-1 space-y-2">
+            <div className="h-3 w-3/4 bg-white/5 rounded" />
+            <div className="h-2 w-1/2 bg-white/5 rounded" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EmptyList({ message, icon: Icon = Inbox }: { message: string; icon?: React.ElementType }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-12 text-center">
+      <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
+        <Icon size={24} className="text-slate-600" />
+      </div>
+      <p className="text-sm text-slate-500">{message}</p>
+    </div>
+  );
+}
+
+function SectionHeader({
+  title, subtitle, badge, action,
+}: {
+  title: string; subtitle?: string; badge?: number; action?: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/5">
+      <div className="flex items-center gap-2">
+        <h4 className="font-bold text-sm text-white">{title}</h4>
+        {badge != null && badge > 0 && (
+          <span className="h-5 min-w-5 px-1.5 bg-rose-500 text-[10px] font-bold text-white rounded-full flex items-center justify-center">
+            {badge}
+          </span>
+        )}
+        {subtitle && <span className="text-[10px] text-slate-500 hidden sm:inline">· {subtitle}</span>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function RecentOrderRow({ order }: { order: LabDashboardRecentOrder }) {
+  return (
+    <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-colors">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="h-9 w-9 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
+          <TestTube2 size={16} className="text-blue-400" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-xs font-bold text-white truncate">{order.patient_name}</p>
+            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase border ${priorityClass(order.priority)}`}>
+              {order.priority}
+            </span>
+          </div>
+          <p className="text-[10px] text-slate-400 truncate mt-0.5">
+            {order.test_name} · {order.order_number}
+          </p>
+        </div>
+      </div>
+      <div className="text-right shrink-0">
+        <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold border ${statusClass(order.status)}`}>
+          {order.status}
+        </span>
+        <p className="text-[9px] text-slate-500 mt-1">{formatRelativeTime(order.ordered_at)}</p>
+      </div>
+    </div>
+  );
+}
+
+function CriticalAlertRow({ alert }: { alert: LabDashboardCriticalAlert }) {
+  return (
+    <div className="p-3 rounded-xl border border-rose-500/20 bg-rose-500/[0.04] hover:bg-rose-500/[0.07] transition-colors">
+      <div className="flex gap-3">
+        <div className="h-9 w-9 rounded-lg bg-rose-500/10 border border-rose-500/25 flex items-center justify-center shrink-0 animate-pulse">
+          <ShieldAlert size={16} className="text-rose-400" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-white">{alert.patient_name}</p>
+            <span className="text-[9px] text-slate-500 shrink-0">{formatRelativeTime(alert.entered_at)}</span>
+          </div>
+          <p className="text-[10px] text-rose-300/80 mt-0.5 font-semibold">{alert.parameter_name}</p>
+          <div className="flex items-center gap-3 mt-1.5 text-[10px]">
+            <span className="text-rose-400 font-bold">{alert.result_value}</span>
+            <span className="text-slate-500">Normal: {alert.normal_range}</span>
+          </div>
+          <p className="text-[9px] text-slate-500 mt-1">Order: {alert.order_number}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PendingApprovalRow({ report }: { report: LabDashboardPendingApproval }) {
+  return (
+    <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-amber-500/15 bg-amber-500/[0.03] hover:bg-amber-500/[0.06] transition-colors">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="h-9 w-9 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
+          <FileText size={16} className="text-amber-400" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-white truncate">{report.patient_name}</p>
+          <p className="text-[10px] text-slate-400 truncate mt-0.5">
+            {report.test_name} · {report.report_number}
+          </p>
+        </div>
+      </div>
+      <div className="text-right shrink-0">
+        <span className="text-[10px] px-2 py-0.5 rounded-lg font-semibold border bg-amber-500/10 text-amber-400 border-amber-500/25">
+          Pending
+        </span>
+        <p className="text-[9px] text-slate-500 mt-1">{formatRelativeTime(report.generated_at)}</p>
+      </div>
+    </div>
+  );
+}
 
 export function LabDashboard() {
-  const { theme } = useApp();
-  const { testOrders, samples, reports, alerts, dismissAlert, getLabDashboard } = useLab();
-  const [activeAlertTab, setActiveAlertTab] = useState<'all' | 'unread'>('unread');
-  const [apiDashboardData, setApiDashboardData] = useState<any>(null);
-  const [loadingStats, setLoadingStats] = useState(false);
+  const navigate = useNavigate();
+  const { activeRole } = useApp();
+  const { getLabDashboard } = useLab();
+
+  const [data, setData] = useState<LabDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [timeFilter, setTimeFilter] = useState<TimeFilter>('today');
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const role = activeRole || 'lab';
+
+  const fetchDashboard = useCallback(async (filter: TimeFilter = timeFilter) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await getLabDashboard(filter);
+      if (result) {
+        setData(result);
+        setLastUpdated(new Date());
+      } else {
+        setData(null);
+        setError('Unable to load dashboard data. Please check your connection and try again.');
+      }
+    } catch {
+      setError('Failed to fetch lab dashboard. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [getLabDashboard, timeFilter]);
 
   useEffect(() => {
-    const fetchStats = async () => {
-      setLoadingStats(true);
-      try {
-        const data = await getLabDashboard();
-        if (data) {
-          setApiDashboardData(data);
-        }
-      } catch (err) {
-        console.error('Error fetching dashboard stats:', err);
-      } finally {
-        setLoadingStats(false);
-      }
-    };
-    fetchStats();
-  }, []);
+    fetchDashboard(timeFilter);
+  }, [timeFilter, fetchDashboard]);
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const pipelineChart = useMemo(() => {
+    if (!data) return [];
+    return [
+      { stage: 'Pending', count: data.pending_tests, color: '#f59e0b' },
+      { stage: 'In Progress', count: data.tests_in_progress, color: '#3b82f6' },
+      { stage: 'Completed', count: data.completed_tests, color: '#10b981' },
+      { stage: 'Awaiting Approval', count: data.reports_pending_approval, color: '#8b5cf6' },
+      { stage: 'Approved', count: data.approved_reports, color: '#06b6d4' },
+      { stage: 'Delivered', count: data.reports_delivered, color: '#64748b' },
+    ];
+  }, [data]);
 
-  // Statistics calculations
-  const totalTestsToday = apiDashboardData
-    ? apiDashboardData.total_tests
-    : testOrders.filter(o => o.orderDate === todayStr).length;
+  const statusPie = useMemo(() => {
+    if (!data) return [];
+    return [
+      { name: 'Pending', value: data.pending_tests },
+      { name: 'In Progress', value: data.tests_in_progress },
+      { name: 'Completed', value: data.completed_tests },
+      { name: 'Approved', value: data.approved_reports },
+    ].filter((d) => d.value > 0);
+  }, [data]);
 
-  const pendingTests = apiDashboardData
-    ? apiDashboardData.pending_tests
-    : testOrders.filter(o => o.status === 'Pending').length;
+  const goTo = (page: string) => navigate(`/${role}/${page}`);
 
-  const inProgressTests = apiDashboardData
-    ? apiDashboardData.tests_in_progress
-    : testOrders.filter(o => o.status === 'In Progress').length;
-
-  const completedTests = apiDashboardData
-    ? apiDashboardData.completed_tests
-    : testOrders.filter(o => o.status === 'Completed').length;
-
-  const approvedReports = apiDashboardData
-    ? apiDashboardData.approved_reports
-    : reports.filter(r => r.status === 'Approved').length;
-
-  const rejectedReports = reports.filter(r => r.status === 'Rejected').length;
-
-  const criticalReportsCount = apiDashboardData
-    ? apiDashboardData.critical_reports
-    : (reports.filter(r => r.resultSummary.toLowerCase().includes('critical')).length +
-       testOrders.filter(o => o.priority === 'Critical' && o.status !== 'Approved').length);
-
-  const samplesCollectedToday = apiDashboardData
-    ? apiDashboardData.samples_collected
-    : samples.filter(s => s.collectionDate === todayStr && s.status !== 'Pending Collection').length;
-
-  // Recent Test Orders (last 5)
-  const recentOrders = testOrders.slice(0, 5);
-
-  // Pending Sample Collections
-  const pendingCollections = samples.filter(s => s.status === 'Pending Collection').slice(0, 5);
-
-  // Critical Alerts
-  const activeAlerts = alerts.filter(a => activeAlertTab === 'all' || !a.isRead);
-
-  // Latest Reports
-  const latestReports = reports.slice(0, 5);
-
-  // Chart 1: Test Status Distribution
-  const statusData = [
-    { name: 'Pending', value: pendingTests, color: '#f59e0b' },
-    { name: 'In Progress', value: inProgressTests, color: '#3b82f6' },
-    { name: 'Completed', value: completedTests, color: '#10b981' },
-    { name: 'Approved', value: approvedReports, color: '#8b5cf6' },
-  ].filter(d => d.value > 0);
-
-  // Fallback if no data
-  const chartStatusData = statusData.length > 0 ? statusData : [
-    { name: 'Pending', value: 3, color: '#f59e0b' },
-    { name: 'In Progress', value: 2, color: '#3b82f6' },
-    { name: 'Completed', value: 1, color: '#10b981' },
-    { name: 'Approved', value: 4, color: '#8b5cf6' },
-  ];
-
-  // Chart 2: Daily Test Trend Chart (Last 7 Days)
-  const getTrendData = () => {
-    const dates = Array.from({ length: 7 }).map((_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
-      return d.toISOString().split('T')[0];
-    });
-
-    return dates.map(date => {
-      const label = new Date(date).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric' });
-      const total = testOrders.filter(o => o.orderDate === date).length;
-      const completed = reports.filter(r => r.generatedDate === date).length;
-      return {
-        date: label,
-        'Registered Tests': total || Math.floor(Math.random() * 5) + 3, // Fallback baseline
-        'Completed Tests': completed || Math.floor(Math.random() * 4) + 2, // Fallback baseline
-      };
-    });
-  };
-
-  const trendData = getTrendData();
-
-  const getPriorityBadgeClass = (priority: string) => {
-    switch (priority) {
-      case 'Critical': return 'bg-rose-500/10 text-rose-500 border border-rose-500/20';
-      case 'Urgent': return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-      default: return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
-    }
-  };
-
-  const getStatusBadgeClass = (status: string) => {
-    switch (status) {
-      case 'Approved': return 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20';
-      case 'Completed': return 'bg-purple-500/10 text-purple-500 border border-purple-500/20';
-      case 'In Progress': return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
-      default: return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-    }
-  };
+  const filterLabel = FILTER_OPTIONS.find((f) => f.id === timeFilter)?.label ?? 'Today';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Laboratory Management Dashboard</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Real-time laboratory workload tracking, test lifecycles, and approvals.</p>
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
+              <FlaskConical size={20} className="text-cyan-400" />
+            </div>
+            <div>
+              <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Laboratory Dashboard</h1>
+              <p className="text-slate-400 text-sm mt-0.5">
+                Real-time test pipeline, critical alerts, and report approvals
+              </p>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2 bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-slate-300">
-          <Clock size={14} className="text-cyan-400" />
-          <span>Last updated: Just now</span>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Time filter */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-white/[0.03] border border-white/5">
+            <Filter size={13} className="text-slate-500 ml-2" />
+            {FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                onClick={() => setTimeFilter(opt.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  timeFilter === opt.id
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-white/5'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <RefreshButton
+            onRefresh={() => fetchDashboard(timeFilter)}
+            loading={loading}
+            className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300"
+          />
+
+          {lastUpdated && (
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-500 px-2">
+              <Clock size={11} />
+              Updated {formatRelativeTime(lastUpdated.toISOString())}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Statistics Cards */}
+      {/* Error banner */}
+      {error && !loading && (
+        <div className="flex items-center justify-between gap-3 p-4 rounded-xl border border-rose-500/25 bg-rose-500/5">
+          <div className="flex items-center gap-2 text-sm text-rose-300">
+            <AlertTriangle size={16} />
+            {error}
+          </div>
+          <button
+            onClick={() => fetchDashboard(timeFilter)}
+            className="text-xs font-semibold text-rose-400 hover:text-rose-300 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* KPI Grid — Row 1: Primary metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <GlassCard hover={false} className="border-l-4 border-l-blue-500">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Tests Today</p>
-              <h3 className="text-2xl font-extrabold text-white">{totalTestsToday}</h3>
-            </div>
-            <div className="p-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
-              <ClipboardList size={18} />
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-2">New registrations registered today</p>
-        </GlassCard>
-
-        <GlassCard hover={false} className="border-l-4 border-l-amber-500">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pending Tests</p>
-              <h3 className="text-2xl font-extrabold text-white">{pendingTests}</h3>
-            </div>
-            <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400">
-              <Clock size={18} />
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-2">Awaiting sample collections</p>
-        </GlassCard>
-
-        <GlassCard hover={false} className="border-l-4 border-l-purple-500">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Completed Tests</p>
-              <h3 className="text-2xl font-extrabold text-white">{completedTests}</h3>
-            </div>
-            <div className="p-2.5 rounded-lg bg-purple-500/10 border border-purple-500/20 text-purple-400">
-              <CheckCircle size={18} />
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-2">Completed results, pending approval</p>
-        </GlassCard>
-
-        <GlassCard hover={false} className="border-l-4 border-l-red-650 bg-red-950/10">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-red-400">Critical Reports Alert</p>
-              <h3 className="text-2xl font-extrabold text-red-500">{criticalReportsCount}</h3>
-            </div>
-            <div className="p-2.5 rounded-lg bg-red-650/10 border border-red-500/20 text-red-500 animate-pulse">
-              <ShieldAlert size={18} />
-            </div>
-          </div>
-          <p className="text-[10px] text-slate-500 mt-2">Critical test values detected</p>
-        </GlassCard>
+        {loading ? (
+          Array.from({ length: 4 }).map((_, i) => <KpiSkeleton key={i} />)
+        ) : (
+          <>
+            <KpiCard title="Total Tests" value={data?.total_tests ?? 0} icon={ClipboardList} color="blue"
+              change={`${filterLabel} registrations`} />
+            <KpiCard title="Pending Tests" value={data?.pending_tests ?? 0} icon={Clock} color="amber"
+              change="Awaiting sample collection" />
+            <KpiCard title="In Progress" value={data?.tests_in_progress ?? 0} icon={Activity} color="cyan"
+              change="Currently being processed" />
+            <KpiCard title="Completed Tests" value={data?.completed_tests ?? 0} icon={CheckCircle} color="emerald"
+              change="Results entered" />
+          </>
+        )}
       </div>
 
-      {/* Charts section */}
+      {/* KPI Grid — Row 2: Secondary metrics */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        {loading ? (
+          Array.from({ length: 5 }).map((_, i) => <KpiSkeleton key={i} />)
+        ) : (
+          <>
+            <KpiCard title="Samples Collected" value={data?.samples_collected ?? 0} icon={Beaker} color="purple"
+              change="Specimens collected" />
+            <KpiCard title="Pending Approval" value={data?.reports_pending_approval ?? 0} icon={FileText} color="amber"
+              change="Reports awaiting review" />
+            <KpiCard title="Approved Reports" value={data?.approved_reports ?? 0} icon={CheckCircle} color="emerald"
+              change="Validated reports" />
+            <KpiCard title="Critical Reports" value={data?.critical_reports ?? 0} icon={ShieldAlert} color="rose"
+              change="Abnormal values detected" />
+            <KpiCard title="Reports Delivered" value={data?.reports_delivered ?? 0} icon={Send} color="blue"
+              change="Shared with patients" />
+          </>
+        )}
+      </div>
+
+      {/* Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Trend chart */}
+        {/* Pipeline bar chart */}
         <GlassCard hover={false} className="lg:col-span-2">
           <div className="flex justify-between items-center mb-4">
-            <h4 className="font-bold text-sm text-white">Daily Test Trend (7 Days)</h4>
-            <span className="text-[10px] text-slate-400">Registered vs Completed</span>
+            <div>
+              <h4 className="font-bold text-sm text-white">Test Pipeline Overview</h4>
+              <p className="text-[10px] text-slate-500 mt-0.5">End-to-end workflow status · {filterLabel}</p>
+            </div>
+            <TrendingUp size={16} className="text-cyan-400" />
           </div>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={10} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0b0f19',
-                    borderColor: 'rgba(255,255,255,0.1)',
-                    borderRadius: '12px',
-                    fontSize: '11px',
-                    color: '#fff',
-                  }}
-                />
-                <Area type="monotone" dataKey="Registered Tests" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorTotal)" />
-                <Area type="monotone" dataKey="Completed Tests" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorCompleted)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </GlassCard>
-
-        {/* Status Distribution */}
-        <GlassCard hover={false}>
-          <div className="flex justify-between items-center mb-4">
-            <h4 className="font-bold text-sm text-white">Test Status Distribution</h4>
-            <span className="text-[10px] text-slate-400">All current orders</span>
-          </div>
-          <div className="h-64 flex flex-col justify-between">
-            <div className="flex-1 min-h-[180px]">
+          {loading ? (
+            <div className="h-64 flex items-center justify-center">
+              <Loader2 size={24} className="text-slate-600 animate-spin" />
+            </div>
+          ) : (
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={chartStatusData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={55}
-                    outerRadius={75}
-                    paddingAngle={3}
-                    dataKey="value"
-                  >
-                    {chartStatusData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
+                <BarChart data={pipelineChart} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                  <XAxis dataKey="stage" stroke="#64748b" fontSize={10} tickLine={false} />
+                  <YAxis stroke="#64748b" fontSize={10} tickLine={false} allowDecimals={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0b0f19',
-                      borderColor: 'rgba(255,255,255,0.1)',
-                      borderRadius: '12px',
-                      fontSize: '11px',
-                      color: '#fff',
+                      backgroundColor: '#0b0f19', borderColor: 'rgba(255,255,255,0.1)',
+                      borderRadius: '12px', fontSize: '11px', color: '#fff',
                     }}
+                    formatter={(value) => [value, 'Count']}
                   />
-                </PieChart>
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+                    {pipelineChart.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
               </ResponsiveContainer>
             </div>
-            <div className="grid grid-cols-2 gap-2 mt-2">
-              {chartStatusData.map((item, index) => (
-                <div key={index} className="flex items-center gap-1.5 text-[10px]">
-                  <div className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                  <span className="text-slate-400 truncate">{item.name}</span>
-                  <span className="text-white font-bold ml-auto">{item.value}</span>
-                </div>
-              ))}
+          )}
+        </GlassCard>
+
+        {/* Status distribution pie */}
+        <GlassCard hover={false}>
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h4 className="font-bold text-sm text-white">Status Distribution</h4>
+              <p className="text-[10px] text-slate-500 mt-0.5">Active test orders</p>
             </div>
           </div>
+          {loading ? (
+            <div className="h-64 flex items-center justify-center">
+              <Loader2 size={24} className="text-slate-600 animate-spin" />
+            </div>
+          ) : statusPie.length === 0 ? (
+            <EmptyList message="No test data for this period" icon={FlaskConical} />
+          ) : (
+            <div className="h-64 flex flex-col">
+              <div className="flex-1 min-h-[180px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={statusPie}
+                      cx="50%" cy="50%"
+                      innerRadius={50} outerRadius={72}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {statusPie.map((_, i) => (
+                        <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0b0f19', borderColor: 'rgba(255,255,255,0.1)',
+                        borderRadius: '12px', fontSize: '11px', color: '#fff',
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="grid grid-cols-2 gap-2 mt-2">
+                {statusPie.map((item, i) => (
+                  <div key={item.name} className="flex items-center gap-1.5 text-[10px]">
+                    <div className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
+                    <span className="text-slate-400 truncate">{item.name}</span>
+                    <span className="text-white font-bold ml-auto">{item.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </GlassCard>
       </div>
 
-      {/* Lower section widgets */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Quick Actions */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {[
+          { label: 'Test Orders', page: 'lab-test-orders', icon: ClipboardList, color: 'text-blue-400 bg-blue-500/10 border-blue-500/20' },
+          { label: 'Sample Collection', page: 'lab-samples', icon: Beaker, color: 'text-purple-400 bg-purple-500/10 border-purple-500/20' },
+          { label: 'Report Approval', page: 'lab-report-approval', icon: FileText, color: 'text-amber-400 bg-amber-500/10 border-amber-500/20' },
+          { label: 'Analytics', page: 'lab-analytics', icon: TrendingUp, color: 'text-cyan-400 bg-cyan-500/10 border-cyan-500/20' },
+        ].map((action) => (
+          <button
+            key={action.page}
+            onClick={() => goTo(action.page)}
+            className={`flex items-center gap-2.5 p-3 rounded-xl border transition-all hover:scale-[1.02] cursor-pointer ${action.color}`}
+          >
+            <action.icon size={16} />
+            <span className="text-xs font-semibold text-white">{action.label}</span>
+            <ArrowRight size={12} className="ml-auto opacity-50" />
+          </button>
+        ))}
+      </div>
+
+      {/* Data panels — 3 columns */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Recent Test Orders */}
         <GlassCard hover={false}>
-          <div className="flex justify-between items-center mb-4 pb-2 border-b border-white/5">
-            <h4 className="font-bold text-sm text-white">Recent Test Orders</h4>
-            <span className="text-[10px] text-slate-400">Last 5 registrations</span>
-          </div>
-          {recentOrders.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">No test orders registered.</div>
-          ) : (
-            <div className="space-y-3">
-              {recentOrders.map(order => (
-                <div key={order.id} className="flex items-center justify-between p-2.5 rounded-xl border border-white/5 bg-white/5 hover:bg-white/10 transition-colors">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs font-bold text-white">{order.patientName}</p>
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase ${getPriorityBadgeClass(order.priority)}`}>
-                        {order.priority}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-400">{order.testType} • Ref: {order.doctorName}</p>
-                  </div>
-                  <div className="text-right">
-                    <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold ${getStatusBadgeClass(order.status)}`}>
-                      {order.status}
-                    </span>
-                    <p className="text-[9px] text-slate-500 mt-1">{order.orderDate}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCard>
-
-        {/* Pending Sample Collections */}
-        <GlassCard hover={false}>
-          <div className="flex justify-between items-center mb-4 pb-2 border-b border-white/5">
-            <h4 className="font-bold text-sm text-white">Pending Sample Collections</h4>
-            <span className="text-[10px] text-slate-400">Needs collection</span>
-          </div>
-          {pendingCollections.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">All specimens collected!</div>
-          ) : (
-            <div className="space-y-3">
-              {pendingCollections.map(sample => (
-                <div key={sample.id} className="flex items-center justify-between p-2.5 rounded-xl border border-white/5 bg-white/5 hover:bg-white/10 transition-colors">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-white">{sample.patientName}</p>
-                    <p className="text-[10px] text-slate-400">Order Ref: {sample.orderId}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-lg">
-                        {sample.sampleType}
-                      </span>
-                      <p className="text-[9px] text-slate-500 mt-1">Awaiting Collection</p>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </GlassCard>
-
-        {/* Critical Alerts widget */}
-        <GlassCard hover={false}>
-          <div className="flex justify-between items-center mb-4 pb-2 border-b border-white/5">
-            <div className="flex items-center gap-2">
-              <h4 className="font-bold text-sm text-white">Critical Alerts</h4>
-              {alerts.filter(a => !a.isRead).length > 0 && (
-                <span className="h-4 w-4 bg-rose-500 text-[9px] font-extrabold text-white rounded-full flex items-center justify-center animate-pulse">
-                  {alerts.filter(a => !a.isRead).length}
-                </span>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setActiveAlertTab('unread')}
-                className={`text-[10px] px-2 py-0.5 rounded-md ${activeAlertTab === 'unread' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}
-              >
-                Unread
+          <SectionHeader
+            title="Recent Test Orders"
+            subtitle="Latest registrations"
+            action={
+              <button onClick={() => goTo('lab-test-orders')} className="text-[10px] text-cyan-400 hover:underline cursor-pointer flex items-center gap-1">
+                View all <ArrowRight size={10} />
               </button>
-              <button
-                onClick={() => setActiveAlertTab('all')}
-                className={`text-[10px] px-2 py-0.5 rounded-md ${activeAlertTab === 'all' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}
-              >
-                All
-              </button>
-            </div>
-          </div>
-          {activeAlerts.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">No critical alerts active.</div>
+            }
+          />
+          {loading ? <ListSkeleton /> : !data?.recent_test_orders?.length ? (
+            <EmptyList message="No test orders for this period" />
           ) : (
-            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-              {activeAlerts.map(alert => (
-                <div key={alert.id} className={`p-2.5 rounded-xl border flex gap-3 items-start transition-colors ${alert.isRead ? 'border-white/5 bg-white/5 opacity-60' : 'border-rose-500/20 bg-rose-500/5'}`}>
-                  <AlertTriangle className={`h-4 w-4 shrink-0 mt-0.5 ${alert.isRead ? 'text-slate-500' : 'text-rose-500'}`} />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-white leading-normal">{alert.message}</p>
-                    <div className="flex items-center justify-between mt-1">
-                      <span className="text-[9px] text-slate-500">{alert.date}</span>
-                      {!alert.isRead && (
-                        <button
-                          onClick={() => dismissAlert(alert.id)}
-                          className="text-[9px] text-cyan-400 hover:underline"
-                        >
-                          Mark as read
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {data.recent_test_orders.map((order) => (
+                <motion.div key={order.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+                  <RecentOrderRow order={order} />
+                </motion.div>
               ))}
             </div>
           )}
         </GlassCard>
 
-        {/* Latest Reports Widget */}
-        <GlassCard hover={false}>
-          <div className="flex justify-between items-center mb-4 pb-2 border-b border-white/5">
-            <h4 className="font-bold text-sm text-white">Latest Generated Reports</h4>
-            <span className="text-[10px] text-slate-400 font-medium">Validation status</span>
-          </div>
-          {latestReports.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-500">No reports generated yet.</div>
+        {/* Critical Alerts */}
+        <GlassCard hover={false} className={data?.critical_alerts?.length ? 'border-rose-500/15' : ''}>
+          <SectionHeader
+            title="Critical Alerts"
+            subtitle="Abnormal results"
+            badge={data?.critical_alerts?.length}
+            action={
+              <button onClick={() => goTo('lab-processing')} className="text-[10px] text-rose-400 hover:underline cursor-pointer flex items-center gap-1">
+                Review <ArrowRight size={10} />
+              </button>
+            }
+          />
+          {loading ? <ListSkeleton /> : !data?.critical_alerts?.length ? (
+            <EmptyList message="No critical alerts — all values normal" icon={CheckCircle} />
           ) : (
-            <div className="space-y-3">
-              {latestReports.map(report => (
-                <div key={report.id} className="flex items-center justify-between p-2.5 rounded-xl border border-white/5 bg-white/5 hover:bg-white/10 transition-colors">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-white">{report.patientName}</p>
-                    <p className="text-[10px] text-slate-400">{report.testName} • Date: {report.generatedDate}</p>
-                  </div>
-                  <div className="text-right">
-                    <span className={`text-[10px] px-2 py-0.5 rounded-lg font-semibold ${report.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                        report.status === 'Rejected' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' :
-                          'bg-amber-500/10 text-amber-500 border border-amber-500/20'
-                      }`}>
-                      {report.status}
-                    </span>
-                    <p className="text-[9px] text-slate-500 mt-1">ID: {report.id}</p>
-                  </div>
-                </div>
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {data.critical_alerts.map((alert) => (
+                <motion.div key={alert.result_id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+                  <CriticalAlertRow alert={alert} />
+                </motion.div>
+              ))}
+            </div>
+          )}
+        </GlassCard>
+
+        {/* Pending Report Approvals */}
+        <GlassCard hover={false}>
+          <SectionHeader
+            title="Pending Approvals"
+            subtitle="Reports awaiting sign-off"
+            badge={data?.pending_report_approvals?.length}
+            action={
+              <button onClick={() => goTo('lab-report-approval')} className="text-[10px] text-amber-400 hover:underline cursor-pointer flex items-center gap-1">
+                Approve <ArrowRight size={10} />
+              </button>
+            }
+          />
+          {loading ? <ListSkeleton /> : !data?.pending_report_approvals?.length ? (
+            <EmptyList message="No reports pending approval" icon={CheckCircle} />
+          ) : (
+            <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              {data.pending_report_approvals.map((report) => (
+                <motion.div key={report.report_id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+                  <PendingApprovalRow report={report} />
+                </motion.div>
               ))}
             </div>
           )}

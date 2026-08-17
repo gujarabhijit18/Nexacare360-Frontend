@@ -2304,8 +2304,8 @@ export const listLabCompletedTestsApi = async (params = {}) =>
 export const listLabCriticalAlertsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/critical-alerts", { params }));
 
-export const getLabDashboardApi = async () =>
-  handleApiRequest(() => api.get("/lab/dashboard"));
+export const getLabDashboardApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/dashboard", { params }));
 
 export const approveLabReportApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));

@@ -1631,6 +1631,7 @@ export interface LabOrder {
   doctor_id: number | null;
   doctor_name?: string | null;
   lab_test_id: number;
+  department_id?: number | null;
   appointment_id: number | null;
   status: string;
   priority: string;
@@ -1811,7 +1812,8 @@ export declare const approveLabReportApi: (
   id: number | string,
   payload: {
     approved: boolean;
-    summary: string;
+    summary?: string;
+    remarks?: string;
   }
 ) => Promise<ApiResponse<LabReport>>;
 
@@ -1860,6 +1862,38 @@ export declare const listLabCriticalAlertsApi: (params?: {
   pages: number;
 } | LabCriticalAlert[]>>;
 
+export interface LabDashboardRecentOrder {
+  id: number;
+  order_number: string;
+  patient_id: number;
+  patient_name: string;
+  test_name: string;
+  status: string;
+  priority: string;
+  ordered_at: string;
+}
+
+export interface LabDashboardCriticalAlert {
+  result_id: number;
+  test_order_id: number;
+  order_number: string;
+  patient_name: string;
+  parameter_name: string;
+  result_value: string;
+  normal_range: string;
+  entered_at: string;
+}
+
+export interface LabDashboardPendingApproval {
+  report_id: number;
+  report_number: string;
+  test_order_id: number;
+  order_number: string;
+  test_name: string;
+  patient_name: string;
+  generated_at: string;
+}
+
 export interface LabDashboardData {
   total_tests: number;
   pending_tests: number;
@@ -1870,12 +1904,12 @@ export interface LabDashboardData {
   approved_reports: number;
   critical_reports: number;
   reports_delivered: number;
-  recent_test_orders: LabOrder[];
-  critical_alerts: LabCriticalAlert[];
-  pending_report_approvals: LabReport[];
+  recent_test_orders: LabDashboardRecentOrder[];
+  critical_alerts: LabDashboardCriticalAlert[];
+  pending_report_approvals: LabDashboardPendingApproval[];
 }
 
-export declare const getLabDashboardApi: () => Promise<ApiResponse<LabDashboardData>>;
+export declare const getLabDashboardApi: (params?: { filter?: string }) => Promise<ApiResponse<LabDashboardData>>;
 
 export interface VitalsPayload {
   temperature: number;
