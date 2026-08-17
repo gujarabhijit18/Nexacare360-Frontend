@@ -766,6 +766,26 @@ export declare const cancelAppointmentApi: (payload: {
   };
 }>;
 
+export declare const getConfirmedVisitsApi: (params?: {
+  page?: number;
+  limit?: number;
+  size?: number;
+  search?: string;
+  doctor_id?: number | string;
+  department_id?: number | string;
+  appointment_date?: string;
+}) => Promise<{
+  success?: boolean;
+  message?: string;
+  data?: {
+    items: any[];
+    total: number;
+    page: number;
+    size: number;
+    pages: number;
+  };
+}>;
+
 export declare const rescheduleAppointmentApi: (payload: {
   appointment_id: number | string;
   appointment_date: string;

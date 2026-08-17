@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import {
@@ -6,12 +6,17 @@ import {
   Clock,
   User,
   ChevronLeft,
-  RefreshCw,
   AlertTriangle,
   CheckCircle2,
   Download,
   Printer,
-  X
+  X,
+  Filter,
+  Calendar,
+  Building2,
+  Stethoscope,
+  Eye,
+  RefreshCw
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
@@ -24,158 +29,162 @@ import {
 } from '@/components/ui/sheet';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ViewActionButton } from '@/components/ui/view-action-button';
-import { Appointment, mapApiAppointmentToFrontend } from '../data/appointments';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { Pagination } from '@/components/ui/Pagination';
-import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import {
-  listAppointmentsApi,
-  listPatientsApi,
+  getConfirmedVisitsApi,
   listDoctorsApi,
-  getPatientByIdApi,
-  getDoctorByIdApi,
+  listDepartmentsApi,
   getAppointmentByIdApi,
 } from '../api/api';
 
-const PAGE_SIZE = 20;
+export interface ConfirmedVisitItem {
+  appointment_id: number;
+  appointment_number: string;
+  patient_id: number;
+  patient_name: string;
+  doctor_id?: number | null;
+  doctor_name: string;
+  department_id?: number | null;
+  department_name: string;
+  appointment_date: string;
+  appointment_time: string;
+  status: string;
+  check_in_time?: string | null;
+  check_out_time?: string | null;
+  queue_status?: string | null;
+  token_number?: number | string | null;
+  symptoms?: string | null;
+  notes?: string | null;
+  consultation_type?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  cancellation_reason?: string | null;
+}
 
-const parseListItems = (data: unknown): any[] => {
-  if (Array.isArray(data)) return data;
-  if (data && typeof data === 'object') {
-    const record = data as { items?: unknown[]; data?: unknown[] };
-    if (Array.isArray(record.items)) return record.items;
-    if (Array.isArray(record.data)) return record.data;
-  }
-  return [];
-};
-
-const resolvePersonName = (
-  person: { first_name?: string; last_name?: string; full_name?: string; name?: string } | undefined,
-  label: 'Patient' | 'Doctor',
-  id?: string | number
-): string => {
-  if (person) {
-    const fromParts = `${person.first_name || ''} ${person.last_name || ''}`.trim();
-    const raw = fromParts || person.full_name || person.name || '';
-    if (raw) {
-      if (label === 'Doctor' && !raw.toLowerCase().startsWith('dr.')) {
-        return `Dr. ${raw}`;
+const formatDateDisplay = (dateStr?: string): string => {
+  if (!dateStr) return 'N/A';
+  try {
+    const parts = dateStr.split('-');
+    if (parts.length === 3) {
+      const year = parseInt(parts[0], 10);
+      const month = parseInt(parts[1], 10) - 1;
+      const day = parseInt(parts[2], 10);
+      const dateObj = new Date(year, month, day);
+      if (!isNaN(dateObj.getTime())) {
+        return dateObj.toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric'
+        });
       }
-      return raw;
     }
+    const d = new Date(dateStr);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+      });
+    }
+  } catch {
+    // fallback
   }
-  if (id && String(id) !== 'undefined') {
-    return `${label} #${id}`;
+  return dateStr;
+};
+
+const formatTimeDisplay = (timeStr?: string): string => {
+  if (!timeStr) return 'N/A';
+  const clean = timeStr.trim();
+  const match12 = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (match12) {
+    const hrs = match12[1].padStart(2, '0');
+    const mins = match12[2];
+    const ampm = match12[3].toUpperCase();
+    return `${hrs}:${mins} ${ampm}`;
   }
-  return `Unknown ${label}`;
+  const match24 = clean.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (match24) {
+    let hrs = parseInt(match24[1], 10);
+    const mins = match24[2];
+    const ampm = hrs >= 12 ? 'PM' : 'AM';
+    if (hrs > 12) hrs -= 12;
+    if (hrs === 0) hrs = 12;
+    return `${String(hrs).padStart(2, '0')}:${mins} ${ampm}`;
+  }
+  return timeStr;
 };
 
-const resolveAppointmentDisplay = (
-  appt: Appointment,
-  patients: any[],
-  doctors: any[]
-): Appointment => {
-  const patient = patients.find((p) => String(p.id) === String(appt.patientId));
-  const doctor = doctors.find((d) => String(d.id) === String(appt.doctorId));
-
-  const patientName = patient
-    ? resolvePersonName(patient, 'Patient', appt.patientId)
-    : appt.patientName && appt.patientName !== 'Unknown Patient'
-      ? appt.patientName
-      : resolvePersonName(undefined, 'Patient', appt.patientId);
-
-  const doctorName = doctor
-    ? resolvePersonName(doctor, 'Doctor', appt.doctorId)
-    : appt.doctorName && appt.doctorName !== 'Unknown Doctor'
-      ? appt.doctorName
-      : resolvePersonName(undefined, 'Doctor', appt.doctorId);
-
-  const specialty =
-    doctor?.specialization ||
-    appt.specialty ||
-    'General Medicine';
-
-  return { ...appt, patientName, doctorName, specialty };
+const formatDateTimeDisplay = (dtStr?: string | null): string => {
+  if (!dtStr) return 'Not Checked In';
+  try {
+    const d = new Date(dtStr);
+    if (isNaN(d.getTime())) return dtStr;
+    return d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true
+    });
+  } catch {
+    return dtStr;
+  }
 };
 
-const normalizeSearch = (value: string) => value.toLowerCase().trim();
-
-const appointmentMatchesSearch = (
-  appt: Appointment,
-  query: string,
-  patients: any[],
-  doctors: any[]
-): boolean => {
-  const q = normalizeSearch(query);
-  if (!q) return true;
-
-  const patient = patients.find((p) => String(p.id) === String(appt.patientId));
-  const doctor = doctors.find((d) => String(d.id) === String(appt.doctorId));
-
-  const searchableFields = [
-    appt.id,
-    appt.patientId,
-    appt.doctorId,
-    appt.patientName,
-    appt.doctorName,
-    appt.specialty,
-    appt.date,
-    appt.time,
-    appt.status,
-    appt.notes,
-    appt.symptoms,
-    patient?.patient_code,
-    patient?.phone,
-    patient?.email,
-    patient?.first_name,
-    patient?.last_name,
-    patient ? `${patient.first_name || ''} ${patient.last_name || ''}`.trim() : '',
-    doctor?.first_name,
-    doctor?.last_name,
-    doctor?.email,
-    doctor?.specialization,
-    doctor ? `${doctor.first_name || ''} ${doctor.last_name || ''}`.trim() : '',
-    `PT-${appt.patientId}`,
-    `#${appt.id}`,
-  ];
-
-  return searchableFields.some((field) =>
-    String(field ?? '').toLowerCase().includes(q)
-  );
+const getStatusBadgeStyle = (statusStr?: string) => {
+  const s = (statusStr || '').toLowerCase();
+  if (s === 'confirmed' || s === 'completed') {
+    return 'bg-emerald-50 border-emerald-200 text-emerald-700 font-bold';
+  }
+  if (s === 'scheduled' || s === 'checked_in') {
+    return 'bg-blue-50 border-blue-200 text-blue-700 font-bold';
+  }
+  if (s === 'cancelled') {
+    return 'bg-rose-50 border-rose-200 text-rose-700 font-bold';
+  }
+  if (s === 'no_show' || s === 'pending') {
+    return 'bg-amber-50 border-amber-200 text-amber-700 font-bold';
+  }
+  return 'bg-slate-100 border-slate-200 text-slate-700 font-bold';
 };
 
-const ageFromDob = (dob?: string): string => {
-  if (!dob) return 'N/A';
-  const birth = new Date(dob);
-  const today = new Date();
-  let age = today.getFullYear() - birth.getFullYear();
-  const m = today.getMonth() - birth.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--;
-  return `${Math.max(0, age)} Yrs`;
+const getQueueStatusStyle = (qStatus?: string | null) => {
+  if (!qStatus) return 'bg-slate-100 text-slate-600';
+  const q = qStatus.toLowerCase();
+  if (q.includes('waiting') || q.includes('queue')) {
+    return 'bg-amber-50 border border-amber-200 text-amber-700 font-semibold';
+  }
+  if (q.includes('called') || q.includes('in_progress')) {
+    return 'bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold';
+  }
+  if (q.includes('completed')) {
+    return 'bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold';
+  }
+  return 'bg-slate-100 border border-slate-200 text-slate-700 font-semibold';
 };
 
-const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string => {
-  const ageVal = detail?.age != null && detail?.age !== 0 ? `${detail.age} Yrs` : (pat ? ageFromDob(pat.dob) : 'N/A');
-  const genderVal = pat?.gender || 'N/A';
-  const phoneVal = pat?.phone || 'N/A';
-  const codeVal = pat?.patient_code || `PT-${detail?.patient_id || appt.patientId}`;
-  const apptNoVal = detail?.appointment_number || detail?.appointmentNumber || `#NCR-${appt.id}`;
-  const tokenVal = detail?.token_number || detail?.tokenNumber || detail?.queue_token || 'N/A';
-  const consultTypeVal = detail?.consultation_type || detail?.consultationType || detail?.appointment_type || 'OPD';
-  const checkInVal = detail?.check_in_time ? new Date(detail.check_in_time).toLocaleString() : 'N/A';
-  const checkOutVal = detail?.check_out_time ? new Date(detail.check_out_time).toLocaleString() : 'N/A';
-  const symptomsVal = detail?.symptoms || appt.symptoms || 'No symptoms reported.';
-  const notesVal = detail?.notes || appt.notes || 'No notes recorded.';
-  const statusVal = detail?.appointment_status || detail?.appointmentStatus || appt.status;
-  
+const generateVisitReportHtml = (item: ConfirmedVisitItem, detail?: any): string => {
+  const apptNo = item.appointment_number || `#${item.appointment_id}`;
+  const patName = item.patient_name || 'N/A';
+  const patId = item.patient_id ? `#${item.patient_id}` : 'N/A';
+  const docName = item.doctor_name || 'N/A';
+  const deptName = item.department_name || 'N/A';
+  const dateVal = formatDateDisplay(item.appointment_date);
+  const timeVal = formatTimeDisplay(item.appointment_time);
+  const statusVal = item.status || 'Confirmed';
+  const checkInVal = formatDateTimeDisplay(item.check_in_time);
+  const queueVal = item.queue_status || 'N/A';
+  const symptomsVal = detail?.symptoms || item.symptoms || 'No symptoms specified.';
+  const notesVal = detail?.notes || item.notes || 'No clinical notes recorded.';
+
   return `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Clinical Visit Report - ${detail?.patient_name || appt.patientName}</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <title>Confirmed Visit Report - ${patName}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     body {
@@ -194,7 +203,7 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
       padding: 40px;
       border-radius: 16px;
       border: 1px solid #e2e8f0;
-      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
     }
     .header {
       text-align: center;
@@ -206,19 +215,16 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
       margin: 0;
       font-size: 26px;
       font-weight: 800;
-      letter-spacing: -0.025em;
       color: #0f172a;
     }
-    .header h1 span {
-      color: #4f46e5;
-    }
+    .header h1 span { color: #4f46e5; }
     .header p {
       margin: 4px 0 0 0;
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.1em;
       color: #64748b;
       text-transform: uppercase;
+      letter-spacing: 0.1em;
     }
     .ref-id {
       display: inline-block;
@@ -262,9 +268,6 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
       font-weight: 600;
       color: #1e293b;
     }
-    .special-value {
-      color: #4f46e5;
-    }
     .notes-box {
       background: #f8fafc;
       border: 1px solid #e2e8f0;
@@ -274,8 +277,6 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
       line-height: 1.6;
       color: #334155;
       white-space: pre-wrap;
-      font-family: inherit;
-      margin-top: 6px;
     }
     .badge {
       display: inline-flex;
@@ -297,9 +298,7 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
       justify-content: space-between;
       align-items: flex-end;
     }
-    .signature-box {
-      text-align: center;
-    }
+    .signature-box { text-align: center; }
     .signature-line {
       width: 160px;
       border-bottom: 1px dashed #cbd5e1;
@@ -313,15 +312,8 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
       text-transform: uppercase;
     }
     @media print {
-      body {
-        background-color: transparent;
-        padding: 0;
-      }
-      .report-card {
-        border: none;
-        box-shadow: none;
-        padding: 0;
-      }
+      body { background-color: transparent; padding: 0; }
+      .report-card { border: none; box-shadow: none; padding: 0; }
     }
   </style>
 </head>
@@ -329,77 +321,59 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
   <div class="report-card">
     <div class="header">
       <h1>NEXACARE <span>360</span></h1>
-      <p>AI-Optimized Healthcare Suite</p>
-      <div class="ref-id">Report Ref ID: ${apptNoVal}</div>
+      <p>Confirmed Clinical Visit Record</p>
+      <div class="ref-id">Appt No: ${apptNo}</div>
     </div>
     
-    <div class="section-title">Patient Profile</div>
+    <div class="section-title">Patient & Doctor Information</div>
     <div class="info-grid">
       <div class="info-item">
         <div class="info-label">Patient Name</div>
-        <div class="info-value">${detail?.patient_name || appt.patientName}</div>
+        <div class="info-value">${patName}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Patient Code</div>
-        <div class="info-value">${codeVal}</div>
+        <div class="info-label">Patient ID</div>
+        <div class="info-value">${patId}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Age / Gender</div>
-        <div class="info-value">${ageVal} / ${genderVal}</div>
+        <div class="info-label">Attending Doctor</div>
+        <div class="info-value">${docName}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Contact Info</div>
-        <div class="info-value">${phoneVal}</div>
+        <div class="info-label">Department</div>
+        <div class="info-value">${deptName}</div>
       </div>
     </div>
 
-    <div class="section-title">Visit & Queue Details</div>
+    <div class="section-title">Visit Schedule & Status</div>
     <div class="info-grid">
       <div class="info-item">
-        <div class="info-label">Consulting Doctor</div>
-        <div class="info-value">${appt.doctorName}</div>
-      </div>
-      <div class="info-item">
-        <div class="info-label">Specialty / Dept.</div>
-        <div class="info-value special-value">${appt.specialty}</div>
-      </div>
-      <div class="info-item">
-        <div class="info-label">Consultation Type</div>
-        <div class="info-value">${consultTypeVal}</div>
-      </div>
-      <div class="info-item">
-        <div class="info-label">Token Number</div>
-        <div class="info-value">${tokenVal}</div>
-      </div>
-      <div class="info-item">
-        <div class="info-label">Scheduled Date & Time</div>
-        <div class="info-value">${detail?.appointment_date || appt.date} @ ${detail?.appointment_time || appt.time}</div>
+        <div class="info-label">Appointment Date & Time</div>
+        <div class="info-value">${dateVal} @ ${timeVal}</div>
       </div>
       <div class="info-item">
         <div class="info-label">Status</div>
-        <div class="info-value">
-          <span class="badge">${statusVal}</span>
-        </div>
+        <div class="info-value"><span class="badge">${statusVal}</span></div>
       </div>
       <div class="info-item">
-        <div class="info-label">Check-In Time</div>
+        <div class="info-label">Check-in Time</div>
         <div class="info-value">${checkInVal}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">Check-Out Time</div>
-        <div class="info-value">${checkOutVal}</div>
+        <div class="info-label">Queue Status</div>
+        <div class="info-value">${queueVal}</div>
       </div>
     </div>
 
     <div class="section-title">Symptoms Presentation</div>
     <div class="notes-box">${symptomsVal}</div>
 
-    <div class="section-title">Clinical Notes & Prescriptions</div>
+    <div class="section-title">Clinical Notes</div>
     <div class="notes-box">${notesVal}</div>
 
     <div class="footer">
       <div>
-        <span class="badge">Verified API Record</span>
+        <span class="badge">Verified Backend Record</span>
         <div style="font-size: 9px; color: #94a3b8; margin-top: 6px;">Generated: ${new Date().toLocaleString()}</div>
       </div>
       <div class="signature-box">
@@ -414,250 +388,178 @@ const generateReportHtml = (appt: Appointment, pat: any, detail?: any): string =
 
 export const ConfirmVisitListPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentUser, activeRole } = useApp();
-  const [appointmentsList, setAppointmentsList] = useState<Appointment[]>([]);
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const { activeRole } = useApp();
+
+  // API List Data State
+  const [visitsList, setVisitsList] = useState<ConfirmedVisitItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Modal View state & API Detail state
-  const [selectedReportAppointment, setSelectedReportAppointment] = useState<Appointment | null>(null);
-  const [appointmentDetail, setAppointmentDetail] = useState<any | null>(null);
+  // Pagination State
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+
+  // Filter States
+  const [search, setSearch] = useState('');
+  const [doctorId, setDoctorId] = useState<string>('');
+  const [departmentId, setDepartmentId] = useState<string>('');
+  const [appointmentDate, setAppointmentDate] = useState<string>('');
+
+  // Dropdowns lists
+  const [doctorsList, setDoctorsList] = useState<any[]>([]);
+  const [departmentsList, setDepartmentsList] = useState<any[]>([]);
+
+  // Selected visit details drawer state
+  const [selectedVisit, setSelectedVisit] = useState<ConfirmedVisitItem | null>(null);
+  const [visitDetail, setVisitDetail] = useState<any | null>(null);
   const [viewLoading, setViewLoading] = useState(false);
 
-  // Lists for dropdown options
-  const [dbPatients, setDbPatients] = useState<any[]>([]);
-  const [dbDoctors, setDbDoctors] = useState<any[]>([]);
-
-  const loggedInDoctorId = useMemo(() => {
-    if (!currentUser || currentUser.role !== 'doctor') return null;
-    const match = dbDoctors.find(
-      (d) =>
-        (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
-        `${d.first_name} ${d.last_name}`.toLowerCase() === (currentUser.name || '').toLowerCase()
-    );
-    return match ? String(match.id) : null;
-  }, [currentUser, dbDoctors]);
-
-  const isDoctorAppointment = (appt: Appointment) => {
-    if (!currentUser || currentUser.role !== 'doctor') return true;
-
-    const docId = String(appt.doctorId || '');
-    if (loggedInDoctorId && docId === loggedInDoctorId) return true;
-
-    const docObj = dbDoctors.find((d) => String(d.id) === docId);
-    if (docObj && (docObj.email || '').toLowerCase() === (currentUser.email || '').toLowerCase()) {
-      return true;
-    }
-
-    const docName = (appt.doctorName || '').toLowerCase();
-    const curName = (currentUser.name || '').toLowerCase();
-    if (
-      docName &&
-      (docName.includes(curName) || curName.includes(docName.replace('dr.', '').trim()))
-    ) {
-      return true;
-    }
-
-    return false;
-  };
-
-  // Load patient and doctor data for name mapping
-  useEffect(() => {
-    const loadLookupData = async () => {
-      try {
-        const [patRes, docRes] = await Promise.all([
-          listPatientsApi({ page: 1, size: 1000 }),
-          listDoctorsApi({ page: 1, size: 1000 }),
-        ]);
-        if (patRes?.success && patRes?.data) {
-          setDbPatients(parseListItems(patRes.data));
-        }
-        if (docRes?.success && docRes?.data) {
-          setDbDoctors(parseListItems(docRes.data));
-        }
-      } catch (err) {
-        console.error('Failed to load lookup data:', err);
-      }
-    };
-    loadLookupData();
-  }, []);
-
-  // Fetch missing patient/doctor records referenced by appointments
-  useEffect(() => {
-    if (appointmentsList.length === 0) return;
-
-    const hydrateMissingLookups = async () => {
-      const missingPatientIds = [
-        ...new Set(
-          appointmentsList
-            .filter(
-              (appt) =>
-                appt.patientId &&
-                String(appt.patientId) !== 'undefined' &&
-                String(appt.patientId) !== '190' &&
-                (!appt.patientName || appt.patientName === 'Unknown Patient') &&
-                !dbPatients.some((p) => String(p.id) === String(appt.patientId))
-            )
-            .map((appt) => String(appt.patientId))
-        ),
-      ];
-
-      const missingDoctorIds = [
-        ...new Set(
-          appointmentsList
-            .filter(
-              (appt) =>
-                appt.doctorId &&
-                String(appt.doctorId) !== 'undefined' &&
-                String(appt.doctorId) !== '52' &&
-                (!appt.doctorName || appt.doctorName === 'Unknown Doctor') &&
-                !dbDoctors.some((d) => String(d.id) === String(appt.doctorId))
-            )
-            .map((appt) => String(appt.doctorId))
-        ),
-      ];
-
-      if (missingPatientIds.length === 0 && missingDoctorIds.length === 0) return;
-
-      const [patientResults, doctorResults] = await Promise.all([
-        Promise.allSettled(missingPatientIds.map((id) => getPatientByIdApi(id))),
-        Promise.allSettled(missingDoctorIds.map((id) => getDoctorByIdApi(id))),
-      ]);
-
-      const newPatients = patientResults
-        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
-        .map((res) => res.value?.data)
-        .filter(Boolean);
-
-      const newDoctors = doctorResults
-        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
-        .map((res) => res.value?.data)
-        .filter(Boolean);
-
-      if (newPatients.length > 0) {
-        setDbPatients((prev) => {
-          const existing = new Set(prev.map((p) => String(p.id)));
-          return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
-        });
-      }
-      if (newDoctors.length > 0) {
-        setDbDoctors((prev) => {
-          const existing = new Set(prev.map((d) => String(d.id)));
-          return [...prev, ...newDoctors.filter((d) => !existing.has(String(d.id)))];
-        });
-      }
-    };
-
-    hydrateMissingLookups();
-  }, [appointmentsList, dbPatients, dbDoctors]);
-
-  const handleRefresh = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params: { page: number; size: number; doctor_id?: string } = {
-        page: 1,
-        size: 1000,
-      };
-      if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-        params.doctor_id = loggedInDoctorId;
-      }
-
-      const [res, patRes, docRes] = await Promise.all([
-        listAppointmentsApi(params),
-        listPatientsApi({ page: 1, size: 1000 }).catch(() => null),
-        listDoctorsApi({ page: 1, size: 1000 }).catch(() => null),
-      ]);
-
-      if (patRes?.success && patRes?.data) {
-        setDbPatients(parseListItems(patRes.data));
-      }
-      if (docRes?.success && docRes?.data) {
-        setDbDoctors(parseListItems(docRes.data));
-      }
-
-      if (res?.success && res?.data) {
-        const items = Array.isArray(res.data)
-          ? res.data
-          : res.data.items || [];
-        const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
-        setAppointmentsList(mapped);
-      } else {
-        setError(res?.message || 'Failed to fetch confirmed visits.');
-      }
-    } catch (err: any) {
-      setError(err?.message || 'An error occurred while fetching confirmed visits.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Debounced search trigger state
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   useEffect(() => {
-    if (currentUser?.role === 'doctor' && dbDoctors.length === 0) return;
-    handleRefresh();
-  }, [currentUser?.role, loggedInDoctorId, dbDoctors.length]);
-
-  const enrichedAppointments = useMemo(
-    () => appointmentsList.map((appt) => resolveAppointmentDisplay(appt, dbPatients, dbDoctors)),
-    [appointmentsList, dbPatients, dbDoctors]
-  );
-
-  const confirmedVisits = useMemo(
-    () => enrichedAppointments.filter((a) => a.status === 'Completed'),
-    [enrichedAppointments]
-  );
-
-  const filteredAppointments = useMemo(() => {
-    return confirmedVisits
-      .filter((a) => isDoctorAppointment(a))
-      .filter((a) => appointmentMatchesSearch(a, search, dbPatients, dbDoctors));
-  }, [confirmedVisits, search, currentUser, loggedInDoctorId, dbDoctors, dbPatients]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredAppointments.length / PAGE_SIZE));
-
-  const paginatedAppointments = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
-    return filteredAppointments.slice(start, start + PAGE_SIZE);
-  }, [filteredAppointments, page]);
-
-  useEffect(() => {
-    setPage(1);
+    const handler = setTimeout(() => {
+      setDebouncedSearch(search);
+    }, 400);
+    return () => clearTimeout(handler);
   }, [search]);
 
+  // Load Doctors and Departments dropdowns on mount
   useEffect(() => {
-    if (page > totalPages) {
-      setPage(totalPages);
-    }
-  }, [page, totalPages]);
+    const fetchDropdowns = async () => {
+      try {
+        const [docsRes, deptsRes] = await Promise.all([
+          listDoctorsApi({ page: 1, size: 1000 }).catch(() => null),
+          listDepartmentsApi({ page: 1, size: 1000 }).catch(() => null),
+        ]);
 
-  const handleViewAppointment = async (appt: Appointment) => {
-    setSelectedReportAppointment(appt);
+        if (docsRes?.success && docsRes?.data) {
+          const items = Array.isArray(docsRes.data)
+            ? docsRes.data
+            : docsRes.data.items || [];
+          setDoctorsList(items);
+        }
+
+        if (deptsRes?.success && deptsRes?.data) {
+          const items = Array.isArray(deptsRes.data)
+            ? deptsRes.data
+            : deptsRes.data.items || (deptsRes as any).items || [];
+          setDepartmentsList(items);
+        }
+      } catch (err) {
+        console.error('Failed to load doctors/departments for filter:', err);
+      }
+    };
+    fetchDropdowns();
+  }, []);
+
+  // Main API Fetch function
+  const fetchConfirmedVisits = useCallback(
+    async (overridePage?: number, overrideLimit?: number) => {
+      setLoading(true);
+      setError(null);
+
+      const currentPage = overridePage ?? page;
+      const currentLimit = overrideLimit ?? limit;
+
+      const params: any = {
+        page: currentPage,
+        limit: currentLimit,
+      };
+
+      if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
+      if (doctorId) params.doctor_id = doctorId;
+      if (departmentId) params.department_id = departmentId;
+      if (appointmentDate) params.appointment_date = appointmentDate;
+
+      try {
+        const res = await getConfirmedVisitsApi(params);
+        if (res?.success && res?.data) {
+          const items = Array.isArray(res.data.items)
+            ? res.data.items
+            : Array.isArray(res.data)
+            ? res.data
+            : [];
+          setVisitsList(items);
+          setTotalItems(res.data.total ?? items.length);
+          setTotalPages(res.data.pages ?? 1);
+        } else {
+          setError(res?.message || 'Unable to load confirmed visits.');
+          setVisitsList([]);
+        }
+      } catch (err: any) {
+        setError(err?.message || 'Unable to load confirmed visits.');
+        setVisitsList([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [page, limit, debouncedSearch, doctorId, departmentId, appointmentDate]
+  );
+
+  // Trigger API fetch on page, limit, or filter changes
+  useEffect(() => {
+    fetchConfirmedVisits();
+  }, [fetchConfirmedVisits]);
+
+  // Handle Search or Filter changes by resetting to Page 1
+  const handleFilterChange = () => {
+    setPage(1);
+  };
+
+  const handleClearFilters = () => {
+    setSearch('');
+    setDebouncedSearch('');
+    setDoctorId('');
+    setDepartmentId('');
+    setAppointmentDate('');
+    setPage(1);
+  };
+
+  const handleRefresh = async () => {
+    await fetchConfirmedVisits();
+  };
+
+  const handlePageChange = (newPage: number) => {
+    setPage(newPage);
+  };
+
+  const handleLimitChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newLimit = parseInt(e.target.value, 10);
+    setLimit(newLimit);
+    setPage(1);
+  };
+
+  // View Visit details action
+  const handleViewVisit = async (visitItem: ConfirmedVisitItem) => {
+    setSelectedVisit(visitItem);
     setViewLoading(true);
-    setAppointmentDetail(null);
+    setVisitDetail(null);
     try {
-      const res = await getAppointmentByIdApi(appt.id);
+      const res = await getAppointmentByIdApi(visitItem.appointment_id);
       const rawData = res?.data || res;
-      const detailObj = (rawData && typeof rawData === 'object' && 'id' in rawData) 
-        ? rawData 
-        : (rawData?.data && typeof rawData.data === 'object' ? rawData.data : null);
+      const detailObj =
+        rawData && typeof rawData === 'object' && 'id' in rawData
+          ? rawData
+          : rawData?.data && typeof rawData.data === 'object'
+          ? rawData.data
+          : null;
       if (detailObj) {
-        setAppointmentDetail(detailObj);
+        setVisitDetail(detailObj);
       }
     } catch (err) {
-      console.warn('Failed to fetch appointment details from API:', err);
+      console.warn('Failed to fetch visit detail:', err);
     } finally {
       setViewLoading(false);
     }
   };
 
-  const handlePrintReport = (appt: Appointment) => {
-    const pat = dbPatients.find((p) => String(p.id) === String(appt.patientId));
+  const handlePrintReport = (visitItem: ConfirmedVisitItem) => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
-
-    const reportHtml = generateReportHtml(appt, pat, appointmentDetail);
+    const reportHtml = generateVisitReportHtml(visitItem, visitDetail);
     printWindow.document.write(reportHtml);
     printWindow.document.close();
     printWindow.focus();
@@ -666,23 +568,28 @@ export const ConfirmVisitListPage: React.FC = () => {
     }, 500);
   };
 
-  const handleDownloadReport = (appt: Appointment) => {
-    const pat = dbPatients.find((p) => String(p.id) === String(appt.patientId));
-    const reportHtml = generateReportHtml(appt, pat, appointmentDetail);
+  const handleDownloadReport = (visitItem: ConfirmedVisitItem) => {
+    const reportHtml = generateVisitReportHtml(visitItem, visitDetail);
     const blob = new Blob([reportHtml], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `NexaCare_Visit_Report_${(appt.patientName || 'Patient').replace(/\s+/g, '_')}_${appt.id}.html`;
+    link.download = `NexaCare_Confirmed_Visit_${(visitItem.patient_name || 'Patient').replace(/\s+/g, '_')}_${visitItem.appointment_id}.html`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
+  const hasActiveFilters =
+    Boolean(search.trim()) ||
+    Boolean(doctorId) ||
+    Boolean(departmentId) ||
+    Boolean(appointmentDate);
+
   return (
     <div className="space-y-6 text-left relative font-sans">
-      {/* Header Actions */}
+      {/* Header Area */}
       <div className="flex items-center gap-3">
         <button
           onClick={() => navigate(`/${activeRole}/appointments`)}
@@ -693,8 +600,8 @@ export const ConfirmVisitListPage: React.FC = () => {
         </button>
         <div className="flex-1">
           <PageHeader
-            title="Confirm Visit List"
-            subtitle="View and download reports for all confirmed visits from the Appointments page"
+            title="Confirmed Visits"
+            subtitle="View and manage patients with confirmed appointments."
             action={
               <RefreshButton
                 onRefresh={handleRefresh}
@@ -705,155 +612,373 @@ export const ConfirmVisitListPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Success/Error Banners */}
+      {/* Error Banner */}
       {error && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs text-rose-600 font-semibold">
           <div className="flex items-center gap-2">
             <AlertTriangle size={14} className="text-rose-500" />
             {error}
           </div>
-          <button onClick={() => setError(null)} className="text-rose-500 hover:text-rose-700 font-bold">
-            Dismiss
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => fetchConfirmedVisits()}
+              className="px-2.5 py-1 bg-rose-600 text-white rounded-lg font-bold text-[10px] hover:bg-rose-700 cursor-pointer"
+            >
+              Try Again
+            </button>
+            <button
+              onClick={() => setError(null)}
+              className="text-rose-500 hover:text-rose-700 font-bold"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full sm:w-80 group">
-          <Search size={14} className="absolute left-3.5 top-3.5 text-slate-500 transition-colors group-focus-within:text-indigo-400" />
-          <input
-            type="text"
-            placeholder="Search patient, physician, specialty..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-9 py-2.5 outline-none rounded-xl text-xs transition-all bg-white border border-slate-200 text-slate-900 focus:border-indigo-500 placeholder-slate-400 shadow-sm"
-          />
-          {search.trim() && (
+      {/* Filter Toolbar Card */}
+      <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+            <Filter size={14} className="text-indigo-600" />
+            <span>Filter Visits</span>
+          </div>
+          {hasActiveFilters && (
             <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="absolute right-3 top-3 p-0.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-              title="Clear search"
-              aria-label="Clear search"
+              onClick={handleClearFilters}
+              className="text-xs text-indigo-600 hover:text-indigo-800 font-bold cursor-pointer"
             >
-              <X size={12} />
+              Clear Filters
             </button>
           )}
         </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          {/* Search Input */}
+          <div className="relative group">
+            <Search
+              size={14}
+              className="absolute left-3 top-3 text-slate-400 group-focus-within:text-indigo-500 transition-colors"
+            />
+            <input
+              type="text"
+              placeholder="Search patient, appointment number..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                handleFilterChange();
+              }}
+              className="w-full pl-9 pr-8 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white transition-all placeholder-slate-400"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  handleFilterChange();
+                }}
+                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+
+          {/* Doctor Filter Dropdown */}
+          <div className="relative">
+            <select
+              value={doctorId}
+              onChange={(e) => {
+                setDoctorId(e.target.value);
+                handleFilterChange();
+              }}
+              className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer"
+            >
+              <option value="">All Doctors</option>
+              {doctorsList.map((doc) => (
+                <option key={doc.id} value={String(doc.id)}>
+                  Dr. {doc.first_name || ''} {doc.last_name || doc.name || ''}
+                </option>
+              ))}
+            </select>
+            <Stethoscope
+              size={12}
+              className="absolute right-3 top-3 text-slate-400 pointer-events-none"
+            />
+          </div>
+
+          {/* Department Filter Dropdown */}
+          <div className="relative">
+            <select
+              value={departmentId}
+              onChange={(e) => {
+                setDepartmentId(e.target.value);
+                handleFilterChange();
+              }}
+              className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer"
+            >
+              <option value="">All Departments</option>
+              {departmentsList.map((dept) => (
+                <option key={dept.id} value={String(dept.id)}>
+                  {dept.department_name || dept.name}
+                </option>
+              ))}
+            </select>
+            <Building2
+              size={12}
+              className="absolute right-3 top-3 text-slate-400 pointer-events-none"
+            />
+          </div>
+
+          {/* Date Filter Picker */}
+          <div className="relative">
+            <input
+              type="date"
+              value={appointmentDate}
+              onChange={(e) => {
+                setAppointmentDate(e.target.value);
+                handleFilterChange();
+              }}
+              className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white transition-all font-medium cursor-pointer"
+            />
+            <Calendar
+              size={12}
+              className="absolute right-3 top-3 text-slate-400 pointer-events-none"
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Patients List Grid/Table */}
+      {/* Confirmed Visits Data Table */}
       <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[700px] border-collapse text-left">
+          <table className="w-full min-w-[950px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                <th className="py-3.5 px-4">APPT ID</th>
+              <tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0 bg-slate-50 z-10">
+                <th className="py-3.5 px-4">Appointment</th>
                 <th className="py-3.5 px-4">Patient</th>
-                <th className="py-3.5 px-4">Doctor / Specialty</th>
-                <th className="py-3.5 px-4">Schedule</th>
+                <th className="py-3.5 px-4">Doctor & Dept</th>
+                <th className="py-3.5 px-4">Date & Time</th>
                 <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4">Queue Status</th>
+                <th className="py-3.5 px-4">Check-in Time</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-              {loading && appointmentsList.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 font-semibold">
-                    <RefreshCw size={20} className="animate-spin mx-auto mb-2 text-indigo-500" />
-                    Loading patient list...
-                  </td>
-                </tr>
-              ) : filteredAppointments.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 font-semibold">
-                    <User size={20} className="mx-auto mb-2 text-slate-300" />
-                    {search.trim()
-                      ? `No visits match "${search.trim()}". Try another search term.`
-                      : 'No confirmed visits yet. Confirm visits from the Appointments page.'}
-                  </td>
-                </tr>
-              ) : (
-                paginatedAppointments.map((appt) => (
-                  <tr key={appt.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-4 px-4 font-extrabold text-slate-900">#{appt.id}</td>
+              {loading ? (
+                // Loading Skeleton Rows
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={idx} className="animate-pulse">
                     <td className="py-4 px-4">
-                      <div className="flex items-center gap-2">
-                        <div className="h-7 w-7 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[10px] font-extrabold text-indigo-600">
-                          {(appt.patientName || '?').charAt(0)}
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-800"><ExpandableText text={appt.patientName} maxLength={22} /></p>
-                          <p className="text-[10px] text-slate-400">ID: {appt.patientId}</p>
-                        </div>
-                      </div>
+                      <div className="h-3 bg-slate-200 rounded w-20 mb-1"></div>
+                      <div className="h-2.5 bg-slate-100 rounded w-14"></div>
                     </td>
                     <td className="py-4 px-4">
-                      <div>
-                        <p className="font-semibold text-slate-800"><ExpandableText text={appt.doctorName} maxLength={22} /></p>
-                        <p className="text-[10px] text-indigo-600 font-medium"><ExpandableText text={appt.specialty} maxLength={20} /></p>
-                      </div>
-                    </td>
-                    <td className="py-4 px-4 font-semibold text-slate-600">
-                      <div className="flex items-center gap-1.5">
-                        <Clock size={11} className="text-slate-400" />
-                        {appt.date ? `${appt.date} · ` : ''}{appt.time}
-                      </div>
+                      <div className="h-3 bg-slate-200 rounded w-28 mb-1"></div>
+                      <div className="h-2.5 bg-slate-100 rounded w-16"></div>
                     </td>
                     <td className="py-4 px-4">
-                      <span className={`text-[9px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full border ${
-                        appt.status === 'Completed'
-                          ? 'bg-emerald-50 border-emerald-100 text-emerald-600 font-bold'
-                          : appt.status === 'Cancelled'
-                          ? 'bg-rose-50 border-rose-100 text-rose-600 font-bold'
-                          : 'bg-indigo-50 border-indigo-100 text-indigo-600 font-bold'
-                      }`}>
-                        {appt.status}
-                      </span>
+                      <div className="h-3 bg-slate-200 rounded w-24 mb-1"></div>
+                      <div className="h-2.5 bg-slate-100 rounded w-20"></div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="h-3 bg-slate-200 rounded w-20 mb-1"></div>
+                      <div className="h-2.5 bg-slate-100 rounded w-16"></div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="h-5 bg-slate-200 rounded-full w-16"></div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="h-5 bg-slate-100 rounded-full w-16"></div>
+                    </td>
+                    <td className="py-4 px-4">
+                      <div className="h-3 bg-slate-200 rounded w-24"></div>
                     </td>
                     <td className="py-4 px-4 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <ViewActionButton
-                          onClick={() => handleViewAppointment(appt)}
-                          title="View Report & API Details"
-                          size={12}
-                        />
-                        <button
-                          onClick={() => handleDownloadReport(appt)}
-                          className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer inline-flex items-center gap-1 font-bold text-[10px]"
-                          title="Download Report"
-                        >
-                          <Download size={12} />
-                          Download
-                        </button>
-                      </div>
+                      <div className="h-6 bg-slate-200 rounded w-12 ml-auto"></div>
                     </td>
                   </tr>
                 ))
+              ) : visitsList.length === 0 ? (
+                // Empty State
+                <tr>
+                  <td colSpan={8} className="py-12 text-center">
+                    <div className="flex flex-col items-center justify-center max-w-sm mx-auto space-y-2">
+                      <div className="h-12 w-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-500 mb-1">
+                        <User size={24} />
+                      </div>
+                      <h3 className="font-extrabold text-slate-800 text-sm">
+                        No confirmed visits found
+                      </h3>
+                      <p className="text-xs text-slate-400">
+                        There are no confirmed appointments matching the selected filters.
+                      </p>
+                      {hasActiveFilters && (
+                        <button
+                          onClick={handleClearFilters}
+                          className="mt-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all cursor-pointer"
+                        >
+                          Clear Filters
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                // Data Rows
+                visitsList.map((item) => {
+                  const statusBadgeClass = getStatusBadgeStyle(item.status);
+                  const queueBadgeClass = getQueueStatusStyle(item.queue_status);
+                  return (
+                    <tr
+                      key={item.appointment_id}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      {/* Appointment Column */}
+                      <td className="py-4 px-4">
+                        <p className="font-extrabold text-slate-900">
+                          {item.appointment_number || `#${item.appointment_id}`}
+                        </p>
+                        <p className="text-[10px] text-slate-400 font-mono">
+                          ID: #{item.appointment_id}
+                        </p>
+                      </td>
+
+                      {/* Patient Column */}
+                      <td className="py-4 px-4">
+                        <div className="flex items-center gap-2">
+                          <div className="h-7 w-7 rounded-full bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[10px] font-extrabold text-indigo-600 shrink-0">
+                            {(item.patient_name || '?').charAt(0)}
+                          </div>
+                          <div>
+                            <p className="font-bold text-slate-800">
+                              <ExpandableText text={item.patient_name || 'N/A'} maxLength={22} />
+                            </p>
+                            <p className="text-[10px] text-slate-400 font-mono">
+                              ID: #{item.patient_id}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Doctor & Department */}
+                      <td className="py-4 px-4">
+                        <div>
+                          <p className="font-semibold text-slate-800">
+                            <ExpandableText text={item.doctor_name || 'N/A'} maxLength={22} />
+                          </p>
+                          <p className="text-[10px] text-indigo-600 font-medium">
+                            <ExpandableText text={item.department_name || 'General'} maxLength={20} />
+                          </p>
+                        </div>
+                      </td>
+
+                      {/* Appointment Date & Time */}
+                      <td className="py-4 px-4 font-semibold text-slate-600">
+                        <div className="flex items-center gap-1">
+                          <Clock size={11} className="text-slate-400" />
+                          <span>
+                            {formatDateDisplay(item.appointment_date)} · {formatTimeDisplay(item.appointment_time)}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-4 px-4">
+                        <span
+                          className={`text-[9px] uppercase tracking-wider px-2 py-0.5 rounded-full border ${statusBadgeClass}`}
+                        >
+                          {item.status || 'Confirmed'}
+                        </span>
+                      </td>
+
+                      {/* Queue Status */}
+                      <td className="py-4 px-4">
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-lg ${queueBadgeClass}`}
+                        >
+                          {item.queue_status || 'Not Started'}
+                        </span>
+                      </td>
+
+                      {/* Check-in Time */}
+                      <td className="py-4 px-4 font-mono text-[11px] text-slate-600">
+                        {formatDateTimeDisplay(item.check_in_time)}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-4 px-4 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <ViewActionButton
+                            onClick={() => handleViewVisit(item)}
+                            title="View Visit Details"
+                            size={12}
+                          />
+                          <button
+                            onClick={() => handleDownloadReport(item)}
+                            className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-all text-slate-600 shadow-sm cursor-pointer inline-flex items-center gap-1 font-bold text-[10px]"
+                            title="Download Visit Record"
+                          >
+                            <Download size={12} />
+                            Download
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
-        {!loading && filteredAppointments.length > 0 && (
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            totalItems={filteredAppointments.length}
-            pageSize={PAGE_SIZE}
-            onPageChange={setPage}
-          />
+
+        {/* Pagination & Records Per Page Toolbar */}
+        {!loading && totalItems > 0 && (
+          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-slate-500">
+              <span>Records per page:</span>
+              <select
+                value={limit}
+                onChange={handleLimitChange}
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold outline-none cursor-pointer"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+            </div>
+
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={limit}
+              onPageChange={handlePageChange}
+            />
+          </div>
         )}
       </div>
 
-      {/* Report Sheet */}
-      <Sheet open={!!selectedReportAppointment} onOpenChange={(open) => { if (!open) { setSelectedReportAppointment(null); setAppointmentDetail(null); } }}>
+      {/* Visit Details Drawer / Sheet */}
+      <Sheet
+        open={!!selectedVisit}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedVisit(null);
+            setVisitDetail(null);
+          }
+        }}
+      >
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span className="font-extrabold text-xs text-slate-800 tracking-tight uppercase">Clinical Visit Report & API Details</span>
+                <span className="font-extrabold text-xs text-slate-800 tracking-tight uppercase">
+                  Confirmed Visit Details & API Data
+                </span>
               </div>
             </SheetTitle>
             <SheetCloseButton />
@@ -862,131 +987,153 @@ export const ConfirmVisitListPage: React.FC = () => {
             {viewLoading ? (
               <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                 <RefreshCw size={24} className="animate-spin text-indigo-500 mb-3" />
-                <p className="text-xs font-semibold">Fetching appointment details from API...</p>
+                <p className="text-xs font-semibold">
+                  Fetching visit details from API...
+                </p>
               </div>
-            ) : selectedReportAppointment && (() => {
-              const appt = selectedReportAppointment;
-              const detail = appointmentDetail || {};
-              const pat = dbPatients.find(p => String(p.id) === String(appt.patientId));
+            ) : (
+              selectedVisit &&
+              (() => {
+                const item = selectedVisit;
+                const detail = visitDetail || {};
 
-              const formatTimeStr = (str?: string) => {
-                if (!str) return 'N/A';
-                try {
-                  const d = new Date(str);
-                  if (isNaN(d.getTime())) return str;
-                  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
-                } catch {
-                  return str;
-                }
-              };
-
-              return (
-                <DetailViewBody showClose={false}>
-                <div className="space-y-6 text-slate-800 text-xs">
-                  {/* Hospital Branding */}
-                  <div className="text-center pb-4 border-b border-slate-100 space-y-1">
-                    <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">NEXACARE 360 AI HEALTHCARE</h2>
-                    <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest">Medical Records & Patient Portal</p>
-                    <div className="flex items-center justify-center gap-2 mt-1 flex-wrap">
-                      <span className="text-[10px] text-slate-600 font-mono bg-slate-100 px-2 py-0.5 rounded font-semibold">Ref ID: #NCR-{appt.id}</span>
-                      {(detail.appointment_number || detail.appointmentNumber) && (
-                        <span className="text-[10px] text-indigo-600 font-mono bg-indigo-50 px-2 py-0.5 rounded font-bold">Appt No: {detail.appointment_number || detail.appointmentNumber}</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <DetailViewGrid>
-                    <DetailViewField label="Patient Name" value={detail.patient_name || detail.patientName || appt.patientName} fullWidth />
-                    <DetailViewField label="Patient Code" value={pat?.patient_code || `PT-${detail.patient_id || appt.patientId}`} variant="highlight" />
-                    <DetailViewField label="Age / Gender" value={`${detail.age != null && detail.age !== 0 ? `${detail.age} Yrs` : ageFromDob(pat?.dob)} / ${pat?.gender || 'N/A'}`} />
-                    <DetailViewField label="Contact Info" value={pat?.phone || 'N/A'} variant="mono" />
-                    <DetailViewField label="Consulting Doctor" value={appt.doctorName} />
-                    <DetailViewField label="Specialization" value={appt.specialty} />
-                    <DetailViewField label="Consultation Type" value={detail.consultation_type || detail.consultationType || detail.appointment_type || 'OPD'} />
-                    <DetailViewField label="Token Number" value={detail.token_number || detail.tokenNumber || detail.queue_token || 'N/A'} variant="mono" />
-                    <DetailViewField label="Scheduled Date & Time" value={`${detail.appointment_date || appt.date} · ${detail.appointment_time || appt.time}`} variant="mono" fullWidth />
-                    <DetailViewField label="Check-In Time" value={formatTimeStr(detail.check_in_time || detail.checkInTime)} variant="mono" />
-                    <DetailViewField label="Check-Out Time" value={formatTimeStr(detail.check_out_time || detail.checkOutTime)} variant="mono" />
-                    <DetailViewField
-                      label="Visit Status"
-                      value={detail.appointment_status || detail.appointmentStatus || appt.status}
-                      variant="badge"
-                      badgeActive={(detail.appointment_status || appt.status) === 'Completed'}
-                    />
-                    {detail.queue_status && (
-                      <DetailViewField label="Queue Status" value={detail.queue_status} variant="highlight" />
-                    )}
-                    {detail.reminder_sent != null && (
-                      <DetailViewField label="Reminder Sent" value={detail.reminder_sent ? 'Yes' : 'No'} />
-                    )}
-                  </DetailViewGrid>
-
-                  {/* Symptoms & Notes */}
-                  <div className="space-y-4">
-                    <div>
-                      <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Symptoms Presentation</h4>
-                      <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed">
-                        {detail.symptoms || appt.symptoms || 'No symptoms specified.'}
-                      </p>
-                    </div>
-
-                    <div>
-                      <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Clinical Notes & Prescriptions</h4>
-                      <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-wrap">
-                        <ExpandableText text={detail.notes || appt.notes || 'No notes available.'} maxLength={100} />
-                      </div>
-                    </div>
-
-                    {detail.cancellation_reason && (
-                      <div>
-                        <h4 className="font-bold text-[10px] text-rose-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">Cancellation Reason</h4>
-                        <p className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg border border-rose-100 leading-relaxed">
-                          {detail.cancellation_reason}
+                return (
+                  <DetailViewBody showClose={false}>
+                    <div className="space-y-6 text-slate-800 text-xs">
+                      {/* Header Info */}
+                      <div className="text-center pb-4 border-b border-slate-100 space-y-1">
+                        <h2 className="text-lg font-extrabold text-slate-900 tracking-wider">
+                          NEXACARE 360 HEALTHCARE
+                        </h2>
+                        <p className="text-[10px] text-slate-400 font-semibold uppercase tracking-widest">
+                          Confirmed Visit Details
                         </p>
+                        <div className="flex items-center justify-center gap-2 mt-1 flex-wrap">
+                          <span className="text-[10px] text-indigo-600 font-mono bg-indigo-50 px-2 py-0.5 rounded font-bold">
+                            Appt No: {item.appointment_number || `#${item.appointment_id}`}
+                          </span>
+                        </div>
                       </div>
-                    )}
-                  </div>
 
-                  {/* Audit Timestamps */}
-                  {(detail.created_at || detail.updated_at) && (
-                    <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100 flex flex-wrap justify-between gap-2 text-[10px] text-slate-500 font-mono">
-                      {detail.created_at && <span>Created: {formatTimeStr(detail.created_at)}</span>}
-                      {detail.updated_at && <span>Updated: {formatTimeStr(detail.updated_at)}</span>}
-                    </div>
-                  )}
+                      <DetailViewGrid>
+                        <DetailViewField
+                          label="Appointment ID"
+                          value={`#${item.appointment_id}`}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Appointment Number"
+                          value={item.appointment_number || 'N/A'}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Patient Name"
+                          value={item.patient_name}
+                          fullWidth
+                        />
+                        <DetailViewField
+                          label="Patient ID"
+                          value={`#${item.patient_id}`}
+                          variant="highlight"
+                        />
+                        <DetailViewField
+                          label="Doctor Name"
+                          value={item.doctor_name}
+                        />
+                        <DetailViewField
+                          label="Department Name"
+                          value={item.department_name}
+                        />
+                        <DetailViewField
+                          label="Appointment Date"
+                          value={formatDateDisplay(item.appointment_date)}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Appointment Time"
+                          value={formatTimeDisplay(item.appointment_time)}
+                          variant="mono"
+                        />
+                        <DetailViewField
+                          label="Status"
+                          value={item.status || 'Confirmed'}
+                          variant="badge"
+                          badgeActive={item.status?.toLowerCase() === 'confirmed' || item.status?.toLowerCase() === 'completed'}
+                        />
+                        <DetailViewField
+                          label="Queue Status"
+                          value={item.queue_status || 'Not Started'}
+                          variant="highlight"
+                        />
+                        <DetailViewField
+                          label="Check-in Time"
+                          value={formatDateTimeDisplay(item.check_in_time)}
+                          variant="mono"
+                          fullWidth
+                        />
+                      </DetailViewGrid>
 
-                  {/* Signature & Seal */}
-                  <div className="pt-6 flex justify-between items-end border-t border-slate-100">
-                    <div className="space-y-1">
-                      <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
-                        <CheckCircle2 size={12} />
-                        Verified API Record
-                      </span>
-                      <p className="text-[9px] text-slate-400">Generated on {new Date().toLocaleString()}</p>
-                    </div>
-                    <div className="text-center space-y-1">
-                      <div className="w-32 border-b border-slate-300 mx-auto h-8 flex items-center justify-center text-[10px] text-slate-400 italic">
-                        NexaCare 360 AI
+                      {/* Clinical Notes & Symptoms */}
+                      <div className="space-y-4">
+                        <div>
+                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">
+                            Symptoms Presentation
+                          </h4>
+                          <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg border border-slate-100 leading-relaxed">
+                            {detail.symptoms || item.symptoms || 'No symptoms specified.'}
+                          </p>
+                        </div>
+
+                        <div>
+                          <h4 className="font-bold text-[10px] text-indigo-600 uppercase tracking-widest mb-1 border-b border-slate-100 pb-1">
+                            Clinical Notes
+                          </h4>
+                          <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100 leading-relaxed whitespace-pre-wrap">
+                            <ExpandableText
+                              text={detail.notes || item.notes || 'No notes available.'}
+                              maxLength={100}
+                            />
+                          </div>
+                        </div>
                       </div>
-                      <span className="block text-[9px] text-slate-400 font-bold uppercase tracking-wider">Authorized Signature</span>
+
+                      {/* Verification Badge */}
+                      <div className="pt-6 flex justify-between items-end border-t border-slate-100">
+                        <div className="space-y-1">
+                          <span className="inline-flex px-2.5 py-1 bg-emerald-50 border border-emerald-100 rounded-lg text-emerald-600 text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1">
+                            <CheckCircle2 size={12} />
+                            Verified API Record
+                          </span>
+                        </div>
+                        <div className="text-center space-y-1">
+                          <div className="w-32 border-b border-slate-300 mx-auto h-8 flex items-center justify-center text-[10px] text-slate-400 italic">
+                            NexaCare 360
+                          </div>
+                          <span className="block text-[9px] text-slate-400 font-bold uppercase tracking-wider">
+                            Authorized Signature
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
-                </DetailViewBody>
-              );
-            })()}
+                  </DetailViewBody>
+                );
+              })()
+            )}
           </SheetBody>
 
           <div className="flex justify-end gap-3 pt-4">
             <button
-              onClick={() => selectedReportAppointment && handlePrintReport(selectedReportAppointment)}
+              onClick={() => selectedVisit && handlePrintReport(selectedVisit)}
               className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer flex items-center gap-1.5"
             >
               <Printer size={12} />
               Print / Save PDF
             </button>
             <button
-              onClick={() => { setSelectedReportAppointment(null); setAppointmentDetail(null); }}
+              onClick={() => {
+                setSelectedVisit(null);
+                setVisitDetail(null);
+              }}
               className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-600/10 cursor-pointer"
             >
               Close

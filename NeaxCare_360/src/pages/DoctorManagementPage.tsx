@@ -418,9 +418,6 @@ function getConsultationFeeError(value: string): string | undefined {
 function getPasswordError(value: string): string | undefined {
   if (!value.trim()) return 'Password is required.';
   if (value.length < 8) return 'Password must be at least 8 characters long.';
-  if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(value)) {
-    return 'Password must include an uppercase letter, lowercase letter, number, and special character.';
-  }
   return undefined;
 }
 
