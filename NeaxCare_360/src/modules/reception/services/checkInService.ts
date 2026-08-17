@@ -60,18 +60,19 @@ function deriveVisitStatusFromAppointment(
     }
     const override = getVisitStatusOverride(String(apptId));
     if (override) {
-      if (override === ('Completed' as VisitStatus)) return 'Checked Out';
       return override;
     }
   }
   const fromNotes = parseVisitStatusFromNotes(notes);
   if (fromNotes) {
-    if (fromNotes === ('Completed' as VisitStatus)) return 'Checked Out';
     return fromNotes;
   }
 
-  if (s === 'completed' || s === 'checked-out' || s === 'checked_out' || s === 'checked out' || s === 'success' || s === 'paid') {
+  if (s === 'checked-out' || s === 'checked_out' || s === 'checked out') {
     return 'Checked Out';
+  }
+  if (s === 'completed' || s === 'success' || s === 'paid') {
+    return 'Completed';
   }
   if (s === 'in-progress' || s === 'in_consultation' || s === 'in consultation') {
     return 'In Consultation';

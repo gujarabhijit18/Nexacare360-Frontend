@@ -14,7 +14,7 @@ import {
 } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
-import { setMockVisitStatus } from '../data/mockVisits';
+import { setMockVisitStatus, getVisitStatusOverride } from '../data/mockVisits';
 
 export async function fetchTokenCancelReason(appointmentId: string): Promise<string | null> {
   if (!appointmentId) return null;
@@ -775,7 +775,7 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
   if (updatedToken) {
     const apptId = (updatedToken as QueueToken).appointmentId || tokenId;
     if (status === 'Confirmed') {
-      setMockVisitStatus(apptId, 'Confirmed' as any);
+      setMockVisitStatus(apptId, 'Scheduled');
     } else if (status === 'Completed') {
       setMockVisitStatus(apptId, 'Completed' as any);
     } else if (status === 'Checked In') {
@@ -825,4 +825,47 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
 
 export async function getCurrentQueueToken(): Promise<QueueToken | null> {
   return null;
+}
+
+export function getStoredTokensSync(): QueueToken[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return [];
+}
+
+export function isPatientCheckedInForAppt(appointmentId?: string | number): boolean {
+  if (!appointmentId) return false;
+  const apptIdStr = String(appointmentId);
+  const cleanId = apptIdStr.replace(/\D/g, '');
+  const override = getVisitStatusOverride(apptIdStr) || (cleanId ? getVisitStatusOverride(cleanId) : null);
+  if (override) {
+    const s = String(override).toLowerCase();
+    return (
+      s === 'checked in' ||
+      s === 'checked-in' ||
+      s === 'in consultation' ||
+      s === 'completed' ||
+      s === 'checked out' ||
+      s === 'checked-out'
+    );
+  }
+  return false;
+}
+
+export function isTokenCompletedForAppt(appointmentId?: string | number): boolean {
+  if (!appointmentId) return false;
+  const apptIdStr = String(appointmentId);
+  const cleanId = apptIdStr.replace(/\D/g, '');
+  const tokens = getStoredTokensSync();
+  const matched = tokens.find(
+    (t) =>
+      t.appointmentId === apptIdStr ||
+      (cleanId && String(t.appointmentId).replace(/\D/g, '') === cleanId) ||
+      (cleanId && String(t.tokenId).replace(/\D/g, '') === cleanId)
+  );
+  if (!matched) return false;
+  const s = String(matched.status).toLowerCase();
+  return s === 'completed';
 }

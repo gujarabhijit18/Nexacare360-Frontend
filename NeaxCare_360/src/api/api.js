@@ -1035,11 +1035,13 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
     return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
   } catch (err) {
     const status = err?.status || err?.response?.status;
-    if (status === 400 || status === 404 || status === 422 || status === 405 || status === 500) {
-      console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, applying auto-checkin & status update fallbacks...`);
+    console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, executing auto check-in & fallback routes...`);
+    try {
+      await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => {});
+      return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
+    } catch {
       try {
-        await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => {});
-        return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
+        return await handleApiRequest(() => api.post(`/appointments/${targetId}/check-out`, payload));
       } catch {
         try {
           return await handleApiRequest(() =>
@@ -1058,7 +1060,6 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
         }
       }
     }
-    throw err;
   }
 };
 
