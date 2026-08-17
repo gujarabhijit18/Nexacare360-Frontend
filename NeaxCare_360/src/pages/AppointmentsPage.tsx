@@ -369,6 +369,10 @@ export const AppointmentsPage: React.FC = () => {
     }
   }, [showAdvancedFilterModal, advPatientId, advDoctorId, advDepartmentId, advStatus, advAppointmentDate, customStartDate, customEndDate]);
 
+  // Track failed lookup IDs to avoid infinite retry loops
+  const failedPatientIdsRef = useRef(new Set<string>());
+  const failedDoctorIdsRef = useRef(new Set<string>());
+
   // Fetch missing patient/doctor records referenced by appointments
   useEffect(() => {
     if (appointmentsList.length === 0) return;
@@ -382,9 +386,9 @@ export const AppointmentsPage: React.FC = () => {
                 appt.patientId &&
                 String(appt.patientId) !== 'undefined' &&
                 String(appt.patientId) !== 'null' &&
-                String(appt.patientId) !== '190' &&
                 (!appt.patientName || appt.patientName === 'Unknown Patient' || appt.patientName.startsWith('Patient #')) &&
-                !dbPatients.some((p) => String(p.id) === String(appt.patientId))
+                !dbPatients.some((p) => String(p.id) === String(appt.patientId)) &&
+                !failedPatientIdsRef.current.has(String(appt.patientId))
             )
             .map((appt) => String(appt.patientId))
         ),
@@ -397,9 +401,9 @@ export const AppointmentsPage: React.FC = () => {
               (appt) =>
                 appt.doctorId &&
                 String(appt.doctorId) !== 'undefined' &&
-                String(appt.doctorId) !== '52' &&
                 (!appt.doctorName || appt.doctorName === 'Unknown Doctor' || appt.doctorName.startsWith('Doctor #')) &&
-                !dbDoctors.some((d) => String(d.id) === String(appt.doctorId))
+                !dbDoctors.some((d) => String(d.id) === String(appt.doctorId)) &&
+                !failedDoctorIdsRef.current.has(String(appt.doctorId))
             )
             .map((appt) => String(appt.doctorId))
         ),
@@ -411,6 +415,17 @@ export const AppointmentsPage: React.FC = () => {
         Promise.allSettled(missingPatientIds.map((id) => getPatientByIdApi(id))),
         Promise.allSettled(missingDoctorIds.map((id) => getDoctorByIdApi(id))),
       ]);
+
+      patientResults.forEach((res, i) => {
+        if (res.status === 'rejected' || (res.status === 'fulfilled' && !res.value?.data)) {
+          failedPatientIdsRef.current.add(missingPatientIds[i]);
+        }
+      });
+      doctorResults.forEach((res, i) => {
+        if (res.status === 'rejected' || (res.status === 'fulfilled' && !res.value?.data)) {
+          failedDoctorIdsRef.current.add(missingDoctorIds[i]);
+        }
+      });
 
       const newPatients = patientResults
         .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
@@ -446,45 +461,73 @@ export const AppointmentsPage: React.FC = () => {
       let fetched: Appointment[] = [];
 
       if (isAdvancedFilterActive) {
-        const payload: any = {
-          page: page,
-          size: pageSize,
-        };
-        if (advPatientId) payload.patient_id = parseInt(advPatientId, 10);
-        if (advDoctorId) payload.doctor_id = parseInt(advDoctorId, 10);
-        if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
-        if (advStatus) payload.status = advStatus.toLowerCase();
-        if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
-        if (customStartDate) payload.start_date = customStartDate;
-        if (customEndDate) payload.end_date = customEndDate;
-
-        const res = await listAppointmentsApi(payload);
-        if (res?.success && res?.data) {
-          applyApiCounts(res.data);
-          const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          const items = res.data.items || [];
-          fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
-          setTotalItems(res.data.total || 0);
-          setTotalPages(res.data.pages || 1);
+        if (advStatus === 'Scheduled') {
+          const upParams: any = { limit: 500 };
+          if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+            upParams.doctor_id = loggedInDoctorId;
+          }
+          const upRes = await getUpcomingAppointmentsApi(upParams);
+          if (upRes?.success && upRes?.data) {
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            fetched = (upRes.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+            setTotalItems(fetched.length);
+            setTotalPages(1);
+          }
         } else {
-          setError(res?.message || 'Failed to fetch appointments.');
+          const payload: any = {
+            page: page,
+            size: pageSize,
+          };
+          if (advPatientId) payload.patient_id = parseInt(advPatientId, 10);
+          if (advDoctorId) payload.doctor_id = parseInt(advDoctorId, 10);
+          if (advDepartmentId) payload.department_id = parseInt(advDepartmentId, 10);
+          if (advStatus) {
+            const advStatusMap: Record<string, string> = {
+              'Completed': 'completed',
+              'Cancelled': 'cancelled'
+            };
+            payload.status = advStatusMap[advStatus] || advStatus.toLowerCase();
+          }
+          if (advAppointmentDate) payload.appointment_date = advAppointmentDate;
+          if (customStartDate) payload.start_date = customStartDate;
+          if (customEndDate) payload.end_date = customEndDate;
+
+          const res = await listAppointmentsApi(payload);
+          if (res?.success && res?.data) {
+            applyApiCounts(res.data);
+            const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
+            const items = res.data.items || [];
+            fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+            setTotalItems(res.data.total || 0);
+            setTotalPages(res.data.pages || 1);
+          } else {
+            setError(res?.message || 'Failed to fetch appointments.');
+          }
         }
       } else if (statusFilter === 'Scheduled') {
-        const res = await getUpcomingAppointmentsApi({ limit: currentUser?.role === 'doctor' ? 100 : 20 });
+        const payload: any = {
+          limit: currentUser?.role === 'doctor' ? 100 : 500,
+        };
+        if (currentUser?.role === 'doctor' && loggedInDoctorId) {
+          payload.doctor_id = loggedInDoctorId;
+        }
+        const res = await getUpcomingAppointmentsApi(payload);
         if (res?.success && res?.data) {
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+          setTotalItems(fetched.length);
+          setTotalPages(1);
         } else {
           setError(res?.message || 'Failed to fetch scheduled appointments.');
         }
       } else if (statusFilter === 'Completed' || statusFilter === 'Cancelled') {
         const apiStatusMap: Record<string, string> = {
-          'Completed': 'confirmed',
+          'Completed': 'completed',
           'Cancelled': 'cancelled'
         };
         const payload: any = {
           page: 1,
-          size: 100,
+          size: 500,
           status: apiStatusMap[statusFilter]
         };
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
@@ -496,39 +539,27 @@ export const AppointmentsPage: React.FC = () => {
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
           const items = Array.isArray(res.data.items) ? res.data.items : (Array.isArray(res.data) ? res.data : []);
           fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+          setTotalItems(res.data.total || items.length);
+          setTotalPages(res.data.pages || 1);
         } else {
           setError(res?.message || `Failed to fetch ${statusFilter.toLowerCase()} appointments.`);
         }
       } else {
-        // Calendar/grid/list views range
-        let start: Date;
-        let end: Date;
-        if (viewType === 'day') {
-          start = selectedDate;
-          end = selectedDate;
-        } else if (viewType === 'week') {
-          start = currentWeekStart;
-          end = new Date(currentWeekStart);
-          end.setDate(end.getDate() + 6);
-        } else {
-          // Both month and list views fetch the current month date range
-          const grid = getMonthDays(currentMonthDate);
-          start = grid[0].date;
-          end = grid[grid.length - 1].date;
-        }
-
-        const calParams: any = {
-          start_date: formatDateString(start),
-          end_date: formatDateString(end),
+        const payload: any = {
+          page: page,
+          size: pageSize,
         };
         if (currentUser?.role === 'doctor' && loggedInDoctorId) {
-          calParams.doctor_id = loggedInDoctorId;
+          payload.doctor_id = loggedInDoctorId;
         }
-        const res = await getCalendarAppointmentsApi(calParams);
-
+        const res = await listAppointmentsApi(payload);
         if (res?.success && res?.data) {
+          applyApiCounts(res.data);
           const lookups = buildAppointmentNameLookups(dbPatients, dbDoctors);
-          fetched = (res.data || []).map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+          const items = res.data.items || [];
+          fetched = items.map((item: any) => mapApiAppointmentToFrontend(item, lookups));
+          setTotalItems(res.data.total || 0);
+          setTotalPages(res.data.pages || 1);
         } else {
           setError(res?.message || 'Failed to fetch appointments.');
         }
@@ -3075,9 +3106,9 @@ export const AppointmentsPage: React.FC = () => {
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-slate-50 text-slate-800 focus:outline-none focus:border-indigo-500"
                   >
                     <option value="">All Statuses</option>
-                    <option value="scheduled">Scheduled</option>
-                    <option value="completed">Completed</option>
-                    <option value="cancelled">Cancelled</option>
+                    <option value="Scheduled">Scheduled</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
                   </select>
                 </div>
 

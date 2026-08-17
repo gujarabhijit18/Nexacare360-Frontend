@@ -411,6 +411,54 @@ export const ConfirmVisitListPage: React.FC = () => {
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [departmentsList, setDepartmentsList] = useState<any[]>([]);
 
+  // Merged doctor list: API doctors + unique doctors from visits data
+  const mergedDoctorsList = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const doc of doctorsList) {
+      const key = String(doc.id);
+      if (!map.has(key)) {
+        map.set(key, doc);
+      }
+    }
+    for (const visit of visitsList) {
+      if (visit.doctor_id && visit.doctor_name) {
+        const key = String(visit.doctor_id);
+        if (!map.has(key)) {
+          map.set(key, {
+            id: visit.doctor_id,
+            first_name: visit.doctor_name.replace(/^Dr\.\s*/i, '').split(' ')[0] || '',
+            last_name: visit.doctor_name.replace(/^Dr\.\s*/i, '').split(' ').slice(1).join(' ') || '',
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [doctorsList, visitsList]);
+
+  // Merged department list: API departments + unique departments from visits data
+  const mergedDepartmentsList = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const dept of departmentsList) {
+      const key = String(dept.department_id || dept.id);
+      if (!map.has(key)) {
+        map.set(key, dept);
+      }
+    }
+    for (const visit of visitsList) {
+      if (visit.department_id && visit.department_name) {
+        const key = String(visit.department_id);
+        if (!map.has(key)) {
+          map.set(key, {
+            id: visit.department_id,
+            department_id: visit.department_id,
+            department_name: visit.department_name,
+          });
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [departmentsList, visitsList]);
+
   // Selected visit details drawer state
   const [selectedVisit, setSelectedVisit] = useState<ConfirmedVisitItem | null>(null);
   const [visitDetail, setVisitDetail] = useState<any | null>(null);
@@ -695,7 +743,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer"
             >
               <option value="">All Doctors</option>
-              {doctorsList.map((doc) => (
+              {mergedDoctorsList.map((doc) => (
                 <option key={doc.id} value={String(doc.id)}>
                   Dr. {doc.first_name || ''} {doc.last_name || doc.name || ''}
                 </option>
@@ -718,8 +766,8 @@ export const ConfirmVisitListPage: React.FC = () => {
               className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 border border-slate-200 text-slate-900 outline-none focus:border-indigo-500 focus:bg-white transition-all appearance-none font-medium cursor-pointer"
             >
               <option value="">All Departments</option>
-              {departmentsList.map((dept) => (
-                <option key={dept.id} value={String(dept.id)}>
+              {mergedDepartmentsList.map((dept) => (
+                <option key={dept.department_id || dept.id} value={String(dept.department_id || dept.id)}>
                   {dept.department_name || dept.name}
                 </option>
               ))}
@@ -755,6 +803,7 @@ export const ConfirmVisitListPage: React.FC = () => {
           <table className="w-full min-w-[950px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] font-bold text-slate-400 uppercase tracking-wider sticky top-0 bg-slate-50 z-10">
+                <th className="py-3.5 px-4 w-12">Sr No</th>
                 <th className="py-3.5 px-4">Appointment</th>
                 <th className="py-3.5 px-4">Patient</th>
                 <th className="py-3.5 px-4">Doctor & Dept</th>
@@ -770,6 +819,9 @@ export const ConfirmVisitListPage: React.FC = () => {
                 // Loading Skeleton Rows
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
+                    <td className="py-4 px-4">
+                      <div className="h-3 bg-slate-200 rounded w-8"></div>
+                    </td>
                     <td className="py-4 px-4">
                       <div className="h-3 bg-slate-200 rounded w-20 mb-1"></div>
                       <div className="h-2.5 bg-slate-100 rounded w-14"></div>
@@ -803,7 +855,7 @@ export const ConfirmVisitListPage: React.FC = () => {
               ) : visitsList.length === 0 ? (
                 // Empty State
                 <tr>
-                  <td colSpan={8} className="py-12 text-center">
+                  <td colSpan={9} className="py-12 text-center">
                     <div className="flex flex-col items-center justify-center max-w-sm mx-auto space-y-2">
                       <div className="h-12 w-12 rounded-2xl bg-indigo-50 flex items-center justify-center text-indigo-500 mb-1">
                         <User size={24} />
@@ -827,21 +879,24 @@ export const ConfirmVisitListPage: React.FC = () => {
                 </tr>
               ) : (
                 // Data Rows
-                visitsList.map((item) => {
+                visitsList.map((item, index) => {
                   const statusBadgeClass = getStatusBadgeStyle(item.status);
                   const queueBadgeClass = getQueueStatusStyle(item.queue_status);
+                  const srNo = (page - 1) * limit + index + 1;
                   return (
                     <tr
                       key={item.appointment_id}
                       className="hover:bg-slate-50/80 transition-colors"
                     >
+                      {/* Sr No */}
+                      <td className="py-4 px-4 text-center">
+                        <span className="text-xs font-bold text-slate-500">{srNo}</span>
+                      </td>
+
                       {/* Appointment Column */}
                       <td className="py-4 px-4">
                         <p className="font-extrabold text-slate-900">
                           {item.appointment_number || `#${item.appointment_id}`}
-                        </p>
-                        <p className="text-[10px] text-slate-400 font-mono">
-                          ID: #{item.appointment_id}
                         </p>
                       </td>
 
@@ -854,9 +909,6 @@ export const ConfirmVisitListPage: React.FC = () => {
                           <div>
                             <p className="font-bold text-slate-800">
                               <ExpandableText text={item.patient_name || 'N/A'} maxLength={22} />
-                            </p>
-                            <p className="text-[10px] text-slate-400 font-mono">
-                              ID: #{item.patient_id}
                             </p>
                           </div>
                         </div>
@@ -933,31 +985,15 @@ export const ConfirmVisitListPage: React.FC = () => {
           </table>
         </div>
 
-        {/* Pagination & Records Per Page Toolbar */}
+        {/* Pagination Toolbar */}
         {!loading && totalItems > 0 && (
-          <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 text-slate-500">
-              <span>Records per page:</span>
-              <select
-                value={limit}
-                onChange={handleLimitChange}
-                className="px-2 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold outline-none cursor-pointer"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
-            </div>
-
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              pageSize={limit}
-              onPageChange={handlePageChange}
-            />
-          </div>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            pageSize={limit}
+            onPageChange={handlePageChange}
+          />
         )}
       </div>
 

@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { VoiceFaq } from '../types';
-import { FAQ_CATEGORIES, VOICE_LANGUAGES } from '../data';
+import { LANGUAGE_CODE_OPTIONS } from '../types';
 import { lightInputClassName, lightSelectClassName, lightTextareaClassName } from './lightFormStyles';
 
 interface FAQDialogProps {
   open: boolean;
   initial?: VoiceFaq | null;
+  saving?: boolean;
   onClose: () => void;
   onSave: (faq: Omit<VoiceFaq, 'id' | 'updatedAt'> & { id?: string }) => void;
 }
@@ -16,17 +18,19 @@ interface FAQDialogProps {
 const emptyForm = {
   question: '',
   answer: '',
-  language: 'English',
+  language: 'en',
   category: 'General',
   tags: '',
   active: true,
 };
 
-export function FAQDialog({ open, initial, onClose, onSave }: FAQDialogProps) {
+export function FAQDialog({ open, initial, saving, onClose, onSave }: FAQDialogProps) {
   const [form, setForm] = useState(emptyForm);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
+    setErrors({});
     if (initial) {
       setForm({
         question: initial.question,
@@ -41,6 +45,33 @@ export function FAQDialog({ open, initial, onClose, onSave }: FAQDialogProps) {
     }
   }, [open, initial]);
 
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const newErrors: Record<string, string> = {};
+    if (!form.question.trim()) newErrors.question = 'Question is required';
+    if (!form.answer.trim()) newErrors.answer = 'Answer is required';
+    if (!form.language) newErrors.language = 'Language is required';
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      return;
+    }
+
+    setErrors({});
+    onSave({
+      id: initial?.id,
+      question: form.question.trim(),
+      answer: form.answer.trim(),
+      language: form.language,
+      category: form.category,
+      tags: form.tags
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean),
+      active: form.active,
+    });
+  };
+
   return (
     <Dialog
       open={open}
@@ -50,69 +81,71 @@ export function FAQDialog({ open, initial, onClose, onSave }: FAQDialogProps) {
     >
       <DialogContent className="max-w-xl bg-white text-slate-900 border-slate-200">
         <DialogHeader>
-          <DialogTitle className="text-slate-900">{initial ? 'Edit FAQ' : 'Add FAQ'}</DialogTitle>
+          <DialogTitle className="text-slate-900">
+            {initial ? 'Edit FAQ' : 'Add FAQ'}
+          </DialogTitle>
         </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!form.question.trim() || !form.answer.trim()) return;
-            onSave({
-              id: initial?.id,
-              question: form.question.trim(),
-              answer: form.answer.trim(),
-              language: form.language,
-              category: form.category,
-              tags: form.tags
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean),
-              active: form.active,
-            });
-          }}
-        >
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label htmlFor="faq-question" className="text-xs font-semibold mb-1.5 block">
-              Question
+              Question <span className="text-red-500">*</span>
             </label>
             <Input
               id="faq-question"
               value={form.question}
-              onChange={(e) => setForm((f) => ({ ...f, question: e.target.value }))}
-              required
-             className={lightInputClassName}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, question: e.target.value }));
+                if (errors.question) setErrors((prev) => ({ ...prev, question: '' }));
+              }}
+              placeholder="e.g. What are the hospital visiting hours?"
+              className={lightInputClassName}
             />
+            {errors.question && (
+              <p className="text-xs text-red-500 mt-1">{errors.question}</p>
+            )}
           </div>
           <div>
             <label htmlFor="faq-answer" className="text-xs font-semibold mb-1.5 block">
-              Answer
+              Answer <span className="text-red-500">*</span>
             </label>
             <textarea
               id="faq-answer"
               value={form.answer}
-              onChange={(e) => setForm((f) => ({ ...f, answer: e.target.value }))}
-              required
+              onChange={(e) => {
+                setForm((f) => ({ ...f, answer: e.target.value }));
+                if (errors.answer) setErrors((prev) => ({ ...prev, answer: '' }));
+              }}
               rows={4}
+              placeholder="Provide a clear and helpful answer..."
               className={lightTextareaClassName}
             />
+            {errors.answer && (
+              <p className="text-xs text-red-500 mt-1">{errors.answer}</p>
+            )}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="faq-language" className="text-xs font-semibold mb-1.5 block">
-                Language
+                Language <span className="text-red-500">*</span>
               </label>
               <select
                 id="faq-language"
                 value={form.language}
-                onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, language: e.target.value }));
+                  if (errors.language) setErrors((prev) => ({ ...prev, language: '' }));
+                }}
                 className={lightSelectClassName}
               >
-                {VOICE_LANGUAGES.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang}
+                {LANGUAGE_CODE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
                   </option>
                 ))}
               </select>
+              {errors.language && (
+                <p className="text-xs text-red-500 mt-1">{errors.language}</p>
+              )}
             </div>
             <div>
               <label htmlFor="faq-category" className="text-xs font-semibold mb-1.5 block">
@@ -124,11 +157,12 @@ export function FAQDialog({ open, initial, onClose, onSave }: FAQDialogProps) {
                 onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                 className={lightSelectClassName}
               >
-                {FAQ_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
+                <option value="General">General</option>
+                <option value="Visiting Hours">Visiting Hours</option>
+                <option value="Appointments">Appointments</option>
+                <option value="Emergency">Emergency</option>
+                <option value="Pharmacy">Pharmacy</option>
+                <option value="Insurance">Insurance</option>
               </select>
             </div>
           </div>
@@ -140,8 +174,8 @@ export function FAQDialog({ open, initial, onClose, onSave }: FAQDialogProps) {
               id="faq-tags"
               value={form.tags}
               onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-              placeholder="appointment, pharmacy"
-             className={lightInputClassName}
+              placeholder="Comma-separated, e.g. appointment, pharmacy"
+              className={lightInputClassName}
             />
           </div>
           <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2">
@@ -161,10 +195,27 @@ export function FAQDialog({ open, initial, onClose, onSave }: FAQDialogProps) {
             </button>
           </div>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={onClose} className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
+              disabled={saving}
+              className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            >
               Cancel
             </Button>
-            <Button type="submit">Save FAQ</Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 size={14} className="animate-spin" />
+                  {initial ? 'Updating...' : 'Creating...'}
+                </span>
+              ) : initial ? (
+                'Update FAQ'
+              ) : (
+                'Save FAQ'
+              )}
+            </Button>
           </div>
         </form>
       </DialogContent>

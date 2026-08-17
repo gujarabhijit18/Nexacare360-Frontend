@@ -863,7 +863,8 @@ export function AIVoiceReminderPage() {
                   ) : (
                     patientsList.map((p: any) => {
                       const pid = p.id;
-                      const name = p.name || p.patient_name || `Patient #${pid}`;
+                      const constructedName = `${p.first_name || ''} ${p.last_name || ''}`.trim();
+                      const name = constructedName || p.full_name || p.name || p.patient_name || `Patient #${pid}`;
                       const phone = p.phone || p.mobile || p.phone_number;
                       return (
                         <option key={pid} value={pid}>

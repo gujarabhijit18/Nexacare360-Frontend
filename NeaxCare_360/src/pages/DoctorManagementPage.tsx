@@ -644,9 +644,15 @@ export function DoctorManagementPage() {
   }, [debouncedSearch, statusFilter, deptFilter]);
 
   const filterDepartments = useMemo(() => {
-    const names = new Set(doctors.map((d) => d.department).filter(Boolean));
-    return Array.from(names) as string[];
-  }, [doctors]);
+    const names = new Set<string>();
+    departments.forEach((d) => {
+      if (d.department_name) names.add(d.department_name);
+    });
+    doctors.forEach((d) => {
+      if (d.department) names.add(d.department);
+    });
+    return Array.from(names).sort();
+  }, [doctors, departments]);
 
   const departmentOptions = useMemo(() => {
     const names = departments.map((d) => d.department_name);
@@ -1518,7 +1524,11 @@ export function DoctorManagementPage() {
             </div>
 
             <select
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-all focus:outline-none ${
+                deptFilter !== 'All'
+                  ? 'bg-indigo-50/80 border-indigo-500 text-indigo-700 font-bold shadow-xs'
+                  : 'bg-white border-slate-200 text-slate-700 focus:border-cyan-500'
+              }`}
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
             >
@@ -2721,11 +2731,7 @@ export function DoctorManagementPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={
-                    submitting ||
-                    photoCompressing ||
-                    (staffModalMode === 'add' && !isAddFormValid)
-                  }
+                  disabled={submitting || photoCompressing}
                   className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
                 >
                   {submitting ? (

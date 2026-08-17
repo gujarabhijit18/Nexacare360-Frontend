@@ -129,3 +129,53 @@ export type VoiceAiSectionId =
   | 'documents'
   | 'analytics'
   | 'callback-tickets';
+
+// ─── FAQ API Types ──────────────────────────────────────────────────────────
+
+export interface VoiceFaqApiResponse {
+  id: number;
+  hospital_id: number;
+  question: string;
+  answer: string;
+  language: string;
+  tags: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CreateFaqPayload {
+  hospital_id: number;
+  question: string;
+  answer: string;
+  language: string;
+  tags: string;
+  is_active: boolean;
+}
+
+export interface UpdateFaqPayload {
+  question: string;
+  answer: string;
+  language: string;
+  tags: string;
+  is_active: boolean;
+}
+
+export const API_LANGUAGE_CODES: Record<string, string> = {
+  en: 'English',
+  mr: 'Marathi',
+  hi: 'Hindi',
+};
+
+export const LANGUAGE_CODE_OPTIONS = [
+  { value: 'en', label: 'English' },
+  { value: 'mr', label: 'Marathi' },
+  { value: 'hi', label: 'Hindi' },
+] as const;
+
+export const LANGUAGE_DISPLAY_TO_CODE: Record<string, string> = {
+  English: 'en',
+  Marathi: 'mr',
+  Hindi: 'hi',
+};
+
+export const FAQ_LANGUAGE_OPTIONS = ['All', 'English', 'Marathi', 'Hindi'] as const;
