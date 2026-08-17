@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
     Sheet,
@@ -241,8 +242,20 @@ const normalizeStatus = (status: string): AuditStatus => {
 };
 
 export const TransactionHistoryPage: React.FC = () => {
-    // ── Main Page Tab State (Transactions active on load) ─────────────────────
-    const [activeTab, setActiveTab] = useState<'transactions' | 'history'>('transactions');
+    const location = useLocation();
+    // ── Main Page Tab State (Transactions active on load, or history if navigated with tab=history) ──
+    const [activeTab, setActiveTab] = useState<'transactions' | 'history'>(() => {
+        if ((window.history.state as any)?.usr?.tab === 'history' || new URLSearchParams(window.location.search).get('tab') === 'history') {
+            return 'history';
+        }
+        return 'transactions';
+    });
+
+    useEffect(() => {
+        if (location.state?.tab === 'history' || new URLSearchParams(location.search).get('tab') === 'history') {
+            setActiveTab('history');
+        }
+    }, [location]);
 
     // ── Live Backend Transactions State (GET /api/v1/transactions) ───────────
     const [txnItems, setTxnItems] = useState<TransactionItem[]>([]);

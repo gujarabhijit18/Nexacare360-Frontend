@@ -1042,10 +1042,10 @@ export const ExpensesPage: React.FC = () => {
         e.preventDefault();
         if (!newVenName) return;
 
-        // Phone validation: exactly 10 digits, starts with 6-9
-        const phoneRegex = /^[6-9]\d{9}$/;
-        if (!phoneRegex.test(newVenPhone)) {
-            setVenPhoneError('Phone must be exactly 10 digits and start with 6, 7, 8, or 9');
+        // Phone validation: up to 13 characters including country code (e.g. +919869523859)
+        const phoneRegex = /^\+?\d{1,12}$/;
+        if (!newVenPhone || !phoneRegex.test(newVenPhone) || newVenPhone.length > 13) {
+            setVenPhoneError('Enter a valid phone number up to 13 characters (e.g. +919869523859)');
             return;
         } else {
             setVenPhoneError(null);
@@ -1429,9 +1429,9 @@ export const ExpensesPage: React.FC = () => {
                                         <Building size={16} className="text-indigo-500" />
                                         Expenses by Vendor
                                     </h3>
-                                    <div className="space-y-3 max-h-[300px] overflow-y-auto pr-2">
+                                    <div className="space-y-3">
                                         {expensesSummary.by_vendor.map((ven, idx) => (
-                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg mb-3">
+                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
                                                 <div>
                                                     <p className="text-sm font-medium text-slate-700">{ven.name}</p>
                                                     <p className="text-xs text-slate-500">{ven.count} records</p>
@@ -2375,7 +2375,25 @@ export const ExpensesPage: React.FC = () => {
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
                                     <label className="text-[9px] uppercase font-bold text-slate-400">Phone</label>
-                                    <input type="text" required value={newVenPhone} onChange={e => { const v = e.target.value.replace(/\D/g, '').slice(0, 10); setNewVenPhone(v); if (venPhoneError) setVenPhoneError(null); }} maxLength={10} placeholder="e.g. 9876543210" className={`w-full bg-white border rounded-xl px-3 py-2 text-xs focus:outline-none ${venPhoneError ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-indigo-500'}`} />
+                                    <input
+                                        type="text"
+                                        required
+                                        value={newVenPhone}
+                                        onChange={e => {
+                                            let raw = e.target.value;
+                                            if (raw.startsWith('+')) {
+                                                raw = '+' + raw.slice(1).replace(/\D/g, '');
+                                            } else {
+                                                raw = raw.replace(/\D/g, '');
+                                            }
+                                            const v = raw.slice(0, 13);
+                                            setNewVenPhone(v);
+                                            if (venPhoneError) setVenPhoneError(null);
+                                        }}
+                                        maxLength={13}
+                                        placeholder="e.g. +919869523859"
+                                        className={`w-full bg-white border rounded-xl px-3 py-2 text-xs focus:outline-none ${venPhoneError ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-indigo-500'}`}
+                                    />
                                     {venPhoneError && <p className="text-[10px] text-rose-500 font-medium mt-0.5">{venPhoneError}</p>}
                                 </div>
                                 <div className="space-y-1">

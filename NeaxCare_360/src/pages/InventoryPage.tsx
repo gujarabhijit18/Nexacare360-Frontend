@@ -188,7 +188,7 @@ type VendorFormErrors = Partial<Record<VendorFormField, string>>;
 const VENDOR_NAME_REGEX = /^[a-zA-Z\s]+$/;
 const VENDOR_CONTACT_REGEX = /^[a-zA-Z\s\-']+$/;
 const VENDOR_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-const VENDOR_PHONE_REGEX = /^[6-9]\d{9}$/;
+const VENDOR_PHONE_REGEX = /^\+?\d{1,12}$/;
 const VENDOR_GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
 
 function normalizeVendorPhoneDigits(phone?: string): string {
@@ -286,10 +286,10 @@ function getVendorEmailError(value: string): string | undefined {
 }
 
 function getVendorPhoneError(value: string): string | undefined {
-  const digits = value.replace(/\s/g, '');
-  if (!digits) return 'Phone number is required.';
-  if (!/^\d+$/.test(digits) || !VENDOR_PHONE_REGEX.test(digits)) {
-    return 'Phone number must be a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.';
+  const val = value.replace(/\s/g, '');
+  if (!val) return 'Phone number is required.';
+  if (val.length > 13 || !VENDOR_PHONE_REGEX.test(val)) {
+    return 'Enter a valid phone number up to 13 characters (e.g. +919869523859).';
   }
   return undefined;
 }
@@ -1965,7 +1965,7 @@ export const InventoryPage: React.FC = () => {
         setVendorName(v.name || '');
         setVendorContact(v.contact_person || '');
         setVendorEmail(v.email || '');
-        setVendorPhone((v.phone || '').replace(/\D/g, '').slice(-10));
+        setVendorPhone((v.phone || '').trim().slice(0, 13));
         setVendorGst((v.gst_number || '').toUpperCase());
         setVendorType(normalizedVendorType);
         setVendorServiceType(v.service_type || '');
@@ -4169,17 +4169,20 @@ export const InventoryPage: React.FC = () => {
                   <label className="text-[9px] uppercase font-bold text-slate-500">Phone Number</label>
                   <input
                     type="tel"
-                    inputMode="numeric"
-                    placeholder="e.g. 9876543210"
+                    placeholder="e.g. +919869523859"
                     value={vendorPhone}
-                    maxLength={10}
+                    maxLength={13}
                     onChange={(e) => {
-                      const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
-                      if (!cleaned.length || ['6', '7', '8', '9'].includes(cleaned[0])) {
-                        setVendorPhone(cleaned);
-                        if (vendorFormErrors.vendorPhone && !getVendorPhoneError(cleaned)) {
-                          setVendorFieldError('vendorPhone');
-                        }
+                      let raw = e.target.value;
+                      if (raw.startsWith('+')) {
+                        raw = '+' + raw.slice(1).replace(/\D/g, '');
+                      } else {
+                        raw = raw.replace(/\D/g, '');
+                      }
+                      const cleaned = raw.slice(0, 13);
+                      setVendorPhone(cleaned);
+                      if (vendorFormErrors.vendorPhone && !getVendorPhoneError(cleaned)) {
+                        setVendorFieldError('vendorPhone');
                       }
                     }}
                     onBlur={() => setVendorFieldError('vendorPhone', getVendorPhoneError(vendorPhone))}

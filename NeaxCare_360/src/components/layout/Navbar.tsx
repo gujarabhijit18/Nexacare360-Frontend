@@ -306,7 +306,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
 
   return (
     <header
-      className={`min-h-[4.5rem] w-full sticky top-0 flex flex-col border-b z-20 ${
+      className={`min-h-[4.5rem] w-full sticky top-0 flex flex-col border-b z-30 ${
         theme === 'dark'
           ? 'bg-[#030712]/90 border-white/5 backdrop-blur-xl'
           : 'bg-white border-slate-200 shadow-sm'
@@ -325,8 +325,8 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
           {insightTicker[tickerIdx]}
         </p>
       </div>
-      <div className="flex items-center justify-between gap-3 px-4 md:px-8 py-3 w-full">
-        <div ref={searchRef} className="flex items-center flex-1 min-w-[140px] max-w-md relative group">
+      <div className="flex items-center justify-between gap-2 sm:gap-4 px-4 md:px-8 py-3 w-full min-w-0">
+        <div ref={searchRef} className="flex items-center flex-1 min-w-0 max-w-md relative group">
           <Search className="absolute left-3 h-4 w-4 text-slate-400 group-focus-within:text-cyan-600 dark:group-focus-within:text-cyan-400 z-10" />
           <Input
             className="pl-10"
@@ -394,9 +394,9 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             </div>
           )}
         </div>
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 ml-auto justify-end">
+        <div className="flex items-center gap-1 sm:gap-2 md:gap-3 shrink-0 ml-auto justify-end min-w-max">
           <div
-            className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono ${
+            className={`hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-mono shrink-0 ${
               theme === 'dark'
                 ? 'border-white/5 bg-[#0b0f19] text-cyan-300'
                 : 'border-slate-200 bg-slate-50 text-slate-700'
@@ -466,7 +466,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                className={`flex items-center gap-2 p-1.5 rounded-xl transition-all cursor-pointer ${
+                className={`flex items-center gap-2 p-1.5 rounded-xl transition-all cursor-pointer shrink-0 min-w-max select-none ${
                   theme === 'dark' ? 'hover:bg-white/5' : 'hover:bg-slate-100'
                 }`}
               >
@@ -474,13 +474,13 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
                   <img
                     src={avatarSrc}
                     alt=""
-                    className={`h-9 w-9 rounded-xl object-cover ring-2 ${
+                    className={`h-9 w-9 shrink-0 rounded-xl object-cover ring-2 ${
                       theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
                     }`}
                   />
                 ) : (
                   <div
-                    className={`h-9 w-9 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ${
+                    className={`h-9 w-9 shrink-0 rounded-xl bg-slate-800 flex items-center justify-center text-slate-400 ring-2 ${
                       theme === 'dark' ? 'ring-blue-500/20' : 'ring-purple-200'
                     }`}
                   >
@@ -488,7 +488,7 @@ export function Navbar({ onVoiceOpen, onSearch }: NavbarProps) {
                   </div>
                 )}
                 <span
-                  className="text-xs sm:text-sm font-semibold inline-block max-w-[120px] sm:max-w-[180px] truncate pr-1"
+                  className="text-xs sm:text-sm font-semibold inline-block max-w-[110px] xs:max-w-[140px] sm:max-w-[180px] truncate pr-1 shrink-0 whitespace-nowrap"
                   style={{ color: theme === 'dark' ? '#f8fafc' : '#0f172a' }}
                 >
                   {displayName || 'User'}

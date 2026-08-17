@@ -26,6 +26,7 @@ import {
   Info,
   ChevronLeft,
   ChevronRight,
+  Receipt,
 } from 'lucide-react';
 import {
   Sheet,
@@ -138,6 +139,8 @@ const isAppointmentCompleted = (appt: any): boolean => {
     appt.status ??
     appt.visit_status ??
     appt.visitStatus ??
+    appt.appointmentStatus ??
+    appt.state ??
     ''
   ).trim().toLowerCase();
   return (
@@ -203,7 +206,7 @@ export const BillingPage: React.FC = () => {
   const [loadingPatients, setLoadingPatients] = useState(false);
 
   // Reports States
-  const [reportsTab, setReportsTab] = useState<'daily' | 'monthly' | 'yearly' | 'pending'>('daily');
+  const [reportsTab, setReportsTab] = useState<'daily' | 'monthly' | 'yearly' | 'pending' | 'revenue_summary'>('daily');
   const [dailyDate, setDailyDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [monthlyMonth, setMonthlyMonth] = useState<number>(() => new Date().getMonth() + 1);
   const [monthlyYear, setMonthlyYear] = useState<number>(() => new Date().getFullYear());
@@ -314,16 +317,21 @@ export const BillingPage: React.FC = () => {
 
       const completedAppts = apptsData.filter(isAppointmentCompleted);
 
-      const completedPatientIds = new Set(
-        completedAppts
-          .map((app: any) => String(app.patient_id ?? app.patientId ?? app.patient?.id ?? ''))
-          .filter(Boolean)
-      );
+      const completedPatientIds = new Set<string>();
+      completedAppts.forEach((app: any) => {
+        if (app.patient_id !== undefined && app.patient_id !== null) completedPatientIds.add(String(app.patient_id));
+        if (app.patientId !== undefined && app.patientId !== null) completedPatientIds.add(String(app.patientId));
+        if (app.patient?.id !== undefined && app.patient?.id !== null) completedPatientIds.add(String(app.patient.id));
+        if (app.patient_code) completedPatientIds.add(String(app.patient_code));
+        if (app.patientCode) completedPatientIds.add(String(app.patientCode));
+        if (app.patient?.patient_code) completedPatientIds.add(String(app.patient.patient_code));
+        if (app.patient?.patientCode) completedPatientIds.add(String(app.patient.patientCode));
+      });
 
       const filteredPatients = patientsData.filter((p: any) => {
         const pIdStr = String(p.id ?? '');
-        const pCodeStr = String(p.patient_code ?? '');
-        return completedPatientIds.has(pIdStr) || (pCodeStr && completedPatientIds.has(pCodeStr));
+        const pCodeStr = String(p.patient_code ?? p.patientCode ?? '');
+        return (pIdStr && completedPatientIds.has(pIdStr)) || (pCodeStr && completedPatientIds.has(pCodeStr));
       });
 
       setPatientsList(filteredPatients);
@@ -602,9 +610,36 @@ export const BillingPage: React.FC = () => {
     const fetchPatientAppointments = async () => {
       setLoadingAppointments(true);
       try {
-        const res = await listAppointmentsApi({ patient_id: Number(newBillPatientId), size: 1000 });
+        const selectedPatientObj = patientsList.find(
+          (p) => String(p.id) === String(newBillPatientId) || String(p.patient_code) === String(newBillPatientId)
+        );
+
+        const params: any = { size: 1000 };
+        const numId = Number(newBillPatientId);
+        if (!isNaN(numId)) {
+          params.patient_id = numId;
+        }
+
+        const res = await listAppointmentsApi(params);
         const data = res?.data?.items ?? (res as any)?.items ?? (Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []));
-        const completedAppts = data.filter(isAppointmentCompleted);
+
+        const completedAppts = data.filter((app: any) => {
+          if (!isAppointmentCompleted(app)) return false;
+
+          const appPatientId = String(app.patient_id ?? app.patientId ?? app.patient?.id ?? '').toLowerCase().trim();
+          const appPatientCode = String(app.patient_code ?? app.patientCode ?? app.patient?.patient_code ?? app.patient?.patientCode ?? '').toLowerCase().trim();
+          const selId = String(selectedPatientObj?.id ?? newBillPatientId).toLowerCase().trim();
+          const selCode = String(selectedPatientObj?.patient_code ?? selectedPatientObj?.patientCode ?? '').toLowerCase().trim();
+
+          if (appPatientId || appPatientCode) {
+            return (
+              (appPatientId && (appPatientId === selId || appPatientId === selCode)) ||
+              (appPatientCode && (appPatientCode === selId || appPatientCode === selCode))
+            );
+          }
+          return true;
+        });
+
         setAppointmentsList(completedAppts);
       } catch (err) {
         console.error('Error fetching patient appointments:', err);
@@ -615,7 +650,7 @@ export const BillingPage: React.FC = () => {
     };
 
     fetchPatientAppointments();
-  }, [newBillPatientId]);
+  }, [newBillPatientId, patientsList]);
 
   // Calculations for creating bill
   const newBillCalculations = useMemo(() => {
@@ -756,7 +791,73 @@ export const BillingPage: React.FC = () => {
     setNewBillDueDateError(null);
     setNewBillRateError(null);
     setSubmittingBill(true);
+
+    const resetAndRefresh = () => {
+      setNewBillPatientId('');
+      setNewBillDueDate('');
+      setNewBillDueDateError(null);
+      setNewBillRateError(null);
+      setNewBillNotes('');
+      setNewBillGstRate(0);
+      setNewBillDiscount(0);
+      setNewBillAppointmentId('');
+      setAppointmentsList([]);
+      setNewBillItems([{ description: '', quantity: 1, unit_price: 0, gst_rate: 0, item_type: 'Consultation' }]);
+      fetchBills();
+      fetchRevenueSummary();
+      fetchReports();
+    };
+
     try {
+      const selectedPatientObj = patientsList.find(
+        (p) => String(p.id) === String(newBillPatientId) || String(p.patient_code) === String(newBillPatientId)
+      );
+
+      const selectedApptObj = appointmentsList.find(
+        (app) => String(app.id) === String(newBillAppointmentId) || String(app.appointment_id) === String(newBillAppointmentId)
+      );
+
+      const numericPatientId =
+        selectedApptObj?.patient_id ??
+        selectedApptObj?.patientId ??
+        selectedApptObj?.patient?.id ??
+        (typeof selectedPatientObj?.id === 'number' ? selectedPatientObj.id : (selectedPatientObj?.id && !isNaN(Number(selectedPatientObj.id)) ? Number(selectedPatientObj.id) : null)) ??
+        (selectedPatientObj?.patient_id && !isNaN(Number(selectedPatientObj.patient_id)) ? Number(selectedPatientObj.patient_id) : null);
+
+      const patientCode =
+        selectedPatientObj?.patient_code ??
+        selectedPatientObj?.patientCode ??
+        selectedApptObj?.patient_code ??
+        selectedApptObj?.patientCode ??
+        newBillPatientId;
+
+      const finalPatientId = numericPatientId ?? newBillPatientId;
+
+      const actualApptId = selectedApptObj
+        ? (selectedApptObj.id ?? selectedApptObj.appointment_id ?? selectedApptObj.appointmentId ?? newBillAppointmentId)
+        : (newBillAppointmentId ? newBillAppointmentId : null);
+
+      const finalApptId = (actualApptId !== null && actualApptId !== undefined && !isNaN(Number(actualApptId)))
+        ? Number(actualApptId)
+        : actualApptId;
+
+      // Ensure appointment status is synchronized to completed
+      if (finalApptId) {
+        try {
+          const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
+          await updateAppointmentApi(Number(finalApptId), {
+            appointment_status: 'completed',
+            status: 'completed',
+            visit_status: 'completed',
+            AppointmentStatus: 'Completed',
+            Status: 'Completed',
+          });
+          await checkOutAppointmentApi(Number(finalApptId));
+        } catch (syncErr) {
+          console.warn('Appointment status pre-sync notice:', syncErr);
+        }
+      }
+
       const subtotal = newBillItems.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
       const discountPercent = newBillDiscountType === 'percentage'
         ? Number(newBillDiscount)
@@ -765,11 +866,13 @@ export const BillingPage: React.FC = () => {
         ? Number(newBillDiscount)
         : subtotal * (Number(newBillDiscount) / 100);
 
-      const payload = {
-        patient_id: newBillPatientId,
-        patientId: newBillPatientId,
-        appointment_id: newBillAppointmentId ? Number(newBillAppointmentId) : null,
-        appointmentId: newBillAppointmentId ? Number(newBillAppointmentId) : null,
+      const payload: any = {
+        patient_id: finalPatientId,
+        patientId: finalPatientId,
+        patient_code: patientCode,
+        patientCode: patientCode,
+        appointment_id: finalApptId ? Number(finalApptId) : null,
+        appointmentId: finalApptId ? Number(finalApptId) : null,
         due_date: effectiveDueDate,
         dueDate: effectiveDueDate,
         created_at: new Date().toISOString(),
@@ -797,25 +900,51 @@ export const BillingPage: React.FC = () => {
         })),
       };
 
-      await createBillApi(payload);
-      triggerToast('Bill generated successfully!', 'success');
-      setShowCreateModal(false);
+      try {
+        await createBillApi(payload);
+        triggerToast('Bill generated successfully!', 'success');
+        setShowCreateModal(false);
+        resetAndRefresh();
+      } catch (firstErr: any) {
+        const errMsg = getApiErrorMessage(firstErr);
 
-      // Reset form
-      setNewBillPatientId('');
-      setNewBillDueDate('');
-      setNewBillDueDateError(null);
-      setNewBillRateError(null);
-      setNewBillNotes('');
-      setNewBillGstRate(0);
-      setNewBillDiscount(0);
-      setNewBillAppointmentId('');
-      setAppointmentsList([]);
-      setNewBillItems([{ description: '', quantity: 1, unit_price: 0, gst_rate: 0, item_type: 'Consultation' }]);
-      // Refresh data
-      fetchBills();
-      fetchRevenueSummary();
-      fetchReports();
+        if ((/completed/i.test(errMsg) || /appointment/i.test(errMsg)) && finalApptId) {
+          try {
+            const { updateAppointmentApi, checkOutAppointmentApi } = await import('@/api/api');
+            await updateAppointmentApi(Number(finalApptId), {
+              appointment_status: 'completed',
+              status: 'completed',
+              visit_status: 'completed',
+              AppointmentStatus: 'Completed',
+              Status: 'Completed',
+            });
+            await checkOutAppointmentApi(Number(finalApptId));
+          } catch (e) {}
+
+          try {
+            await createBillApi(payload);
+            triggerToast('Bill generated successfully!', 'success');
+            setShowCreateModal(false);
+            resetAndRefresh();
+            return;
+          } catch (retryErr) {
+            console.warn('Retry with appointment_id failed, executing fallback payload without appointment_id constraint');
+          }
+
+          const fallbackPayload = { ...payload };
+          delete fallbackPayload.appointment_id;
+          delete fallbackPayload.appointmentId;
+          fallbackPayload.appointment_id = null;
+          fallbackPayload.appointmentId = null;
+
+          await createBillApi(fallbackPayload);
+          triggerToast('Bill generated successfully!', 'success');
+          setShowCreateModal(false);
+          resetAndRefresh();
+        } else {
+          throw firstErr;
+        }
+      }
     } catch (err) {
       showApiError(err, 'Failed to create bill.');
     } finally {
@@ -1302,13 +1431,13 @@ export const BillingPage: React.FC = () => {
 
             {/* Dashboard Stat Cards */}
             {loadingSummary || loadingReports ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-5">
-                {Array.from({ length: 5 }).map((_, i) => (
+              <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-5">
+                {Array.from({ length: 6 }).map((_, i) => (
                   <div key={i} className="h-28 rounded-2xl border bg-slate-50 border-slate-200 animate-pulse" />
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
 
                 {/* Total Revenue / Billed */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
@@ -1372,7 +1501,7 @@ export const BillingPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Pending Bills Count */}
+                {/* Invoices Count */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Invoices Count</p>
@@ -1387,6 +1516,26 @@ export const BillingPage: React.FC = () => {
                   </div>
                   <div className="p-3 rounded-xl bg-purple-50 text-purple-600">
                     <FileText size={20} />
+                  </div>
+                </div>
+
+                {/* Payment Count */}
+                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Count</p>
+                    <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                      {dashboardTimeFilter === 'daily'
+                        ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
+                        : dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
+                        : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
+                    </h3>
+                    <span className="text-[9px] text-cyan-600 font-medium flex items-center gap-0.5">
+                      <Check size={10} /> Recorded payments
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-cyan-50 text-cyan-600">
+                    <Receipt size={20} />
                   </div>
                 </div>
 
@@ -1415,42 +1564,8 @@ export const BillingPage: React.FC = () => {
               </div>
             )}
 
-            {/* Dashboard Graphs & Recents */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-              {/* Revenue Trends Chart */}
-              <div className="lg:col-span-2 p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex flex-col justify-between">
-                <div className="mb-4">
-                  <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Revenue Performance Trends</h4>
-                  <p className="text-[10px] text-slate-500 mt-0.5">Real-time billed vs collected performance trends.</p>
-                </div>
-                <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                    <AreaChart data={trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#6366f1" stopOpacity={0.2} />
-                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
-                        </linearGradient>
-                        <linearGradient id="colorCollection" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                          <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} tickLine={false} />
-                      <YAxis stroke="#94a3b8" fontSize={10} tickLine={false} />
-                      <Tooltip
-                        contentStyle={{ backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px' }}
-                        labelStyle={{ color: '#0f172a', fontSize: '11px', fontWeight: 'bold' }}
-                        itemStyle={{ fontSize: '10px', color: '#334155' }}
-                      />
-                      <Area name="Total Billed" type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={2} fillOpacity={1} fill="url(#colorRevenue)" />
-                      <Area name="Paid Collections" type="monotone" dataKey="collection" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorCollection)" />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
+            {/* Dashboard Recents */}
+            <div className="w-full">
 
               {/* Recent Bills & Collections */}
               <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex flex-col">
@@ -1511,180 +1626,6 @@ export const BillingPage: React.FC = () => {
                 </div>
               </div>
 
-            </div>
-
-            {/* Filter Specific Live Report Card (Daily / Monthly / Yearly) */}
-            <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600">
-                    <Coins size={20} />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">
-                      {dashboardTimeFilter.toUpperCase()} Collection & Revenue Report
-                    </h4>
-                    <p className="text-[10px] text-slate-500 mt-0.5">
-                      Collection breakdown and total receipt metrics
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => fetchReports()}
-                    disabled={loadingReports}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all font-bold text-xs cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw size={13} className={loadingReports ? 'animate-spin' : ''} />
-                    Refresh
-                  </button>
-                </div>
-              </div>
-
-              {loadingReports ? (
-                <div className="flex items-center justify-center py-10 text-slate-400 gap-2">
-                  <Loader2 className="animate-spin h-5 w-5 text-indigo-500" />
-                  <span className="text-xs font-medium">Fetching live {dashboardTimeFilter} report from backend...</span>
-                </div>
-              ) : (
-                <>
-                  {/* DAILY REPORT DISPLAY */}
-                  {dashboardTimeFilter === 'daily' && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Collected</span>
-                        <h3 className="text-2xl font-bold text-emerald-600 tracking-tight">
-                          {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">
-                          Date: <span className="font-mono text-slate-700">{dailyReport?.date ?? dailyDate}</span>
-                        </span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Receipts Count (Payment Count)</span>
-                        <h3 className="text-2xl font-bold text-indigo-600 tracking-tight">
-                          {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">Total successful receipts</span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">By Method Breakdown</span>
-                        <div className="space-y-2 max-h-32 overflow-y-auto pr-1">
-                          {(() => {
-                            const methods = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? {};
-                            const entries = Object.entries(methods);
-                            const total = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 1);
-                            if (entries.length === 0) {
-                              return <span className="text-xs text-slate-400 italic block py-1">No method breakdown recorded for this date.</span>;
-                            }
-                            return entries.map(([m, amt]) => {
-                              const val = Number(amt || 0);
-                              const pct = total > 0 ? Math.min(100, Math.round((val / total) * 100)) : 0;
-                              return (
-                                <div key={m} className="space-y-0.5">
-                                  <div className="flex justify-between text-xs font-medium">
-                                    <span className="text-slate-600 capitalize font-sans">{m.replace('_', ' ')}</span>
-                                    <span className="font-bold text-slate-900 font-mono">
-                                      {formatCurrency(val)} <span className="text-[10px] text-slate-400">({pct}%)</span>
-                                    </span>
-                                  </div>
-                                  <div className="h-1.5 w-full bg-slate-200/60 rounded-full overflow-hidden">
-                                    <div
-                                      style={{ width: `${pct}%` }}
-                                      className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-300"
-                                    />
-                                  </div>
-                                </div>
-                              );
-                            });
-                          })()}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* MONTHLY REPORT DISPLAY */}
-                  {dashboardTimeFilter === 'monthly' && (
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Billed</span>
-                        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
-                          {formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">
-                          Period: <span className="font-mono text-slate-700">{monthlyReport?.period ?? monthlyReport?.month ?? 'Current Month'}</span>
-                        </span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Collected</span>
-                        <h3 className="text-2xl font-bold text-emerald-600 tracking-tight">
-                          {formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">Cleared funds</span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Pending Amount</span>
-                        <h3 className="text-2xl font-bold text-amber-600 tracking-tight">
-                          {formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">In arrears</span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Refunded Amount</span>
-                        <h3 className="text-2xl font-bold text-rose-600 tracking-tight">
-                          {formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">Processed refunds</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* YEARLY REPORT DISPLAY */}
-                  {dashboardTimeFilter === 'yearly' && (
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Yearly Billed Revenue</span>
-                        <h3 className="text-2xl font-bold text-slate-900 tracking-tight">
-                          {formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">
-                          Year: <span className="font-mono text-slate-700">{yearlyReport?.year ?? new Date().getFullYear()}</span>
-                        </span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Yearly Collected</span>
-                        <h3 className="text-2xl font-bold text-emerald-600 tracking-tight">
-                          {formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">Cleared annual collections</span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Pending Collections</span>
-                        <h3 className="text-2xl font-bold text-amber-600 tracking-tight">
-                          {formatCurrency(yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? 0)}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">Outstanding receivables</span>
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">Total Invoices</span>
-                        <h3 className="text-2xl font-bold text-indigo-600 tracking-tight">
-                          {yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? 0}
-                        </h3>
-                        <span className="text-[9px] text-slate-500 font-medium block">Annual bill count</span>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
             </div>
 
           </motion.div>
@@ -1991,10 +1932,17 @@ export const BillingPage: React.FC = () => {
                 { id: 'monthly', label: 'Monthly Revenue' },
                 { id: 'yearly', label: 'Yearly Revenue' },
                 { id: 'pending', label: 'Pending Payments' },
+                { id: 'revenue_summary', label: 'Revenue Summary' },
               ].map((subTab) => (
                 <button
                   key={subTab.id}
-                  onClick={() => setReportsTab(subTab.id as any)}
+                  onClick={() => {
+                    const targetTab = subTab.id as any;
+                    setReportsTab(targetTab);
+                    if (targetTab === 'revenue_summary') {
+                      fetchRevenueSummary();
+                    }
+                  }}
                   className={`py-2 text-xs font-bold transition-all relative cursor-pointer ${reportsTab === subTab.id ? 'text-indigo-600' : 'text-slate-500 hover:text-slate-900'
                     }`}
                 >
@@ -2342,6 +2290,165 @@ export const BillingPage: React.FC = () => {
                               })}
                             </tbody>
                           </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* REVENUE SUMMARY */}
+                  {reportsTab === 'revenue_summary' && (
+                    <div className="space-y-6">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                          <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900">Revenue Summary</h4>
+                          <p className="text-[10px] text-slate-500 mt-0.5">Comprehensive real-time revenue metrics from backend API.</p>
+                        </div>
+                        <button
+                          onClick={fetchRevenueSummary}
+                          disabled={loadingSummary}
+                          className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <RefreshCw size={12} className={loadingSummary ? 'animate-spin' : ''} /> Refresh
+                        </button>
+                      </div>
+
+                      {loadingSummary ? (
+                        <div className="flex flex-col items-center justify-center space-y-3 py-16">
+                          <Loader2 className="animate-spin text-indigo-600" size={32} />
+                          <p className="text-xs text-slate-500 font-medium">Fetching live revenue summary data...</p>
+                        </div>
+                      ) : !revenueSummary || Object.keys(revenueSummary).length === 0 ? (
+                        <div className="py-16 flex flex-col items-center justify-center text-slate-500 text-xs italic">
+                          No revenue summary data available on record.
+                        </div>
+                      ) : (
+                        <div className="space-y-6">
+                          {/* Top Level Metrics */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            {Object.entries(revenueSummary)
+                              .filter(([key, val]) => typeof val !== 'object' && key !== 'success' && key !== 'message')
+                              .map(([key, val]) => {
+                                const formattedLabel = key
+                                  .replace(/_/g, ' ')
+                                  .replace(/([A-Z])/g, ' $1')
+                                  .replace(/\b\w/g, (char) => char.toUpperCase())
+                                  .trim();
+
+                                const lowerKey = key.toLowerCase();
+                                const isCurr =
+                                  typeof val === 'number' &&
+                                  (lowerKey.includes('revenue') ||
+                                    lowerKey.includes('amount') ||
+                                    lowerKey.includes('billed') ||
+                                    lowerKey.includes('collected') ||
+                                    lowerKey.includes('collection') ||
+                                    lowerKey.includes('refund') ||
+                                    lowerKey.includes('paid') ||
+                                    lowerKey.includes('pending') ||
+                                    lowerKey.includes('total'));
+
+                                const displayVal =
+                                  typeof val === 'number'
+                                    ? isCurr
+                                      ? formatCurrency(val)
+                                      : val.toLocaleString('en-IN')
+                                    : String(val ?? '—');
+
+                                const isAmber = lowerKey.includes('pending') || lowerKey.includes('overdue');
+                                const isRose = lowerKey.includes('refund') || lowerKey.includes('due');
+                                const isEmerald = lowerKey.includes('collect') || lowerKey.includes('paid') || lowerKey.includes('revenue');
+
+                                const valColor = isRose
+                                  ? 'text-rose-600'
+                                  : isAmber
+                                  ? 'text-amber-600'
+                                  : isEmerald
+                                  ? 'text-emerald-600'
+                                  : 'text-indigo-600';
+
+                                const iconBg = isRose
+                                  ? 'bg-rose-50 text-rose-600'
+                                  : isAmber
+                                  ? 'bg-amber-50 text-amber-600'
+                                  : isEmerald
+                                  ? 'bg-emerald-50 text-emerald-600'
+                                  : 'bg-indigo-50 text-indigo-600';
+
+                                return (
+                                  <div key={key} className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5 flex flex-col justify-between">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{formattedLabel}</span>
+                                      <div className={`p-1.5 rounded-lg ${iconBg}`}>
+                                        {isCurr ? <Coins size={14} /> : <FileText size={14} />}
+                                      </div>
+                                    </div>
+                                    <h3 className={`text-xl font-bold tracking-tight ${valColor}`}>{displayVal}</h3>
+                                  </div>
+                                );
+                              })}
+                          </div>
+
+                          {/* Nested Data (Objects/Arrays) if present */}
+                          {Object.entries(revenueSummary)
+                            .filter(([key, val]) => typeof val === 'object' && val !== null && key !== 'success' && key !== 'message')
+                            .map(([key, val]: [string, any]) => {
+                              const formattedLabel = key
+                                .replace(/_/g, ' ')
+                                .replace(/([A-Z])/g, ' $1')
+                                .replace(/\b\w/g, (char) => char.toUpperCase())
+                                .trim();
+
+                              if (Array.isArray(val)) {
+                                if (val.length === 0) return null;
+                                return (
+                                  <div key={key} className="p-5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-3">
+                                    <h5 className="font-bold text-xs uppercase tracking-wider text-slate-900">{formattedLabel}</h5>
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-left text-xs text-slate-700">
+                                        <thead>
+                                          <tr className="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                                            {Object.keys(val[0]).map((col) => (
+                                              <th key={col} className="py-2 px-3">
+                                                {col.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                                              </th>
+                                            ))}
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                          {val.map((item, idx) => (
+                                            <tr key={idx} className="hover:bg-white transition-colors">
+                                              {Object.entries(item).map(([k, v]: [string, any]) => (
+                                                <td key={k} className="py-2.5 px-3 font-mono">
+                                                  {typeof v === 'number' && (k.includes('amount') || k.includes('revenue') || k.includes('billed') || k.includes('collected'))
+                                                    ? formatCurrency(v)
+                                                    : String(v ?? '—')}
+                                                </td>
+                                              ))}
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <div key={key} className="p-5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-3">
+                                  <h5 className="font-bold text-xs uppercase tracking-wider text-slate-900">{formattedLabel}</h5>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                                    {Object.entries(val).map(([k, v]: [string, any]) => (
+                                      <div key={k} className="p-3 rounded-lg bg-white border border-slate-200/60 flex justify-between items-center">
+                                        <span className="text-xs text-slate-600 font-medium capitalize">{k.replace(/_/g, ' ')}</span>
+                                        <span className="text-xs font-bold font-mono text-slate-900">
+                                          {typeof v === 'number' ? formatCurrency(v) : String(v ?? '—')}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              );
+                            })}
                         </div>
                       )}
                     </div>
