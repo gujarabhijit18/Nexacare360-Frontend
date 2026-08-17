@@ -2620,13 +2620,8 @@ export const downloadPharmacySalesReportApi = async (params = {}) => {
     });
     return response.data;
   } catch (err) {
-<<<<<<< HEAD
     console.warn("Backend report download API returned error, fallback activated:", err?.response?.status || err.message);
     return null;
-=======
-    console.warn("Backend report download API error:", err?.response?.status || err.message);
-    throw err;
->>>>>>> Aditya
   }
 };
 
