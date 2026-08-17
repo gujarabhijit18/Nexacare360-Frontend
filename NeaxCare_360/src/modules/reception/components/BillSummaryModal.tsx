@@ -128,7 +128,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 ) : (
                   <div className="flex justify-between items-center gap-2">
                     <span className="text-slate-800 font-medium break-words min-w-0 flex-1">Consultation Fee</span>
-                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {baseConsultationFee.toLocaleString()}</span>
+                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {consultationFee.toLocaleString()}</span>
                   </div>
                 )}
                 {otherCharges.length > 0 && !hasItemsList && (
