@@ -463,7 +463,7 @@ interface LabContextType {
 
   generateReport: (orderId: string, resultSummary: string) => Promise<void>;
   approveReport: (reportId: string, approvedBy: string, summary?: string) => Promise<Report | null>;
-  rejectReport: (reportId: string, rejectedBy: string, remarks?: string) => Promise<void>;
+  rejectReport: (reportId: string, rejectedBy: string, remarks?: string) => Promise<Report | null>;
   downloadReport: (reportId: string) => Promise<void>;
   updateReportSummary: (reportId: string, resultSummary: string) => void;
 
