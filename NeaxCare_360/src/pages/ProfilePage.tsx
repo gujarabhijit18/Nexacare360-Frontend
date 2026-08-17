@@ -374,7 +374,7 @@ export const ProfilePage: React.FC = () => {
   const avatarSrc = cleanCustom === 'removed' ? '' : (cleanCustom || cleanProfile || cleanUser);
 
   return (
-    <ResponsiveLayout maxWidth="4xl" padding="none" centered={false} className="space-y-8 text-left">
+    <ResponsiveLayout fullWidth padding="none" className="space-y-8 text-left">
 
       {/* Profile Header Card */}
       <motion.div
@@ -436,22 +436,6 @@ export const ProfilePage: React.FC = () => {
 
             {/* Photo & Edit Profile Action Buttons */}
             <div className="flex items-center gap-2 mt-4 flex-wrap">
-              <button
-                type="button"
-                onClick={() => document.getElementById('profile-photo-upload')?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all border border-slate-200 shadow-sm cursor-pointer"
-              >
-                <Plus size={14} className="text-slate-600" />
-                Upload Photo
-              </button>
-              <button
-                type="button"
-                onClick={handleRemovePhoto}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all border border-rose-100 shadow-sm cursor-pointer"
-              >
-                <X size={14} className="text-rose-600" />
-                Remove Photo
-              </button>
               {!isEditing ? (
                 <button
                   type="button"
@@ -462,7 +446,23 @@ export const ProfilePage: React.FC = () => {
                   Edit Profile
                 </button>
               ) : (
-                <div className="flex items-center gap-2 sm:ml-auto">
+                <div className="flex items-center gap-2 flex-wrap sm:ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => document.getElementById('profile-photo-upload')?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all border border-slate-200 shadow-sm cursor-pointer"
+                  >
+                    <Plus size={14} className="text-slate-600" />
+                    Upload Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemovePhoto}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all border border-rose-100 shadow-sm cursor-pointer"
+                  >
+                    <X size={14} className="text-rose-600" />
+                    Remove Photo
+                  </button>
                   <button
                     type="button"
                     onClick={handleSave}
@@ -471,14 +471,6 @@ export const ProfilePage: React.FC = () => {
                   >
                     {isSaving ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
                     {isSaving ? 'Saving...' : 'Save Changes'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditing(false)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold transition-all shadow-xs cursor-pointer"
-                  >
-                    <X size={14} />
-                    Cancel
                   </button>
                 </div>
               )}

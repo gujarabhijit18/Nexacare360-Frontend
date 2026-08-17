@@ -2584,6 +2584,34 @@ export const getPharmacySalesReportApi = async (params = {}) =>
     }
   });
 
+export const downloadPharmacySalesReportApi = async (params = {}) => {
+  const queryParams = { download: true };
+
+  if (params.period && params.period !== 'all' && params.period !== 'null') {
+    queryParams.period = params.period;
+  }
+  if (params.start_date && typeof params.start_date === 'string' && params.start_date.trim()) {
+    queryParams.start_date = params.start_date.trim();
+  }
+  if (params.end_date && typeof params.end_date === 'string' && params.end_date.trim()) {
+    queryParams.end_date = params.end_date.trim();
+  }
+  if (params.format) {
+    queryParams.format = params.format;
+  }
+
+  try {
+    const response = await api.get("/reports/pharmacy/sales", {
+      params: queryParams,
+      responseType: 'blob',
+    });
+    return response.data;
+  } catch (err) {
+    console.warn("Backend report download API returned error, fallback activated:", err?.response?.status || err.message);
+    return null;
+  }
+};
+
 export const getPharmacyExpiryReportApi = async (params = {}) =>
   handleApiRequest(() => api.get("/reports/pharmacy/expiry", { params }));
 

@@ -30,6 +30,7 @@ const getPharmacyInventoryReportApi = apiAny.getPharmacyInventoryReportApi || ap
 const getPharmacySalesReportApi = apiAny.getPharmacySalesReportApi || apiAny.get_pharmacy_sales_api_v1_reports_pharmacy_sales_get || apiAny.getSalesReportsApi || (async () => null);
 const getPharmacyExpiryReportApi = apiAny.getPharmacyExpiryReportApi || apiAny.get_pharmacy_expiry_api_v1_reports_pharmacy_expiry_get || (async () => null);
 const getPharmacyProfitLossReportApi = apiAny.getPharmacyProfitLossReportApi || apiAny.get_pharmacy_profit_loss_api_v1_reports_pharmacy_profit_loss_get || (async () => null);
+const downloadPharmacySalesReportApi = apiAny.downloadPharmacySalesReportApi || apiAny.get_pharmacy_sales_api_v1_reports_pharmacy_sales_get || (async () => null);
 
 import {
   dailySalesReport,
@@ -63,9 +64,10 @@ export function PharmacyReportsPage() {
     setApiLoading(true);
     setApiError(null);
 
-    const params: Record<string, any> = { period: selectedPeriod, report_type: selectedReportType };
-    if (startDate) params.start_date = startDate;
-    if (endDate) params.end_date = endDate;
+    const params: Record<string, any> = { report_type: selectedReportType };
+    if (selectedPeriod && selectedPeriod !== 'all') params.period = selectedPeriod;
+    if (startDate && startDate.trim()) params.start_date = startDate.trim();
+    if (endDate && endDate.trim()) params.end_date = endDate.trim();
 
     try {
       const [salesRes, invRes, expiryRes, plRes] = await Promise.allSettled([
@@ -98,6 +100,8 @@ export function PharmacyReportsPage() {
     fetchSalesReport(selectedPeriod);
     fetchAllPharmacyReports();
   }, [selectedPeriod, selectedReportType, startDate, endDate]);
+
+
 
   // Active Sales Report calculation
   const activeReport: SalesReportData = useMemo(() => {
@@ -309,30 +313,58 @@ export function PharmacyReportsPage() {
   const handleDownloadReport = async () => {
     setDownloading(true);
     try {
-      const params: Record<string, any> = { period: selectedPeriod, format: downloadFormat };
-      if (startDate) params.start_date = startDate;
-      if (endDate) params.end_date = endDate;
-
-      let reportApiFn = getPharmacySalesReportApi;
-      if (selectedReportType === 'inventory') reportApiFn = getPharmacyInventoryReportApi;
-      else if (selectedReportType === 'expiry') reportApiFn = getPharmacyExpiryReportApi;
-      else if (selectedReportType === 'profit_loss') reportApiFn = getPharmacyProfitLossReportApi;
+      const params: Record<string, any> = {
+        format: downloadFormat,
+        download: true
+      };
+      if (selectedPeriod && selectedPeriod !== 'all') params.period = selectedPeriod;
+      if (startDate && startDate.trim()) params.start_date = startDate.trim();
+      if (endDate && endDate.trim()) params.end_date = endDate.trim();
 
       let freshData: any = null;
       try {
-        const res = await reportApiFn(params);
-        if (res?.data) freshData = res.data;
-        else if (res instanceof Blob) {
-          const fileURL = URL.createObjectURL(res);
-          const a = document.createElement('a');
-          a.href = fileURL;
-          a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${downloadFormat === 'pdf' ? 'pdf' : 'csv'}`;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(fileURL);
-          setDownloading(false);
-          return;
+        if (selectedReportType === 'sales' || selectedReportType === 'all') {
+          const blobData = await downloadPharmacySalesReportApi(params);
+          if (blobData instanceof Blob || (blobData && blobData.size > 0 && typeof blobData.arrayBuffer === 'function')) {
+            if (blobData.type && blobData.type.includes('application/json')) {
+              const text = await blobData.text();
+              try { freshData = JSON.parse(text)?.data || JSON.parse(text); } catch {}
+            } else {
+              const fileURL = URL.createObjectURL(blobData);
+              const a = document.createElement('a');
+              a.href = fileURL;
+              const ext = downloadFormat === 'pdf' ? 'pdf' : (downloadFormat === 'excel' ? 'xlsx' : 'csv');
+              a.download = `Pharmacy_Sales_Report_${new Date().toISOString().slice(0, 10)}.${ext}`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(fileURL);
+              setDownloading(false);
+              return;
+            }
+          } else if (blobData?.data) {
+            freshData = blobData.data;
+          }
+        } else {
+          let reportApiFn = getPharmacySalesReportApi;
+          if (selectedReportType === 'inventory') reportApiFn = getPharmacyInventoryReportApi;
+          else if (selectedReportType === 'expiry') reportApiFn = getPharmacyExpiryReportApi;
+          else if (selectedReportType === 'profit_loss') reportApiFn = getPharmacyProfitLossReportApi;
+
+          const res = await reportApiFn(params);
+          if (res?.data) freshData = res.data;
+          else if (res instanceof Blob) {
+            const fileURL = URL.createObjectURL(res);
+            const a = document.createElement('a');
+            a.href = fileURL;
+            a.download = `Pharmacy_${selectedReportType}_Report_${new Date().toISOString().slice(0, 10)}.${downloadFormat === 'pdf' ? 'pdf' : 'csv'}`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(fileURL);
+            setDownloading(false);
+            return;
+          }
         }
       } catch (err) {
         console.warn('API call for report export fallback:', err);
@@ -498,6 +530,133 @@ export function PharmacyReportsPage() {
           `);
           printWindow.document.close();
         }
+      } else if (downloadFormat === 'excel') {
+        let excelTables = '';
+
+        if (selectedReportType === 'sales' || selectedReportType === 'all') {
+          const salesVal = freshData?.total_sales ?? totalSalesVal;
+          const invCount = freshData?.invoice_count ?? activeReport.invoice_count;
+          const topMeds = freshData?.top_medicines ?? activeReport.top_medicines;
+
+          excelTables += `
+            <h3>Sales Report Summary</h3>
+            <table border="1">
+              <tr style="background-color:#f1f5f9; font-weight:bold;">
+                <th>Total Sales</th>
+                <th>Invoice Count</th>
+                <th>Avg Order Value</th>
+              </tr>
+              <tr>
+                <td>Rs. ${Number(salesVal).toLocaleString()}</td>
+                <td>${invCount}</td>
+                <td>Rs. ${invCount > 0 ? (salesVal / invCount).toFixed(2) : '0.00'}</td>
+              </tr>
+            </table>
+            <br/>
+            <h4>Top Selling Medicines</h4>
+            <table border="1">
+              <tr style="background-color:#f1f5f9; font-weight:bold;">
+                <th>Medicine Name</th>
+                <th>Quantity Sold</th>
+                <th>Total Revenue</th>
+              </tr>
+              ${topMeds.map((m: any) => `
+                <tr>
+                  <td>${m.medicine_name || m.name}</td>
+                  <td>${m.quantity_sold || m.quantity || 0}</td>
+                  <td>Rs. ${Number(m.total_revenue || m.revenue || 0).toLocaleString()}</td>
+                </tr>
+              `).join('')}
+            </table>
+            <br/>
+          `;
+        }
+
+        if (selectedReportType === 'inventory' || selectedReportType === 'all') {
+          excelTables += `
+            <h3>Inventory Report</h3>
+            <table border="1">
+              <tr style="background-color:#f1f5f9; font-weight:bold;">
+                <th>Category</th>
+                <th>Item Count / Quantity</th>
+              </tr>
+              ${liveCategoryReport.map((c: any) => `
+                <tr>
+                  <td>${c.name}</td>
+                  <td>${c.value}</td>
+                </tr>
+              `).join('')}
+            </table>
+            <br/>
+          `;
+        }
+
+        if (selectedReportType === 'expiry' || selectedReportType === 'all') {
+          excelTables += `
+            <h3>Expiry Report</h3>
+            <p><b>Total Wastage Valuation Loss:</b> Rs. ${liveWastageVal.toLocaleString()}</p>
+            <table border="1">
+              <tr style="background-color:#f1f5f9; font-weight:bold;">
+                <th>Medicine Name</th>
+                <th>Status</th>
+                <th>Batch / Details</th>
+              </tr>
+              ${liveExpiryRows.map((m: any) => `
+                <tr>
+                  <td>${m.name || m.medicine_name || `Item #${m.id || ''}`}</td>
+                  <td>${m.status || m.expiry_status || 'Expired'}</td>
+                  <td>${m.batchNumber || m.batch_number || m.expiryDate || '—'}</td>
+                </tr>
+              `).join('')}
+            </table>
+            <br/>
+          `;
+        }
+
+        if (selectedReportType === 'profit_loss' || selectedReportType === 'all') {
+          excelTables += `
+            <h3>Profit & Loss Report</h3>
+            <table border="1">
+              <tr style="background-color:#f1f5f9; font-weight:bold;">
+                <th>Total Sales Revenue</th>
+                <th>Wastage Loss</th>
+                <th>Net Estimated Profit</th>
+                <th>Net Margin</th>
+              </tr>
+              <tr>
+                <td>Rs. ${totalSalesVal.toLocaleString()}</td>
+                <td>Rs. ${liveWastageVal.toLocaleString()}</td>
+                <td>Rs. ${netProfit.toLocaleString()}</td>
+                <td>${netMarginStr}</td>
+              </tr>
+            </table>
+          `;
+        }
+
+        const excelDoc = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+            <head>
+              <meta http-equiv="content-type" content="text/plain; charset=UTF-8"/>
+            </head>
+            <body>
+              <h2>NexaCare 360 - Pharmacy ${selectedReportType.toUpperCase()} Report</h2>
+              <p><b>Period:</b> ${selectedPeriod.toUpperCase()} | <b>Date Range:</b> ${startDate || 'All'} to ${endDate || 'All'}</p>
+              <hr/>
+              ${excelTables}
+            </body>
+          </html>
+        `;
+
+        const blob = new Blob(['\uFEFF' + excelDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const filename = `Pharmacy_Report_${selectedReportType}_${new Date().toISOString().slice(0, 10)}.xls`;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
       } else {
         let csvLines: string[] = [];
         let filename = `Pharmacy_Report_${selectedReportType}_${new Date().toISOString().slice(0, 10)}.csv`;
@@ -554,7 +713,7 @@ export function PharmacyReportsPage() {
         }
 
         const csvContent = csvLines.join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -710,7 +869,6 @@ export function PharmacyReportsPage() {
               >
                 <option value="all">All</option>
                 <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
                 <option value="yearly">Yearly</option>
               </select>
