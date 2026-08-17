@@ -167,22 +167,22 @@ export function SearchableSelect({
                         : 'hover:bg-slate-100/80 text-slate-700 font-medium'
                     }`}
                   >
-                    <div className="flex flex-col min-w-0 pr-2">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate">{opt.label}</span>
+                    <div className="flex flex-col min-w-0 pr-2 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                        <span className="font-semibold text-slate-900">{opt.label}</span>
                         {opt.subLabel && (
-                          <span className="text-[10px] font-mono text-slate-500 bg-slate-100 border border-slate-200/60 px-1.5 py-0.2 rounded shrink-0">
+                          <span className="text-[10px] font-mono text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shrink-0">
                             {opt.subLabel}
                           </span>
                         )}
                         {opt.badge && (
-                          <span className="text-[9px] font-semibold text-indigo-700 bg-indigo-100/70 px-1.5 py-0.2 rounded-full shrink-0">
+                          <span className="text-[9px] font-semibold text-indigo-700 bg-indigo-100/70 px-1.5 py-0.5 rounded-full shrink-0">
                             {opt.badge}
                           </span>
                         )}
                       </div>
                       {opt.details && (
-                        <span className="text-[10px] text-slate-400 truncate mt-0.5">
+                        <span className="text-[10px] text-slate-500 font-normal">
                           {opt.details}
                         </span>
                       )}

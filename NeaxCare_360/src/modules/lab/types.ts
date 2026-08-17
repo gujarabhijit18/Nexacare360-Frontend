@@ -82,6 +82,12 @@ export interface Report {
   testType: string;
   resultSummary: string;
   generatedDate: string;
+  reportNumber?: string;
+  testOrderId?: number;
+  remarks?: string;
+  reportPath?: string | null;
+  approvedAt?: string;
+  createdAt?: string;
   approvedBy?: string;
   approvalDate?: string;
   status: 'Draft' | 'Pending Approval' | 'Approved' | 'Rejected';

@@ -135,20 +135,29 @@ export const ExpensesPage: React.FC = () => {
         }
     }, [activeTab]);
 
+    // Expenses Pagination
+    const [expensesPage, setExpensesPage] = useState(1);
+    const [totalExpensesPages, setTotalExpensesPages] = useState(1);
+    const [totalExpensesCount, setTotalExpensesCount] = useState(0);
+    const [expensesPageSize, setExpensesPageSize] = useState(10);
+
     // Categories Pagination
     const [categoriesPage, setCategoriesPage] = useState(1);
     const [totalCategoriesPages, setTotalCategoriesPages] = useState(1);
     const [totalCategoriesCount, setTotalCategoriesCount] = useState(0);
+    const [categoriesPageSize, setCategoriesPageSize] = useState(20);
 
     // Vendor Payments Pagination
     const [vendorPaymentsPage, setVendorPaymentsPage] = useState(1);
     const [totalVendorPaymentsPages, setTotalVendorPaymentsPages] = useState(1);
     const [totalVendorPaymentsCount, setTotalVendorPaymentsCount] = useState(0);
+    const [vendorPaymentsPageSize, setVendorPaymentsPageSize] = useState(10);
 
     // Vendors Pagination
     const [vendorsPage, setVendorsPage] = useState(1);
     const [totalVendorsPages, setTotalVendorsPages] = useState(1);
     const [totalVendorsCount, setTotalVendorsCount] = useState(0);
+    const [vendorsPageSize, setVendorsPageSize] = useState(10);
 
     // Filters (Expenses)
     const [searchQuery, setSearchQuery] = useState('');
@@ -213,12 +222,70 @@ export const ExpensesPage: React.FC = () => {
     const [showViewCategoryModal, setShowViewCategoryModal] = useState(false);
     const [selectedViewCategory, setSelectedViewCategory] = useState<any>(null);
 
-    const fetchCategoriesData = useCallback(async (page: number) => {
+    const [showAllCategoriesModal, setShowAllCategoriesModal] = useState(false);
+    const [allCategoriesSearch, setAllCategoriesSearch] = useState('');
+    const [drawerCatPage, setDrawerCatPage] = useState(1);
+
+    const [showAllVendorsModal, setShowAllVendorsModal] = useState(false);
+    const [allVendorsSearch, setAllVendorsSearch] = useState('');
+    const [drawerVenPage, setDrawerVenPage] = useState(1);
+
+    const sortedCategories = useMemo(() => {
+        if (!expensesSummary?.by_category) return [];
+        return [...expensesSummary.by_category].sort((a, b) => (b.total_amount || 0) - (a.total_amount || 0));
+    }, [expensesSummary?.by_category]);
+
+    const topCategories = useMemo(() => sortedCategories.slice(0, 5), [sortedCategories]);
+
+    const filteredAllCategories = useMemo(() => {
+        if (!allCategoriesSearch.trim()) return sortedCategories;
+        const q = allCategoriesSearch.toLowerCase().trim();
+        return sortedCategories.filter((c) => c.name.toLowerCase().includes(q));
+    }, [sortedCategories, allCategoriesSearch]);
+
+    const catTotalPages = useMemo(() => {
+        return Math.ceil(filteredAllCategories.length / 10) || 1;
+    }, [filteredAllCategories]);
+
+    const pagedCategories = useMemo(() => {
+        const start = (drawerCatPage - 1) * 10;
+        return filteredAllCategories.slice(start, start + 10);
+    }, [filteredAllCategories, drawerCatPage]);
+
+    const sortedVendors = useMemo(() => {
+        if (!expensesSummary?.by_vendor) return [];
+        return [...expensesSummary.by_vendor].sort((a, b) => (b.total_amount || 0) - (a.total_amount || 0));
+    }, [expensesSummary?.by_vendor]);
+
+    const topVendors = useMemo(() => sortedVendors.slice(0, 5), [sortedVendors]);
+
+    const filteredAllVendors = useMemo(() => {
+        if (!allVendorsSearch.trim()) return sortedVendors;
+        const q = allVendorsSearch.toLowerCase().trim();
+        return sortedVendors.filter((v) => v.name.toLowerCase().includes(q));
+    }, [sortedVendors, allVendorsSearch]);
+
+    const venTotalPages = useMemo(() => {
+        return Math.ceil(filteredAllVendors.length / 10) || 1;
+    }, [filteredAllVendors]);
+
+    const pagedVendors = useMemo(() => {
+        const start = (drawerVenPage - 1) * 10;
+        return filteredAllVendors.slice(start, start + 10);
+    }, [filteredAllVendors, drawerVenPage]);
+
+    const fetchCategoriesData = useCallback(async (targetPage?: number) => {
         setLoadingMetadata(true);
+        const p = targetPage ?? categoriesPage;
         try {
-            const catRes = await listExpenseCategoriesApi({ page, size: 20 });
+            const params: Record<string, any> = { page: p };
+            if (categoriesSearchQuery.trim()) params.q = categoriesSearchQuery.trim();
+            if (categoriesStatusFilter !== 'All') params.status = categoriesStatusFilter;
+
+            const catRes = await listExpenseCategoriesApi(params);
             if (catRes?.success && catRes?.data) {
-                const items = Array.isArray(catRes.data) ? catRes.data : (catRes.data?.items || []);
+                const data = catRes.data;
+                const items = Array.isArray(data) ? data : (data.items || []);
                 const mapped = items.map((c: any) => ({
                     id: `CAT-${c.id}`,
                     name: c.name,
@@ -227,13 +294,16 @@ export const ExpensesPage: React.FC = () => {
                 }));
                 setCategories(mapped);
 
-                if (catRes.data && !Array.isArray(catRes.data)) {
-                    setCategoriesPage(catRes.data.page || page);
-                    setTotalCategoriesPages(catRes.data.pages || 1);
-                    setTotalCategoriesCount(catRes.data.total || 0);
+                if (!Array.isArray(data)) {
+                    setCategoriesPage(data.page || p);
+                    setTotalCategoriesPages(data.pages ?? (data as any).total_pages ?? 1);
+                    setTotalCategoriesCount(data.total ?? 0);
+                    setCategoriesPageSize(data.size ?? (data as any).page_size ?? (items.length || 20));
                 } else {
+                    setCategoriesPage(1);
                     setTotalCategoriesPages(1);
                     setTotalCategoriesCount(items.length);
+                    setCategoriesPageSize(items.length || 20);
                 }
             } else {
                 setCategories([]);
@@ -242,10 +312,13 @@ export const ExpensesPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to load expense categories:', err);
+            setCategories([]);
+            setTotalCategoriesPages(1);
+            setTotalCategoriesCount(0);
         } finally {
             setLoadingMetadata(false);
         }
-    }, []);
+    }, [categoriesPage, categoriesSearchQuery, categoriesStatusFilter]);
 
     const fetchDropdownCategories = useCallback(async (isEditingExp?: Expense | null) => {
         try {
@@ -285,13 +358,24 @@ export const ExpensesPage: React.FC = () => {
         }
     }, []);
 
-    const fetchExpenses = useCallback(async () => {
+    const fetchExpenses = useCallback(async (targetPage?: number) => {
         setLoadingExpenses(true);
+        const p = targetPage ?? expensesPage;
         try {
-            const expRes = await listExpensesApi({ page: 1, size: 100, sort_by: 'created_at', sort_order: 'desc' });
+            const params: Record<string, any> = {
+                page: p,
+                sort_by: 'created_at',
+                sort_order: 'desc',
+            };
+            if (searchQuery.trim()) params.q = searchQuery.trim();
+            if (categoryFilter !== 'All') params.category = categoryFilter;
+            if (statusFilter !== 'All') params.status = statusFilter;
+
+            const expRes = await listExpensesApi(params);
             console.log("Refreshed GET /api/v1/expenses response:", expRes);
             if (expRes?.success && expRes?.data) {
-                const items = Array.isArray(expRes.data) ? expRes.data : (expRes.data?.items || []);
+                const data = expRes.data;
+                const items = Array.isArray(data) ? data : (data.items || []);
                 const mapped = items.map((e: any) => ({
                     id: `EXP-${e.id}`,
                     amount: Number(e.amount),
@@ -302,20 +386,38 @@ export const ExpensesPage: React.FC = () => {
                     vendor: e.vendor?.name || undefined
                 }));
                 setExpenses(mapped);
+
+                if (!Array.isArray(data)) {
+                    setExpensesPage(data.page || p);
+                    setTotalExpensesPages(data.pages ?? (data as any).total_pages ?? 1);
+                    setTotalExpensesCount(data.total ?? 0);
+                    setExpensesPageSize(data.size ?? (data as any).page_size ?? (items.length || 10));
+                } else {
+                    setExpensesPage(1);
+                    setTotalExpensesPages(1);
+                    setTotalExpensesCount(items.length);
+                    setExpensesPageSize(items.length || 10);
+                }
             } else {
                 setExpenses([]);
+                setTotalExpensesPages(1);
+                setTotalExpensesCount(0);
             }
         } catch (err) {
             console.error('Failed to load expenses:', err);
             setExpenses([]);
+            setTotalExpensesPages(1);
+            setTotalExpensesCount(0);
         } finally {
             setLoadingExpenses(false);
         }
-    }, []);
+    }, [expensesPage, searchQuery, categoryFilter, statusFilter]);
 
     useEffect(() => {
-        fetchCategoriesData(categoriesPage);
-    }, [categoriesPage, fetchCategoriesData]);
+        if (activeTab === 'categories') {
+            fetchCategoriesData();
+        }
+    }, [activeTab, fetchCategoriesData]);
 
     useEffect(() => {
         if (showExpenseModal) {
@@ -327,12 +429,15 @@ export const ExpensesPage: React.FC = () => {
         console.log("Selected category_id:", selectedCategoryId);
     }, [selectedCategoryId]);
 
-    const fetchVendorPaymentsOnly = useCallback(async (page: number) => {
+    const fetchVendorPaymentsOnly = useCallback(async (targetPage?: number) => {
         setLoadingPayments(true);
+        const p = targetPage ?? vendorPaymentsPage;
         try {
-            const payRes = await listVendorPaymentsApi({ page, size: 20 });
+            const params: Record<string, any> = { page: p };
+            const payRes = await listVendorPaymentsApi(params);
             if (payRes?.success && payRes?.data) {
-                const items = Array.isArray(payRes.data) ? payRes.data : (payRes.data?.items || []);
+                const data = payRes.data;
+                const items = Array.isArray(data) ? data : (data.items || []);
                 const mappedPayments = items.map((p: any) => {
                     const vendorObj = vendors.find((v: any) => v.dbId === p.vendor_id || Number(v.id.replace('VND-', '')) === p.vendor_id);
                     return {
@@ -345,13 +450,16 @@ export const ExpensesPage: React.FC = () => {
                 });
                 setVendorPayments(mappedPayments);
 
-                if (payRes.data && !Array.isArray(payRes.data)) {
-                    setVendorPaymentsPage(payRes.data.page || page);
-                    setTotalVendorPaymentsPages(payRes.data.pages || 1);
-                    setTotalVendorPaymentsCount(payRes.data.total || 0);
+                if (!Array.isArray(data)) {
+                    setVendorPaymentsPage(data.page || p);
+                    setTotalVendorPaymentsPages(data.pages ?? (data as any).total_pages ?? 1);
+                    setTotalVendorPaymentsCount(data.total ?? 0);
+                    setVendorPaymentsPageSize(data.size ?? (data as any).page_size ?? (items.length || 10));
                 } else {
+                    setVendorPaymentsPage(1);
                     setTotalVendorPaymentsPages(1);
                     setTotalVendorPaymentsCount(items.length);
+                    setVendorPaymentsPageSize(items.length || 10);
                 }
             } else {
                 setVendorPayments([]);
@@ -361,16 +469,18 @@ export const ExpensesPage: React.FC = () => {
         } catch (err) {
             console.error('Failed to load vendor payments:', err);
             setVendorPayments([]);
+            setTotalVendorPaymentsPages(1);
+            setTotalVendorPaymentsCount(0);
         } finally {
             setLoadingPayments(false);
         }
-    }, [vendors]);
+    }, [vendorPaymentsPage, vendors]);
 
     useEffect(() => {
-        if (vendors.length > 0) {
-            fetchVendorPaymentsOnly(vendorPaymentsPage);
+        if (activeTab === 'vendors' && vendorSubTab === 'payments') {
+            fetchVendorPaymentsOnly();
         }
-    }, [vendorPaymentsPage, fetchVendorPaymentsOnly, vendors.length]);
+    }, [activeTab, vendorSubTab, vendorPaymentsPage, fetchVendorPaymentsOnly]);
 
     useEffect(() => {
         const fetchAllData = async () => {
@@ -442,10 +552,7 @@ export const ExpensesPage: React.FC = () => {
                     }
                 }
 
-                // Make sure to commit vendors with resolved totalPaid back to state
-                if (loadedVendors.length > 0) {
-                    setVendors(loadedVendors);
-                }
+                // Vendor payments resolution complete
             } catch (err) {
                 console.error('Failed to load expense page data:', err);
             } finally {
@@ -456,15 +563,18 @@ export const ExpensesPage: React.FC = () => {
         fetchAllData();
     }, [fetchExpenses]);
 
-    const fetchVendors = useCallback(async (page: number, typeFilter?: string) => {
+    const fetchVendors = useCallback(async (targetPage?: number, typeFilter?: string) => {
+        const p = targetPage ?? vendorsPage;
+        const currentType = typeFilter ?? vendorTypeFilter;
         try {
-            const params: any = { page, size: 10 };
-            if (typeFilter && typeFilter !== 'All') {
-                params.vendor_type = typeFilter;
+            const params: Record<string, any> = { page: p };
+            if (currentType && currentType !== 'All') {
+                params.vendor_type = currentType;
             }
             const venRes = await listExpenseVendorsApi(params);
             if (venRes?.success && venRes?.data) {
-                const items = Array.isArray(venRes.data) ? venRes.data : (venRes.data?.items || []);
+                const data = venRes.data;
+                const items = Array.isArray(data) ? data : (data.items || []);
                 const mapped = items.map((v: any) => ({
                     id: `VND-${v.id}`,
                     dbId: v.id,
@@ -475,13 +585,16 @@ export const ExpensesPage: React.FC = () => {
                 }));
                 setVendors(mapped);
 
-                if (venRes.data && !Array.isArray(venRes.data)) {
-                    setVendorsPage(venRes.data.page || page);
-                    setTotalVendorsPages(venRes.data.pages || 1);
-                    setTotalVendorsCount(venRes.data.total || 0);
+                if (!Array.isArray(data)) {
+                    setVendorsPage(data.page || p);
+                    setTotalVendorsPages(data.pages ?? (data as any).total_pages ?? 1);
+                    setTotalVendorsCount(data.total ?? 0);
+                    setVendorsPageSize(data.size ?? (data as any).page_size ?? (items.length || 10));
                 } else {
+                    setVendorsPage(1);
                     setTotalVendorsPages(1);
                     setTotalVendorsCount(items.length);
+                    setVendorsPageSize(items.length || 10);
                 }
             } else {
                 setVendors([]);
@@ -494,7 +607,7 @@ export const ExpensesPage: React.FC = () => {
             setTotalVendorsPages(1);
             setTotalVendorsCount(0);
         }
-    }, []);
+    }, [vendorsPage, vendorTypeFilter]);
 
     useEffect(() => {
         fetchVendors(vendorsPage, vendorTypeFilter);
@@ -568,16 +681,14 @@ export const ExpensesPage: React.FC = () => {
                 }
             }
 
-            if (loadedVendors.length > 0) {
-                setVendors(loadedVendors);
-            }
+            fetchVendors(vendorsPage);
         } catch (err) {
             console.error('Failed to manually refresh data:', err);
         } finally {
             setLoadingExpenses(false);
             setLoadingPayments(false);
         }
-    }, [fetchExpenses]);
+    }, [fetchExpenses, fetchVendors, vendorsPage]);
 
 
     // Vendor Payments States
@@ -1401,41 +1512,104 @@ export const ExpensesPage: React.FC = () => {
                         </div>
 
                         {!summaryLoading && expensesSummary && (
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                                    <h3 className="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                                        <List size={16} className="text-indigo-500" />
-                                        Expenses by Category
-                                    </h3>
-                                    <div className="space-y-3">
-                                        {expensesSummary.by_category.map((cat, idx) => (
-                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                                                <div>
-                                                    <p className="text-sm font-medium text-slate-700 capitalize">{cat.name}</p>
-                                                    <p className="text-xs text-slate-500">{cat.count} records</p>
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 items-stretch">
+                                {/* Expenses by Category Card */}
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between h-full">
+                                    <div>
+                                        <div className="flex justify-between items-center mb-4">
+                                            <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                                                <List size={16} className="text-indigo-500" />
+                                                Expenses by Category
+                                            </h3>
+                                            {sortedCategories.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAllCategoriesSearch('');
+                                                        setDrawerCatPage(1);
+                                                        setShowAllCategoriesModal(true);
+                                                    }}
+                                                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
+                                                >
+                                                    View All ({sortedCategories.length})
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="space-y-2.5">
+                                            {topCategories.map((cat, idx) => (
+                                                <div
+                                                    key={idx}
+                                                    className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg"
+                                                >
+                                                    <div className="min-w-0 flex-1 pr-3">
+                                                        <p className="text-sm font-semibold text-slate-800 capitalize truncate">
+                                                            {cat.name}
+                                                        </p>
+                                                        <p className="text-xs text-slate-500 font-medium">
+                                                            {cat.count} {cat.count === 1 ? 'record' : 'records'}
+                                                        </p>
+                                                    </div>
+                                                    <p className="text-sm font-bold text-slate-900 shrink-0 font-mono">
+                                                        {formatCurrency(cat.total_amount)}
+                                                    </p>
                                                 </div>
-                                                <p className="text-sm font-bold text-slate-900">{formatCurrency(cat.total_amount)}</p>
-                                            </div>
-                                        ))}
-                                        {expensesSummary.by_category.length === 0 && <p className="text-xs text-slate-500 italic text-center py-2">No category data</p>}
+                                            ))}
+                                            {topCategories.length === 0 && (
+                                                <p className="text-xs text-slate-500 italic text-center py-6">
+                                                    No category data
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-                                    <h3 className="text-sm font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                                        <Building size={16} className="text-indigo-500" />
-                                        Expenses by Vendor
-                                    </h3>
-                                    <div className="space-y-3">
-                                        {expensesSummary.by_vendor.map((ven, idx) => (
-                                            <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
-                                                <div>
-                                                    <p className="text-sm font-medium text-slate-700">{ven.name}</p>
-                                                    <p className="text-xs text-slate-500">{ven.count} records</p>
+
+                                {/* Expenses by Vendor Card */}
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between h-full">
+                                    <div>
+                                        <div className="flex justify-between items-center mb-4">
+                                            <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                                                <Building size={16} className="text-indigo-500" />
+                                                Expenses by Vendor
+                                            </h3>
+                                            {sortedVendors.length > 0 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setAllVendorsSearch('');
+                                                        setDrawerVenPage(1);
+                                                        setShowAllVendorsModal(true);
+                                                    }}
+                                                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
+                                                >
+                                                    View All ({sortedVendors.length})
+                                                </button>
+                                            )}
+                                        </div>
+                                        <div className="space-y-2.5">
+                                            {topVendors.map((ven, idx) => (
+                                                <div
+                                                    key={idx}
+                                                    className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg"
+                                                >
+                                                    <div className="min-w-0 flex-1 pr-3">
+                                                        <p className="text-sm font-semibold text-slate-800 truncate">
+                                                            {ven.name}
+                                                        </p>
+                                                        <p className="text-xs text-slate-500 font-medium">
+                                                            {ven.count} {ven.count === 1 ? 'record' : 'records'}
+                                                        </p>
+                                                    </div>
+                                                    <p className="text-sm font-bold text-slate-900 shrink-0 font-mono">
+                                                        {formatCurrency(ven.total_amount)}
+                                                    </p>
                                                 </div>
-                                                <p className="text-sm font-bold text-slate-900">{formatCurrency(ven.total_amount)}</p>
-                                            </div>
-                                        ))}
-                                        {expensesSummary.by_vendor.length === 0 && <p className="text-xs text-slate-500 italic text-center py-2">No vendor data</p>}
+                                            ))}
+                                            {topVendors.length === 0 && (
+                                                <p className="text-xs text-slate-500 italic text-center py-6">
+                                                    No vendor data
+                                                </p>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                                 <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm lg:col-span-2">
@@ -1470,7 +1644,10 @@ export const ExpensesPage: React.FC = () => {
                                     type="text"
                                     placeholder="Search by description..."
                                     value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setExpensesPage(1);
+                                    }}
                                     className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
@@ -1478,7 +1655,10 @@ export const ExpensesPage: React.FC = () => {
                                 <span className="text-[10px] font-bold text-slate-400 uppercase">Category</span>
                                 <select
                                     value={categoryFilter}
-                                    onChange={(e) => setCategoryFilter(e.target.value)}
+                                    onChange={(e) => {
+                                        setCategoryFilter(e.target.value);
+                                        setExpensesPage(1);
+                                    }}
                                     className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                                 >
                                     <option value="All">All Categories</option>
@@ -1489,7 +1669,10 @@ export const ExpensesPage: React.FC = () => {
                                 <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
                                 <select
                                     value={statusFilter}
-                                    onChange={(e) => setStatusFilter(e.target.value)}
+                                    onChange={(e) => {
+                                        setStatusFilter(e.target.value);
+                                        setExpensesPage(1);
+                                    }}
                                     className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                                 >
                                     <option value="All">All Statuses</option>
@@ -1505,6 +1688,7 @@ export const ExpensesPage: React.FC = () => {
                                 <table className="w-full text-left text-xs text-slate-700">
                                     <thead>
                                         <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                            <th className="py-3 px-3">SR. NO.</th>
                                             <th className="py-3 px-3">Date</th>
                                             <th className="py-3 px-3">Category</th>
                                             <th className="py-3 px-3">Vendor</th>
@@ -1516,7 +1700,7 @@ export const ExpensesPage: React.FC = () => {
                                     <tbody className="divide-y divide-slate-100">
                                         {loadingExpenses ? (
                                             <tr>
-                                                <td colSpan={6} className="py-12 text-center">
+                                                <td colSpan={7} className="py-12 text-center">
                                                     <div className="flex flex-col items-center justify-center space-y-2">
                                                         <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
                                                         <span className="text-xs text-slate-500 font-medium">Loading expenses...</span>
@@ -1525,54 +1709,58 @@ export const ExpensesPage: React.FC = () => {
                                             </tr>
                                         ) : (
                                             <>
-                                                {filteredExpenses.map((exp, idx) => (
-                                                    <tr key={`${exp.id}-${idx}`} className="hover:bg-slate-50/50">
-                                                        <td className="py-3 px-3 font-mono text-slate-500">{exp.date}</td>
-                                                        <td className="py-3 px-3">
-                                                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                                                                {exp.category}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-3 px-3 text-slate-600">{exp.vendor || '—'}</td>
-                                                        <td className="py-3 px-3 font-mono font-bold text-slate-900">
-                                                            {formatCurrency(exp.amount)}
-                                                        </td>
-                                                        <td className="py-3 px-3">
-                                                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${exp.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                                exp.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                                    'bg-rose-50 text-rose-600 border-rose-200'
-                                                                }`}>
-                                                                {exp.status}
-                                                            </span>
-                                                        </td>
-                                                        <td className="py-3 px-3 text-right">
-                                                            <div className="flex justify-end gap-1.5">
-                                                                <ViewActionButton
-                                                                    onClick={() => handleViewExpenseDetail(exp)}
-                                                                    title="View Details"
-                                                                    size={13}
-                                                                />
-                                                                <button
-                                                                    onClick={() => handleStartEditExpense(exp)}
-                                                                    className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                                    title="Edit"
-                                                                >
-                                                                    <Edit size={13} />
-                                                                </button>
-                                                                <button
-                                                                    onClick={() => setExpenseToDelete(exp.id)}
-                                                                    className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                    title="Delete"
-                                                                >
-                                                                    <Trash2 size={13} />
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                {filteredExpenses.map((exp, idx) => {
+                                                    const srNo = (expensesPage - 1) * expensesPageSize + idx + 1;
+                                                    return (
+                                                        <tr key={`${exp.id}-${idx}`} className="hover:bg-slate-50/50">
+                                                            <td className="py-3 px-3 font-mono font-semibold text-slate-500">{srNo}</td>
+                                                            <td className="py-3 px-3 font-mono text-slate-500">{exp.date}</td>
+                                                            <td className="py-3 px-3">
+                                                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                                    {exp.category}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-slate-600">{exp.vendor || '—'}</td>
+                                                            <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                                                                {formatCurrency(exp.amount)}
+                                                            </td>
+                                                            <td className="py-3 px-3">
+                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${exp.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                                                    exp.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                                                        'bg-rose-50 text-rose-600 border-rose-200'
+                                                                    }`}>
+                                                                    {exp.status}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right">
+                                                                <div className="flex justify-end gap-1.5">
+                                                                    <ViewActionButton
+                                                                        onClick={() => handleViewExpenseDetail(exp)}
+                                                                        title="View Details"
+                                                                        size={13}
+                                                                    />
+                                                                    <button
+                                                                        onClick={() => handleStartEditExpense(exp)}
+                                                                        className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                        title="Edit"
+                                                                    >
+                                                                        <Edit size={13} />
+                                                                    </button>
+                                                                    <button
+                                                                        onClick={() => setExpenseToDelete(exp.id)}
+                                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                        title="Delete"
+                                                                    >
+                                                                        <Trash2 size={13} />
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                                 {filteredExpenses.length === 0 && (
                                                     <tr>
-                                                        <td colSpan={6} className="py-8 text-center text-slate-500 italic">No expenses match the current filters.</td>
+                                                        <td colSpan={7} className="py-8 text-center text-slate-500 italic">No expenses match the current filters.</td>
                                                     </tr>
                                                 )}
                                             </>
@@ -1581,6 +1769,19 @@ export const ExpensesPage: React.FC = () => {
                                 </table>
                             </div>
                         </div>
+
+                        {totalExpensesCount > 0 && (
+                            <Pagination
+                                page={expensesPage}
+                                totalPages={totalExpensesPages}
+                                totalItems={totalExpensesCount}
+                                pageSize={expensesPageSize}
+                                onPageChange={(newPage) => {
+                                    setExpensesPage(newPage);
+                                }}
+                                className="mt-5 rounded-2xl border border-slate-200"
+                            />
+                        )}
                     </motion.div>
                 )}
 
@@ -1621,7 +1822,10 @@ export const ExpensesPage: React.FC = () => {
                                     type="text"
                                     placeholder="Search categories by name..."
                                     value={categoriesSearchQuery}
-                                    onChange={(e) => setCategoriesSearchQuery(e.target.value)}
+                                    onChange={(e) => {
+                                        setCategoriesSearchQuery(e.target.value);
+                                        setCategoriesPage(1);
+                                    }}
                                     className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
                                 />
                             </div>
@@ -1629,7 +1833,10 @@ export const ExpensesPage: React.FC = () => {
                                 <span className="text-[10px] font-bold text-slate-400 uppercase">Status</span>
                                 <select
                                     value={categoriesStatusFilter}
-                                    onChange={(e) => setCategoriesStatusFilter(e.target.value)}
+                                    onChange={(e) => {
+                                        setCategoriesStatusFilter(e.target.value);
+                                        setCategoriesPage(1);
+                                    }}
                                     className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
                                 >
                                     <option value="All">All Statuses</option>
@@ -1695,6 +1902,7 @@ export const ExpensesPage: React.FC = () => {
                                             <table className="w-full text-left text-xs text-slate-700">
                                                 <thead>
                                                     <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                                        <th className="py-3 px-3">SR. NO.</th>
                                                         <th className="py-3 px-3">Name</th>
                                                         <th className="py-3 px-3">Description</th>
                                                         <th className="py-3 px-3">Status</th>
@@ -1702,43 +1910,47 @@ export const ExpensesPage: React.FC = () => {
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100">
-                                                    {filteredCategories.map(cat => (
-                                                        <tr key={cat.id} className="hover:bg-slate-50/50">
-                                                            <td className="py-3 px-3 font-bold text-slate-900">{cat.name}</td>
-                                                            <td className="py-3 px-3 text-slate-500 max-w-md break-words">{cat.description}</td>
-                                                            <td className="py-3 px-3">
-                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
-                                                                    {cat.status}
-                                                                </span>
-                                                            </td>
-                                                            <td className="py-3 px-3 text-right">
-                                                                <div className="flex justify-end gap-1.5">
-                                                                    <ViewActionButton
-                                                                        onClick={() => handleViewCategory(cat)}
-                                                                        title="View Category"
-                                                                        size={13}
-                                                                    />
-                                                                    <button
-                                                                        onClick={() => handleStartEditCategory(cat)}
-                                                                        className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                                        title="Edit Category"
-                                                                    >
-                                                                        <Edit size={13} />
-                                                                    </button>
-                                                                    <button
-                                                                        onClick={() => handleDeleteCategory(cat.id)}
-                                                                        className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                        title="Delete Category"
-                                                                    >
-                                                                        <Trash2 size={13} />
-                                                                    </button>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
+                                                    {filteredCategories.map((cat, idx) => {
+                                                        const srNo = (categoriesPage - 1) * categoriesPageSize + idx + 1;
+                                                        return (
+                                                            <tr key={cat.id} className="hover:bg-slate-50/50">
+                                                                <td className="py-3 px-3 font-mono font-semibold text-slate-500">{srNo}</td>
+                                                                <td className="py-3 px-3 font-bold text-slate-900">{cat.name}</td>
+                                                                <td className="py-3 px-3 text-slate-500 max-w-md break-words">{cat.description}</td>
+                                                                <td className="py-3 px-3">
+                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${cat.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                                                                        {cat.status}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 px-3 text-right">
+                                                                    <div className="flex justify-end gap-1.5">
+                                                                        <ViewActionButton
+                                                                            onClick={() => handleViewCategory(cat)}
+                                                                            title="View Category"
+                                                                            size={13}
+                                                                        />
+                                                                        <button
+                                                                            onClick={() => handleStartEditCategory(cat)}
+                                                                            className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                            title="Edit Category"
+                                                                        >
+                                                                            <Edit size={13} />
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => handleDeleteCategory(cat.id)}
+                                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                            title="Delete Category"
+                                                                        >
+                                                                            <Trash2 size={13} />
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
                                                     {filteredCategories.length === 0 && (
                                                         <tr>
-                                                            <td colSpan={4} className="py-8 text-center text-slate-500 italic">
+                                                            <td colSpan={5} className="py-8 text-center text-slate-500 italic">
                                                                 No expense categories found matching your filters.
                                                             </td>
                                                         </tr>
@@ -1754,8 +1966,10 @@ export const ExpensesPage: React.FC = () => {
                                         page={categoriesPage}
                                         totalPages={totalCategoriesPages}
                                         totalItems={totalCategoriesCount}
-                                        pageSize={20}
-                                        onPageChange={setCategoriesPage}
+                                        pageSize={categoriesPageSize}
+                                        onPageChange={(newPage) => {
+                                            setCategoriesPage(newPage);
+                                        }}
                                         className="mt-5 rounded-2xl border border-slate-200"
                                     />
                                 )}
@@ -1874,6 +2088,7 @@ export const ExpensesPage: React.FC = () => {
                                             <table className="w-full text-left text-xs text-slate-700">
                                                 <thead>
                                                     <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                                        <th className="py-3 px-3">SR. NO.</th>
                                                         <th className="py-3 px-3">Name</th>
                                                         <th className="py-3 px-3">Contact</th>
                                                         <th className="py-3 px-3">Status</th>
@@ -1882,36 +2097,40 @@ export const ExpensesPage: React.FC = () => {
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-slate-100">
-                                                    {vendors.map(vendor => (
-                                                        <tr key={vendor.id} className="hover:bg-slate-50/50">
-                                                            <td className="py-3 px-3 font-semibold text-slate-900">{vendor.name}</td>
-                                                            <td className="py-3 px-3 font-mono text-slate-500">{vendor.contact}</td>
-                                                            <td className="py-3 px-3">
-                                                                <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
-                                                                    {vendor.status}
-                                                                </span>
-                                                            </td>
-                                                            <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                                                                {formatCurrency(vendor.totalPaid)}
-                                                            </td>
-                                                            <td className="py-3 px-3 text-right">
-                                                                <div className="flex justify-end gap-1.5">
-                                                                    <button onClick={() => handleViewVendor(vendor)} className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex" title="View Details">
-                                                                        <Eye size={13} />
-                                                                    </button>
-                                                                    <button onClick={() => handleStartEditVendor(vendor)} className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex" title="Edit Vendor">
-                                                                        <Edit size={13} />
-                                                                    </button>
-                                                                    <button onClick={() => handleDeleteVendor(vendor)} className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex" title="Delete Vendor">
-                                                                        <Trash2 size={13} />
-                                                                    </button>
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    ))}
+                                                    {vendors.map((vendor, idx) => {
+                                                        const srNo = (vendorsPage - 1) * vendorsPageSize + idx + 1;
+                                                        return (
+                                                            <tr key={vendor.id} className="hover:bg-slate-50/50">
+                                                                <td className="py-3 px-3 font-mono font-semibold text-slate-500">{srNo}</td>
+                                                                <td className="py-3 px-3 font-semibold text-slate-900">{vendor.name}</td>
+                                                                <td className="py-3 px-3 font-mono text-slate-500">{vendor.contact}</td>
+                                                                <td className="py-3 px-3">
+                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${vendor.status === 'Active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+                                                                        {vendor.status}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                                                                    {formatCurrency(vendor.totalPaid)}
+                                                                </td>
+                                                                <td className="py-3 px-3 text-right">
+                                                                    <div className="flex justify-end gap-1.5">
+                                                                        <button onClick={() => handleViewVendor(vendor)} className="p-1.5 rounded-lg bg-indigo-50/50 hover:bg-indigo-100 text-indigo-600 transition-all cursor-pointer inline-flex" title="View Details">
+                                                                            <Eye size={13} />
+                                                                        </button>
+                                                                        <button onClick={() => handleStartEditVendor(vendor)} className="p-1.5 rounded-lg bg-amber-50/50 hover:bg-amber-100 text-amber-600 transition-all cursor-pointer inline-flex" title="Edit Vendor">
+                                                                            <Edit size={13} />
+                                                                        </button>
+                                                                        <button onClick={() => handleDeleteVendor(vendor)} className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex" title="Delete Vendor">
+                                                                            <Trash2 size={13} />
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
                                                     {vendors.length === 0 && (
                                                         <tr>
-                                                            <td colSpan={5} className="py-8 text-center text-slate-500 italic">No vendors found.</td>
+                                                            <td colSpan={6} className="py-8 text-center text-slate-500 italic">No vendors found.</td>
                                                         </tr>
                                                     )}
                                                 </tbody>
@@ -1924,8 +2143,10 @@ export const ExpensesPage: React.FC = () => {
                                         page={vendorsPage}
                                         totalPages={totalVendorsPages}
                                         totalItems={totalVendorsCount}
-                                        pageSize={10}
-                                        onPageChange={setVendorsPage}
+                                        pageSize={vendorsPageSize}
+                                        onPageChange={(newPage) => {
+                                            setVendorsPage(newPage);
+                                        }}
                                         className="mt-5 rounded-2xl border border-slate-200"
                                     />
                                 )}
@@ -1956,6 +2177,7 @@ export const ExpensesPage: React.FC = () => {
                                         <table className="w-full text-left text-xs text-slate-700">
                                             <thead>
                                                 <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                                    <th className="py-3 px-3">SR. NO.</th>
                                                     <th className="py-3 px-3">Payment ID</th>
                                                     <th className="py-3 px-3">Vendor</th>
                                                     <th className="py-3 px-3">Amount</th>
@@ -1967,7 +2189,7 @@ export const ExpensesPage: React.FC = () => {
                                             <tbody className="divide-y divide-slate-100">
                                                 {loadingPayments ? (
                                                     <tr>
-                                                        <td colSpan={6} className="py-12 text-center">
+                                                        <td colSpan={7} className="py-12 text-center">
                                                             <div className="flex flex-col items-center justify-center space-y-2">
                                                                 <Loader2 className="h-6 w-6 animate-spin text-indigo-600" />
                                                                 <span className="text-xs text-slate-500 font-medium">Loading payments...</span>
@@ -1976,60 +2198,64 @@ export const ExpensesPage: React.FC = () => {
                                                     </tr>
                                                 ) : (
                                                     <>
-                                                        {vendorPayments.map((pay, idx) => (
-                                                            <tr key={`${pay.id}-${idx}`} className="hover:bg-slate-50/50">
-                                                                <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
-                                                                <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
-                                                                <td className="py-3 px-3 font-mono font-bold text-slate-900">
-                                                                    {formatCurrency(pay.amount)}
-                                                                </td>
-                                                                <td className="py-3 px-3 font-mono text-slate-500">{pay.date}</td>
-                                                                <td className="py-3 px-3">
-                                                                    <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${pay.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-                                                                        pay.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
-                                                                            'bg-rose-50 text-rose-600 border-rose-200'
-                                                                        }`}>
-                                                                        {pay.status}
-                                                                    </span>
-                                                                </td>
-                                                                <td className="py-3 px-3 text-right">
-                                                                    <div className="flex justify-end gap-1.5">
-                                                                        <ViewActionButton
-                                                                            onClick={() => handleViewPayment(pay)}
-                                                                            title="View Details"
-                                                                            size={13}
-                                                                        />
-                                                                        {pay.status === 'Pending' || pay.status === 'Paid' ? (
+                                                        {vendorPayments.map((pay, idx) => {
+                                                            const srNo = (vendorPaymentsPage - 1) * vendorPaymentsPageSize + idx + 1;
+                                                            return (
+                                                                <tr key={`${pay.id}-${idx}`} className="hover:bg-slate-50/50">
+                                                                    <td className="py-3 px-3 font-mono font-semibold text-slate-500">{srNo}</td>
+                                                                    <td className="py-3 px-3 font-mono text-slate-500">{pay.id}</td>
+                                                                    <td className="py-3 px-3 font-semibold text-slate-900">{pay.vendor}</td>
+                                                                    <td className="py-3 px-3 font-mono font-bold text-slate-900">
+                                                                        {formatCurrency(pay.amount)}
+                                                                    </td>
+                                                                    <td className="py-3 px-3 font-mono text-slate-500">{pay.date}</td>
+                                                                    <td className="py-3 px-3">
+                                                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border uppercase tracking-wider ${pay.status === 'Paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
+                                                                            pay.status === 'Pending' ? 'bg-amber-50 text-amber-600 border-amber-200' :
+                                                                                'bg-rose-50 text-rose-600 border-rose-200'
+                                                                            }`}>
+                                                                            {pay.status}
+                                                                        </span>
+                                                                    </td>
+                                                                    <td className="py-3 px-3 text-right">
+                                                                        <div className="flex justify-end gap-1.5">
+                                                                            <ViewActionButton
+                                                                                onClick={() => handleViewPayment(pay)}
+                                                                                title="View Details"
+                                                                                size={13}
+                                                                            />
+                                                                            {pay.status === 'Pending' || pay.status === 'Paid' ? (
+                                                                                <button
+                                                                                    onClick={() => handleStartEditPayment(pay)}
+                                                                                    className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
+                                                                                    title="Edit"
+                                                                                >
+                                                                                    <Edit size={13} />
+                                                                                </button>
+                                                                            ) : (
+                                                                                <button
+                                                                                    className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
+                                                                                    title="Edit not allowed for Cancelled payments"
+                                                                                    disabled
+                                                                                >
+                                                                                    <Edit size={13} />
+                                                                                </button>
+                                                                            )}
                                                                             <button
-                                                                                onClick={() => handleStartEditPayment(pay)}
-                                                                                className="p-1.5 rounded-lg bg-cyan-50/50 hover:bg-cyan-100 text-cyan-600 transition-all cursor-pointer inline-flex"
-                                                                                title="Edit"
+                                                                                onClick={() => handleDeletePayment(pay.id)}
+                                                                                className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
+                                                                                title="Delete Payment"
                                                                             >
-                                                                                <Edit size={13} />
+                                                                                <Trash2 size={13} />
                                                                             </button>
-                                                                        ) : (
-                                                                            <button
-                                                                                className="p-1.5 rounded-lg bg-slate-50 text-slate-350 inline-flex cursor-not-allowed"
-                                                                                title="Edit not allowed for Cancelled payments"
-                                                                                disabled
-                                                                            >
-                                                                                <Edit size={13} />
-                                                                            </button>
-                                                                        )}
-                                                                        <button
-                                                                            onClick={() => handleDeletePayment(pay.id)}
-                                                                            className="p-1.5 rounded-lg bg-rose-50/50 hover:bg-rose-100 text-rose-600 transition-all cursor-pointer inline-flex"
-                                                                            title="Delete Payment"
-                                                                        >
-                                                                            <Trash2 size={13} />
-                                                                        </button>
-                                                                    </div>
-                                                                </td>
-                                                            </tr>
-                                                        ))}
+                                                                        </div>
+                                                                    </td>
+                                                                </tr>
+                                                            );
+                                                        })}
                                                         {vendorPayments.length === 0 && (
                                                             <tr>
-                                                                <td colSpan={6} className="py-8 text-center text-slate-500 italic">No vendor payments recorded.</td>
+                                                                <td colSpan={7} className="py-8 text-center text-slate-500 italic">No vendor payments recorded.</td>
                                                             </tr>
                                                         )}
                                                     </>
@@ -2042,8 +2268,10 @@ export const ExpensesPage: React.FC = () => {
                                             page={vendorPaymentsPage}
                                             totalPages={totalVendorPaymentsPages}
                                             totalItems={totalVendorPaymentsCount}
-                                            pageSize={20}
-                                            onPageChange={setVendorPaymentsPage}
+                                            pageSize={vendorPaymentsPageSize}
+                                            onPageChange={(newPage) => {
+                                                setVendorPaymentsPage(newPage);
+                                            }}
                                             className="mt-5 rounded-2xl border border-slate-200"
                                         />
                                     )}
@@ -2583,6 +2811,116 @@ export const ExpensesPage: React.FC = () => {
                                 </button>
                             </div>
                         </form>
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            {/* View All Categories Summary Sheet */}
+            <Sheet open={showAllCategoriesModal} onOpenChange={(open) => { if (!open) setShowAllCategoriesModal(false); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle className="flex items-center gap-2">
+                            <List size={18} className="text-indigo-600" />
+                            Expenses by Category Summary ({sortedCategories.length})
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody className="space-y-4 flex flex-col justify-between h-full">
+                        <div className="space-y-4">
+                            <div className="relative">
+                                <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                                <input
+                                    type="text"
+                                    placeholder="Search category..."
+                                    value={allCategoriesSearch}
+                                    onChange={(e) => {
+                                        setAllCategoriesSearch(e.target.value);
+                                        setDrawerCatPage(1);
+                                    }}
+                                    className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                {pagedCategories.map((cat, idx) => (
+                                    <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100 hover:bg-slate-100/80 transition-colors">
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-800 capitalize">{cat.name}</p>
+                                            <p className="text-[11px] text-slate-500">{cat.count} {cat.count === 1 ? 'record' : 'records'}</p>
+                                        </div>
+                                        <p className="text-xs font-bold text-slate-900 font-mono">{formatCurrency(cat.total_amount)}</p>
+                                    </div>
+                                ))}
+                                {filteredAllCategories.length === 0 && (
+                                    <p className="text-xs text-slate-400 italic text-center py-8">No categories found matching "{allCategoriesSearch}"</p>
+                                )}
+                            </div>
+                        </div>
+
+                        {filteredAllCategories.length > 0 && (
+                            <Pagination
+                                page={drawerCatPage}
+                                totalPages={catTotalPages}
+                                totalItems={filteredAllCategories.length}
+                                pageSize={10}
+                                onPageChange={setDrawerCatPage}
+                                className="mt-4 pt-3 border-t border-slate-100"
+                            />
+                        )}
+                    </SheetBody>
+                </SheetContent>
+            </Sheet>
+
+            {/* View All Vendors Summary Sheet */}
+            <Sheet open={showAllVendorsModal} onOpenChange={(open) => { if (!open) setShowAllVendorsModal(false); }}>
+                <SheetContent>
+                    <SheetHeader>
+                        <SheetTitle className="flex items-center gap-2">
+                            <Building size={18} className="text-indigo-600" />
+                            Expenses by Vendor Summary ({sortedVendors.length})
+                        </SheetTitle>
+                        <SheetCloseButton />
+                    </SheetHeader>
+                    <SheetBody className="space-y-4 flex flex-col justify-between h-full">
+                        <div className="space-y-4">
+                            <div className="relative">
+                                <Search size={14} className="absolute left-3.5 top-3 text-slate-400" />
+                                <input
+                                    type="text"
+                                    placeholder="Search vendor..."
+                                    value={allVendorsSearch}
+                                    onChange={(e) => {
+                                        setAllVendorsSearch(e.target.value);
+                                        setDrawerVenPage(1);
+                                    }}
+                                    className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3.5 py-2.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-500"
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                {pagedVendors.map((ven, idx) => (
+                                    <div key={idx} className="flex justify-between items-center p-3 bg-slate-50 rounded-xl border border-slate-100 hover:bg-slate-100/80 transition-colors">
+                                        <div>
+                                            <p className="text-xs font-bold text-slate-800">{ven.name}</p>
+                                            <p className="text-[11px] text-slate-500">{ven.count} {ven.count === 1 ? 'record' : 'records'}</p>
+                                        </div>
+                                        <p className="text-xs font-bold text-slate-900 font-mono">{formatCurrency(ven.total_amount)}</p>
+                                    </div>
+                                ))}
+                                {filteredAllVendors.length === 0 && (
+                                    <p className="text-xs text-slate-400 italic text-center py-8">No vendors found matching "{allVendorsSearch}"</p>
+                                )}
+                            </div>
+                        </div>
+
+                        {filteredAllVendors.length > 0 && (
+                            <Pagination
+                                page={drawerVenPage}
+                                totalPages={venTotalPages}
+                                totalItems={filteredAllVendors.length}
+                                pageSize={10}
+                                onPageChange={setDrawerVenPage}
+                                className="mt-4 pt-3 border-t border-slate-100"
+                            />
+                        )}
                     </SheetBody>
                 </SheetContent>
             </Sheet>

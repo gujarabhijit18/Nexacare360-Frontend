@@ -39,6 +39,7 @@ import {
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import { ViewActionButton } from '@/components/ui/view-action-button';
+import { SearchableSelect } from '@/components/ui/SearchableSelect';
 import {
   Dialog,
   DialogContent,
@@ -205,6 +206,20 @@ export const BillingPage: React.FC = () => {
   // Patients Lookup List
   const [patientsList, setPatientsList] = useState<any[]>([]);
   const [loadingPatients, setLoadingPatients] = useState(false);
+
+  const accountantPatientOptions = useMemo(() => {
+    return patientsList.map((p) => {
+      const pName = [p.first_name, p.last_name].filter(Boolean).join(' ').trim() || p.name || `Patient #${p.id}`;
+      const code = p.patient_code ?? p.patientCode ?? String(p.id);
+      const phone = p.phone || p.phone_number || p.mobile || '';
+      return {
+        value: String(p.id),
+        label: pName,
+        subLabel: String(code).startsWith('PAT-') || String(code).startsWith('P-') ? String(code) : `ID: ${code}`,
+        details: phone ? `Phone: ${phone}` : undefined,
+      };
+    });
+  }, [patientsList]);
 
   // Reports States
   const [reportsTab, setReportsTab] = useState<'daily' | 'monthly' | 'yearly' | 'pending' | 'revenue_summary'>('daily');
@@ -1812,6 +1827,7 @@ export const BillingPage: React.FC = () => {
                     <table className="w-full text-left text-xs text-slate-700">
                       <thead>
                         <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                          <th className="py-3.5 px-3">SR. NO.</th>
                           <th className="py-3.5 px-3">Bill Number</th>
                           <th className="py-3.5 px-3">Patient</th>
                           <th className="py-3.5 px-3">Total Amount</th>
@@ -1824,7 +1840,8 @@ export const BillingPage: React.FC = () => {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {visibleBills.map((bill) => {
+                        {visibleBills.map((bill, index) => {
+                          const srNo = (page - 1) * pageSize + index + 1;
                           const billIdStr = String(bill.id);
                           const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
                           const patId = bill.patient_id ?? bill.patientId;
@@ -1837,6 +1854,9 @@ export const BillingPage: React.FC = () => {
 
                           return (
                             <tr key={billNum} className="hover:bg-slate-50/50 transition-colors group">
+                              <td className="py-4 px-3 font-mono font-semibold text-slate-500">
+                                {srNo}
+                              </td>
                               <td className="py-4 px-3 font-mono font-bold text-indigo-600">
                                 {billNum}
                               </td>
@@ -2718,23 +2738,16 @@ export const BillingPage: React.FC = () => {
               {/* Select Patient & Meta */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection</label>
-                  <select
-                    required
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Patient Selection *</label>
+                  <SearchableSelect
+                    options={accountantPatientOptions}
                     value={newBillPatientId}
-                    onChange={(e) => setNewBillPatientId(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                  >
-                    <option value="">Choose patient...</option>
-                    {patientsList.map((p) => {
-                      const code = p.patient_code ?? p.id;
-                      return (
-                        <option key={p.id} value={p.id}>
-                          {p.first_name} {p.last_name} ({code})
-                        </option>
-                      );
-                    })}
-                  </select>
+                    onChange={(val) => setNewBillPatientId(val)}
+                    placeholder={loadingPatients ? "Loading patients..." : "Choose patient..."}
+                    searchPlaceholder="Search patient by name, ID or phone..."
+                    emptyText="No matching patients found"
+                    disabled={loadingPatients}
+                  />
                 </div>
 
                 <div className="space-y-1">

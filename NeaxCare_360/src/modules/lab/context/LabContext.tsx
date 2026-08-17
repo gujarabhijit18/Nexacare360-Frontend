@@ -292,9 +292,10 @@ const mapApiLabReportToFrontend = (
   const todayStr = new Date().toISOString().split('T')[0];
   const genDate = apiReport.generated_at ? apiReport.generated_at.split('T')[0] : todayStr;
 
-  const rawStatus = String(apiReport.status || '').toLowerCase();
+  const rawStatus = String(apiReport.status || '').toLowerCase().replace(/\s+/g, '_');
   let status: Report['status'] = 'Pending Approval';
-  if (rawStatus === 'draft' || rawStatus === 'pending_approval' || rawStatus === 'pending') status = 'Pending Approval';
+  if (rawStatus === 'draft') status = 'Draft';
+  else if (rawStatus.includes('pending')) status = 'Pending Approval';
   else if (rawStatus === 'approved') status = 'Approved';
   else if (rawStatus === 'rejected') status = 'Rejected';
 
@@ -353,6 +354,8 @@ const mapApiLabReportToFrontend = (
   return {
     id: apiReport.report_number || `REP-${apiReport.id}`,
     dbId: apiReport.id,
+    reportNumber: apiReport.report_number,
+    testOrderId: apiReport.test_order_id,
     orderId,
     patientId,
     patientName,
@@ -364,9 +367,13 @@ const mapApiLabReportToFrontend = (
     testName,
     testType: testName,
     resultSummary: apiReport.summary || 'Results recorded.',
+    remarks: apiReport.remarks || undefined,
+    reportPath: apiReport.report_path,
     generatedDate: genDate,
     approvedBy: approvedByStr,
     approvalDate: approvalDateStr,
+    approvedAt: apiReport.approved_at || undefined,
+    createdAt: apiReport.created_at,
     status,
     approvalHistory
   };
@@ -455,7 +462,7 @@ interface LabContextType {
   submitForApproval: (orderId: string) => Promise<void>;
 
   generateReport: (orderId: string, resultSummary: string) => Promise<void>;
-  approveReport: (reportId: string, approvedBy: string) => Promise<void>;
+  approveReport: (reportId: string, approvedBy: string, summary?: string) => Promise<Report | null>;
   rejectReport: (reportId: string, rejectedBy: string, remarks?: string) => Promise<void>;
   downloadReport: (reportId: string) => Promise<void>;
   updateReportSummary: (reportId: string, resultSummary: string) => void;
@@ -478,7 +485,7 @@ interface LabContextType {
   getTestResult: (resultId: string) => Promise<TestResult | null>;
   updateTestResult: (resultId: string, updatedFields: Partial<TestResult>) => Promise<void>;
   getLabReport: (reportId: string) => Promise<Report | null>;
-  getLabDashboard: () => Promise<LabDashboardData | null>;
+  getLabDashboard: (filter?: string) => Promise<LabDashboardData | null>;
 }
 
 const LabContext = createContext<LabContextType | undefined>(undefined);
@@ -1561,30 +1568,48 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
-  const approveReport = async (reportId: string, approvedBy: string) => {
+  const approveReport = async (reportId: string, approvedBy: string, summary?: string): Promise<Report | null> => {
     const reportObj = reports.find(r => r.id === reportId);
-    let backendReport: any = null;
-    if (reportObj && hasApiAccessToken()) {
-      const dbId = reportObj.dbId;
-      if (dbId && !isNaN(Number(dbId))) {
-        try {
-          const payload = {
-            approved: true,
-            summary: `Approved by ${approvedBy}. Verified and signed.`
+    if (!reportObj) throw new Error('Report not found');
+
+    if (hasApiAccessToken() && reportObj.dbId && !isNaN(Number(reportObj.dbId))) {
+      try {
+        const payload = {
+          approved: true,
+          summary: summary || reportObj.resultSummary || 'Approved after clinical review.',
+        };
+        const res = await approveLabReportApi(Number(reportObj.dbId), payload);
+        if (res?.success && res?.data) {
+          const mapped = mapApiLabReportToFrontend(res.data, testOrders, apiPatients, apiDoctors);
+          const updated: Report = {
+            ...mapped,
+            approvedBy,
+            approvalHistory: [
+              ...(mapped.approvalHistory || []).filter(h => h.status !== 'Approved'),
+              {
+                status: 'Approved',
+                actionBy: approvedBy,
+                actionDate: res.data.approved_at
+                  ? new Date(res.data.approved_at).toLocaleString()
+                  : new Date().toLocaleString(),
+                remarks: res.data.remarks || 'Approved after review.',
+              },
+            ],
           };
-          const res = await approveLabReportApi(Number(dbId), payload);
-          if (res?.success && res?.data) {
-            console.log('Report successfully approved on backend:', res.data);
-            backendReport = res.data;
-          }
-        } catch (err) {
-          console.error('Failed to approve report on backend:', err);
-          throw err;
+          setReports(prev =>
+            prev.map(r => (r.id === reportId || r.dbId === reportObj.dbId ? updated : r))
+          );
+          updateOrderStatus(reportObj.orderId, 'Approved');
+          return updated;
         }
+      } catch (err) {
+        console.error('Failed to approve report on backend:', err);
+        throw err;
       }
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
+    let updatedReport: Report | null = null;
 
     setReports(prev =>
       prev.map(r => {
@@ -1594,45 +1619,75 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: 'Approved',
             actionBy: approvedBy,
             actionDate: new Date().toLocaleString(),
-            remarks: 'Approved after review.'
+            remarks: 'Approved after review.',
           });
-
-          // Update corresponding test order to Approved
           updateOrderStatus(r.orderId, 'Approved');
-
-          return {
+          updatedReport = {
             ...r,
             status: 'Approved',
             approvedBy,
             approvalDate: todayStr,
+            approvedAt: new Date().toISOString(),
             approvalHistory: updatedHistory,
           };
+          return updatedReport;
         }
         return r;
       })
     );
+
+    return updatedReport;
   };
 
-  const rejectReport = async (reportId: string, rejectedBy: string, remarks?: string) => {
+  const rejectReport = async (reportId: string, rejectedBy: string, remarks?: string): Promise<Report | null> => {
     const reportObj = reports.find(r => r.id === reportId);
-    if (reportObj && hasApiAccessToken()) {
-      const dbId = reportObj.dbId;
-      if (dbId && !isNaN(Number(dbId))) {
-        try {
-          const payload = {
-            approved: false,
-            summary: `Rejected by ${rejectedBy}. Reason: ${remarks || 'Rejected'}`
+    if (!reportObj) throw new Error('Report not found');
+
+    if (hasApiAccessToken() && reportObj.dbId && !isNaN(Number(reportObj.dbId))) {
+      try {
+        const payload = {
+          approved: false,
+          summary: reportObj.resultSummary || 'Report rejected during review.',
+          remarks: remarks || 'Rejected during review.',
+        };
+        const res = await approveLabReportApi(Number(reportObj.dbId), payload);
+        if (res?.success && res?.data) {
+          const mapped = mapApiLabReportToFrontend(res.data, testOrders, apiPatients, apiDoctors);
+          const updated: Report = {
+            ...mapped,
+            status: 'Rejected',
+            remarks: res.data.remarks || remarks,
+            approvalHistory: [
+              ...(mapped.approvalHistory || []).filter(h => h.status !== 'Rejected'),
+              {
+                status: 'Rejected',
+                actionBy: rejectedBy,
+                actionDate: new Date().toLocaleString(),
+                remarks: remarks || res.data.remarks || 'Rejected during review.',
+              },
+            ],
           };
-          const res = await approveLabReportApi(Number(dbId), payload);
-          if (res?.success && res?.data) {
-            console.log('Report successfully rejected on backend:', res.data);
-          }
-        } catch (err) {
-          console.error('Failed to reject report on backend:', err);
-          throw err;
+          setReports(prev =>
+            prev.map(r => (r.id === reportId || r.dbId === reportObj.dbId ? updated : r))
+          );
+
+          const newAlert: CriticalAlert = {
+            id: `ALT-${Date.now()}`,
+            type: 'Rejected Report',
+            message: `Report ${updated.id} for ${updated.patientName} was rejected by ${rejectedBy}: ${remarks}`,
+            date: new Date().toLocaleString(),
+            isRead: false,
+          };
+          setAlerts(prevAlerts => [newAlert, ...prevAlerts]);
+          return updated;
         }
+      } catch (err) {
+        console.error('Failed to reject report on backend:', err);
+        throw err;
       }
     }
+
+    let updatedReport: Report | null = null;
 
     setReports(prev =>
       prev.map(r => {
@@ -1642,10 +1697,9 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             status: 'Rejected',
             actionBy: rejectedBy,
             actionDate: new Date().toLocaleString(),
-            remarks: remarks || 'Rejected during review.'
+            remarks: remarks || 'Rejected during review.',
           });
 
-          // Pushes a critical alert for the rejected report
           const newAlert: CriticalAlert = {
             id: `ALT-${Date.now()}`,
             type: 'Rejected Report',
@@ -1655,15 +1709,19 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
           setAlerts(prevAlerts => [newAlert, ...prevAlerts]);
 
-          return {
+          updatedReport = {
             ...r,
             status: 'Rejected',
+            remarks,
             approvalHistory: updatedHistory,
           };
+          return updatedReport;
         }
         return r;
       })
     );
+
+    return updatedReport;
   };
 
   const downloadReport = async (reportId: string) => {
@@ -1916,8 +1974,15 @@ startxref
           });
           return merged;
         });
+      }
 
-        const mappedReports = loadedApiReports.map((item: any) => mapApiLabReportToFrontend(item, mapped, apiPatients, apiDoctors));
+      if (loadedApiReports.length > 0) {
+        const ordersForMapping = allLoadedOrders.length > 0
+          ? allLoadedOrders.map((item: any) => mapApiLabOrderToFrontend(item, latestPatients, latestDoctors))
+          : testOrders;
+        const mappedReports = loadedApiReports.map((item: any) =>
+          mapApiLabReportToFrontend(item, ordersForMapping, latestPatients, latestDoctors)
+        );
         setReports(prev => {
           const merged = [...prev];
           mappedReports.forEach((mr: Report) => {
@@ -2180,10 +2245,10 @@ startxref
     return localReport || null;
   };
 
-const getLabDashboard = async (): Promise<LabDashboardData | null> => {
+const getLabDashboard = async (filter = 'today'): Promise<LabDashboardData | null> => {
   if (hasApiAccessToken()) {
     try {
-      const res = await getLabDashboardApi();
+      const res = await getLabDashboardApi({ filter });
       if (res?.success && res?.data) {
         return res.data;
       }
