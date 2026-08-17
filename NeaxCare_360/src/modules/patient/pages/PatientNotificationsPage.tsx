@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import {
   Bell,
@@ -16,7 +16,9 @@ import type { NotificationCategory, NotificationItem } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
 
 const CATEGORY_OPTIONS: (NotificationCategory | 'All Categories')[] = [
@@ -78,6 +80,12 @@ export function PatientNotificationsPage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
   const [viewNotif, setViewNotif] = useState<NotificationItem | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, categoryFilter, statusFilter, dateFilter]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
@@ -125,27 +133,40 @@ export function PatientNotificationsPage() {
     statusFilter !== 'All Status' ||
     dateFilter !== 'All Dates';
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedData = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
   if (isLoading) return <SkeletonList count={4} />;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <PatientPageHeader title="Notifications" subtitle="Stay updated on your health" />
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-slate-200 bg-white shrink-0"
-          onClick={markAllNotificationsRead}
-          disabled={unreadCount === 0}
-        >
-          <Check size={12} /> Mark all as read
-          {unreadCount > 0 && (
-            <span className="ml-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
-              {unreadCount}
-            </span>
-          )}
-        </Button>
-      </div>
+      <PatientPageHeader
+        title="Notifications"
+        subtitle="Stay updated on your health"
+        action={
+          <>
+            <RefreshButton />
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-slate-200 bg-white shrink-0"
+              onClick={markAllNotificationsRead}
+              disabled={unreadCount === 0}
+            >
+              <Check size={12} /> Mark all as read
+              {unreadCount > 0 && (
+                <span className="ml-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600">
+                  {unreadCount}
+                </span>
+              )}
+            </Button>
+          </>
+        }
+      />
 
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -250,28 +271,37 @@ export function PatientNotificationsPage() {
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
-                <Bell size={16} />
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+                  <Bell size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Inbox</p>
+                  <p className="text-[11px] text-slate-500">
+                    {filtered.length > 0 ? (
+                      <>
+                        Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} notification
+                        {filtered.length === 1 ? '' : 's'}
+                      </>
+                    ) : (
+                      <>
+                        Showing 0 of {notifications.length} notification
+                        {notifications.length === 1 ? '' : 's'}
+                      </>
+                    )}
+                    {unreadCount > 0 && (
+                      <>
+                        {' · '}
+                        <span className="font-semibold text-indigo-600">{unreadCount} unread</span>
+                      </>
+                    )}
+                    {' · '}
+                    <span className="font-medium text-slate-600">{categoryFilter}</span>
+                    {' · '}
+                    <span className="font-medium text-slate-600">{statusFilter}</span>
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Inbox</p>
-                <p className="text-[11px] text-slate-500">
-                  Showing {filtered.length} of {notifications.length} notification
-                  {notifications.length === 1 ? '' : 's'}
-                  {unreadCount > 0 && (
-                    <>
-                      {' · '}
-                      <span className="font-semibold text-indigo-600">{unreadCount} unread</span>
-                    </>
-                  )}
-                  {' · '}
-                  <span className="font-medium text-slate-600">{categoryFilter}</span>
-                  {' · '}
-                  <span className="font-medium text-slate-600">{statusFilter}</span>
-                </p>
-              </div>
-            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -302,18 +332,18 @@ export function PatientNotificationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((n, index) => {
-                  const Icon = iconMap[n.icon] ?? Bell;
-                  return (
-                    <tr
-                      key={n.id}
-                      className={`border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80 ${
-                        !n.read ? 'bg-indigo-50/40' : ''
-                      }`}
-                    >
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
-                        {index + 1}
-                      </td>
+                 {paginatedData.map((n, index) => {
+                   const Icon = iconMap[n.icon] ?? Bell;
+                   return (
+                     <tr
+                       key={n.id}
+                       className={`border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80 ${
+                         !n.read ? 'bg-indigo-50/40' : ''
+                       }`}
+                     >
+                       <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                         {(safePage - 1) * pageSize + index + 1}
+                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
                         {n.id}
                       </td>
@@ -403,8 +433,19 @@ export function PatientNotificationsPage() {
                   );
                 })}
               </tbody>
-            </table>
+             </table>
           </div>
+          <Pagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

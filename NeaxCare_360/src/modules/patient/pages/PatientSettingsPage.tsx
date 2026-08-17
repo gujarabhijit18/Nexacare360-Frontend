@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, LanguageSwitcher } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { patientCard, patientInput } from '../styles';
 
@@ -40,7 +41,11 @@ export function PatientSettingsPage() {
 
   return (
     <div className="space-y-6 max-w-2xl">
-      <PatientPageHeader title="Settings" subtitle="Manage your preferences" />
+      <PatientPageHeader
+        title="Settings"
+        subtitle="Manage your preferences"
+        action={<RefreshButton />}
+      />
 
       <SettingsSection title="General">
         <div className="flex items-center justify-between py-3 border-b border-slate-100">

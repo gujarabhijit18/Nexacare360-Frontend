@@ -50,6 +50,7 @@ export interface DoctorScheduleSlot {
   start_time: string;
   end_time: string;
   slot_duration_minutes?: number;
+  is_active?: boolean;
 }
 
 export interface CreateDoctorPayload {
@@ -88,26 +89,31 @@ export interface Patient {
   last_name: string;
   gender: string;
   dob: string;
-  blood_group?: string;
-  marital_status?: string;
+  blood_group?: string | null;
+  marital_status?: string | null;
   phone: string;
-  email?: string;
-  address?: string;
-  city?: string;
-  state?: string;
-  pincode?: string;
-  emergency_contact_name?: string;
-  emergency_contact_number?: string;
-  allergies?: string;
-  medical_history?: string;
-  chronic_disease?: string;
-  diagnosis?: string;
-  preferred_language?: string;
-  insurance_provider?: string;
-  insurance_number?: string;
+  email?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_number?: string | null;
+  allergies?: string | null;
+  medical_history?: string | null;
+  chronic_disease?: string | null;
+  diagnosis?: string | null;
+  preferred_language?: string | null;
+  insurance_provider?: string | null;
+  insurance_number?: string | null;
   status: PatientStatus | string;
-  preferred_language?: string;
+  bed_allocation?: string | null;
+  condition_status?: string | null;
+  guardian_patient_id?: number | null;
+  relationship_to_guardian?: string | null;
+  bed_history?: any[];
   created_at?: string;
+  updated_at?: string;
   is_deleted?: boolean;
   name?: string;
   full_name?: string;
@@ -286,6 +292,18 @@ export declare const deleteDoctorScheduleSlotApi: (
   doctorId: number | string,
   slotId: number | string
 ) => Promise<ApiResponse<DeleteDoctorScheduleSlotResponse>>;
+
+export declare const updateDoctorScheduleSlotApi: (
+  doctorId: number | string,
+  slotId: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<DoctorScheduleSlot>>;
 
 export interface Department {
   department_id: number;
@@ -759,7 +777,8 @@ export declare const rescheduleAppointmentApi: (payload: {
 }>;
 
 export declare const checkInAppointmentApi: (
-  id: number | string
+  id: number | string,
+  payload?: any
 ) => Promise<{
   success?: boolean;
   message?: string;
@@ -772,7 +791,8 @@ export declare const checkInAppointmentApi: (
 }>;
 
 export declare const checkOutAppointmentApi: (
-  id: number | string
+  id: number | string,
+  payload?: any
 ) => Promise<{
   success?: boolean;
   message?: string;
@@ -1261,6 +1281,7 @@ export declare const getSalesReportsApi: (params?: {
 }) => Promise<ApiResponse<any>>;
 
 export declare const getInventoryOverviewApi: () => Promise<ApiResponse<any>>;
+export declare const getInventoryDashboardStatsApi: () => Promise<ApiResponse<any>>;
 
 export interface BedApiPatient {
   id?: number;
@@ -1328,6 +1349,8 @@ export interface BedAnalyticsSummary {
   total_beds: number;
   occupied_beds: number;
   available_beds: number;
+  reserved_beds?: number;
+  maint_clean_beds?: number;
   utilization_percentage: number;
 }
 
@@ -2052,6 +2075,18 @@ export declare const deleteStaffScheduleSlotApi: (
   slotId: number | string
 ) => Promise<ApiResponse<{ message: string; success: boolean }>>;
 
+export declare const updateStaffScheduleSlotApi: (
+  staffId: number | string,
+  slotId: number | string,
+  payload: {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_minutes: number;
+    is_active?: boolean;
+  }
+) => Promise<ApiResponse<StaffScheduleSlot>>;
+
 export interface TransactionHistoryEntry {
   id: number;
   event_type: string;
@@ -2528,9 +2563,24 @@ export declare const deleteNurseMedicationLogApi: (
 
 export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<any[]>>;
 
-export declare const getReceptionDashboardStatsApi: (
-  params?: { date?: string }
-) => Promise<any>;
+export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getMeApi: (token?: string) => Promise<ApiResponse<any>>;
+export declare const updateProfileApi: (
+  payload: {
+    full_name?: string;
+    phone?: string;
+    gender?: string;
+    date_of_birth?: string;
+    profile_image?: string;
+    [key: string]: any;
+  },
+  token?: string
+) => Promise<ApiResponse<any>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

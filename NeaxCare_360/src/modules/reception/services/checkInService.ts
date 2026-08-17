@@ -1,7 +1,7 @@
-import { listAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, updateAppointmentApi, listDoctorsApi, checkInAppointmentApi, checkOutAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { DoctorOption, VisitAppointment, VisitStatus } from '../types';
-import { getMockVisits, setMockVisitStatus, setMockVisits } from '../data/mockVisits';
+import { getMockVisits, setMockVisitStatus, setMockVisits, getVisitStatusOverride } from '../data/mockVisits';
 import { updateTokenStatus } from './tokenService';
 
 const VISIT_PREFIX = '[VISIT_STATUS:';
@@ -49,93 +49,76 @@ function deriveVisitStatusFromAppointment(
   if (
     isCancelledByAppt ||
     s === 'cancelled' ||
-    s === 'canceled' ||
-    s === 'no_show' ||
-    s === 'no-show' ||
-    s === 'noshow'
+    s === 'canceled'
   ) {
     return 'Cancelled';
   }
-
   if (apptId) {
-    const cleanId = String(apptId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
     const cancelledIds = getCancelledApptIdsFromStorage();
-    if (cancelledIds.has(String(apptId)) || cancelledIds.has(cleanId)) {
+    if (cancelledIds.has(String(apptId))) {
       return 'Cancelled';
     }
+    const override = getVisitStatusOverride(String(apptId));
+    if (override) {
+      if (override === ('Completed' as VisitStatus)) return 'Checked Out';
+      return override;
+    }
   }
-
   const fromNotes = parseVisitStatusFromNotes(notes);
-
-  if (
-    s === 'completed' ||
-    s === 'checked-out' ||
-    s === 'checked_out' ||
-    s === 'checked out' ||
-    s === 'success' ||
-    s === 'paid' ||
-    fromNotes === 'Completed' ||
-    fromNotes === 'Checked Out'
-  ) {
-    return 'Completed';
+  if (fromNotes) {
+    if (fromNotes === ('Completed' as VisitStatus)) return 'Checked Out';
+    return fromNotes;
   }
-  if (
-    s === 'in-progress' ||
-    s === 'in_progress' ||
-    s === 'in_consultation' ||
-    s === 'in consultation' ||
-    fromNotes === 'In Consultation'
-  ) {
+
+  if (s === 'completed' || s === 'checked-out' || s === 'checked_out' || s === 'checked out' || s === 'success' || s === 'paid') {
+    return 'Checked Out';
+  }
+  if (s === 'in-progress' || s === 'in_consultation' || s === 'in consultation') {
     return 'In Consultation';
   }
-  if (s === 'checked-in' || s === 'checked_in' || s === 'checked in' || fromNotes === 'Checked In') {
+  if (s === 'checked-in' || s === 'checked_in' || s === 'checked in' || s === 'arrived') {
     return 'Checked In';
   }
-
-  if (fromNotes && (fromNotes as string) !== 'Assigned') return fromNotes;
-  return 'Scheduled';
+  if (s === 'scheduled' || s === 'confirmed' || s === 'pending') {
+    return doctorId ? 'Scheduled' : 'Arrived';
+  }
+  return 'Arrived';
 }
 
-export function mapAppointmentToVisit(item: Record<string, unknown>): VisitAppointment {
-  const appt = mapApiAppointmentToFrontend(item);
-  const apiStatus = String(item.appointment_status ?? item.status ?? appt.status ?? 'Scheduled');
-  const isCancelled = appt.status === 'Cancelled';
-  const visitStatus = deriveVisitStatusFromAppointment(apiStatus, appt.notes, appt.doctorId, isCancelled, appt.id);
+function unwrapAppointmentList(raw: unknown): VisitAppointment[] {
+  const data = raw as Record<string, unknown>;
+  const items = (data.items ?? data.appointments ?? data.data ?? raw) as Record<string, unknown>[];
+  if (!Array.isArray(items)) return [];
 
-  const appointmentNumber = String(
-    item.appointment_number ??
-    item.appointmentNumber ??
-    item.appointment_no ??
-    item.appointmentNo ??
-    item.appointment_id ??
-    item.id ??
-    ''
-  );
+  const cancelledIds = getCancelledApptIdsFromStorage();
 
-  return {
-    appointmentId: appt.id,
-    appointmentNumber,
-    patientId: appt.patientId,
-    patientName: appt.patientName,
-    doctorId: appt.doctorId,
-    doctorName: appt.doctorName,
-    appointmentDate: appt.date,
-    appointmentTime: appt.time,
-    visitStatus,
-  };
-}
+  return items.map((item: any, idx: number) => {
+    const appt = mapApiAppointmentToFrontend(item);
+    const pId = String(item.patient_id || item.patientId || appt.patientId || `P-${idx + 1}`);
+    const dId = String(item.doctor_id || item.doctorId || appt.doctorId || '');
+    const notes = String(item.notes || (appt as any).reason || '');
 
-function unwrapAppointmentList(data: unknown): VisitAppointment[] {
-  if (!data) return [];
-  if (Array.isArray(data)) {
-    return data.map((item) => mapAppointmentToVisit(item as Record<string, unknown>));
-  }
-  const record = data as Record<string, unknown>;
-  const items = record.items ?? record.appointments ?? record.data;
-  if (Array.isArray(items)) {
-    return items.map((item) => mapAppointmentToVisit(item as Record<string, unknown>));
-  }
-  return [];
+    const isCancelledStorage = cancelledIds.has(String(appt.id)) || cancelledIds.has(String(item.id));
+    const visitStatus = deriveVisitStatusFromAppointment(
+      String(item.appointment_status || item.status || appt.status || 'Pending'),
+      notes,
+      dId,
+      isCancelledStorage,
+      String(appt.id)
+    );
+
+    return {
+      appointmentId: appt.id,
+      appointmentNumber: (appt as any).appointmentNumber || `APT-${appt.id}`,
+      patientId: pId,
+      patientName: appt.patientName || `Patient #${pId}`,
+      doctorId: dId || undefined,
+      doctorName: appt.doctorName || 'Unknown Doctor',
+      appointmentTime: appt.time || '09:30 AM',
+      appointmentDate: appt.date || (item as any).appointment_date || (item as any).date || '',
+      visitStatus,
+    };
+  });
 }
 
 async function withVisitMockFallback<T>(apiFn: () => Promise<T>, fallback: () => T): Promise<T> {
@@ -150,15 +133,21 @@ async function withVisitMockFallback<T>(apiFn: () => Promise<T>, fallback: () =>
 
 export function isTodayDate(dateStr?: string): boolean {
   if (!dateStr || !dateStr.trim()) return false;
+  const clean = dateStr.trim();
   const now = new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   const todayYmd = `${yyyy}-${mm}-${dd}`;
 
-  const clean = dateStr.trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(clean)) {
     return clean.substring(0, 10) === todayYmd;
+  }
+
+  const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (dmyMatch) {
+    const formattedYmd = `${dmyMatch[3]}-${String(dmyMatch[2]).padStart(2, '0')}-${String(dmyMatch[1]).padStart(2, '0')}`;
+    return formattedYmd === todayYmd;
   }
 
   try {
@@ -179,19 +168,32 @@ export function isTodayDate(dateStr?: string): boolean {
 
 export async function fetchTodayVisits(): Promise<VisitAppointment[]> {
   try {
-    const res = await listAppointmentsApi({ page: 1, size: 1000 });
+    let res: any;
+    let isFromTodayApi = false;
+    try {
+      res = await getTodayAppointmentsApi();
+      const rawData = res?.data ?? res;
+      if (Array.isArray(rawData) || Array.isArray((rawData as any)?.items)) {
+        isFromTodayApi = true;
+      }
+    } catch {
+      // Fallback
+    }
+
+    if (!isFromTodayApi) {
+      res = await listAppointmentsApi({ page: 1, size: 1000 });
+    }
+
     if (res?.success && res?.data) {
       const visits = unwrapAppointmentList(res.data);
-      const activeVisits = visits.filter((v) => v.visitStatus !== 'Cancelled');
+      const activeVisits = visits.filter(
+        (v) => v.visitStatus !== 'Cancelled' && String(v.visitStatus).toLowerCase() !== 'cancelled'
+      );
+      if (isFromTodayApi) {
+        return activeVisits;
+      }
       const todayOnly = activeVisits.filter((v) => isTodayDate(v.appointmentDate));
-      if (todayOnly.length > 0 || visits.length > 0) return todayOnly.length > 0 ? todayOnly : activeVisits;
-    }
-    const listRes = await listAppointmentsApi({ page: 1, size: 1000 });
-    if (listRes?.success && listRes?.data) {
-      const visits = unwrapAppointmentList(listRes.data);
-      const todayOnly = visits.filter((v) => v.visitStatus !== 'Cancelled' && isTodayDate(v.appointmentDate));
-      if (todayOnly.length > 0) return todayOnly;
-      return visits.filter((v) => v.visitStatus !== 'Cancelled');
+      return todayOnly;
     }
   } catch (err) {
     console.warn("Failed to fetch today's visits from API:", err);
@@ -257,8 +259,10 @@ export async function fetchDoctors(): Promise<DoctorOption[]> {
 
 const NEXT_STATUS: Partial<Record<VisitStatus, VisitStatus>> = {
   Scheduled: 'Checked In',
-  'Checked In': 'In Consultation',
-  'In Consultation': 'Completed',
+  Arrived: 'Checked In',
+  'Checked In': 'Checked Out',
+  'In Consultation': 'Checked Out',
+  Completed: 'Checked Out',
 };
 
 export function getNextVisitStatus(current: VisitStatus): VisitStatus | null {
@@ -294,26 +298,22 @@ export async function advanceVisitStatus(
           // Fallback gracefully on backend error
         }
       }
+      updateTokenStatus(visit.appointmentId || targetId, 'Checked In').catch(() => {});
     } else if (newStatus === 'Checked Out' || newStatus === 'Completed') {
       try {
-        await checkInAppointmentApi(targetId);
-      } catch {
-        // Ignore if check-in fails or is already checked in
+        await checkOutAppointmentApi(targetId);
+      } catch (err) {
+        console.warn(`checkOutAppointmentApi failed for ${targetId}, applying fallback:`, err);
+        try {
+          await updateAppointmentApi(targetId, {
+            notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Checked Out'),
+            appointment_status: 'Checked-Out',
+          } as any);
+        } catch {
+          // Fallback
+        }
       }
-      try {
-        await completeQueueTokenApi(targetId);
-      } catch {
-        // Fallback
-      }
-      try {
-        await updateAppointmentApi(targetId, {
-          notes: appendVisitStatusToNotes(extra?.notes ?? '', 'Completed'),
-          appointment_status: 'Checked-Out',
-        } as any);
-      } catch {
-        // Fallback
-      }
-      updateTokenStatus(`TK-${targetId}`, 'Completed').catch(() => {});
+      updateTokenStatus(visit.appointmentId || targetId, 'Completed').catch(() => {});
     } else {
       try {
         const payload: Record<string, unknown> = {

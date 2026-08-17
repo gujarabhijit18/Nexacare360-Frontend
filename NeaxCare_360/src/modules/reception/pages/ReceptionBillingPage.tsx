@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
@@ -11,6 +12,7 @@ import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '.
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
+import { parseApiDate } from '@/components/ui/detail-view';
 import {
   fetchBillSummary,
   fetchBillingStats,
@@ -21,6 +23,7 @@ import {
 } from '../services/receptionBillingService';
 
 import { fetchDoctors } from '../services/checkInService';
+import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue'];
@@ -57,6 +60,27 @@ export function ReceptionBillingPage() {
   const [genTax, setGenTax] = useState('');
   const [genDiscountPercent, setGenDiscountPercent] = useState('0');
   const [genDiscount, setGenDiscount] = useState('0');
+
+  const resetGenerateForm = () => {
+    setSelectedPatientId('');
+    setGenPatientName('');
+    setGenPatientId('');
+    setGenAppointmentId('');
+    setGenFee('500');
+    setGenTax('');
+    setGenDiscountPercent('0');
+    setGenDiscount('0');
+  };
+
+  const handleOpenGenerateModal = () => {
+    resetGenerateForm();
+    setGenerateOpen(true);
+  };
+
+  const handleCloseGenerateModal = () => {
+    setGenerateOpen(false);
+    resetGenerateForm();
+  };
 
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingBill, setEditingBill] = useState<ReceptionBill | null>(null);
@@ -107,15 +131,25 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setEditTax(clean);
+    const taxNum = Number(clean);
+    if (!isNaN(taxNum) && taxNum > 100) {
+      setEditTax('100');
+    } else {
+      setEditTax(clean);
+    }
   };
 
   const handleEditDiscountPercentChange = (val: string) => {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setEditDiscountPercent(clean);
-    const percent = Number(clean) || 0;
+    let percent = Number(clean) || 0;
+    if (percent > 100) {
+      percent = 100;
+      setEditDiscountPercent('100');
+    } else {
+      setEditDiscountPercent(clean);
+    }
     const fee = Number(editFee) || 0;
     if (fee > 0 && percent >= 0) {
       const calculatedAmount = (fee * percent) / 100;
@@ -127,11 +161,17 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setEditDiscount(clean);
-    const amount = Number(clean) || 0;
+    let amount = Number(clean) || 0;
     const fee = Number(editFee) || 0;
+    if (fee > 0 && amount > fee) {
+      amount = fee;
+      setEditDiscount(String(fee));
+      setEditDiscountPercent('100');
+      return;
+    }
+    setEditDiscount(clean);
     if (fee > 0 && amount >= 0) {
-      const calculatedPercent = (amount / fee) * 100;
+      const calculatedPercent = Math.min(100, (amount / fee) * 100);
       setEditDiscountPercent(calculatedPercent > 0 ? String(Math.round(calculatedPercent * 100) / 100) : '0');
     }
   };
@@ -220,15 +260,25 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setGenTax(clean);
+    const taxNum = Number(clean);
+    if (!isNaN(taxNum) && taxNum > 100) {
+      setGenTax('100');
+    } else {
+      setGenTax(clean);
+    }
   };
 
   const handleDiscountPercentChange = (val: string) => {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setGenDiscountPercent(clean);
-    const percent = Number(clean) || 0;
+    let percent = Number(clean) || 0;
+    if (percent > 100) {
+      percent = 100;
+      setGenDiscountPercent('100');
+    } else {
+      setGenDiscountPercent(clean);
+    }
     const fee = Number(genFee) || 0;
     if (fee > 0 && percent >= 0) {
       const calculatedAmount = (fee * percent) / 100;
@@ -240,11 +290,17 @@ export function ReceptionBillingPage() {
     const clean = val.replace(/[^0-9.]/g, '');
     const parts = clean.split('.');
     if (parts.length > 2) return;
-    setGenDiscount(clean);
-    const amount = Number(clean) || 0;
+    let amount = Number(clean) || 0;
     const fee = Number(genFee) || 0;
+    if (fee > 0 && amount > fee) {
+      amount = fee;
+      setGenDiscount(String(fee));
+      setGenDiscountPercent('100');
+      return;
+    }
+    setGenDiscount(clean);
     if (fee > 0 && amount >= 0) {
-      const calculatedPercent = (amount / fee) * 100;
+      const calculatedPercent = Math.min(100, (amount / fee) * 100);
       setGenDiscountPercent(calculatedPercent > 0 ? String(Math.round(calculatedPercent * 100) / 100) : '0');
     }
   };
@@ -311,13 +367,17 @@ export function ReceptionBillingPage() {
     const selNum = Number(String(selectedPatientId).replace(/\D/g, ''));
     return appointments.filter((a) => {
       const aNum = Number(String(a.patientId).replace(/\D/g, ''));
-      if (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) {
-        return true;
-      }
-      return (
+      const matchesPatient =
+        (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) ||
         String(a.patientId) === String(selectedPatientId) ||
-        a.patientName.toLowerCase() === genPatientName.toLowerCase()
-      );
+        a.patientName.toLowerCase() === genPatientName.toLowerCase();
+
+      if (!matchesPatient) return false;
+
+      // Only allow bill generation for COMPLETED appointments
+      const override = getVisitStatusOverride(String(a.id));
+      const statusStr = String(override || a.status || '').toLowerCase().trim();
+      return statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
     });
   }, [appointments, selectedPatientId, genPatientName]);
 
@@ -372,8 +432,8 @@ export function ReceptionBillingPage() {
         if (dateFilter !== 'All' || startDate || endDate) {
           const raw = b.createdAt;
           if (raw) {
-            const billDate = new Date(raw);
-            if (!isNaN(billDate.getTime())) {
+            const billDate = parseApiDate(raw);
+            if (billDate && !isNaN(billDate.getTime())) {
               const now = new Date();
               const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
               const billDateStr = `${billDate.getFullYear()}-${String(billDate.getMonth() + 1).padStart(2, '0')}-${String(billDate.getDate()).padStart(2, '0')}`;
@@ -463,6 +523,40 @@ export function ReceptionBillingPage() {
       return;
     }
 
+    // Check if the patient has appointments, and require a completed appointment
+    const allPatientAppts = appointments.filter((a) => {
+      const selNum = Number(String(selectedPatientId).replace(/\D/g, ''));
+      const aNum = Number(String(a.patientId).replace(/\D/g, ''));
+      return (
+        (!isNaN(selNum) && !isNaN(aNum) && selNum === aNum) ||
+        String(a.patientId) === String(selectedPatientId) ||
+        a.patientName.toLowerCase() === genPatientName.trim().toLowerCase()
+      );
+    });
+
+    if (allPatientAppts.length > 0 && patientAppointments.length === 0) {
+      toast.warning('Bills can only be generated after an appointment is completed.');
+      setError('Bills can only be generated after an appointment is completed.');
+      return;
+    }
+
+    if (!genAppointmentId) {
+      toast.warning('Bills can only be generated for completed appointments.');
+      setError('Bills can only be generated for completed appointments. Please select a completed appointment.');
+      return;
+    }
+
+    const selectedAppt = appointments.find((a) => String(a.id) === String(genAppointmentId));
+    const override = selectedAppt ? getVisitStatusOverride(String(selectedAppt.id)) : null;
+    const statusStr = String(override || selectedAppt?.status || '').toLowerCase().trim();
+    const isCompleted = statusStr === 'completed' || statusStr === 'checked_out' || statusStr === 'checked out' || statusStr === 'checked-out';
+
+    if (!selectedAppt || !isCompleted) {
+      toast.warning('Bills can only be generated for completed appointments.');
+      setError('Bills can only be generated for completed appointments.');
+      return;
+    }
+
     // Check if the patient already has an active bill in the system
     const hasActiveBill = bills.some(
       (b) =>
@@ -509,15 +603,7 @@ export function ReceptionBillingPage() {
       });
       if (created) {
         showSuccess(`Bill summary generated for ${created.patientName}`);
-        setGenerateOpen(false);
-        setSelectedPatientId('');
-        setGenPatientName('');
-        setGenPatientId('');
-        setGenAppointmentId('');
-        setGenFee('500');
-        setGenTax('');
-        setGenDiscountPercent('0');
-        setGenDiscount('0');
+        handleCloseGenerateModal();
         await loadBills(false);
       }
     } catch (err) {
@@ -556,6 +642,7 @@ export function ReceptionBillingPage() {
       <PageHeader
         title="Basic Billing Information"
         subtitle="View consultation charges and forward bill information to the Billing Department"
+        action={<RefreshButton />}
       />
 
       {successMsg && (
@@ -578,9 +665,9 @@ export function ReceptionBillingPage() {
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard title="Total Bills" value={`${stats.totalBills}`} hint="All bills on record" icon={Receipt} />
-        <StatCard title="Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment" icon={Wallet} />
-        <StatCard title="Paid Bills" value={`${stats.paidBills}`} hint="Fully paid" icon={FileText} />
+        <StatCard title="Today's Total Bills" value={`${stats.totalBills}`} hint="Bills created today" icon={Receipt} />
+        <StatCard title="Today's Pending Payments" value={`${stats.pendingPayments}`} hint="Awaiting payment today" icon={Wallet} />
+        <StatCard title="Today's Paid Bills" value={`${stats.paidBills}`} hint="Fully paid today" icon={FileText} />
         <StatCard
           title="Today's Revenue"
           value={`Rs. ${stats.todayRevenue.toLocaleString()}`}
@@ -657,7 +744,7 @@ export function ReceptionBillingPage() {
             </button>
             <button
               type="button"
-              onClick={() => setGenerateOpen(true)}
+              onClick={handleOpenGenerateModal}
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs px-4 py-2 shadow-lg shadow-indigo-500/25 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <FileText size={14} className="text-white" />
@@ -696,8 +783,8 @@ export function ReceptionBillingPage() {
                 render: (row) => {
                   if (!row.createdAt) return <span className="text-slate-400">—</span>;
                   try {
-                    const d = new Date(row.createdAt);
-                    if (isNaN(d.getTime())) return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
+                    const d = parseApiDate(row.createdAt);
+                    if (!d || isNaN(d.getTime())) return <span className="text-slate-600 font-medium">{row.createdAt}</span>;
                     return (
                       <span className="text-slate-600 font-medium text-xs">
                         {new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(d)}
@@ -717,6 +804,27 @@ export function ReceptionBillingPage() {
                 key: 'total',
                 header: 'Total Amount',
                 render: (row) => `Rs. ${row.totalAmount.toLocaleString()}`,
+              },
+              {
+                key: 'paid',
+                header: 'Paid Amount',
+                render: (row) => {
+                  const paid = row.paidAmount ?? (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  return <span className="font-mono text-emerald-600 font-bold">Rs. {paid.toLocaleString()}</span>;
+                },
+              },
+              {
+                key: 'balance',
+                header: 'Balance Amount',
+                render: (row) => {
+                  const paid = row.paidAmount ?? (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  const bal = row.balanceAmount ?? Math.max(0, row.totalAmount - paid);
+                  return (
+                    <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>
+                      Rs. {bal.toLocaleString()}
+                    </span>
+                  );
+                },
               },
               { key: 'status', header: 'Payment Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
               {
@@ -738,40 +846,15 @@ export function ReceptionBillingPage() {
                       >
                         <Pencil size={13} className="text-indigo-600" />
                       </button>
-                      {row.sentToBilling ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold" title="Forwarded to Billing Department">
-                          <CheckCircle2 size={11} /> Sent
-                        </span>
-                      ) : (
+                      {isOverdue && (
                         <button
                           type="button"
-                          disabled={actionLoading}
-                          onClick={() => handleSendToBilling(row.billId)}
-                          title="Send Bill to Billing Department"
-                          className="p-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 text-blue-700 hover:text-blue-800 transition-all cursor-pointer active:scale-95 shadow-2xs disabled:opacity-50"
+                          onClick={() => handleCancelOverdueBill(row)}
+                          title="Cancel Overdue Bill"
+                          className="p-1.5 rounded-lg border border-rose-500/20 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
                         >
-                          <Send size={13} className="text-blue-600" />
+                          <XCircle size={12} />
                         </button>
-                      )}
-                      {isOverdue && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => handleCallPatient(row)}
-                            title={`Call ${row.patientName} regarding overdue bill`}
-                            className="p-1.5 rounded-lg border border-sky-500/20 bg-sky-50 hover:bg-sky-100 text-sky-600 hover:text-sky-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
-                          >
-                            <PhoneCall size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCancelOverdueBill(row)}
-                            title="Cancel Overdue Bill"
-                            className="p-1.5 rounded-lg border border-rose-500/20 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
-                          >
-                            <XCircle size={12} />
-                          </button>
-                        </>
                       )}
                     </div>
                   );
@@ -799,7 +882,7 @@ export function ReceptionBillingPage() {
 
       {generateOpen && (
         <>
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={() => setGenerateOpen(false)} />
+          <div className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40" onClick={handleCloseGenerateModal} />
           <div className="fixed inset-0 m-auto h-fit w-[92%] sm:w-[440px] z-50 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl text-slate-800">
             <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Generate Bill Summary</h3>
             <div className="space-y-3 text-xs text-slate-700">
@@ -815,14 +898,22 @@ export function ReceptionBillingPage() {
                 />
               </div>
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Appointment</label>
+                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
+                  Appointment {selectedPatientId && patientAppointments.length > 0 && <span className="text-emerald-600 font-semibold">(Completed Only)</span>}
+                </label>
                 <select
                   value={genAppointmentId}
                   onChange={(e) => handleAppointmentChange(e.target.value)}
-                  disabled={!selectedPatientId}
+                  disabled={!selectedPatientId || patientAppointments.length === 0}
                   className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <option value="">Select Appointment</option>
+                  <option value="">
+                    {!selectedPatientId
+                      ? 'Select a patient first'
+                      : patientAppointments.length === 0
+                      ? 'No completed appointments available for this patient'
+                      : 'Select Completed Appointment'}
+                  </option>
                   {patientAppointments.map((a) => {
                     let docName = a.doctorName || '';
                     if (!docName || docName.includes('#') || docName.toLowerCase().includes('unknown') || docName.toLowerCase().includes('undefined') || /^(Dr\.\s*)?\d+$/.test(docName.trim())) {
@@ -849,7 +940,9 @@ export function ReceptionBillingPage() {
                   placeholder="500"
                   value={genFee}
                   onKeyDown={blockInvalidNumberKeys}
+                  disabled={Boolean(genAppointmentId)}
                   onChange={(e) => {
+                    if (genAppointmentId) return;
                     const clean = e.target.value.replace(/[^0-9.]/g, '');
                     const parts = clean.split('.');
                     if (parts.length > 2) return;
@@ -861,9 +954,11 @@ export function ReceptionBillingPage() {
                       setGenDiscount(calculatedAmount > 0 ? String(Math.round(calculatedAmount * 100) / 100) : '0');
                     }
                   }}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono disabled:opacity-75 disabled:bg-slate-100 disabled:cursor-not-allowed disabled:border-slate-200"
                 />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">Auto-set from doctor fee or enter manually.</p>
+                <p className="text-[10px] text-slate-400 mt-1 font-medium">
+                  {genAppointmentId ? 'Locked from selected appointment / doctor fee.' : 'Auto-set from doctor fee or enter manually.'}
+                </p>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -906,7 +1001,7 @@ export function ReceptionBillingPage() {
               <div className="flex gap-3 pt-3">
                 <button
                   type="button"
-                  onClick={() => setGenerateOpen(false)}
+                  onClick={handleCloseGenerateModal}
                   className="flex-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-bold text-xs py-2.5 px-4 transition-all active:scale-95 cursor-pointer shadow-xs"
                 >
                   Cancel
@@ -947,19 +1042,22 @@ export function ReceptionBillingPage() {
 
             <div className="space-y-3.5 text-xs text-slate-700">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">
-                  Consultation Fee (Rs.) *
+                <label className="text-[10px] uppercase font-bold text-slate-500 flex items-center gap-1 mb-1">
+                  <span>Consultation Fee (Rs.) *</span>
+                  <Lock size={11} className="text-slate-400" />
                 </label>
                 <input
                   type="text"
-                  inputMode="decimal"
+                  readOnly
+                  disabled
                   placeholder="500"
                   value={editFee}
-                  onKeyDown={blockInvalidNumberKeys}
-                  onChange={(e) => handleEditFeeChange(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white shadow-2xs font-mono"
+                  className="w-full bg-slate-100/80 border border-slate-200 rounded-lg px-3 py-2 text-xs font-bold text-slate-500 shadow-2xs font-mono cursor-not-allowed select-none opacity-85"
                 />
-                <p className="text-[10px] text-slate-400 mt-1 font-medium">Consultation fee amount.</p>
+                <p className="text-[10px] text-slate-400 mt-1 font-medium flex items-center gap-1">
+                  <Lock size={10} className="text-slate-400 shrink-0" />
+                  <span>Consultation fee is locked and cannot be edited.</span>
+                </p>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
@@ -1038,7 +1136,7 @@ export function ReceptionBillingPage() {
                   <div className="flex justify-between items-center text-slate-600">
                     <span>GST Tax ({editTax}%):</span>
                     <span className="font-mono font-bold text-slate-800">
-                      Rs. {(Math.round(((Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
+                      Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
                     </span>
                   </div>
                 )}
@@ -1047,7 +1145,7 @@ export function ReceptionBillingPage() {
                   <span className="font-mono text-sm text-indigo-700">
                     Rs. {(
                       Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
-                      ((Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) * (Number(editTax) || 0)) / 100)
+                      (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)
                     ).toLocaleString()}
                   </span>
                 </div>

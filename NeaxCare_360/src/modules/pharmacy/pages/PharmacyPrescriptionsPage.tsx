@@ -3,6 +3,7 @@ import { X, CheckCircle, AlertCircle, ShoppingCart } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { Prescription } from '../types';
@@ -90,7 +91,11 @@ export function PharmacyPrescriptionsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Prescription Management" subtitle="Validate and complete prescriptions with medicine mapping" />
+      <PageHeader
+        title="Prescription Management"
+        subtitle="Validate and complete prescriptions with medicine mapping"
+        action={<RefreshButton />}
+      />
 
       <SearchFilterBar
         searchValue={search}

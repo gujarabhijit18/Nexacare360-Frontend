@@ -2,6 +2,7 @@ import { useMemo, useState, useEffect } from 'react';
 import { Plus, Trash2, AlertCircle, X, Download, Loader2, Receipt, Edit2, Eye } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, InvoiceModal, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import type { InvoiceItem, Invoice } from '../types';
@@ -236,6 +237,10 @@ export function PharmacyBillingPage() {
   // View Particular Invoice Details state
   const [viewingInvoice, setViewingInvoice] = useState<any | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
+
+  useEffect(() => {
+    loadAllData();
+  }, []);
 
   const handleStartEdit = (invoice: Invoice) => {
     setEditingInvoice(invoice);
@@ -510,22 +515,22 @@ export function PharmacyBillingPage() {
     if (prefilled?.items && prefilled.items.length > 0) {
       return prefilled.items;
     }
-    if (medicines.length > 0) {
-      return [
-        {
-          medicineId: medicines[0].id,
-          medicineName: medicines[0].name,
-          unitPrice: medicines[0].price,
-          quantity: 1,
-        },
-      ];
-    }
     return [];
   });
   const [taxPercent, setTaxPercent] = useState<number | ''>(5);
   const [discountPercent, setDiscountPercent] = useState<number | ''>(0);
-  const taxWarning = taxPercent !== '' && Number(taxPercent) < 0 ? 'Tax percentage cannot be negative.' : null;
-  const discountWarning = discountPercent !== '' && Number(discountPercent) < 0 ? 'Discount percentage cannot be negative.' : null;
+  const taxWarning =
+    taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)
+      ? Number(taxPercent) < 0
+        ? 'Tax percentage cannot be negative.'
+        : 'Tax percentage cannot be greater than 100%.'
+      : null;
+  const discountWarning =
+    discountPercent !== '' && (Number(discountPercent) < 0 || Number(discountPercent) > 100)
+      ? Number(discountPercent) < 0
+        ? 'Discount percentage cannot be negative.'
+        : 'Discount percentage cannot be greater than 100%.'
+      : null;
   const [showPreview, setShowPreview] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -538,18 +543,7 @@ export function PharmacyBillingPage() {
     }
   }, [validationError]);
 
-  useEffect(() => {
-    if (items.length === 0 && medicines.length > 0 && !prefilled) {
-      setItems([
-        {
-          medicineId: medicines[0].id,
-          medicineName: medicines[0].name,
-          unitPrice: medicines[0].price,
-          quantity: 1,
-        },
-      ]);
-    }
-  }, [medicines, prefilled, items.length]);
+
 
   const subtotal = useMemo(
     () => items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
@@ -559,32 +553,36 @@ export function PharmacyBillingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-2">
-        <PageHeader title="Billing & Payments" subtitle="Generate medicine invoices with tax and discount calculations" />
-        <div className="flex items-center gap-2 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={async () => {
-              if (loadAllData) {
-                await loadAllData();
-                toast.success("Refetched invoice list from backend!");
-              }
-            }}
-            title="Refetch Live Invoices"
-            className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
-          >
-            Refetch Invoices
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowDownloadModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
-          >
-            <Download size={14} />
-            Download Pharmacy Invoice
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Billing & Payments"
+        subtitle="Generate medicine invoices with tax and discount calculations"
+        action={
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <button
+              type="button"
+              onClick={async () => {
+                if (loadAllData) {
+                  await loadAllData();
+                  toast.success("Refetched invoice list from backend!");
+                }
+              }}
+              title="Refetch Live Invoices"
+              className="inline-flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
+            >
+              Refetch Invoices
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowDownloadModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold transition-all shadow-md shadow-emerald-950/20 shadow-lg cursor-pointer"
+            >
+              <Download size={14} />
+              Download Pharmacy Invoice
+            </button>
+          </div>
+        }
+      />
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-5 shadow-sm">
         {/* Header Section */}
@@ -627,18 +625,7 @@ export function PharmacyBillingPage() {
                 setSelectedPrescriptionId(presId);
                 if (!presId) {
                   setPatientName('');
-                  if (medicines.length > 0) {
-                    setItems([
-                      {
-                        medicineId: medicines[0].id,
-                        medicineName: medicines[0].name,
-                        unitPrice: medicines[0].price,
-                        quantity: 1,
-                      },
-                    ]);
-                  } else {
-                    setItems([]);
-                  }
+                  setItems([]);
                   return;
                 }
 
@@ -945,14 +932,20 @@ export function PharmacyBillingPage() {
         {/* Section 3: Tax, Discount & Final Amount Summary */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end bg-slate-50/80 p-4 rounded-xl border border-slate-200/60">
           <div className="md:col-span-3 space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tax %</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Tax % (Max 100%)</label>
             <input
               type="number"
               min={0}
+              max={100}
               value={taxPercent}
               onChange={(e) => {
                 const val = e.target.value;
-                setTaxPercent(val === '' ? '' : Number(val));
+                if (val === '') {
+                  setTaxPercent('');
+                } else {
+                  const num = Number(val);
+                  setTaxPercent(Math.min(100, Math.max(0, num)));
+                }
               }}
               className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none ${taxWarning ? 'border-rose-500 focus:border-rose-600' : 'border-slate-200 focus:border-indigo-500'}`}
             />
@@ -962,14 +955,20 @@ export function PharmacyBillingPage() {
           </div>
 
           <div className="md:col-span-3 space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Discount %</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Discount % (Max 100%)</label>
             <input
               type="number"
               min={0}
+              max={100}
               value={discountPercent}
               onChange={(e) => {
                 const val = e.target.value;
-                setDiscountPercent(val === '' ? '' : Number(val));
+                if (val === '') {
+                  setDiscountPercent('');
+                } else {
+                  const num = Number(val);
+                  setDiscountPercent(Math.min(100, Math.max(0, num)));
+                }
               }}
               className={`w-full rounded-xl border bg-white px-3 py-2.5 text-xs text-slate-800 focus:outline-none ${discountWarning ? 'border-rose-500 focus:border-rose-600' : 'border-slate-200 focus:border-indigo-500'}`}
             />
@@ -1002,12 +1001,12 @@ export function PharmacyBillingPage() {
                   setValidationError(`Cannot generate invoice: Medicine '${invalidItem.medicineName}' is not in system or not available in stock. Please select an available medicine or remove the item.`);
                   return;
                 }
-                if (taxPercent !== '' && Number(taxPercent) < 0) {
-                  setValidationError('Tax percentage cannot be negative.');
+                if (taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)) {
+                  setValidationError('Tax percentage must be between 0% and 100%.');
                   return;
                 }
-                if (discountPercent !== '' && Number(discountPercent) < 0) {
-                  setValidationError('Discount percentage cannot be negative.');
+                if (discountPercent !== '' && (Number(discountPercent) < 0 || Number(discountPercent) > 100)) {
+                  setValidationError('Discount percentage must be between 0% and 100%.');
                   return;
                 }
                 setValidationError(null);
@@ -1319,23 +1318,41 @@ export function PharmacyBillingPage() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Discount (Rs.)</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Discount (Rs., Max Subtotal)</label>
                   <input
                     type="number"
                     min={0}
                     value={editDiscount}
-                    onChange={(e) => setEditDiscount(e.target.value === '' ? '' : Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        setEditDiscount('');
+                      } else {
+                        const num = Math.max(0, Number(val));
+                        const subtotal = editItems.reduce((sum, item) => sum + Number(item.unitPrice || 0) * Number(item.quantity || 1), 0);
+                        setEditDiscount(subtotal > 0 ? Math.min(subtotal, num) : Math.min(100, num));
+                      }
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Tax %</label>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">Tax % (Max 100%)</label>
                   <input
                     type="number"
                     min={0}
+                    max={100}
                     value={editTaxPercent}
-                    onChange={(e) => setEditTaxPercent(e.target.value === '' ? '' : Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '') {
+                        setEditTaxPercent('');
+                      } else {
+                        const num = Number(val);
+                        setEditTaxPercent(Math.min(100, Math.max(0, num)));
+                      }
+                    }}
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-800 focus:outline-none focus:border-indigo-500 font-mono"
                   />
                 </div>

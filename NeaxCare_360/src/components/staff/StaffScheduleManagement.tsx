@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Plus, Calendar, Trash2, Clock, ShieldAlert,
-  Loader2, RefreshCw, AlertCircle
+  Loader2, RefreshCw, AlertCircle, Pencil
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Pagination } from '@/components/ui/Pagination';
 import {
   Sheet,
   SheetContent,
@@ -18,6 +19,7 @@ import { ConfirmDeleteDialog } from '@/components/ui/ConfirmDeleteDialog';
 import {
   getStaffScheduleApi,
   addStaffScheduleApi,
+  updateStaffScheduleSlotApi,
   deleteStaffScheduleApi,
   deleteStaffScheduleSlotApi,
   getApiErrorMessage,
@@ -72,6 +74,29 @@ function formatShiftRange(slot: StaffScheduleSlot): string {
   return `${formatShiftTime(slot.start_time)} - ${formatShiftTime(slot.end_time)}`;
 }
 
+function extractTimeHHMM(timeValue?: string): string {
+  if (!timeValue) return '09:00';
+  if (timeValue.includes('T')) {
+    try {
+      const date = new Date(timeValue);
+      if (!isNaN(date.getTime())) {
+        const hours = String(date.getUTCHours()).padStart(2, '0');
+        const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+        return `${hours}:${minutes}`;
+      }
+    } catch {
+      // fallback
+    }
+  }
+  const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (match) {
+    const hours = match[1].padStart(2, '0');
+    const minutes = match[2].padStart(2, '0');
+    return `${hours}:${minutes}`;
+  }
+  return '09:00';
+}
+
 function formatScheduleTime(timeValue: string): string {
   const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   if (!match) {
@@ -113,6 +138,7 @@ interface StaffScheduleManagementProps {
   selectedStaffId?: number | null;
   onSelectStaff?: (staffId: number) => void;
   isAdmin?: boolean;
+  defaultPageSize?: number;
 }
 
 export function StaffScheduleManagement({
@@ -120,7 +146,26 @@ export function StaffScheduleManagement({
   selectedStaffId: initialStaffId,
   onSelectStaff,
   isAdmin = true,
+  defaultPageSize = 20,
 }: StaffScheduleManagementProps) {
+  // Pagination State
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
+
+  const totalItems = staffList.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedStaffList = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return staffList.slice(start, start + pageSize);
+  }, [staffList, currentPage, pageSize]);
+
   const [activeStaffId, setActiveStaffId] = useState<number | null>(
     initialStaffId ?? (staffList.length > 0 ? staffList[0].id : null)
   );
@@ -129,8 +174,9 @@ export function StaffScheduleManagement({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Add Slot Modal State
+  // Add / Edit Slot Modal State
   const [showAddModal, setShowAddModal] = useState(false);
+  const [editingSlotId, setEditingSlotId] = useState<number | null>(null);
   const [modalStaffId, setModalStaffId] = useState<number | null>(null);
   const [scheduleDay, setScheduleDay] = useState<number>(1);
   const [scheduleStart, setScheduleStart] = useState('09:00');
@@ -248,6 +294,7 @@ export function StaffScheduleManagement({
 
   // Open Add Schedule Modal
   const openAddModal = (staffId: number, dayLabel?: string) => {
+    setEditingSlotId(null);
     setModalStaffId(staffId);
     if (dayLabel && DAY_TO_API[dayLabel]) {
       setScheduleDay(DAY_TO_API[dayLabel]);
@@ -262,7 +309,21 @@ export function StaffScheduleManagement({
     setShowAddModal(true);
   };
 
-  // Add Schedule Submit & Validations
+  // Open Edit Schedule Slot Modal
+  const openEditModal = (staffId: number, slot: StaffScheduleSlot) => {
+    if (!slot.id) return;
+    setEditingSlotId(slot.id);
+    setModalStaffId(staffId);
+    setScheduleDay(slot.day_of_week);
+    setScheduleStart(extractTimeHHMM(slot.start_time));
+    setScheduleEnd(extractTimeHHMM(slot.end_time));
+    setScheduleSlotMinutes(slot.slot_duration_minutes ?? 30);
+    setScheduleIsActive(slot.is_active ?? true);
+    setFormErrors({});
+    setShowAddModal(true);
+  };
+
+  // Save/Update Schedule Submit & Validations
   const handleAddScheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (modalStaffId === null) return;
@@ -289,9 +350,11 @@ export function StaffScheduleManagement({
       errors.end_time = 'End Time must be after Start Time.';
     }
 
-    // Check duplicate or overlapping slots for same staff on same day
+    // Check duplicate or overlapping slots for same staff on same day (excluding current slot if editing)
     const existingSlots = schedulesByStaffId[String(modalStaffId)] ?? [];
-    const daySlots = existingSlots.filter((s) => s.day_of_week === scheduleDay);
+    const daySlots = existingSlots.filter(
+      (s) => s.day_of_week === scheduleDay && s.id !== editingSlotId
+    );
 
     for (const s of daySlots) {
       const sStart = timeToMinutes(formatShiftTime(s.start_time));
@@ -321,19 +384,29 @@ export function StaffScheduleManagement({
 
     setSubmitting(true);
     try {
-      await addStaffScheduleApi(modalStaffId, {
+      const payload = {
         day_of_week: scheduleDay,
         start_time: formatScheduleTime(scheduleStart),
         end_time: formatScheduleTime(scheduleEnd),
         slot_duration_minutes: scheduleSlotMinutes,
         is_active: scheduleIsActive,
-      });
+      };
 
-      toast.success('Schedule added successfully.');
+      if (editingSlotId !== null) {
+        await updateStaffScheduleSlotApi(modalStaffId, editingSlotId, payload);
+        toast.success('Schedule slot updated successfully.');
+      } else {
+        await addStaffScheduleApi(modalStaffId, payload);
+        toast.success('Schedule added successfully.');
+      }
+
       setShowAddModal(false);
       await reloadStaffSchedule(modalStaffId);
     } catch (err) {
-      showApiError(err, 'Failed to create schedule.');
+      showApiError(
+        err,
+        editingSlotId !== null ? 'Failed to update schedule slot.' : 'Failed to create schedule.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -489,7 +562,7 @@ export function StaffScheduleManagement({
                     </td>
                   </tr>
                 ) : (
-                  staffList.map((staff) => {
+                  paginatedStaffList.map((staff) => {
                     const slots = schedulesByStaffId[String(staff.id)] ?? [];
                     const isActiveSelected = staff.id === activeStaffId;
 
@@ -540,28 +613,45 @@ export function StaffScheduleManagement({
                                     >
                                       <button
                                         type="button"
-                                        title={`Add another slot for ${d}`}
+                                        title={`Edit ${formatShiftRange(slot)}`}
                                         disabled={!isAdmin}
                                         onClick={(e) => {
                                           e.stopPropagation();
-                                          openAddModal(staff.id, d);
+                                          if (isAdmin && slot.id) {
+                                            openEditModal(staff.id, slot);
+                                          }
                                         }}
-                                        className="min-w-0 flex-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-[10px] font-semibold text-emerald-700 leading-tight whitespace-normal break-words hover:bg-emerald-500/20 hover:border-emerald-500/50 disabled:opacity-50 disabled:pointer-events-none"
+                                        className="min-w-0 flex-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-1 text-[10px] font-semibold text-emerald-700 leading-tight whitespace-normal break-words hover:bg-emerald-500/20 hover:border-emerald-500/50 disabled:opacity-50 disabled:pointer-events-none text-left"
                                       >
                                         ✓ {formatShiftRange(slot)}
                                       </button>
                                       {isAdmin && (
-                                        <button
-                                          type="button"
-                                          title={`Remove ${formatShiftRange(slot)}`}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            requestRemoveSlot(staff.id, slot, DAY_FULL_NAMES[d]);
-                                          }}
-                                          className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-colors hover:bg-rose-50 hover:border-rose-300"
-                                        >
-                                          <Trash2 size={10} />
-                                        </button>
+                                        <>
+                                          <button
+                                            type="button"
+                                            title={`Edit ${formatShiftRange(slot)}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              if (slot.id) {
+                                                openEditModal(staff.id, slot);
+                                              }
+                                            }}
+                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-cyan-200 bg-white text-cyan-600 shadow-sm transition-colors hover:bg-cyan-50 hover:border-cyan-300"
+                                          >
+                                            <Pencil size={10} />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            title={`Remove ${formatShiftRange(slot)}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              requestRemoveSlot(staff.id, slot, DAY_FULL_NAMES[d]);
+                                            }}
+                                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-500 shadow-sm transition-colors hover:bg-rose-50 hover:border-rose-300"
+                                          >
+                                            <Trash2 size={10} />
+                                          </button>
+                                        </>
                                       )}
                                     </div>
                                   ))}
@@ -605,13 +695,32 @@ export function StaffScheduleManagement({
             </table>
           </div>
         )}
+
+        {/* Pagination Controls */}
+        {staffList.length > pageSize && (
+          <div className="pt-4 border-t border-slate-100">
+            <Pagination
+              page={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              alwaysShow={false}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={(p) => setCurrentPage(p)}
+              onPageSizeChange={(s) => {
+                setPageSize(s);
+                setCurrentPage(1);
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Modal: Add Schedule Slot */}
       <Sheet open={showAddModal} onOpenChange={(open) => { if (!open) setShowAddModal(false); }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle>Add Staff Schedule</SheetTitle>
+            <SheetTitle>{editingSlotId ? 'Edit Staff Schedule Slot' : 'Add Staff Schedule'}</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
 
@@ -790,7 +899,13 @@ export function StaffScheduleManagement({
                   className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5"
                 >
                   {submitting && <Loader2 size={12} className="animate-spin" />}
-                  {submitting ? 'Saving...' : 'Save Schedule'}
+                  {submitting
+                    ? editingSlotId !== null
+                      ? 'Updating...'
+                      : 'Saving...'
+                    : editingSlotId !== null
+                    ? 'Update Schedule'
+                    : 'Save Schedule'}
                 </Button>
               </div>
             </form>

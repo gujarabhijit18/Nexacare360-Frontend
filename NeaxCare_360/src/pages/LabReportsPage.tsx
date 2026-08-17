@@ -30,6 +30,7 @@ import { Pagination } from '@/components/ui/Pagination';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 
 interface TestOrder {
   id: number;
@@ -1238,6 +1239,15 @@ export function LabReportsPage() {
     fetchTests();
   }, [fetchTests]);
 
+  const handleRefresh = useCallback(async () => {
+    if (activeTab === 'templates') {
+      await fetchTests();
+    } else {
+      await fetchLabOrders();
+    }
+    await loadOrderDropdownData();
+  }, [activeTab, fetchTests, fetchLabOrders, loadOrderDropdownData]);
+
   const openViewModal = async (t: any) => {
     setSelectedTest(t);
     setShowViewModal(true);
@@ -1450,15 +1460,21 @@ export function LabReportsPage() {
             Manage test templates and process patient lab orders
           </p>
         </div>
-        {activeTab === 'templates' && (
-          <Button
-            onClick={openCreateModal}
-            className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
-          >
-            <Plus size={16} />
-            Create Lab Test
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={loading || loadingLists}
+          />
+          {activeTab === 'templates' && (
+            <Button
+              onClick={openCreateModal}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold flex items-center gap-2"
+            >
+              <Plus size={16} />
+              Create Lab Test
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Navigation Tabs */}

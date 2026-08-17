@@ -23,12 +23,27 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
   const gstRate = bill?.tax ?? 0;
 
   const hasItemsList = Boolean(bill?.itemsList && bill.itemsList.length > 0);
+  const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
+  const rawFee = bill?.consultationFee ?? 0;
+  const rawTotal = bill?.totalAmount ?? 0;
+
+  let baseConsultationFee = rawFee;
+  if (gstRate > 0 && !hasItemsList && rawFee > 0) {
+    const unadjusted = rawFee + (rawFee * gstRate) / 100 - discountAmount;
+    if (Math.abs(unadjusted - rawTotal) > 1) {
+      const deTaxedFee = Math.round(rawFee / (1 + gstRate / 100));
+      const adjusted = deTaxedFee + (deTaxedFee * gstRate) / 100 - discountAmount;
+      if (Math.abs(adjusted - rawTotal) <= 2) {
+        baseConsultationFee = deTaxedFee;
+      }
+    }
+  }
+
   const itemsSubtotal = hasItemsList
     ? bill!.itemsList!.reduce((sum, item) => sum + item.lineTotal, 0)
-    : (bill?.consultationFee ?? 0);
+    : baseConsultationFee;
 
-  const gstAmount = bill ? (itemsSubtotal * gstRate) / 100 : 0;
-  const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
+  const gstAmount = bill && gstRate > 0 ? (itemsSubtotal * gstRate) / 100 : 0;
 
   return (
     <Dialog open={open} onOpenChange={(val) => { if (!val) onClose(); }}>
@@ -99,7 +114,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 ) : (
                   <div className="flex justify-between items-center gap-2">
                     <span className="text-slate-800 font-medium break-words min-w-0 flex-1">Consultation Fee</span>
-                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {bill.consultationFee.toLocaleString()}</span>
+                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {baseConsultationFee.toLocaleString()}</span>
                   </div>
                 )}
                 {otherCharges.length > 0 && !hasItemsList && (
@@ -113,10 +128,12 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                     ))}
                   </div>
                 )}
-                <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
-                  <span className="text-slate-600 font-medium">GST ({gstRate}%)</span>
-                  <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {gstAmount.toLocaleString()}</span>
-                </div>
+                {gstRate > 0 && gstAmount > 0 && (
+                  <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
+                    <span className="text-slate-600 font-medium">GST ({gstRate}%)</span>
+                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {Math.round(gstAmount).toLocaleString()}</span>
+                  </div>
+                )}
                 {discountAmount > 0 && (
                   <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
                     <span className="text-slate-600 font-medium">
@@ -128,6 +145,14 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 <div className="flex justify-between items-center gap-2 pt-2 border-t border-slate-200 font-bold text-slate-900 text-sm">
                   <span>Total Amount</span>
                   <span className="font-mono shrink-0 text-slate-900">Rs. {bill.totalAmount.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-emerald-700">
+                  <span>Paid Amount</span>
+                  <span className="font-mono shrink-0">Rs. {(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)).toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-amber-700">
+                  <span>Balance Amount</span>
+                  <span className="font-mono shrink-0">Rs. {(bill.balanceAmount ?? Math.max(0, bill.totalAmount - (bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)))).toLocaleString()}</span>
                 </div>
               </div>
 
@@ -141,24 +166,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
         </div>
 
         {/* Pinned Fixed Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
-          <div>
-            {bill?.sentToBilling ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <CheckCircle2 size={12} />
-                Sent to Billing Dept
-              </span>
-            ) : onSendToBilling && bill ? (
-              <button
-                type="button"
-                onClick={() => onSendToBilling(bill.billId)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md transition-all cursor-pointer active:scale-95"
-              >
-                <Send size={12} />
-                Send to Billing Department
-              </button>
-            ) : null}
-          </div>
+        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-end shrink-0 sticky bottom-0 z-20">
           <button
             type="button"
             onClick={onClose}

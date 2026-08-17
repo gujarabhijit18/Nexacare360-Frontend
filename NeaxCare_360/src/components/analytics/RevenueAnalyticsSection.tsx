@@ -31,10 +31,10 @@ export function RevenueAnalyticsSection() {
       <div className="space-y-2">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
+            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-800">
               Revenue Analytics
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500">
               Billing, collections, and payment channel insights
             </p>
           </div>

@@ -17,9 +17,10 @@ import {
   Calendar,
   AlertCircle,
   Plus,
-  X
+  X,
+  RefreshCw
 } from 'lucide-react';
-import { getMeApi } from '../api/api';
+import { getMeApi, updateProfileApi, getApiAccessToken } from '../api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface ProfileData {
@@ -136,8 +137,7 @@ export const ProfilePage: React.FC = () => {
     img?: string;
   }) => {
     try {
-      const token = localStorage.getItem('access_token') || '';
-      if (!token) return;
+      const token = getApiAccessToken() || localStorage.getItem('access_token') || '';
 
       const nextName = updatedFields.name !== undefined ? updatedFields.name : displayName;
       const nextPhone = updatedFields.phoneNum !== undefined ? updatedFields.phoneNum : phone;
@@ -164,23 +164,12 @@ export const ProfilePage: React.FC = () => {
         profile_image: profileImagePayload
       };
 
-      const response = await fetch('https://api-testing.nexacare360.com/api/v1/auth/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(apiPayload)
-      });
-
-      if (response.ok) {
-        const resData = await response.json();
-        if (resData && resData.success && resData.data) {
-          setProfileData(resData.data);
-        }
+      const resData = await updateProfileApi(apiPayload, token);
+      if (resData && (resData.success || resData.data)) {
+        setProfileData(resData.data || resData);
       }
     } catch (err) {
-      console.warn('Failed to save profile changes to backend API:', err);
+      console.warn('Failed to save profile changes to PUT /api/v1/auth/profile:', err);
     }
   };
 
@@ -193,7 +182,6 @@ export const ProfilePage: React.FC = () => {
       const base64String = reader.result as string;
       setCustomAvatar(base64String);
 
-      // Save to localStorage immediately so it persists
       try {
         const saved = localStorage.getItem(userKey);
         const parsed = saved ? JSON.parse(saved) : {};
@@ -203,10 +191,7 @@ export const ProfilePage: React.FC = () => {
         console.warn('Failed to save avatar override', err);
       }
 
-      // Sync with API immediately
       saveProfileToApi({ img: base64String });
-
-      // Notify other components like Navbar
       window.dispatchEvent(new Event('profile-updated'));
     };
     reader.readAsDataURL(file);
@@ -224,10 +209,7 @@ export const ProfilePage: React.FC = () => {
       console.warn('Failed to remove avatar override', err);
     }
 
-    // Sync with API immediately
     saveProfileToApi({ img: 'removed' });
-
-    // Notify other components like Navbar
     window.dispatchEvent(new Event('profile-updated'));
   };
 
@@ -236,43 +218,34 @@ export const ProfilePage: React.FC = () => {
       try {
         setIsLoading(true);
         setError(null);
-        const token = localStorage.getItem('access_token') || '';
+        const token = getApiAccessToken() || localStorage.getItem('access_token') || '';
         const res = await getMeApi(token);
-        if (res && res.success && res.data) {
-          const data = res.data as any;
+        if (res && (res.success || res.data)) {
+          const data = (res.data || res) as ProfileData;
           setProfileData(data);
 
-          // Only update UI states if no user-defined local storage override exists
-          const hasLocal = localStorage.getItem(userKey);
-          if (!hasLocal) {
-            if (data.full_name && data.full_name !== 'string') setDisplayName(data.full_name);
-            if (data.email && data.email !== 'string') setDisplayEmail(data.email);
-            if (data.phone && data.phone !== 'string') setPhone(data.phone);
-            if (data.gender && data.gender !== 'string') setGender(data.gender);
-            if (data.date_of_birth && data.date_of_birth !== 'string') setDateOfBirth(data.date_of_birth);
-            if (data.address && data.address !== 'string') setAddress(data.address);
-            if (data.bio && data.bio !== 'string') setBio(data.bio);
-            if (data.profile_image && data.profile_image !== 'string') {
-              setCustomAvatar(data.profile_image);
-              try {
-                const saved = localStorage.getItem(userKey);
-                const parsed = saved ? JSON.parse(saved) : {};
-                if (!parsed.avatar) {
-                  parsed.avatar = data.profile_image;
-                  localStorage.setItem(userKey, JSON.stringify(parsed));
-                }
-              } catch (e) {
-                console.warn('Failed to cache API avatar', e);
+          if (data.full_name && data.full_name !== 'string') setDisplayName(data.full_name);
+          if (data.email && data.email !== 'string') setDisplayEmail(data.email);
+          if (data.phone && data.phone !== 'string') setPhone(data.phone);
+          if (data.gender && data.gender !== 'string') setGender(data.gender);
+          if (data.date_of_birth && data.date_of_birth !== 'string') setDateOfBirth(data.date_of_birth);
+          if (data.profile_image && data.profile_image !== 'string') {
+            setCustomAvatar(data.profile_image);
+            try {
+              const saved = localStorage.getItem(userKey);
+              const parsed = saved ? JSON.parse(saved) : {};
+              if (!parsed.avatar) {
+                parsed.avatar = data.profile_image;
+                localStorage.setItem(userKey, JSON.stringify(parsed));
               }
-              window.dispatchEvent(new Event('profile-updated'));
+            } catch (e) {
+              console.warn('Failed to cache API avatar', e);
             }
+            window.dispatchEvent(new Event('profile-updated'));
           }
-        } else {
-          // Fall back gracefully if response doesn't have data
-          console.warn('API returned success: false or empty data, using local session');
         }
       } catch (err: any) {
-        console.warn('Error fetching profile from API, falling back to local session:', err);
+        console.warn('Error fetching profile from GET /api/v1/auth/me:', err);
       } finally {
         setIsLoading(false);
       }
@@ -282,60 +255,11 @@ export const ProfilePage: React.FC = () => {
   }, [userKey]);
 
   const handleSave = async () => {
-    const trimmedAddr = address.trim();
-    if (!trimmedAddr) {
-      setApiError('Address is required.');
-      setTimeout(() => setApiError(null), 5000);
-      return;
-    }
-    if (trimmedAddr.length < 10) {
-      setApiError('Address must be at least 10 characters long.');
-      setTimeout(() => setApiError(null), 5000);
-      return;
-    }
-    if (trimmedAddr.length > 255) {
-      setApiError('Address cannot exceed 255 characters.');
-      setTimeout(() => setApiError(null), 5000);
-      return;
-    }
-    const allowedRegex = /^[A-Za-z0-9\s,./#-]+$/;
-    if (!allowedRegex.test(trimmedAddr)) {
-      setApiError('Address contains invalid characters.');
-      setTimeout(() => setApiError(null), 5000);
-      return;
-    }
-    const uniqueChars = new Set(trimmedAddr.replace(/[\s,./#-]/g, ''));
-    if (uniqueChars.size <= 1) {
-      setApiError('Please enter a valid address.');
-      setTimeout(() => setApiError(null), 5000);
-      return;
-    }
-
-    setIsEditing(false);
-    setShowSaved(true);
-    setApiError(null);
     setIsSaving(true);
+    setApiError(null);
 
-    // Always persist to localStorage as cache/fallback
     try {
-      const payload = {
-        displayName,
-        email: displayEmail,
-        phone,
-        address,
-        bio,
-        gender,
-        dateOfBirth,
-        avatar: customAvatar || null
-      };
-      localStorage.setItem(userKey, JSON.stringify(payload));
-    } catch (e) {
-      console.warn('Failed to save profile overrides', e);
-    }
-
-    // Call API to save changes on backend
-    try {
-      const token = localStorage.getItem('access_token') || '';
+      const token = getApiAccessToken() || localStorage.getItem('access_token') || '';
 
       let profileImagePayload = '';
       if (customAvatar === 'removed') {
@@ -356,30 +280,38 @@ export const ProfilePage: React.FC = () => {
         profile_image: profileImagePayload
       };
 
-      const response = await fetch('https://api-testing.nexacare360.com/api/v1/auth/profile', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(apiPayload)
-      });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(errText || `Server returned code ${response.status}`);
+      const resData = await updateProfileApi(apiPayload, token);
+      if (resData && (resData.success || resData.data)) {
+        const updated = resData.data || resData;
+        setProfileData(updated);
+        if (updated.full_name) setDisplayName(updated.full_name);
+        if (updated.phone) setPhone(updated.phone);
+        if (updated.gender) setGender(updated.gender);
+        if (updated.date_of_birth) setDateOfBirth(updated.date_of_birth);
       }
 
-      const resData = await response.json();
-      if (resData && resData.success) {
-        if (resData.data) {
-          setProfileData(resData.data);
-        }
-      } else {
-        throw new Error(resData.message || 'API response indicated failure');
+      // Always persist to localStorage as cache/fallback
+      try {
+        const payload = {
+          displayName,
+          email: displayEmail,
+          phone,
+          address,
+          bio,
+          gender,
+          dateOfBirth,
+          avatar: customAvatar || null
+        };
+        localStorage.setItem(userKey, JSON.stringify(payload));
+      } catch (e) {
+        console.warn('Failed to save profile overrides', e);
       }
+
+      setIsEditing(false);
+      setShowSaved(true);
+      window.dispatchEvent(new Event('profile-updated'));
     } catch (e: any) {
-      console.error('Failed to update profile via API:', e);
+      console.error('Failed to update profile via PUT /api/v1/auth/profile:', e);
       setApiError(e.message || 'Failed to update profile on backend. Saved locally.');
     } finally {
       setIsSaving(false);
@@ -479,6 +411,12 @@ export const ProfilePage: React.FC = () => {
           <div className="flex-1">
             <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight">{displayName || 'Dr. Guest'}</h2>
             <div className="flex flex-wrap items-center gap-3 mt-2">
+              {profileData?.user_code && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-500/10 border border-slate-500/20 text-slate-300 text-[10px] font-mono font-bold uppercase tracking-wider">
+                  <User size={12} />
+                  {profileData.user_code}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-bold uppercase tracking-wider">
                 <Shield size={12} />
                 {profileData?.role_name || getRoleLabel(activeRole)}
@@ -496,8 +434,8 @@ export const ProfilePage: React.FC = () => {
               </span>
             </div>
 
-            {/* Upload and Remove Photo Buttons */}
-            <div className="flex items-center gap-2 mt-4">
+            {/* Photo & Edit Profile Action Buttons */}
+            <div className="flex items-center gap-2 mt-4 flex-wrap">
               <button
                 type="button"
                 onClick={() => document.getElementById('profile-photo-upload')?.click()}
@@ -514,6 +452,36 @@ export const ProfilePage: React.FC = () => {
                 <X size={14} className="text-rose-600" />
                 Remove Photo
               </button>
+              {!isEditing ? (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer sm:ml-auto"
+                >
+                  <Edit3 size={14} />
+                  Edit Profile
+                </button>
+              ) : (
+                <div className="flex items-center gap-2 sm:ml-auto">
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  >
+                    {isSaving ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                    {isSaving ? 'Saving...' : 'Save Changes'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold transition-all shadow-xs cursor-pointer"
+                  >
+                    <X size={14} />
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

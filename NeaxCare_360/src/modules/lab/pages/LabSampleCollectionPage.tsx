@@ -5,6 +5,7 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import {
@@ -154,15 +155,7 @@ export function LabSampleCollectionPage() {
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
           <p className="text-slate-400 text-sm mt-0.5">Collect specimen tubes, label vials, and track clinical lab logistics.</p>
         </div>
-        <Button
-          onClick={refreshOrders}
-          disabled={loading}
-          variant="outline"
-          className="bg-white/5 border-white/10 hover:bg-[#151b2c] hover:border-white/20 text-slate-300 hover:text-white text-xs font-semibold py-1.5 px-3 flex items-center gap-1.5 rounded-xl transition-all"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          {loading ? 'Refreshing...' : 'Refresh'}
-        </Button>
+        <RefreshButton onRefresh={refreshOrders} />
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>

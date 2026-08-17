@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Eye, Download, FlaskConical, Stethoscope, Calendar, Search } from 'lucide-react';
 import type { LabReport } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
@@ -9,7 +9,9 @@ import {
   StatusBadge,
 } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
 
 const STATUS_OPTIONS = ['All Status', 'Pending', 'Completed'] as const;
@@ -32,6 +34,12 @@ export function PatientLabReportsPage() {
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_OPTIONS)[number]>('All Status');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
   const [viewReport, setViewReport] = useState<LabReport | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, dateFilter]);
 
   const filtered = useMemo(() => {
     const now = new Date();
@@ -70,11 +78,22 @@ export function PatientLabReportsPage() {
   const hasActiveFilters =
     search.trim() !== '' || statusFilter !== 'All Status' || dateFilter !== 'All Dates';
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedData = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
   if (isLoading) return <SkeletonList count={3} />;
 
   return (
     <div className="space-y-6">
-      <PatientPageHeader title="Lab Reports" subtitle="View your test results" />
+      <PatientPageHeader
+        title="Lab Reports"
+        subtitle="View your test results"
+        action={<RefreshButton />}
+      />
 
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -157,22 +176,31 @@ export function PatientLabReportsPage() {
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                <FlaskConical size={16} />
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <FlaskConical size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Test Results</p>
+                  <p className="text-[11px] text-slate-500">
+                    {filtered.length > 0 ? (
+                      <>
+                        Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} report
+                        {filtered.length === 1 ? '' : 's'}
+                      </>
+                    ) : (
+                      <>
+                        Showing 0 of {labReports.length} report
+                        {labReports.length === 1 ? '' : 's'}
+                      </>
+                    )}
+                    {' · '}
+                    <span className="font-medium text-slate-600">{statusFilter}</span>
+                    {' · '}
+                    <span className="font-medium text-slate-600">{dateFilter}</span>
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Test Results</p>
-                <p className="text-[11px] text-slate-500">
-                  Showing {filtered.length} of {labReports.length} report
-                  {labReports.length === 1 ? '' : 's'}
-                  {' · '}
-                  <span className="font-medium text-slate-600">{statusFilter}</span>
-                  {' · '}
-                  <span className="font-medium text-slate-600">{dateFilter}</span>
-                </p>
-              </div>
-            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -209,16 +237,16 @@ export function PatientLabReportsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((report, index) => {
-                  const isPending = report.status === 'Pending';
-                  return (
-                    <tr
-                      key={report.id}
-                      className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
-                    >
-                      <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
-                        {index + 1}
-                      </td>
+                 {paginatedData.map((report, index) => {
+                   const isPending = report.status === 'Pending';
+                   return (
+                     <tr
+                       key={report.id}
+                       className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
+                     >
+                       <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                         {(safePage - 1) * pageSize + index + 1}
+                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
                         {report.id}
                       </td>
@@ -276,8 +304,19 @@ export function PatientLabReportsPage() {
                   );
                 })}
               </tbody>
-            </table>
+             </table>
           </div>
+          <Pagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
         </div>
       )}
 

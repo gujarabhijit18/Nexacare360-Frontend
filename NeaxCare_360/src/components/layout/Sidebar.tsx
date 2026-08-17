@@ -318,7 +318,10 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
 
             {aiModulesExpanded && (
               <nav className="mt-1 space-y-0.5 pl-1">
-                {AI_HEALTHCARE_MODULES.map((mod) => {
+                {AI_HEALTHCARE_MODULES.filter((mod) => {
+                  if (!mod.roles) return true;
+                  return mod.roles.includes(userRole as 'admin' | 'reception' | 'doctor');
+                }).map((mod) => {
                   const isActive = location.pathname.endsWith(mod.path);
                   const ModIcon = mod.icon;
                   return (

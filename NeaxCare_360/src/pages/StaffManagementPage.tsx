@@ -3,9 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus, Search, X, Activity, Phone, Mail, Clock, Edit2, Trash2,
   User, Building, LayoutList, Grid, Calendar, CheckCircle2, ChevronRight,
-  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert,
-  RefreshCw
+  UserCheck, Shield, Bookmark, MapPin, Check, Loader2, HelpCircle, ShieldAlert
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Badge } from '@/components/ui/badge';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -526,17 +526,13 @@ export function StaffManagementPage() {
             </button>
           </div>
 
-          <button
-            onClick={() => {
-              fetchStaff();
-              fetchStats();
+          <RefreshButton
+            onRefresh={async () => {
+              await fetchStaff();
+              await fetchStats();
             }}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+            loading={loading}
+          />
 
           {isAdmin && (
             <Button
@@ -893,9 +889,8 @@ export function StaffManagementPage() {
           totalPages={pagination.pages}
           totalItems={pagination.total}
           pageSize={pagination.size}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
+          onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+          onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
         />
       )}
         </>

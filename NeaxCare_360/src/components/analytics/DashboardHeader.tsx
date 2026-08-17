@@ -1,6 +1,5 @@
-import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 
 interface DashboardHeaderProps {
   lastUpdated?: number;
@@ -33,17 +32,10 @@ export function DashboardHeader({ lastUpdated, isRefreshing, onRefresh }: Dashbo
           <p className="font-semibold text-slate-700">Last Updated</p>
           <p className="text-slate-500">{formatLastUpdated(lastUpdated)}</p>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="h-10 px-3"
-          onClick={onRefresh}
-          disabled={isRefreshing}
-        >
-          <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-          Refresh
-        </Button>
+        <RefreshButton
+          onRefresh={onRefresh}
+          loading={isRefreshing}
+        />
       </div>
     </div>
   );

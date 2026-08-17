@@ -2,17 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
 import { SearchableSelect } from '@/components/ui/SearchableSelect';
-import { listAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
+import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listPatientsApi, getPatientByIdApi, listDoctorsApi, listDepartmentsApi, checkInAppointmentApi, confirmAppointmentApi, completeQueueTokenApi } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate } from '../services/tokenService';
+import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot } from '../services/tokenService';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
+const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
@@ -356,11 +357,14 @@ export function TokenQueuePage() {
     return options;
   }, [doctorsList, tokens]);
 
-  const loadTokens = useCallback(async (..._args: any[]) => {
+  const loadTokens = useCallback(async (docId?: string, deptId?: string, stFilter?: string) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchTokens();
+      const activeDoc = docId !== undefined ? docId : doctorFilter;
+      const activeDept = deptId !== undefined ? deptId : departmentFilter;
+      const activeStatus = stFilter !== undefined ? stFilter : statusFilter;
+      const data = await fetchTokens(activeDoc, activeDept, activeStatus);
       setTokens(data);
       setAllTokens(data);
     } catch (err) {
@@ -368,11 +372,11 @@ export function TokenQueuePage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [doctorFilter, departmentFilter, statusFilter]);
 
   useEffect(() => {
-    loadTokens();
-  }, [loadTokens]);
+    loadTokens(doctorFilter, departmentFilter, statusFilter);
+  }, [doctorFilter, departmentFilter, statusFilter, loadTokens]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
@@ -383,10 +387,19 @@ export function TokenQueuePage() {
       if (departmentFilter && departmentFilter !== 'All Departments' && departmentFilter !== 'All') {
         params.department_id = departmentFilter;
       }
-      if (statusFilter && statusFilter !== 'All') {
-        params.status = statusFilter;
+      let res: any;
+      let isFromTodayApi = false;
+      try {
+        res = await getTodayAppointmentsApi();
+        if (res?.success && (Array.isArray(res?.data) || Array.isArray((res?.data as any)?.items))) {
+          isFromTodayApi = true;
+        }
+      } catch {}
+
+      if (!isFromTodayApi) {
+        res = await listAppointmentsApi(params);
       }
-      const res = await listAppointmentsApi(params);
+
       if (res?.success && res?.data) {
         const items = Array.isArray(res.data)
           ? res.data
@@ -455,6 +468,11 @@ export function TokenQueuePage() {
           const activeItems = items.filter((item: any) => {
             const pId = String(item.patient_id || item.patientId || '');
             if (item.is_deleted || item.patient?.is_deleted || (pId && deletedPatientIds.has(pId))) {
+              return false;
+            }
+            const appt = mapApiAppointmentToFrontend(item);
+            const apptDate = appt.date || item.appointment_date || item.date;
+            if (!isTodayTokenDate(apptDate, item.created_at || item.createdAt)) {
               return false;
             }
             return true;
@@ -542,7 +560,12 @@ export function TokenQueuePage() {
         (t.appointmentTime && t.appointmentTime.toLowerCase().includes(search.toLowerCase())) ||
         t.appointmentId.toLowerCase().includes(search.toLowerCase());
 
-      const matchesStatus = statusFilter === 'All' || t.status === statusFilter;
+      const tokStatusLower = (t.status || '').toLowerCase().trim();
+      const matchesStatus =
+        statusFilter === 'All' ||
+        t.status === statusFilter ||
+        (statusFilter === 'Waiting' && (tokStatusLower === 'scheduled' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked')) ||
+        (statusFilter === 'Scheduled' && (tokStatusLower === 'waiting' || tokStatusLower === 'pending' || tokStatusLower === 'arrived' || tokStatusLower === 'booked'));
 
       const matchesDepartment =
         departmentFilter === 'All Departments' ||
@@ -573,7 +596,17 @@ export function TokenQueuePage() {
         (t.doctorName && t.doctorName.toLowerCase().includes(doctorFilter.toLowerCase())) ||
         normDoc.toLowerCase() === doctorFilter.trim().toLowerCase();
 
-      if (t.status === 'Cancelled' && !isTodayTokenDate(t.appointmentDate, t.createdAt)) {
+      const isActiveToken =
+        (t.status as string) === 'Waiting' ||
+        (t.status as string) === 'Scheduled' ||
+        (t.status as string) === 'Pending' ||
+        (t.status as string) === 'Arrived' ||
+        (t.status as string) === 'Booked' ||
+        t.status === 'Called' ||
+        t.status === 'Checked In' ||
+        t.status === 'In Consultation' ||
+        t.status === 'Confirmed';
+      if (!isTodayTokenDate(t.appointmentDate, t.createdAt)) {
         return false;
       }
 
@@ -630,6 +663,21 @@ export function TokenQueuePage() {
 
     if (hasActiveToken) {
       setError('This patient already has an active token in the queue.');
+      return;
+    }
+
+    // Validate Doctor Slot Conflict: Cannot book the same doctor for multiple patients at the same date and time slot
+    const normApptTime = normalizeTimeSlot(appt.appointmentTime);
+    const hasDoctorSlotConflict = tokens.some((t) => {
+      if (t.status === 'Cancelled' || t.status === 'Completed') return false;
+      const sameDoc = (t.doctorName || '').trim().toLowerCase() === (appt.doctorName || '').trim().toLowerCase();
+      const sameTime = normalizeTimeSlot(t.appointmentTime) === normApptTime;
+      const differentPatient = (t.patientName || '').trim().toLowerCase() !== (appt.patientName || '').trim().toLowerCase();
+      return sameDoc && sameTime && differentPatient;
+    });
+
+    if (hasDoctorSlotConflict) {
+      setError(`Doctor ${appt.doctorName} is already booked for another patient at ${appt.appointmentTime}. Double-booking the same doctor at the same date and time slot is not allowed.`);
       return;
     }
 
@@ -706,8 +754,8 @@ export function TokenQueuePage() {
   const handleConfirmAppointment = async (token: QueueToken) => {
     setActionLoading(true);
     try {
-      const cleanApptId = String(token.appointmentId).replace(/^APT-?/i, '').replace(/^#/, '').trim();
-      const numId = Number(cleanApptId) || Number(token.appointmentId) || token.appointmentId;
+      const cleanApptId = String(token.appointmentId || '').replace(/\D/g, '');
+      const numId = cleanApptId ? parseInt(cleanApptId, 10) : (Number(token.appointmentId) || 1);
 
       let resMessage = 'Appointment confirmed successfully';
       try {
@@ -719,7 +767,7 @@ export function TokenQueuePage() {
         console.warn('API confirm appointment failed, updating token status locally:', apiErr);
       }
 
-      await updateTokenStatus(token.tokenId, 'Confirmed');
+      await updateTokenStatus(token.tokenId || token.appointmentId, 'Confirmed');
       showSuccess(resMessage);
       await loadTokens(doctorFilter, departmentFilter, statusFilter);
     } catch (err) {
@@ -804,18 +852,21 @@ export function TokenQueuePage() {
         title="Token / Queue Management"
         subtitle="Manage patient queue and token flow for today's consultations"
         action={
-          <button
-            type="button"
-            onClick={() => {
-              clearQueueLookupCache();
-              loadTokens();
-            }}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 shadow-xs hover:border-indigo-400/50 transition-all cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-400' : 'text-indigo-400'} />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <button
+              type="button"
+              onClick={() => {
+                clearQueueLookupCache();
+                loadTokens();
+              }}
+              disabled={loading}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 shadow-xs hover:border-indigo-400/50 transition-all cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-400' : 'text-indigo-400'} />
+              Refresh
+            </button>
+          </div>
         }
       />
 
@@ -920,41 +971,30 @@ export function TokenQueuePage() {
         ) : (
           <DataTable
             rows={filtered}
+            tableLayout="auto"
+            cellPadding="px-5"
             emptyText="No tokens found in the queue."
             columns={[
               {
                 key: 'srNo',
                 header: 'Sr. No.',
-                className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
+                className: 'w-14 min-w-[55px] whitespace-nowrap text-slate-500 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
               },
-              { key: 'token', header: 'Token No', className: 'whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
-              { key: 'appt', header: 'APPT ID', className: 'whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
+              { key: 'token', header: 'Token No', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="font-bold text-slate-900">{row.tokenNumber}</span> },
+              { key: 'appt', header: 'Appt ID', className: 'min-w-[95px] whitespace-nowrap', render: (row) => <span className="text-slate-700 font-medium">{row.appointmentId}</span> },
               {
                 key: 'patient',
-                header: 'Patient Name & Phone',
-                className: 'whitespace-nowrap',
-                render: (row: QueueToken) => {
-                  const patientObj = (patients || []).find(
-                    (p) => p.name.toLowerCase() === (row.patientName || '').toLowerCase() || String(p.id) === String(row.appointmentId)
-                  );
-                  const phone = row.patientPhone || patientObj?.phone || '7866554433';
-                  const formattedPhone = phone.startsWith('+') ? phone : `+91${phone}`;
-                  return (
-                    <div className="flex flex-col text-left leading-snug">
-                      <span className="text-slate-900 font-bold">{row.patientName}</span>
-                      <span className="text-[10px] text-slate-500 font-mono font-medium flex items-center gap-1">
-                        <PhoneCall size={9} className="text-sky-600" />
-                        {formattedPhone}
-                      </span>
-                    </div>
-                  );
-                },
+                header: 'Patient Name',
+                className: 'min-w-[210px] whitespace-nowrap',
+                render: (row: QueueToken) => (
+                  <span className="text-slate-900 font-bold">{row.patientName}</span>
+                ),
               },
               {
                 key: 'doctor',
                 header: 'Doctor Name',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[175px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   let name = row.doctorName;
                   if (!name || name.toLowerCase().startsWith('doctor #') || name === 'Unknown Doctor') {
@@ -972,7 +1012,7 @@ export function TokenQueuePage() {
               {
                 key: 'department',
                 header: 'Department',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[145px] whitespace-nowrap',
                 render: (row: QueueToken) => (
                   <span className="inline-flex items-center gap-1.5 font-bold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-md border border-sky-200/80 shadow-xs">
                     {row.departmentName || 'General Medicine'}
@@ -981,13 +1021,8 @@ export function TokenQueuePage() {
               },
               {
                 key: 'time',
-                header: (
-                  <div className="flex flex-col items-start leading-tight">
-                    <span>APPOINTMENT</span>
-                    <span className="text-[10px] tracking-wider text-slate-500 font-bold">DATE & TIME</span>
-                  </div>
-                ),
-                className: 'whitespace-nowrap',
+                header: 'Appointment Details',
+                className: 'min-w-[155px] whitespace-nowrap',
                 render: (row: QueueToken) => {
                   const displayDate = row.appointmentDate || new Date().toISOString().split('T')[0];
                   let formattedDate = displayDate;
@@ -1007,25 +1042,19 @@ export function TokenQueuePage() {
                   );
                 },
               },
-              { key: 'status', header: 'Status', className: 'whitespace-nowrap', render: (row) => <TokenStatusBadge status={row.status} /> },
+              {
+                key: 'status',
+                header: 'Token Status',
+                className: 'min-w-[130px] whitespace-nowrap',
+                render: (row) => <TokenStatusBadge status={row.status} />,
+              },
               {
                 key: 'actions',
                 header: 'Actions',
-                className: 'whitespace-nowrap',
+                className: 'min-w-[170px] whitespace-nowrap',
                 render: (row) => (
                   <div className="flex items-center gap-2 py-1 whitespace-nowrap">
-                    {row.status !== 'Checked In' && row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
-                      <button
-                        type="button"
-                        disabled={actionLoading}
-                        onClick={() => handleCheckIn(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-400 hover:to-indigo-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_22px_rgba(59,130,246,0.65)] border border-blue-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
-                      >
-                        <UserCheck size={12} className="stroke-[2.5]" />
-                        Check-In
-                      </button>
-                    )}
-                    {(row.status === 'Called' || row.status === 'Checked In') && (
+                    {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
                         disabled={actionLoading}

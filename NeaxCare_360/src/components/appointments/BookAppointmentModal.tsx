@@ -17,7 +17,9 @@ import {
   createAppointmentApi,
   updateAppointmentApi,
   getDoctorScheduleApi,
+  clearApiCache,
 } from '@/api/api';
+import { clearQueueLookupCache, generateToken } from '@/modules/reception/services/tokenService';
 
 type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked' | 'not_available';
 type ConsultationType = 'In-Person' | 'Video' | 'Phone';
@@ -629,6 +631,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         : '';
 
       const freeSlots = rawSlots.filter((slot) => {
+        let storedTokens: any[] = [];
+        try {
+          const raw = localStorage.getItem('reception_queue_tokens_v8');
+          if (raw) storedTokens = JSON.parse(raw);
+        } catch {}
+
         const isBooked = appointmentsListRef.current.some((appt) => {
           const sameDoctor =
             String(appt.doctorId) === form.doctorId ||
@@ -640,7 +648,16 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
             appt.status !== 'Cancelled'
           );
         });
-        return !isBooked;
+
+        const isBookedInTokens = storedTokens.some((t: any) => {
+          if (t.status === 'Cancelled' || t.status === 'Completed') return false;
+          const sameDoc = (t.doctorName || '').toLowerCase().includes(doctorName.toLowerCase().replace('dr.', '').trim());
+          const sameTime = normalizeTime(t.appointmentTime) === normalizeTime(slot);
+          const sameDate = !t.appointmentDate || t.appointmentDate === form.date;
+          return sameDoc && sameTime && sameDate;
+        });
+
+        return !isBooked && !isBookedInTokens;
       });
 
       const isToday = form.date === todayStr;
@@ -820,7 +837,24 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         });
       }
 
+      if (appointmentId) {
+        try {
+          const deptObj: any = departments.find((d: any) => String(d.id || d.department_id) === String(form.departmentId));
+          await generateToken(
+            String(appointmentId),
+            form.patientName,
+            selectedDoctor ? formatDoctorLabel(selectedDoctor) : undefined,
+            deptObj?.name || deptObj?.department_name,
+            form.slot
+          );
+        } catch (tokenErr) {
+          console.warn('Auto token generation error:', tokenErr);
+        }
+      }
+
       const newId = appointmentId ? String(appointmentId) : undefined;
+      clearApiCache('/appointments');
+      clearQueueLookupCache();
       resetForm();
       onBooked(newId);
     } catch (err: unknown) {
@@ -1298,9 +1332,19 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                   <input
                     type="date"
                     min={todayStr}
+                    max="9999-12-31"
                     value={form.date}
                     disabled={disabled}
-                    onChange={(e) => handleDateChange(e.target.value)}
+                    onChange={(e) => {
+                      let val = e.target.value;
+                      if (val) {
+                        const parts = val.split('-');
+                        if (parts.length === 3 && parts[0].length > 4) {
+                          val = `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}`;
+                        }
+                      }
+                      handleDateChange(val);
+                    }}
                     onBlur={() => handleFieldBlur('date')}
                     className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('date')}`}
                   />

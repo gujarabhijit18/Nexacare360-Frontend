@@ -47,16 +47,33 @@ export function RevenueKPICards({ revenue }: RevenueKPICardsProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-300">
-          Revenue Summary
-        </h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-slate-50 via-emerald-50/20 to-white p-3.5 rounded-xl border border-slate-200/80 shadow-xs">
+        <div className="flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-emerald-600 text-white shadow-xs">
+            <IndianRupee size={18} className="stroke-[2.2]" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                Revenue Summary
+              </h3>
+              <span className="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Summary
+              </span>
+            </div>
+            <p className="text-xs text-slate-500">Gross billing, collection rate, and outstanding receivables</p>
+          </div>
+        </div>
         {revenue.pending_amount > 0 && (
           <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">
             <AlertCircle className="h-3 w-3" />
             Pending collections need follow-up
           </div>
         )}
+      </div>
+      {/* Horizontal Divider / Separator Line */}
+      <div className="relative pt-1 pb-1">
+        <hr className="border-t-2 border-slate-200/90" />
       </div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {cards.map((card) => (

@@ -15,6 +15,7 @@ interface AISmartTableProps<T extends object> {
   data: T[];
   aiBadgeKey?: keyof T;
   pageSize?: number;
+  hidePagination?: boolean;
 }
 
 export function AISmartTable<T extends object>({
@@ -23,14 +24,16 @@ export function AISmartTable<T extends object>({
   data,
   aiBadgeKey,
   pageSize = 20,
+  hidePagination = false,
 }: AISmartTableProps<T>) {
   const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(data.length / pageSize));
+  const [internalPageSize, setInternalPageSize] = useState(pageSize);
+  const totalPages = Math.max(1, Math.ceil(data.length / internalPageSize));
   const clampedPage = Math.min(page, totalPages);
 
   useEffect(() => {
     setPage(1);
-  }, [data.length, pageSize]);
+  }, [data.length, internalPageSize]);
 
   useEffect(() => {
     if (page !== clampedPage) {
@@ -39,9 +42,9 @@ export function AISmartTable<T extends object>({
   }, [page, clampedPage]);
 
   const pagedData = useMemo(() => {
-    const startIdx = (clampedPage - 1) * pageSize;
-    return data.slice(startIdx, startIdx + pageSize);
-  }, [data, clampedPage, pageSize]);
+    const startIdx = (clampedPage - 1) * internalPageSize;
+    return data.slice(startIdx, startIdx + internalPageSize);
+  }, [data, clampedPage, internalPageSize]);
 
   return (
     <GlassCard className="overflow-hidden p-0">
@@ -72,14 +75,17 @@ export function AISmartTable<T extends object>({
           </tbody>
         </table>
       </div>
-      <Pagination
-        page={clampedPage}
-        totalPages={totalPages}
-        totalItems={data.length}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        className="bg-transparent"
-      />
+      {!hidePagination && (
+        <Pagination
+          page={clampedPage}
+          totalPages={totalPages}
+          totalItems={data.length}
+          pageSize={internalPageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setInternalPageSize}
+          className="bg-transparent"
+        />
+      )}
     </GlassCard>
   );
 }

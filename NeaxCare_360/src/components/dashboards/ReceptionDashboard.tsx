@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Users, Clock, Calendar, CheckCircle,
   UserCheck, RefreshCw, Ban, Stethoscope, UserPlus, Receipt, Activity,
@@ -9,9 +9,11 @@ import { useRoleNav } from '@/hooks/useRoleNav';
 import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
-import { listDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi } from '@/api/api';
-import type { Doctor } from '@/api/api';
+import { listDoctorsApi, getCalendarAppointmentsApi, getReceptionDashboardStatsApi, getDoctorScheduleApi, listAppointmentsApi } from '@/api/api';
+import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
+import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
+import type { ReceptionBill } from '@/modules/reception/types';
 
 // Queue item interface
 interface QueueItem {
@@ -48,11 +50,64 @@ const dateMatches = (apptDate?: string, targetDate?: string) => {
   return cleanAppt === cleanTarget;
 };
 
+const getDayLabelFromDow = (dow: number): string => {
+  const map: Record<number, string> = {
+    1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun', 0: 'Sun',
+  };
+  return map[dow] || 'Mon';
+};
+
+const getApiDayFromDateStr = (dateStr: string): number => {
+  const d = dateStr ? new Date(dateStr) : new Date();
+  const jsDay = d.getDay();
+  return jsDay === 0 ? 7 : jsDay;
+};
+
+const formatShiftTime = (timeValue?: string): string => {
+  if (!timeValue) return '—';
+  const match = timeValue.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return timeValue;
+  let hours = Number(match[1]);
+  const minutes = match[2];
+  const period = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12 || 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
+};
+
+const deduplicateSlots = (slots: DoctorScheduleSlot[]): DoctorScheduleSlot[] => {
+  const seen = new Set<string>();
+  return slots.filter((slot) => {
+    if (!slot) return false;
+    const start = slot.start_time ? String(slot.start_time).trim().substring(0, 5) : '';
+    const end = slot.end_time ? String(slot.end_time).trim().substring(0, 5) : '';
+    const key = `${slot.day_of_week}-${start}-${end}-${slot.slot_duration_minutes ?? ''}`;
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+};
+
+const unwrapAppointmentsList = (res: any): any[] => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(res?.data?.items)) return res.data.items;
+  if (Array.isArray(res?.data?.appointments)) return res.data.appointments;
+  if (Array.isArray(res?.appointments)) return res.appointments;
+  return [];
+};
+
 export function ReceptionDashboard() {
   const { goTo } = useRoleNav();
   const { appointments, patients, refreshAppointments, refreshPatients } = useApp();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
+  const [doctorSchedules, setDoctorSchedules] = useState<Record<string, DoctorScheduleSlot[]>>({});
+  const schedulesFetchedRef = useRef<boolean>(false);
+  const fetchedDoctorIdsRef = useRef<Set<string>>(new Set());
 
   // Date selection state (default to today: YYYY-MM-DD)
   const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -62,6 +117,7 @@ export function ReceptionDashboard() {
   const [docSearch, setDocSearch] = useState<string>('');
   const [docPage, setDocPage] = useState<number>(1);
   const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
+  const [allApiAppointments, setAllApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
 
   // API Reception Stats state
@@ -84,12 +140,18 @@ export function ReceptionDashboard() {
   } | null>(null);
   const [fetchingStats, setFetchingStats] = useState<boolean>(false);
 
-  const fetchReceptionStats = useCallback(async () => {
+  const [receptionBills, setReceptionBills] = useState<ReceptionBill[]>([]);
+  const [fetchingBills, setFetchingBills] = useState<boolean>(false);
+
+  const fetchReceptionStats = useCallback(async (forceRefresh = false) => {
     setFetchingStats(true);
     setFetchingDateAppts(true);
-    setLoadingDoctors(true);
+    setFetchingBills(true);
+    if (forceRefresh || !schedulesFetchedRef.current) {
+      setLoadingDoctors(true);
+    }
     try {
-      await Promise.allSettled([
+      const promises: Promise<any>[] = [
         (async () => {
           try {
             const res = (await getReceptionDashboardStatsApi({ date: selectedDate })) as any;
@@ -128,18 +190,63 @@ export function ReceptionDashboard() {
         })(),
         (async () => {
           try {
-            const response = await listDoctorsApi({ page: 1, size: 1000 });
-            const raw = response?.data ?? response;
-            const rawObj = raw as any;
-            const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+            const res = await listAppointmentsApi({ page: 1, size: 1000 });
+            const items = unwrapAppointmentsList(res);
             if (items.length > 0) {
-              setDoctors(items.filter((d: any) => !d.is_deleted));
+              const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+              setAllApiAppointments(mapped);
             }
           } catch (err) {
-            console.error("Failed to fetch doctors:", err);
+            console.warn("Failed to fetch all appointments list from API:", err);
           }
         })(),
-      ]);
+        (async () => {
+          try {
+            const fetchedBills = await fetchReceptionBills({ page: 1, size: 1000 });
+            setReceptionBills(fetchedBills);
+          } catch (err) {
+            console.warn("Failed to fetch reception bills:", err);
+          }
+        })(),
+      ];
+
+      if (forceRefresh) {
+        fetchedDoctorIdsRef.current.clear();
+      }
+
+      if (forceRefresh || !schedulesFetchedRef.current) {
+        promises.push(
+          (async () => {
+            try {
+              const response = await listDoctorsApi({ page: 1, size: 1000 });
+              const raw = response?.data ?? response;
+              const rawObj = raw as any;
+              const items = Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(raw) ? raw : []);
+              if (items.length > 0) {
+                const activeDocs = items.filter((d: any) => !d.is_deleted);
+                setDoctors(activeDocs);
+                
+                const embeddedSchedulesMap: Record<string, DoctorScheduleSlot[]> = {};
+                activeDocs.forEach((doc: any) => {
+                  const embedded = doc.schedules || doc.schedule || doc.doctor_schedules || doc.slots;
+                  if (Array.isArray(embedded) && embedded.length > 0) {
+                    embeddedSchedulesMap[doc.id] = embedded;
+                    fetchedDoctorIdsRef.current.add(String(doc.id));
+                  }
+                });
+                if (Object.keys(embeddedSchedulesMap).length > 0) {
+                  setDoctorSchedules((prev) => ({ ...embeddedSchedulesMap, ...prev }));
+                }
+                schedulesFetchedRef.current = true;
+              }
+            } catch (err) {
+              console.error("Failed to fetch doctors:", err);
+            }
+          })()
+        );
+      }
+
+      await Promise.allSettled(promises);
     } finally {
       setFetchingStats(false);
       setFetchingDateAppts(false);
@@ -230,13 +337,14 @@ export function ReceptionDashboard() {
   const safeQueue = queue || [];
   const safeBills = bills || [];
 
-  // Combine context appointments and date-specific API appointments
+  // Combine context appointments, listAppointmentsApi results, and date-specific API appointments
   const combinedAppointments = useMemo(() => {
     const map = new Map<string, Appointment>();
     safeAppointments.forEach((a) => map.set(a.id, a));
+    (allApiAppointments || []).forEach((a) => map.set(a.id, a));
     (dateApiAppointments || []).forEach((a) => map.set(a.id, a));
     return Array.from(map.values());
-  }, [safeAppointments, dateApiAppointments]);
+  }, [safeAppointments, allApiAppointments, dateApiAppointments]);
 
   // Filter appointments for the selected date or all dates
   const dateAppointments = useMemo(
@@ -359,10 +467,97 @@ export function ReceptionDashboard() {
     return filteredDoctorsList.slice(startIndex, startIndex + DOC_PAGE_SIZE);
   }, [filteredDoctorsList, docPage]);
 
+  // Single Doctor Schedule Fetcher (Triggers 1 single API call per doctor, locked against duplicates)
+  const fetchSingleDoctorSchedule = useCallback(async (doctorId: string | number) => {
+    const strId = String(doctorId);
+    if (fetchedDoctorIdsRef.current.has(strId)) return;
+    fetchedDoctorIdsRef.current.add(strId);
+    try {
+      const schedRes = await getDoctorScheduleApi(doctorId);
+      const schedRaw = schedRes?.data ?? schedRes;
+      const rawObj = schedRaw as any;
+      const rawItems: DoctorScheduleSlot[] = Array.isArray(schedRaw)
+        ? schedRaw
+        : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+      const docSpecific = rawItems.filter((s: any) => {
+        if (s && (s.doctor_id !== undefined && s.doctor_id !== null)) {
+          return String(s.doctor_id) === strId;
+        }
+        return true;
+      });
+
+      const deduplicated = deduplicateSlots(docSpecific);
+      setDoctorSchedules((prev) => ({ ...prev, [strId]: deduplicated, [doctorId]: deduplicated }));
+    } catch (e) {
+      console.error(`Failed to fetch schedule for doctor ${doctorId}`, e);
+      setDoctorSchedules((prev) => ({ ...prev, [strId]: [], [doctorId]: [] }));
+    }
+  }, []);
+
+  // Page-scoped schedule fetching: Triggers ONCE per pagination page for only that active page's doctors
+  useEffect(() => {
+    if (paginatedDoctorsList.length === 0) return;
+
+    // Filter doctors on the active page whose schedules haven't been loaded yet
+    const pageDocsNeedingSchedule = paginatedDoctorsList.filter((doc: any) => {
+      if (!doc || doc.id === undefined || doc.id === null) return false;
+      const strId = String(doc.id);
+      const hasEmbedded = Array.isArray(doc.schedules) || Array.isArray(doc.schedule) || Array.isArray(doc.doctor_schedules) || Array.isArray(doc.slots);
+      return !fetchedDoctorIdsRef.current.has(strId) && !hasEmbedded;
+    });
+
+    if (pageDocsNeedingSchedule.length === 0) return;
+
+    // Lock IDs immediately for this active page before network requests begin
+    pageDocsNeedingSchedule.forEach((doc: any) => {
+      fetchedDoctorIdsRef.current.add(String(doc.id));
+    });
+
+    let isMounted = true;
+    (async () => {
+      const pageSchedules: Record<string, DoctorScheduleSlot[]> = {};
+      await Promise.all(
+        pageDocsNeedingSchedule.map(async (doc: any) => {
+          try {
+            const schedRes = await getDoctorScheduleApi(doc.id);
+            const schedRaw = schedRes?.data ?? schedRes;
+            const rawObj = schedRaw as any;
+            const rawItems: DoctorScheduleSlot[] = Array.isArray(schedRaw)
+              ? schedRaw
+              : (Array.isArray(rawObj?.items) ? rawObj.items : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+            const docSpecific = rawItems.filter((s: any) => {
+              if (s && (s.doctor_id !== undefined && s.doctor_id !== null)) {
+                return String(s.doctor_id) === String(doc.id);
+              }
+              return true;
+            });
+
+            const deduplicated = deduplicateSlots(docSpecific);
+            pageSchedules[String(doc.id)] = deduplicated;
+            pageSchedules[doc.id] = deduplicated;
+          } catch (e) {
+            console.error(`Failed to fetch schedule for doctor ${doc.id}`, e);
+            pageSchedules[String(doc.id)] = [];
+            pageSchedules[doc.id] = [];
+          }
+        })
+      );
+      if (isMounted && Object.keys(pageSchedules).length > 0) {
+        setDoctorSchedules((prev) => ({ ...prev, ...pageSchedules }));
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [docPage, paginatedDoctorsList]);
+
   // Statistics counters for selected date (strictly reflects backend API stats when present)
   const totalRegisteredPatients = (apiStats && apiStats.total_registered_patients !== undefined)
     ? apiStats.total_registered_patients
-    : safePatients.length;
+    : 0;
 
   const dateScheduledAppts = (apiStats && apiStats.today_scheduled_appointments !== undefined)
     ? apiStats.today_scheduled_appointments
@@ -392,9 +587,12 @@ export function ReceptionDashboard() {
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const pendingBillingCount = (apiStats && apiStats.pending_billing !== undefined)
+  const pendingBillingCount = (apiStats && apiStats.pending_billing !== undefined && apiStats.pending_billing > 0)
     ? apiStats.pending_billing
-    : safeBills.filter(b => b.payment_status === 'Pending').length;
+    : receptionBills.filter(b => {
+        const s = String(b.paymentStatus || (b as any).payment_status || '').toLowerCase().trim();
+        return s === 'pending' || s === 'partial' || s === 'overdue';
+      }).length;
 
   const rescheduledCount = (apiStats && apiStats.rescheduled_appointments !== undefined)
     ? apiStats.rescheduled_appointments
@@ -469,18 +667,13 @@ export function ReceptionDashboard() {
 
           <button
             type="button"
-            onClick={fetchReceptionStats}
+            onClick={() => fetchReceptionStats(true)}
             disabled={fetchingStats || fetchingDateAppts || loadingDoctors}
             className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer transition-all disabled:opacity-50"
           >
             <RefreshCw size={13} className={(fetchingStats || fetchingDateAppts || loadingDoctors) ? "animate-spin text-indigo-400" : ""} />
             Refresh Stats
           </button>
-
-          <Button variant="secondary" onClick={handleResetQueue} className="flex items-center gap-2 text-xs font-bold">
-            <RefreshCw size={12} />
-            Reset Board
-          </Button>
         </div>
       </div>
 
@@ -504,18 +697,17 @@ export function ReceptionDashboard() {
 
       {/* KPI Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="Total registered" icon={Users} color="blue" />
+        <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
         <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
         <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
         <KpiCard title="Waiting Patients" value={`${waitingCount}`} change="Waiting for consultation" icon={Clock} color="amber" />
         <KpiCard title="Completed Visits" value={`${completedCount}`} change={`Completed on ${selectedDate}`} icon={CheckCircle} color="emerald" />
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
-        <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available right now" icon={Stethoscope} color="cyan" />
-        <KpiCard title="Walk-in Patients" value={`${walkinCount}`} change={`Walk-ins on ${selectedDate}`} icon={UserPlus} color="purple" />
+        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
+        <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
         <div onClick={() => goTo('reception-billing')} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>
-        <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
         <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="purple" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
@@ -544,7 +736,23 @@ export function ReceptionDashboard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowAllDates(true)}
+                    onClick={async () => {
+                      setShowAllDates(true);
+                      setApptPage(1);
+                      setFetchingDateAppts(true);
+                      try {
+                        const res = await listAppointmentsApi({ page: 1, size: 1000 });
+                        const items = unwrapAppointmentsList(res);
+                        if (items.length > 0) {
+                          const mapped = items.map((item: any) => mapApiAppointmentToFrontend(item));
+                          setAllApiAppointments(mapped);
+                        }
+                      } catch (err) {
+                        console.warn("Failed to fetch all appointments on button click:", err);
+                      } finally {
+                        setFetchingDateAppts(false);
+                      }
+                    }}
                     className={`px-2.5 py-0.5 rounded-md transition-all cursor-pointer ${
                       showAllDates ? 'bg-white text-indigo-700 shadow-2xs font-extrabold' : 'text-slate-600 hover:text-slate-900'
                     }`}
@@ -751,7 +959,7 @@ export function ReceptionDashboard() {
                 <button
                   type="button"
                   onClick={() => setDocFilter('on_leave')}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all cursor-pointer ${docFilter === 'on_leave' ? 'bg-rose-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   On Leave
                 </button>
@@ -783,55 +991,61 @@ export function ReceptionDashboard() {
                 );
                 const apptCount = docAppts.length;
                 const docAny = doc as any;
-                const docShifts = (() => {
-                  if (Array.isArray(docAny.shifts) && docAny.shifts.length > 0) {
-                    return docAny.shifts;
+                const strId = String(doc.id);
+                const candidateList: DoctorScheduleSlot[] = doctorSchedules[strId] || doctorSchedules[doc.id] || docAny.schedules || docAny.schedule || docAny.doctor_schedules || docAny.slots || [];
+                
+                const docFiltered = candidateList.filter((s: any) => {
+                  if (s && (s.doctor_id !== undefined && s.doctor_id !== null)) {
+                    return String(s.doctor_id) === String(doc.id);
                   }
-                  if (Array.isArray(docAny.schedules) && docAny.schedules.length > 0) {
-                    return docAny.schedules.map((s: any) => `${s.start_time || '09:00'} - ${s.end_time || '17:00'}`);
+                  return true;
+                });
+
+                const rawSchedules = deduplicateSlots(docFiltered);
+                
+                const currentApiDay = getApiDayFromDateStr(selectedDate);
+                const selDateObj = selectedDate ? new Date(selectedDate) : new Date();
+                const currentDayIndex = selDateObj.getDay();
+                const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
+
+                const workingDaysSet = new Set<string>();
+                rawSchedules.forEach((s) => {
+                  if (s.day_of_week !== undefined && s.day_of_week !== null) {
+                    workingDaysSet.add(getDayLabelFromDow(s.day_of_week));
                   }
-                  if (typeof docAny.working_hours === 'string' && docAny.working_hours.includes(',')) {
-                    return docAny.working_hours.split(',').map((s: string) => s.trim());
-                  }
-                  if (typeof docAny.working_hours === 'string' && docAny.working_hours.includes('&')) {
-                    return docAny.working_hours.split('&').map((s: string) => s.trim());
-                  }
-                  if (docAny.working_hours) {
-                    return [docAny.working_hours];
-                  }
-                  if (idx % 3 === 0) {
-                    return ['09:00 AM - 01:00 PM (Morning)', '04:00 PM - 08:00 PM (Evening)'];
-                  }
-                  if (idx % 3 === 1) {
-                    return ['08:00 AM - 04:00 PM (Day Shift)'];
-                  }
-                  return ['10:00 AM - 02:00 PM (Morning)', '05:00 PM - 09:00 PM (Night)'];
-                })();
+                });
+
+                const todaysSlots = rawSchedules.filter((s) => {
+                  if (s.day_of_week === undefined || s.day_of_week === null) return true;
+                  return (
+                    s.day_of_week === currentApiDay ||
+                    (s.day_of_week % 7) === (currentApiDay % 7)
+                  );
+                });
+
+                const activeShiftSource = todaysSlots.length > 0 ? todaysSlots : rawSchedules;
+
+                const docShifts = activeShiftSource.length > 0
+                  ? activeShiftSource.map((s: DoctorScheduleSlot) => {
+                      const dayLabel = s.day_of_week !== undefined ? getDayLabelFromDow(s.day_of_week) : '';
+                      const timeStr = `${formatShiftTime(s.start_time)} - ${formatShiftTime(s.end_time)}`;
+                      return dayLabel ? `${dayLabel}: ${timeStr}` : timeStr;
+                    })
+                  : ['No shifts scheduled'];
 
                 const isAvailable = status === 'available';
                 const isOnLeave = status === 'on_leave';
 
                 const { workingDays, summaryText: weekSummary } = (() => {
-                  let wDays: string[] = [];
-                  if (Array.isArray(docAny.working_days)) {
-                    wDays = docAny.working_days;
-                  } else if (typeof docAny.working_days === 'string' && docAny.working_days.trim()) {
-                    wDays = docAny.working_days.split(',').map((d: string) => d.trim().slice(0, 3));
-                  } else {
-                    if (idx % 3 === 0) wDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
-                    else if (idx % 3 === 1) wDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-                    else wDays = ['Mon', 'Wed', 'Fri', 'Sat'];
-                  }
+                  const wDays = Array.from(workingDaysSet);
                   let text = 'Mon - Fri';
-                  if (wDays.length === 7) text = 'Mon - Sun (Daily)';
+                  if (wDays.length === 0) text = 'No Schedule';
+                  else if (wDays.length === 7) text = 'Mon - Sun (Daily)';
                   else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat')) text = 'Mon - Sat';
-                  else if (wDays.length === 5 && wDays.includes('Mon') && wDays.includes('Fri')) text = 'Mon - Fri';
+                  else if (wDays.length === 5 && wDays.includes('Mon') && wDays.includes('Fri') && !wDays.includes('Sat') && !wDays.includes('Sun')) text = 'Mon - Fri';
                   else text = wDays.join(', ');
                   return { workingDays: wDays, summaryText: text };
                 })();
-
-                const selDateObj = selectedDate ? new Date(selectedDate) : new Date();
-                const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][selDateObj.getDay()];
 
                 return (
                   <div
@@ -854,7 +1068,7 @@ export function ReceptionDashboard() {
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold shrink-0 ${
                             isAvailable
                               ? 'bg-emerald-50 text-emerald-800 border border-emerald-400 shadow-2xs'
-                              : 'bg-amber-50 border border-amber-200 text-amber-700'
+                              : 'bg-rose-600 text-white shadow-2xs'
                           }`}
                         >
                           {isAvailable && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />}
@@ -877,14 +1091,20 @@ export function ReceptionDashboard() {
 
                           <div className="relative">
                             <select
+                              onFocus={() => fetchSingleDoctorSchedule(doc.id)}
+                              onClick={() => fetchSingleDoctorSchedule(doc.id)}
                               className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[9.5px] py-1 px-2 rounded-md border border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer"
                               defaultValue={docShifts[0]}
                             >
-                              {docShifts.map((shift: string, sIdx: number) => (
-                                <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
-                                  {docShifts.length > 1 ? `Shift ${sIdx + 1}: ${shift}` : `Duty Shift: ${shift}`}
-                                </option>
-                              ))}
+                              {docShifts.map((shift: string, sIdx: number) => {
+                                let cleanShift = shift;
+
+                                return (
+                                  <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
+                                    {`Shift ${sIdx + 1}: ${cleanShift}`}
+                                  </option>
+                                );
+                              })}
                             </select>
                           </div>
                         </div>

@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import {
@@ -966,14 +967,10 @@ export const TransactionHistoryPage: React.FC = () => {
                             Create History Entry
                         </button>
                     )}
-                    <button
-                        onClick={handleManualRefresh}
-                        disabled={loadingSummary || loadingHistory || loadingTxns}
-                        className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-                    >
-                        <RefreshCw size={12} className={loadingSummary || loadingHistory || loadingTxns ? 'animate-spin' : ''} />
-                        Refresh
-                    </button>
+                    <RefreshButton
+                        onRefresh={handleManualRefresh}
+                        loading={loadingSummary || loadingHistory || loadingTxns}
+                    />
                     <button
                         id="txn-reset-btn"
                         onClick={activeTab === 'history' ? handleReset : handleResetTxnFilters}

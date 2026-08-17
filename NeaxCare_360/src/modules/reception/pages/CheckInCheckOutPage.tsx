@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
@@ -34,8 +35,10 @@ import {
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
-  'Checked In': 'Start Consultation',
+  Arrived: 'Check-In',
+  'Checked In': 'Check-Out',
   'In Consultation': 'Check-Out',
+  Completed: 'Check-Out',
 };
 
 function getDateTimeParts(dateStr?: string, timeStr?: string): { formattedDate: string; formattedTime: string } {
@@ -435,6 +438,7 @@ export function CheckInCheckOutPage() {
       <PageHeader
         title="Check-In / Check-Out Management"
         subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
+        action={<RefreshButton />}
       />
 
       {successMsg && (
@@ -544,64 +548,33 @@ export function CheckInCheckOutPage() {
               },
               { key: 'status', header: 'Visit Status', className: 'whitespace-nowrap', render: (row) => <VisitStatusBadge status={row.visitStatus} /> },
               {
-                key: 'actions',
-                header: 'Actions',
-                className: 'whitespace-nowrap min-w-[310px]',
+                key: 'action',
+                header: 'Action',
+                className: 'whitespace-nowrap text-right',
                 render: (row) => {
-                  const next = getNextVisitStatus(row.visitStatus);
-                  const label = ACTION_LABELS[row.visitStatus] ?? next;
-                  const isFuture = isFutureDate(row.appointmentDate);
-                  const isCheckInDisabled = (row.visitStatus === 'Scheduled' || label === 'Check-In') && isFuture;
+                  const s = row.visitStatus;
+                  if (s === 'Checked Out') {
+                    return <span className="text-slate-400 font-medium text-xs px-2">—</span>;
+                  }
 
-                  const sLower = String(row.visitStatus || '').toLowerCase();
-                  const isCompletedOrFinal = sLower === 'completed' || sLower === 'checked out' || sLower === 'checked-out' || sLower === 'cancelled' || sLower === 'canceled';
-
-                  const allStatuses: VisitStatus[] = [
-                    'Scheduled',
-                    'Checked In',
-                    'In Consultation',
-                    'Completed',
-                    'Checked Out',
-                  ];
+                  const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';
+                  const buttonText = isCheckedInOrCompleted ? 'Check-Out' : 'Check-In';
+                  const isCheckOut = isCheckedInOrCompleted;
 
                   return (
-                    <div className="flex items-center gap-2 whitespace-nowrap">
-                      {next ? (
-                        <button
-                          type="button"
-                          disabled={actionLoading || isCheckInDisabled}
-                          title={isCheckInDisabled ? "Check-In is only active for current day's appointments" : undefined}
-                          onClick={() => handleSimpleAdvance(row)}
-                          className="w-[155px] shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1.5 text-xs transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-50"
-                        >
-                          <UserCheck size={13} className="shrink-0 text-indigo-600" />
-                          <span className="truncate">{label}</span>
-                        </button>
-                      ) : (
-                        <div className="w-[155px] shrink-0" />
-                      )}
-                      <select
-                        value={row.visitStatus}
-                        disabled={actionLoading || isCompletedOrFinal}
-                        title={isCompletedOrFinal ? "Completed appointment status cannot be changed" : undefined}
-                        onChange={(e) => handleStatusChange(row, e.target.value as VisitStatus)}
-                        className="w-[135px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-2xs"
-                      >
-                        {allStatuses.map((st) => {
-                          const stLower = st.toLowerCase();
-                          const isPriorStatus = isCompletedOrFinal && stLower !== sLower;
-                          return (
-                            <option
-                              key={st}
-                              value={st}
-                              disabled={isPriorStatus || (isFuture && (st === 'Checked In' || st === 'In Consultation' || st === 'Completed' || st === 'Checked Out'))}
-                            >
-                              {st}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </div>
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={() => handleSimpleAdvance(row)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+                        isCheckOut
+                          ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500/30'
+                      }`}
+                    >
+                      {isCheckOut ? <LogOut size={13} /> : <LogIn size={13} />}
+                      {buttonText}
+                    </button>
                   );
                 },
               },

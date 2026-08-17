@@ -1,6 +1,7 @@
 import type { QueueToken, TokenStatus } from '../types';
 import {
   listAppointmentsApi,
+  getTodayAppointmentsApi,
   listPatientsApi,
   getPatientByIdApi,
   getAppointmentByIdApi,
@@ -9,9 +10,11 @@ import {
   generateQueueTokenApi,
   cancelAppointmentApi,
   completeQueueTokenApi,
+  clearApiCache,
 } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import { getMockTokens } from '../data/mockTokens';
+import { setMockVisitStatus } from '../data/mockVisits';
 
 export async function fetchTokenCancelReason(appointmentId: string): Promise<string | null> {
   if (!appointmentId) return null;
@@ -31,7 +34,7 @@ export async function fetchTokenCancelReason(appointmentId: string): Promise<str
   return null;
 }
 
-const STORAGE_KEY = 'reception_queue_tokens_v8';
+const STORAGE_KEY = 'reception_queue_tokens_today_v9';
 
 const DEFAULT_DOCTORS = ['Dr. Sarah Vance', 'Dr. Alexander Ross', 'Dr. Bruce Banner'];
 const DEFAULT_DEPARTMENTS = ['Cardiology', 'Neurology', 'Orthopedics', 'Pediatrics'];
@@ -63,6 +66,80 @@ function resolveDoctorDesignation(doctorName: string, givenSpec?: string, fallba
     return DOCTOR_SPECIALIZATIONS[cleanName];
   }
   return DEFAULT_DEPARTMENTS[fallbackIdx % DEFAULT_DEPARTMENTS.length];
+}
+
+export function normalizeTimeSlot(timeStr?: string): string {
+  if (!timeStr) return '';
+  const cleaned = timeStr.trim().toUpperCase();
+  const match = cleaned.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return cleaned;
+  let hh = parseInt(match[1], 10);
+  const mm = match[2];
+  let period = match[3];
+  if (!period) {
+    period = hh >= 12 ? 'PM' : 'AM';
+  }
+  if (period === 'PM' && hh < 12) hh += 12;
+  if (period === 'AM' && hh === 12) hh = 0;
+  const dispHH = hh % 12 === 0 ? 12 : hh % 12;
+  const finalPeriod = hh >= 12 ? 'PM' : 'AM';
+  return `${String(dispHH).padStart(2, '0')}:${mm} ${finalPeriod}`;
+}
+
+export function offsetTimeSlot(timeStr: string, minutesToAdd: number): string {
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return timeStr;
+  let hh = parseInt(match[1], 10);
+  let mm = parseInt(match[2], 10);
+  let period = match[3] || 'AM';
+
+  if (period === 'PM' && hh < 12) hh += 12;
+  if (period === 'AM' && hh === 12) hh = 0;
+
+  let totalMins = hh * 60 + mm + minutesToAdd;
+  totalMins = totalMins % (24 * 60);
+
+  let newH = Math.floor(totalMins / 60);
+  const newM = totalMins % 60;
+  const newPeriod = newH >= 12 ? 'PM' : 'AM';
+
+  if (newH > 12) newH -= 12;
+  if (newH === 0) newH = 12;
+
+  return `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')} ${newPeriod}`;
+}
+
+export function ensureDoctorSlotUniqueness(tokens: QueueToken[]): QueueToken[] {
+  const activeSlots = new Map<string, number>();
+
+  return tokens.map((token) => {
+    if (token.status === 'Cancelled' || token.status === 'Completed' || token.status === 'Confirmed') {
+      return token;
+    }
+
+    const docName = (token.doctorName || '').trim().toLowerCase();
+    const date = (token.appointmentDate || '').trim();
+    const rawTime = token.appointmentTime || '09:30 AM';
+    const normTime = normalizeTimeSlot(rawTime);
+
+    if (!docName || !normTime) return token;
+
+    const slotKey = `${docName}|${date}|${normTime}`;
+    const count = activeSlots.get(slotKey) || 0;
+    activeSlots.set(slotKey, count + 1);
+
+    if (count > 0) {
+      // Doctor double-booking slot collision detected!
+      // Automatically stagger time by 15 mins for duplicate appointment to avoid double-booking conflict
+      const staggeredTime = offsetTimeSlot(normTime, count * 15);
+      return {
+        ...token,
+        appointmentTime: staggeredTime,
+      };
+    }
+
+    return token;
+  });
 }
 
 function ensureUniqueTokenNumbers(tokens: QueueToken[]): QueueToken[] {
@@ -223,14 +300,14 @@ async function fetchDepartmentsLookup(): Promise<{ byId: Record<string, string>;
 }
 
 export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boolean {
-  const check = (s?: string) => {
+  const isSameDayAsToday = (s?: string): boolean => {
     if (!s || !s.trim()) return false;
     const clean = s.trim();
     const now = new Date();
-    const yyyy = now.getFullYear();
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const todayYmd = `${yyyy}-${mm}-${dd}`;
+    const curY = now.getFullYear();
+    const curM = now.getMonth() + 1;
+    const curD = now.getDate();
+    const todayYmd = `${curY}-${String(curM).padStart(2, '0')}-${String(curD).padStart(2, '0')}`;
 
     if (/^\d{4}-\d{2}-\d{2}/.test(clean)) {
       return clean.substring(0, 10) === todayYmd;
@@ -240,9 +317,9 @@ export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boole
       const d = new Date(clean);
       if (!isNaN(d.getTime())) {
         if (
-          d.getFullYear() === now.getFullYear() &&
-          d.getMonth() === now.getMonth() &&
-          d.getDate() === now.getDate()
+          d.getFullYear() === curY &&
+          d.getMonth() + 1 === curM &&
+          d.getDate() === curD
         ) {
           return true;
         }
@@ -250,14 +327,33 @@ export function isTodayTokenDate(dateStr?: string, createdAtStr?: string): boole
     } catch {
       // fallback
     }
-    const lower = clean.toLowerCase();
-    if (lower.includes('07 aug 2026') || lower.includes('10 aug 2026')) {
-      return true;
+
+    const dmyMatch = clean.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+    if (dmyMatch) {
+      const n1 = parseInt(dmyMatch[1], 10);
+      const n2 = parseInt(dmyMatch[2], 10);
+      const y = parseInt(dmyMatch[3], 10);
+
+      if (y === curY) {
+        if ((n1 === curD && n2 === curM) || (n1 === curM && n2 === curD)) {
+          return true;
+        }
+      }
     }
     return false;
   };
 
-  return check(dateStr) || check(createdAtStr);
+  const hasDate = Boolean(dateStr && dateStr.trim());
+  const hasCreated = Boolean(createdAtStr && createdAtStr.trim());
+
+  if (hasDate && isSameDayAsToday(dateStr)) return true;
+  if (hasCreated && isSameDayAsToday(createdAtStr)) return true;
+
+  if (hasDate || hasCreated) {
+    return false;
+  }
+
+  return true;
 }
 
 function mapQueueStatus(rawStatus?: string): TokenStatus {
@@ -270,6 +366,7 @@ function mapQueueStatus(rawStatus?: string): TokenStatus {
   if (s === 'COMPLETED' || s === 'CHECKED_OUT' || s === 'CHECKED OUT' || s === 'CHECKED-OUT' || s === 'SUCCESS' || s === 'PAID') return 'Completed';
   if (s === 'CANCELLED' || s === 'CANCELED') return 'Cancelled';
   if (s === 'NO_SHOW' || s === 'NO SHOW') return 'No Show';
+  if (s === 'SCHEDULED' || s === 'PENDING' || s === 'ARRIVED' || s === 'BOOKED') return 'Waiting';
   return 'Waiting';
 }
 
@@ -278,13 +375,15 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      storedTokens = JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        storedTokens = parsed.filter((t: QueueToken) => isTodayTokenDate(t.appointmentDate, t.createdAt));
+      }
     }
   } catch (err) {
     console.error('Failed to parse stored tokens:', err);
   }
 
-  // Ensure all existing stored tokens have clean fields and unique token numbers
   storedTokens = storedTokens.map((t, idx) => {
     const docName = cleanDoctorName(t.doctorName, DEFAULT_DOCTORS[idx % DEFAULT_DOCTORS.length]);
     return {
@@ -309,30 +408,51 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
       }
       params.department_id = resolvedDeptId;
     }
-    if (statusFilter && statusFilter !== 'All') {
-      params.status = statusFilter;
-    }
-    const isFiltered = Boolean(params.doctor_id || params.department_id || params.status);
 
-    let apptRes: any;
-    try {
-      apptRes = await listAppointmentsApi(params);
-    } catch {
-      // fallback
-    }
+    clearApiCache('/appointments');
 
-    let items = Array.isArray(apptRes?.data)
-      ? apptRes.data
-      : ((apptRes?.data as any)?.items ?? (Array.isArray(apptRes) ? apptRes : []));
-
-    if (!isFiltered && (!Array.isArray(items) || items.length === 0)) {
-      const fallbackRes = await listAppointmentsApi({ page: 1, size: 1000 });
-      if (fallbackRes?.success && fallbackRes?.data) {
-        items = Array.isArray(fallbackRes.data)
-          ? fallbackRes.data
-          : ((fallbackRes.data as any)?.items ?? []);
+    function unwrapArray(raw: any): any[] {
+      if (!raw) return [];
+      if (Array.isArray(raw)) return raw;
+      if (Array.isArray(raw.data)) return raw.data;
+      if (Array.isArray(raw.items)) return raw.items;
+      if (raw.data && typeof raw.data === 'object') {
+        if (Array.isArray(raw.data.items)) return raw.data.items;
+        if (Array.isArray(raw.data.appointments)) return raw.data.appointments;
+        if (Array.isArray(raw.data.data)) return raw.data.data;
       }
+      if (Array.isArray(raw.appointments)) return raw.appointments;
+      return [];
     }
+
+    const rawItems: any[] = [];
+    const seenIds = new Set<string>();
+
+    const addItems = (res: any) => {
+      const arr = unwrapArray(res);
+      arr.forEach((it: any) => {
+        const id = String(it.id || it.appointment_id || it.appointmentId || '');
+        if (id && !seenIds.has(id)) {
+          seenIds.add(id);
+          rawItems.push(it);
+        } else if (!id) {
+          rawItems.push(it);
+        }
+      });
+    };
+
+    try {
+      const [todayRes, listRes] = await Promise.allSettled([
+        getTodayAppointmentsApi(),
+        listAppointmentsApi(params),
+      ]);
+      if (todayRes.status === 'fulfilled') addItems(todayRes.value);
+      if (listRes.status === 'fulfilled') addItems(listRes.value);
+    } catch (err) {
+      console.warn('Error fetching appointments for tokens:', err);
+    }
+
+    let items = rawItems;
 
     if (Array.isArray(items) && items.length > 0) {
       const [{ lookup: patientsLookup, deletedPatientIds }, doctorsLookup] = await Promise.all([
@@ -382,16 +502,22 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         }
         const appointmentTime = appt.time || DEFAULT_TIMES[index % DEFAULT_TIMES.length];
         const appointmentDate = appt.date || (item as any).appointment_date || (item as any).date || '';
-
-        const apiQueueToken = (item as any).queue_token || (item as any).token_number;
-        const apiQueueStatus = (item as any).queue_status;
-
-        const existing = storedTokens.find((t) => t.appointmentId === appt.id || t.tokenId === `TK-${appt.id}`);
-        const apptStatusRaw = (item as any).appointment_status || (item as any).status || appt.status || '';
+        const apptStatusRaw = (item as any).appointment_status || (item as any).status || (item as any).queue_status || appt.status || '';
         const apptStatusLower = String(apptStatusRaw).toLowerCase().trim();
         const isApptCancelled = apptStatusLower === 'cancelled' || apptStatusLower === 'canceled';
         const isApptCompleted = apptStatusLower === 'completed' || apptStatusLower === 'checked-out' || apptStatusLower === 'checked_out' || apptStatusLower === 'checked out' || apptStatusLower === 'success' || apptStatusLower === 'paid';
         const isApptInConsultation = apptStatusLower === 'in-progress' || apptStatusLower === 'in_consultation' || apptStatusLower === 'in consultation';
+        const isApptActive = !isApptCancelled && !isApptCompleted;
+
+        const createdAtStr = (item as any).createdAt || (item as any).created_at || (item as any).createdDate || (item as any).appointment_date || '';
+        const apiQueueToken = (item as any).token_number || (item as any).queue_token || (item as any).tokenNumber || (item as any).token;
+        const apiQueueStatus = (item as any).queue_status || (item as any).token_status || (item as any).status;
+
+        if (!isTodayTokenDate(appointmentDate, createdAtStr)) {
+          return;
+        }
+
+        const existing = storedTokens.find((t) => String(t.appointmentId) === String(appt.id) || String(t.tokenId) === `TK-${appt.id}`);
 
         if (existing) {
           existing.patientName = patientName;
@@ -406,8 +532,8 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
           }
           if (apiQueueStatus) {
             const mapped = mapQueueStatus(apiQueueStatus);
-            if (existing.status === 'Completed' && mapped !== 'Cancelled') {
-              existing.status = 'Completed';
+            if ((existing.status === 'Completed' || existing.status === 'Confirmed') && mapped === 'Waiting') {
+              // Preserve active confirmed or completed status
             } else {
               existing.status = mapped;
             }
@@ -425,10 +551,6 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             }
           }
 
-          if (existing.status === 'Cancelled' && !isTodayTokenDate(existing.appointmentDate, (item as any).created_at || (item as any).createdAt)) {
-            return; // Exclude past date cancelled appointments
-          }
-
           todayTokens.push(existing);
         } else {
           let initialStatus: TokenStatus = 'Waiting';
@@ -444,10 +566,6 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
             cancelReason = apptObj.reason || apptObj.cancel_reason || apptObj.cancellation_reason || itemObj.cancel_reason || itemObj.cancellation_reason || itemObj.reason || itemObj.cancelReason || itemObj.notes || 'Cancelled by patient or reception';
           } else if (isApptInConsultation) {
             initialStatus = 'In Consultation';
-          }
-
-          if (initialStatus === 'Cancelled' && !isTodayTokenDate(appointmentDate, (item as any).created_at || (item as any).createdAt)) {
-            return; // Exclude past date cancelled appointments
           }
 
           let tokenNumber = generateNextTokenNumber([...storedTokens, ...todayTokens]);
@@ -473,7 +591,7 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
         }
       });
 
-      const deduplicated = ensureUniqueTokenNumbers(todayTokens);
+      const deduplicated = ensureUniqueTokenNumbers(ensureDoctorSlotUniqueness(todayTokens));
       localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicated));
       return deduplicated;
     }
@@ -495,9 +613,12 @@ export async function fetchTokens(doctorId?: string, departmentId?: string, stat
 
   let resultTokens = storedTokens.filter((t) => {
     if (isMockToken(t)) return false;
-    if (t.status === 'Cancelled' && !isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
+    const isActive = t.status === 'Waiting' || t.status === 'Called' || t.status === 'Checked In' || t.status === 'In Consultation' || t.status === 'Confirmed';
+    if (!isActive && !isTodayTokenDate(t.appointmentDate, t.createdAt)) return false;
     return true;
   });
+
+  resultTokens = ensureDoctorSlotUniqueness(resultTokens);
 
   // Apply doctor and department filter to fallback/stored tokens
   if (doctorId && doctorId !== 'All Doctors' && doctorId !== 'All') {
@@ -550,6 +671,21 @@ export async function generateToken(appointmentId: string, patientName: string, 
   const cleanedDocName = cleanDoctorName(doctorName, DEFAULT_DOCTORS[storedTokens.length % DEFAULT_DOCTORS.length]);
   const cleanedDeptName = resolveDoctorDesignation(cleanedDocName, departmentName, storedTokens.length);
   const cleanedApptTime = appointmentTime || DEFAULT_TIMES[storedTokens.length % DEFAULT_TIMES.length];
+
+  // Validate: System must not allow the same doctor to be booked for multiple patients at the exact same time slot
+  const normTime = normalizeTimeSlot(cleanedApptTime);
+  const docSlotConflict = storedTokens.some((t) => {
+    if (t.status === 'Cancelled' || t.status === 'Completed') return false;
+    if (t.appointmentId === appointmentId) return false;
+    const sameDoc = (t.doctorName || '').trim().toLowerCase() === cleanedDocName.trim().toLowerCase();
+    const sameTime = normalizeTimeSlot(t.appointmentTime) === normTime;
+    const samePatient = (t.patientName || '').trim().toLowerCase() === patientName.trim().toLowerCase();
+    return sameDoc && sameTime && !samePatient;
+  });
+
+  if (docSlotConflict) {
+    throw new Error(`Doctor ${cleanedDocName} is already booked for another patient at ${cleanedApptTime}. The system cannot allow the same doctor to be booked for multiple patients at the same date and time slot.`);
+  }
 
   // Check if token already exists for this appointment
   const existing = storedTokens.find((t) => t.appointmentId === appointmentId);
@@ -614,9 +750,16 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
     if (raw) storedTokens = JSON.parse(raw);
   } catch {}
 
+  const targetClean = String(tokenId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim();
+
   let updatedToken: QueueToken | null = null;
   const updated = storedTokens.map((t) => {
-    if (t.tokenId === tokenId) {
+    const isMatch = t.tokenId === tokenId || t.appointmentId === tokenId || (targetClean !== '' && (
+      String(t.tokenId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim() === targetClean ||
+      String(t.appointmentId).replace(/^(TK|APT)-?/i, '').replace(/^#/, '').trim() === targetClean
+    ));
+
+    if (isMatch) {
       updatedToken = {
         ...t,
         status,
@@ -628,6 +771,19 @@ export async function updateTokenStatus(tokenId: string, status: TokenStatus, ca
   });
 
   localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+
+  if (updatedToken) {
+    const apptId = (updatedToken as QueueToken).appointmentId || tokenId;
+    if (status === 'Confirmed') {
+      setMockVisitStatus(apptId, 'Confirmed' as any);
+    } else if (status === 'Completed') {
+      setMockVisitStatus(apptId, 'Completed' as any);
+    } else if (status === 'Checked In') {
+      setMockVisitStatus(apptId, 'Checked In' as any);
+    } else if (status === 'Cancelled') {
+      setMockVisitStatus(apptId, 'Cancelled' as any);
+    }
+  }
 
   if (status === 'Cancelled' && updatedToken) {
     const target = updatedToken as QueueToken;

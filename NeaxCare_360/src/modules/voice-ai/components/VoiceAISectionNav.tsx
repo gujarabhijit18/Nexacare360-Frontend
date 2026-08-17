@@ -1,0 +1,47 @@
+import { cn } from '@/lib/utils';
+import type { VoiceAiSectionId } from '../types';
+
+export const VOICE_AI_SECTIONS: Array<{ id: VoiceAiSectionId; label: string }> = [
+  { id: 'voice-configuration', label: 'Voice Configuration' },
+  { id: 'faqs', label: 'FAQs' },
+  { id: 'policies', label: 'Policies' },
+  { id: 'documents', label: 'Documents' },
+  { id: 'analytics', label: 'Analytics' },
+  { id: 'callback-tickets', label: 'Callback Tickets' },
+];
+
+interface VoiceAISectionNavProps {
+  activeSection: VoiceAiSectionId;
+  onNavigate: (id: VoiceAiSectionId) => void;
+}
+
+export function VoiceAISectionNav({ activeSection, onNavigate }: VoiceAISectionNavProps) {
+  return (
+    <nav
+      aria-label="Voice AI sections"
+      className="rounded-2xl border border-slate-200 bg-white/95 backdrop-blur-sm shadow-sm px-3 py-2.5"
+    >
+      <div className="flex gap-2 overflow-x-auto scrollbar-thin">
+        {VOICE_AI_SECTIONS.map((section) => {
+          const isActive = activeSection === section.id;
+          return (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => onNavigate(section.id)}
+              className={cn(
+                'shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500',
+                isActive
+                  ? 'bg-indigo-600 text-white shadow-sm'
+                  : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100 hover:text-slate-900'
+              )}
+              aria-current={isActive ? 'true' : undefined}
+            >
+              {section.label}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

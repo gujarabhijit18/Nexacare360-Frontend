@@ -16,7 +16,6 @@ const emptyMedicine: Medicine = {
   id: '',
   name: '',
   genericName: '',
-  sku: '',
   barcode: '',
   category: 'General',
   unit: 'Box',
@@ -26,8 +25,6 @@ const emptyMedicine: Medicine = {
   quantity: 0,
   reorderLevel: 20,
   supplier: '',
-  warehouseId: 1,
-  vendorId: 1,
   status: 'In Stock',
   description: '',
   isActive: true,
@@ -82,8 +79,6 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       maxLength: 8,
       placeholder: 'e.g. MED12345 (3 chars + 5 digits)'
     },
-    { key: 'category', label: 'Category', type: 'text' },
-    { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
     {
       key: 'batchNumber',
       label: 'Batch Number',
@@ -91,15 +86,11 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       maxLength: 8,
       placeholder: 'e.g. BAT12345 (3 chars + 5 digits)'
     },
-    {
-      key: 'expiryDate',
-      label: 'Expiry Date',
-      type: 'date',
-      min: todayStr
-    },
+    { key: 'category', label: 'Category', type: 'text' },
+    { key: 'unit', label: 'Unit (e.g. Strip)', type: 'text' },
     {
       key: 'price',
-      label: 'Price (unit price)',
+      label: 'Unit Price (Rs.)',
       type: 'number',
       min: '0.01',
       step: 'any',
@@ -107,7 +98,7 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
     },
     {
       key: 'quantity',
-      label: 'Quantity (stock quantity)',
+      label: 'Stock Quantity',
       type: 'number',
       min: '1',
       step: '1',
@@ -121,10 +112,13 @@ export function MedicineFormModal({ open, initialValue, onClose, onSave, saving 
       step: '1',
       placeholder: 'e.g. 20'
     },
-    { key: 'warehouseId', label: 'Warehouse ID', type: 'number', min: '1', step: '1', placeholder: 'e.g. 1' },
-    { key: 'vendorId', label: 'Vendor ID', type: 'number', min: '1', step: '1', placeholder: 'e.g. 1' },
-    { key: 'sku', label: 'SKU Code', type: 'text', placeholder: 'e.g. MED-PARA-500-001' },
-    { key: 'supplier', label: 'Supplier / Manufacturer', type: 'text' },
+    {
+      key: 'expiryDate',
+      label: 'Expiry Date',
+      type: 'date',
+      min: todayStr
+    },
+    { key: 'supplier', label: 'Manufacturer', type: 'text' },
     { key: 'description', label: 'Description', type: 'text' },
   ];
 

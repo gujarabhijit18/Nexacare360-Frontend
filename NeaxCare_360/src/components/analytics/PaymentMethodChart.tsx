@@ -24,7 +24,8 @@ function normalizeBreakdown(data: PaymentMethodBreakdownItem[]) {
   return data
     .map((item, index) => {
       const name = item.label ?? item.method ?? item.name ?? `Method ${index + 1}`;
-      const value = item.value ?? item.amount ?? 0;
+      const rawValue = item.value ?? item.amount ?? 0;
+      const value = Number(Number(rawValue).toFixed(2));
       return {
         name,
         value,

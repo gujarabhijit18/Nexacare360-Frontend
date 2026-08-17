@@ -3,6 +3,7 @@ import { Search, BarChart3, Calendar, Clock, AlertTriangle, CheckCircle, Trendin
 import { GlassCard } from '@/components/cards/GlassCard';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 import { useLab } from '../context/LabContext';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { hasApiAccessToken } from '@/api/api';
 import {
   ResponsiveContainer,
@@ -96,26 +97,29 @@ export function LabAnalyticsPage() {
           <p className="text-slate-400 text-sm mt-0.5">Laboratory performance audits, test volume metrics, and completion rates.</p>
         </div>
 
-        {/* Date Filter */}
-        <div className="flex bg-white/5 border border-white/10 p-1 rounded-xl text-xs font-bold">
-          <button
-            onClick={() => setTimeRange('7days')}
-            className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '7days' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
-          >
-            Last 7 Days
-          </button>
-          <button
-            onClick={() => setTimeRange('30days')}
-            className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '30days' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
-          >
-            Last 30 Days
-          </button>
-          <button
-            onClick={() => setTimeRange('month')}
-            className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === 'month' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
-          >
-            Month to Date
-          </button>
+        {/* Controls */}
+        <div className="flex items-center gap-3">
+          <div className="flex bg-white/5 border border-white/10 p-1 rounded-xl text-xs font-bold">
+            <button
+              onClick={() => setTimeRange('7days')}
+              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '7days' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Last 7 Days
+            </button>
+            <button
+              onClick={() => setTimeRange('30days')}
+              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === '30days' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Last 30 Days
+            </button>
+            <button
+              onClick={() => setTimeRange('month')}
+              className={`px-3 py-1.5 rounded-lg transition-all ${timeRange === 'month' ? 'bg-cyan-500 text-white' : 'text-slate-400 hover:text-white'}`}
+            >
+              Month to Date
+            </button>
+          </div>
+          <RefreshButton onRefresh={refreshOrders} />
         </div>
       </div>
 

@@ -126,6 +126,18 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   // Restore session from sessionStorage on mount
   useEffect(() => {
     try {
+      const authStored = sessionStorage.getItem('nexacare_patient_auth');
+      if (authStored) {
+        const parsed = JSON.parse(authStored);
+        if (parsed.phone) {
+          setLoggedInPhone(parsed.phone);
+          setIsLoggedIn(true);
+        }
+        if (parsed.hospitalId) {
+          setSelectedHospitalId(parsed.hospitalId);
+        }
+      }
+
       const stored = sessionStorage.getItem(SESSION_KEY);
       if (stored) {
         const sessionData: PatientSession = JSON.parse(stored);
@@ -134,11 +146,11 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
           setSelectedPatientId(sessionData.patient_id);
           setActiveSession(sessionData);
           setIsLoggedIn(true);
-          setAuthStep('select-hospital');
         }
       }
     } catch {
       sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem('nexacare_patient_auth');
     } finally {
       setIsLoading(false);
     }
@@ -293,6 +305,8 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       setLoggedInPhone(cleaned);
       setIsLoggedIn(true);
 
+      sessionStorage.setItem('nexacare_patient_auth', JSON.stringify({ phone: cleaned }));
+
       // Reset selection steps for a fresh session
       setSelectedHospitalId(null);
       setSelectedPatientId(null);
@@ -311,6 +325,15 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
       setSelectedHospitalId(hospitalId);
       setSelectedPatientId(null);
 
+      const authStored = sessionStorage.getItem('nexacare_patient_auth');
+      if (authStored) {
+        try {
+          const parsed = JSON.parse(authStored);
+          parsed.hospitalId = hospitalId;
+          sessionStorage.setItem('nexacare_patient_auth', JSON.stringify(parsed));
+        } catch (e) {}
+      }
+
       // STEP 2: Always route to Patient Selection Screen after choosing a hospital
       setAuthStep('select-patient');
       navigate('/patient/select-patient');
@@ -328,6 +351,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
   );
 
   const switchHospital = useCallback(() => {
+    setSelectedHospitalId(null);
     setSelectedPatientId(null);
     setAuthStep('select-hospital');
     navigate('/patient/select-hospital');
@@ -355,6 +379,16 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     setSelectedPatientId(null);
     setActiveSession(null);
     sessionStorage.removeItem(SESSION_KEY);
+    
+    const authStored = sessionStorage.getItem('nexacare_patient_auth');
+    if (authStored) {
+      try {
+        const parsed = JSON.parse(authStored);
+        delete parsed.hospitalId;
+        sessionStorage.setItem('nexacare_patient_auth', JSON.stringify(parsed));
+      } catch (e) {}
+    }
+
     showToast('Cache cleared. Please re-select hospital and patient.');
   }, [showToast]);
 
@@ -368,6 +402,7 @@ export function PatientPortalProvider({ children }: { children: React.ReactNode 
     setSelectedPatientId(null);
     setActiveSession(null);
     sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem('nexacare_patient_auth');
     navigate('/patient/login');
   }, [navigate]);
 

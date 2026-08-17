@@ -1,0 +1,179 @@
+import { useMemo, useState } from 'react';
+import { Search, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
+import type { CallbackTicket, CallbackTicketStatus } from '../types';
+import { CallbackTicketDetails } from './CallbackTicketDetails';
+import { TicketSkeleton } from './VoiceAISkeletons';
+import { lightInputClassName, lightSelectClassName } from './lightFormStyles';
+
+interface CallbackTicketsProps {
+  tickets: CallbackTicket[];
+  loading?: boolean;
+  onStatusChange: (id: string, status: CallbackTicketStatus) => void;
+}
+
+const STATUS_FILTERS: Array<'All' | CallbackTicketStatus> = [
+  'All',
+  'Pending',
+  'In Progress',
+  'Completed',
+  'Failed',
+];
+
+const statusClass: Record<CallbackTicketStatus, string> = {
+  Pending: 'bg-amber-100 text-amber-800',
+  'In Progress': 'bg-indigo-100 text-indigo-800',
+  Completed: 'bg-emerald-100 text-emerald-800',
+  Failed: 'bg-rose-100 text-rose-800',
+};
+
+function formatDateTime(value: string) {
+  return new Date(value).toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function CallbackTickets({ tickets, loading, onStatusChange }: CallbackTicketsProps) {
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState<'All' | CallbackTicketStatus>('All');
+  const [selected, setSelected] = useState<CallbackTicket | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tickets.filter((ticket) => {
+      const matchesStatus = status === 'All' || ticket.status === status;
+      const matchesSearch =
+        !q ||
+        ticket.id.toLowerCase().includes(q) ||
+        ticket.patientId.toLowerCase().includes(q) ||
+        ticket.patientName.toLowerCase().includes(q) ||
+        ticket.phone.toLowerCase().includes(q) ||
+        ticket.reason.toLowerCase().includes(q) ||
+        ticket.assignedTo.toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [tickets, search, status]);
+
+  if (loading) return <TicketSkeleton />;
+
+  return (
+    <section className="space-y-4">
+      <div>
+        <h3 className="text-lg font-bold text-slate-900">Callback Tickets</h3>
+        <p className="text-sm text-slate-500">
+          Calls that need staff follow-up after Voice AI handling.
+        </p>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <div className="relative">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search tickets, patients, phone, reason"
+            className={`pl-9 pr-9 bg-slate-50 ${lightInputClassName}`}
+            aria-label="Search callback tickets"
+          />
+          {search && (
+            <button
+              type="button"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400"
+              aria-label="Clear search"
+              onClick={() => setSearch('')}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Ticket status filters">
+          {STATUS_FILTERS.map((item) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setStatus(item)}
+              className={cn(
+                'rounded-full px-3 py-1.5 text-xs font-semibold border transition-colors',
+                status === item
+                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  : 'bg-white text-slate-600 border-slate-200'
+              )}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+          <h4 className="font-semibold text-slate-900">No callback tickets found</h4>
+          <p className="text-sm text-slate-500 mt-1">
+            No tickets match your search or status filter.
+          </p>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px] text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Ticket ID</th>
+                  <th className="px-4 py-3 font-semibold">Patient ID</th>
+                  <th className="px-4 py-3 font-semibold">Phone</th>
+                  <th className="px-4 py-3 font-semibold">Reason</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Language</th>
+                  <th className="px-4 py-3 font-semibold">Created At</th>
+                  <th className="px-4 py-3 font-semibold">Assigned To</th>
+                  <th className="px-4 py-3 font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((ticket) => (
+                  <tr
+                    key={ticket.id}
+                    className="border-t border-slate-100 hover:bg-slate-50"
+                  >
+                    <td className="px-4 py-3 font-semibold text-indigo-600">{ticket.id}</td>
+                    <td className="px-4 py-3">{ticket.patientId}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{ticket.phone}</td>
+                    <td className="px-4 py-3 max-w-[240px]">
+                      <span className="line-clamp-2">{ticket.reason}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge className={cn(statusClass[ticket.status])}>{ticket.status}</Badge>
+                    </td>
+                    <td className="px-4 py-3">{ticket.language}</td>
+                    <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(ticket.createdAt)}</td>
+                    <td className="px-4 py-3">{ticket.assignedTo}</td>
+                    <td className="px-4 py-3">
+                      <Button type="button" size="sm" variant="outline" onClick={() => setSelected(ticket)} className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+                        View
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <CallbackTicketDetails
+        ticket={selected ? tickets.find((t) => t.id === selected.id) || selected : null}
+        open={Boolean(selected)}
+        onClose={() => setSelected(null)}
+        onStatusChange={(id, nextStatus) => {
+          onStatusChange(id, nextStatus);
+        }}
+      />
+    </section>
+  );
+}

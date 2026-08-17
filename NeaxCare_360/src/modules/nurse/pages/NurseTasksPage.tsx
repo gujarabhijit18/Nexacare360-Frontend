@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ClipboardList, Clock } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { type NurseTask, type TaskStatus } from '../data';
@@ -29,7 +30,11 @@ export function NurseTasksPage() {
       fullWidth
       padding="none"
     >
-      <PageHeader title="Task Management" subtitle="Daily nursing tasks — dressing, injections, lab samples — with status tracking" />
+      <PageHeader
+        title="Task Management"
+        subtitle="Daily nursing tasks — dressing, injections, lab samples — with status tracking"
+        action={<RefreshButton />}
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <GlassCard className="p-4">

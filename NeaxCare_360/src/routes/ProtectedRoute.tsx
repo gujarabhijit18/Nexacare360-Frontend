@@ -27,9 +27,12 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (page !== 'dashboard') {
     const isAiModule = ['ai-whatsapp', 'ai-message-reminder', 'ai-voice-reminder', 'ai-incoming-call', 'ai-faq', 'ai-insights', 'ai-revenue-forecast'].includes(page);
     const isCmsModule = ['cms-icu-dashboard', 'cms-live-monitoring', 'cms-critical-alerts', 'cms-vital-history', 'cms-reports'].includes(page);
+    const isVoiceAiControlCenter = page === 'voice-ai';
 
     let isAllowed = false;
-    if (isAiModule) {
+    if (isVoiceAiControlCenter) {
+      isAllowed = currentUser.role === 'admin';
+    } else if (isAiModule) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'reception' || currentUser.role === 'doctor';
     } else if (isCmsModule) {
       isAllowed = currentUser.role === 'admin' || currentUser.role === 'doctor' || currentUser.role === 'nurse';

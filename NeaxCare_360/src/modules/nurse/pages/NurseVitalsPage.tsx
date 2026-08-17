@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, Activity, Loader2 } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -63,7 +64,11 @@ export function NurseVitalsPage() {
       fullWidth
       padding="none"
     >
-      <PageHeader title="Vitals Monitoring" subtitle="Record vitals, view historical trends, and receive auto-alerts for abnormal values" />
+      <PageHeader
+        title="Vitals Monitoring"
+        subtitle="Record vitals, view historical trends, and receive auto-alerts for abnormal values"
+        action={<RefreshButton />}
+      />
 
       <div className="flex flex-col sm:flex-row gap-3">
         <select

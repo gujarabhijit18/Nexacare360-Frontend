@@ -840,30 +840,36 @@ export const LabProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [currentUser, isLabPage]);
 
-  // Sync to localStorage
+  // Sync to localStorage (only when user is authenticated)
   useEffect(() => {
+    if (!currentUser) return;
     localStorage.setItem(`${LOCAL_STORAGE_PREFIX}orders`, JSON.stringify(testOrders));
-  }, [testOrders]);
+  }, [testOrders, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     localStorage.setItem(`${LOCAL_STORAGE_PREFIX}samples`, JSON.stringify(samples));
-  }, [samples]);
+  }, [samples, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     localStorage.setItem(`${LOCAL_STORAGE_PREFIX}results`, JSON.stringify(testResults));
-  }, [testResults]);
+  }, [testResults, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     localStorage.setItem(`${LOCAL_STORAGE_PREFIX}reports`, JSON.stringify(reports));
-  }, [reports]);
+  }, [reports, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     localStorage.setItem(`${LOCAL_STORAGE_PREFIX}shares`, JSON.stringify(resultShares));
-  }, [resultShares]);
+  }, [resultShares, currentUser]);
 
   useEffect(() => {
+    if (!currentUser) return;
     localStorage.setItem(`${LOCAL_STORAGE_PREFIX}alerts`, JSON.stringify(alerts));
-  }, [alerts]);
+  }, [alerts, currentUser]);
 
   // Actions
   const registerPatientTest = async (

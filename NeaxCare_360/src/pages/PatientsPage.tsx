@@ -6,6 +6,7 @@ import {
   MapPin, User, FileText, LayoutList, Grid, LayoutGrid,
   Loader2, RefreshCw, Upload, Download, UsersRound, Calendar,
 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import {
@@ -341,6 +342,29 @@ export function PatientsPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Summary Card API State Metrics
+  const [totalPatientsCount, setTotalPatientsCount] = useState<number | null>(null);
+  const [apiActiveCount, setApiActiveCount] = useState<number | null>(null);
+  const [apiInactiveCount, setApiInactiveCount] = useState<number | null>(null);
+  const [apiCityCount, setApiCityCount] = useState<number | null>(null);
+
+  const applyPatientApiCounts = useCallback((res: any) => {
+    if (!res) return;
+    const data = res?.data ?? res;
+    if (typeof data.total === 'number') {
+      setTotalPatientsCount(data.total);
+    }
+    if (typeof data.active_count === 'number') {
+      setApiActiveCount(data.active_count);
+    }
+    if (typeof data.inactive_count === 'number') {
+      setApiInactiveCount(data.inactive_count);
+    }
+    if (typeof data.cities_count === 'number') {
+      setApiCityCount(data.cities_count);
+    }
+  }, []);
+
   // Date Range Filter States
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -394,6 +418,7 @@ export function PatientsPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; label: string } | null>(null);
+  const [isDeletingPatient, setIsDeletingPatient] = useState(false);
   const { toast } = useToast();
 
   const [successPopupOpen, setSuccessPopupOpen] = useState(false);
@@ -600,6 +625,7 @@ export function PatientsPage() {
       }
 
       const paginated = unwrapPaginated(res);
+      applyPatientApiCounts(res);
       let items = (paginated.items || []).filter((p) => !p.is_deleted);
 
       // Doctor role scoping: only patients assigned to or accessible by doctor
@@ -654,6 +680,7 @@ export function PatientsPage() {
       // Always load all patients via GET /patients to populate metrics summary cards
       try {
         const allRes = await listPatientsApi({ page: 1, size: 500 });
+        applyPatientApiCounts(allRes);
         const allUnwrapped = unwrapPaginated(allRes);
         let allItems = (allUnwrapped.items || []).filter((p) => !p.is_deleted);
         if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
@@ -754,7 +781,7 @@ export function PatientsPage() {
     last_name: lastName.trim(),
     gender,
     dob,
-    blood_group: bloodGroup,
+    blood_group: bloodGroup || undefined,
     marital_status: maritalStatus.trim() || undefined,
     phone,
     email: email.trim() || undefined,
@@ -767,7 +794,7 @@ export function PatientsPage() {
     allergies: allergies.trim() || undefined,
     medical_history: medicalHistory.trim() || undefined,
     chronic_disease: chronicDisease.trim() || undefined,
-    diagnosis: diagnosis.trim(),
+    diagnosis: diagnosis.trim() || undefined,
     preferred_language: preferredLanguage.trim() || undefined,
     insurance_provider: insuranceProvider.trim() || undefined,
     insurance_number: insuranceNumber.trim() || undefined,
@@ -809,13 +836,15 @@ export function PatientsPage() {
       (patient as any).emergency_contact ||
       ''
     );
-    setEmergencyPhone(
+    let cleanEmergencyPhone = (
       patient.emergency_contact_number ||
       (patient as any).emergencyContactNumber ||
       (patient as any).emergency_contact_phone ||
       (patient as any).emergencyContactPhone ||
       ''
-    );
+    ).replace(/\D/g, '');
+    if (cleanEmergencyPhone.length > 10) cleanEmergencyPhone = cleanEmergencyPhone.slice(-10);
+    setEmergencyPhone(cleanEmergencyPhone);
     setAllergies(patient.allergies ?? '');
     setMedicalHistory(patient.medical_history ?? '');
     setChronicDisease(patient.chronic_disease ?? '');
@@ -853,6 +882,8 @@ export function PatientsPage() {
       pincode: getPincodeError(pincode),
       dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
+      gender: !gender ? 'Gender is required.' : undefined,
+      diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
     };
     if (dob && new Date(dob) > new Date()) {
       errors.dob = 'Date of birth cannot be in the future.';
@@ -919,6 +950,7 @@ export function PatientsPage() {
   const executeConfirmedDelete = async () => {
     if (!deleteConfirm) return;
     const targetPatient = patients.find((p) => p.id === deleteConfirm.id) || (selectedPatientId === deleteConfirm.id ? patientDetail : null);
+    setIsDeletingPatient(true);
     try {
       const res = await deletePatientApi(deleteConfirm.id);
       setPatients((prev) => prev.filter((p) => p.id !== deleteConfirm.id));
@@ -940,6 +972,7 @@ export function PatientsPage() {
     } catch (err) {
       showApiError(err);
     } finally {
+      setIsDeletingPatient(false);
       setDeleteConfirm(null);
     }
   };
@@ -1004,12 +1037,27 @@ export function PatientsPage() {
     setFamilyRelationship('Spouse');
     try {
       const [detailRes, historyRes, docsRes, familyRes] = await Promise.all([
-        getPatientByIdApi(id),
-        getPatientHistoryApi(id),
-        listPatientDocumentsApi(id, { document_type: 'general' }),
-        listFamilyMembersApi(id),
+        getPatientByIdApi(id).catch((err) => {
+          console.error('Failed to load patient detail', err);
+          return null;
+        }),
+        getPatientHistoryApi(id).catch((err) => {
+          console.error('Failed to load patient history', err);
+          return null;
+        }),
+        listPatientDocumentsApi(id, { document_type: 'general' }).catch((err) => {
+          console.error('Failed to load patient documents', err);
+          return null;
+        }),
+        listFamilyMembersApi(id).catch((err) => {
+          console.error('Failed to load family members', err);
+          return null;
+        }),
       ]);
-      if (detailRes?.data) setPatientDetail(detailRes.data);
+
+      if (detailRes?.data) {
+        setPatientDetail(detailRes.data);
+      }
       const hist = historyRes?.data;
       setHistory(Array.isArray(hist) ? hist : []);
       const docsData: any = docsRes?.data ?? docsRes;
@@ -1032,11 +1080,25 @@ export function PatientsPage() {
   };
 
   const refreshDrawerData = async (id: number) => {
-    const [docsRes, familyRes, historyRes] = await Promise.all([
-      listPatientDocumentsApi(id, { document_type: 'general' }),
-      listFamilyMembersApi(id),
-      getPatientHistoryApi(id),
+    const [detailRes, docsRes, familyRes, historyRes] = await Promise.all([
+      getPatientByIdApi(id).catch((err) => {
+        console.error('Failed to refresh patient detail', err);
+        return null;
+      }),
+      listPatientDocumentsApi(id, { document_type: 'general' }).catch((err) => {
+        console.error('Failed to refresh patient documents', err);
+        return null;
+      }),
+      listFamilyMembersApi(id).catch((err) => {
+        console.error('Failed to refresh family members', err);
+        return null;
+      }),
+      getPatientHistoryApi(id).catch((err) => {
+        console.error('Failed to refresh patient history', err);
+        return null;
+      }),
     ]);
+    if (detailRes?.data) setPatientDetail(detailRes.data);
     const docsData: any = docsRes?.data ?? docsRes;
     const docsList = Array.isArray(docsData)
       ? docsData
@@ -1116,9 +1178,25 @@ export function PatientsPage() {
   const selectedPatient =
     patientDetail ?? patients.find((p) => p.id === selectedPatientId) ?? null;
 
-  const activeCount = useMemo(() => allPatients.filter((p) => p.status === 'active').length, [allPatients]);
-  const inactiveCount = useMemo(() => allPatients.filter((p) => p.status !== 'active').length, [allPatients]);
-  const cityCount = useMemo(() => new Set(allPatients.map((p) => p.city).filter(Boolean)).size, [allPatients]);
+  const totalPatients = useMemo(() => {
+    if (typeof totalPatientsCount === 'number') return totalPatientsCount;
+    return allPatients.length;
+  }, [totalPatientsCount, allPatients]);
+
+  const activeCount = useMemo(() => {
+    if (typeof apiActiveCount === 'number') return apiActiveCount;
+    return allPatients.filter((p) => p.status === 'active').length;
+  }, [apiActiveCount, allPatients]);
+
+  const inactiveCount = useMemo(() => {
+    if (typeof apiInactiveCount === 'number') return apiInactiveCount;
+    return allPatients.filter((p) => p.status !== 'active').length;
+  }, [apiInactiveCount, allPatients]);
+
+  const cityCount = useMemo(() => {
+    if (typeof apiCityCount === 'number') return apiCityCount;
+    return new Set(allPatients.map((p) => p.city).filter(Boolean)).size;
+  }, [apiCityCount, allPatients]);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -1136,14 +1214,10 @@ export function PatientsPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={fetchPatients}
-            disabled={loading}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+          <RefreshButton
+            onRefresh={fetchPatients}
+            loading={loading}
+          />
           <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-xs">
             {[
               { id: 'table', label: 'List View', icon: LayoutList },
@@ -1180,7 +1254,7 @@ export function PatientsPage() {
               <p className="text-xs text-slate-500 font-semibold uppercase tracking-wider">
                 Total Patients
               </p>
-              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{allPatients.length}</h3>
+              <h3 className="text-xl font-bold text-slate-900 mt-0.5">{totalPatients}</h3>
             </div>
           </div>
         </BentoCell>
@@ -1237,45 +1311,7 @@ export function PatientsPage() {
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
-            <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">From:</span>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                if (dateError) setDateError(null);
-              }}
-              className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer"
-              title="From Registration Date"
-            />
-          </div>
 
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs">
-            <span className="text-[10px] font-bold text-slate-500 uppercase shrink-0">To:</span>
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                if (dateError) setDateError(null);
-              }}
-              className="bg-transparent text-xs text-slate-700 font-medium focus:outline-none cursor-pointer"
-              title="To Registration Date"
-            />
-          </div>
-
-          <Button
-            type="button"
-            onClick={handleApplyDateFilter}
-            disabled={loading}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs py-2 px-3.5 shadow-xs rounded-xl flex items-center gap-1 cursor-pointer"
-          >
-            {loading ? <Loader2 size={13} className="animate-spin" /> : <Calendar size={13} />}
-            <span>Filter</span>
-          </Button>
-        </div>
 
         <select
           className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700"
@@ -1310,18 +1346,7 @@ export function PatientsPage() {
             </option>
           ))}
         </select>
-        <Input
-          placeholder="City"
-          value={filters.city}
-          onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))}
-          className="w-28 text-xs bg-slate-50 border-slate-200"
-        />
-        <Input
-          placeholder="State"
-          value={filters.state}
-          onChange={(e) => setFilters((f) => ({ ...f, state: e.target.value }))}
-          className="w-28 text-xs bg-slate-50 border-slate-200"
-        />
+
         <Button
           type="button"
           variant="outline"
@@ -1340,12 +1365,7 @@ export function PatientsPage() {
         )}
       </div>
 
-      {dateError && (
-        <div className="bg-red-50 border border-red-200 rounded-2xl p-3.5 flex items-center gap-2 text-xs text-red-600 font-medium shadow-xs">
-          <ShieldAlert size={15} className="shrink-0 text-red-500" />
-          <span>{dateError}</span>
-        </div>
-      )}
+
 
       {error && (
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -1454,6 +1474,7 @@ export function PatientsPage() {
                 ]}
                 data={tableData}
                 aiBadgeKey="critical"
+                hidePagination
               />
               {patients.length === 0 && (
                 <p className="text-center py-12 text-slate-400 italic">
@@ -1651,9 +1672,8 @@ export function PatientsPage() {
           totalPages={pagination.pages}
           totalItems={pagination.total}
           pageSize={pagination.size}
-          onPageChange={(nextPage) =>
-            setPagination((p) => ({ ...p, page: nextPage }))
-          }
+          onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
+          onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
         />
       )}
 
@@ -1734,17 +1754,24 @@ export function PatientsPage() {
                       {selectedPatient.patient_code ?? `#${selectedPatient.id}`} · Age{' '}
                       {ageFromDob(selectedPatient.dob)} · {selectedPatient.gender}
                     </p>
-                    <div className="mt-1.5 flex gap-1.5">
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
                       <Badge variant={statusBadgeVariant(selectedPatient.status)}>
                         {selectedPatient.status}
                       </Badge>
                       {selectedPatient.blood_group && (
                         <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
                       )}
+                      {selectedPatient.condition_status && (
+                        <Badge variant="warning" className="text-amber-600 border-amber-200 bg-amber-50">
+                          {selectedPatient.condition_status}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 </div>
 
+                {/* Personal Info */}
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Personal Information</p>
                 <DetailViewGrid>
                   <DetailViewField
                     label="Status"
@@ -1753,50 +1780,87 @@ export function PatientsPage() {
                     badgeActive={String(selectedPatient.status || '').toLowerCase() === 'active'}
                   />
                   <DetailViewField label="Blood Group" value={selectedPatient.blood_group} />
-                  <DetailViewField label="Allergies" value={selectedPatient.allergies || 'None recorded'} fullWidth />
-                  <DetailViewField label="Medical History" value={selectedPatient.medical_history} fullWidth />
-                  <DetailViewField label="Chronic Disease" value={selectedPatient.chronic_disease} fullWidth />
-                  <DetailViewField label="Diagnosis" value={selectedPatient.diagnosis} fullWidth />
+                  <DetailViewField label="Marital Status" value={selectedPatient.marital_status} />
                   <DetailViewField label="Preferred Language" value={selectedPatient.preferred_language} />
-                  <DetailViewField
-                    label="Insurance"
-                    value={
-                      selectedPatient.insurance_provider
-                        ? `${selectedPatient.insurance_provider} (${selectedPatient.insurance_number})`
-                        : undefined
-                    }
-                    fullWidth
-                  />
+                  <DetailViewField label="Date of Birth" value={selectedPatient.dob} variant="mono" />
+                  <DetailViewField label="Gender" value={selectedPatient.gender} />
+                </DetailViewGrid>
+
+                {/* Contact Info */}
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Contact</p>
+                <DetailViewGrid>
                   <DetailViewField label="Phone" value={format10DigitPhone(selectedPatient.phone)} variant="mono" />
                   <DetailViewField label="Email" value={selectedPatient.email} />
                   <DetailViewField
-                    label="Emergency Contact Name"
+                    label="Address"
+                    value={<ExpandableText text={[selectedPatient.address, selectedPatient.city, selectedPatient.state, selectedPatient.pincode].filter(Boolean).join(', ')} maxLength={120} />}
+                    fullWidth
+                  />
+                </DetailViewGrid>
+
+                {/* Emergency Contact */}
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Emergency Contact</p>
+                <DetailViewGrid>
+                  <DetailViewField
+                    label="Name"
                     value={
                       selectedPatient.emergency_contact_name ||
                       (selectedPatient as any).emergencyContactName ||
-                      (selectedPatient as any).emergency_contact ||
                       undefined
                     }
                   />
                   <DetailViewField
-                    label="Emergency Contact Phone"
-                    value={
-                      format10DigitPhone(
-                        selectedPatient.emergency_contact_number ||
-                        (selectedPatient as any).emergencyContactNumber ||
-                        (selectedPatient as any).emergency_contact_phone ||
-                        (selectedPatient as any).emergencyContactPhone
-                      )
-                    }
+                    label="Phone"
+                    value={format10DigitPhone(
+                      selectedPatient.emergency_contact_number ||
+                      (selectedPatient as any).emergencyContactNumber ||
+                      undefined
+                    )}
                     variant="mono"
                   />
+                </DetailViewGrid>
+
+                {/* Clinical Info */}
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Clinical Information</p>
+                <DetailViewGrid>
+                  <DetailViewField label="Diagnosis" value={selectedPatient.diagnosis} fullWidth />
+                  <DetailViewField label="Allergies" value={selectedPatient.allergies || 'None recorded'} fullWidth />
+                  <DetailViewField label="Medical History" value={selectedPatient.medical_history} fullWidth />
+                  <DetailViewField label="Chronic Disease" value={selectedPatient.chronic_disease} fullWidth />
+                  <DetailViewField label="Condition Status" value={selectedPatient.condition_status} />
+                  <DetailViewField label="Bed Allocation" value={selectedPatient.bed_allocation} />
+                </DetailViewGrid>
+
+                {/* Insurance */}
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Insurance</p>
+                <DetailViewGrid>
                   <DetailViewField
-                    label="Address"
-                    value={<ExpandableText text={[selectedPatient.address, selectedPatient.city, selectedPatient.state].filter(Boolean).join(', ')} maxLength={100} />}
-                    fullWidth
+                    label="Provider"
+                    value={selectedPatient.insurance_provider}
                   />
-                  <DetailViewField label="Created" value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
-                  <DetailViewField label="Last Updated" value={formatDetailDate((selectedPatient as any).updated_at || selectedPatient.created_at)} variant="mono" />
+                  <DetailViewField
+                    label="Policy Number"
+                    value={selectedPatient.insurance_number}
+                    variant="mono"
+                  />
+                </DetailViewGrid>
+
+                {/* Guardian Info */}
+                {(selectedPatient.guardian_patient_id || selectedPatient.relationship_to_guardian) && (
+                  <>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Guardian</p>
+                    <DetailViewGrid>
+                      <DetailViewField label="Guardian Patient ID" value={selectedPatient.guardian_patient_id ? String(selectedPatient.guardian_patient_id) : undefined} variant="mono" />
+                      <DetailViewField label="Relationship" value={selectedPatient.relationship_to_guardian} />
+                    </DetailViewGrid>
+                  </>
+                )}
+
+                {/* Timestamps */}
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider pt-1">Record Info</p>
+                <DetailViewGrid>
+                  <DetailViewField label="Registered" value={formatDetailDate(selectedPatient.created_at)} variant="mono" />
+                  <DetailViewField label="Last Updated" value={formatDetailDate(selectedPatient.updated_at || selectedPatient.created_at)} variant="mono" />
                 </DetailViewGrid>
               </DetailViewBody>
             )}
@@ -2276,9 +2340,13 @@ export function PatientsPage() {
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Gender</label>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Gender <span className="text-rose-600">*</span>
+                  </label>
                   <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
+                    className={`w-full rounded-xl bg-slate-50 border ${
+                      formErrors.gender ? 'border-rose-400' : 'border-slate-200'
+                    } px-3 py-2 text-slate-800`}
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                   >
@@ -2289,6 +2357,9 @@ export function PatientsPage() {
                       </option>
                     ))}
                   </select>
+                  {formErrors.gender && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.gender}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
@@ -2320,7 +2391,9 @@ export function PatientsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Status</label>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Status <span className="text-rose-600">*</span>
+                  </label>
                   <select
                     className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2"
                     value={patientStatus}
@@ -2422,14 +2495,19 @@ export function PatientsPage() {
                     className="bg-slate-50 border-slate-200"
                   />
                 </div>
-                <div className="md:col-span-2">
-                  <label className="font-semibold text-slate-500 block mb-1">Diagnosis</label>
+                 <div className="md:col-span-2">
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Diagnosis <span className="text-rose-600">*</span>
+                  </label>
                   <Input
                     placeholder="e.g. Viral Fever, Hypertension"
                     value={diagnosis}
                     onChange={(e) => setDiagnosis(e.target.value)}
-                    className="bg-slate-50 border-slate-200"
+                    className={`bg-slate-50 ${formErrors.diagnosis ? 'border-rose-400' : 'border-slate-200'}`}
                   />
+                  {formErrors.diagnosis && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.diagnosis}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Preferred Language</label>
@@ -2494,6 +2572,7 @@ export function PatientsPage() {
         description="This will permanently remove the patient record. This action cannot be undone."
         itemLabel={deleteConfirm?.label}
         confirmLabel="Delete patient"
+        isDeleting={isDeletingPatient}
         onConfirm={executeConfirmedDelete}
         onCancel={() => setDeleteConfirm(null)}
       />
@@ -2503,7 +2582,7 @@ export function PatientsPage() {
         title={successPopupConfig?.title || 'Success'}
         type={successPopupConfig?.type}
         entityType="patient"
-        patientInfo={successPopupConfig?.patientInfo}
+        patientInfo={successPopupConfig?.patientInfo as any}
         onClose={() => setSuccessPopupOpen(false)}
       />
     </div>

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Loader2, Plus, Pencil, RefreshCw, Trash2, LayoutGrid, List, AlertCircle, X } from 'lucide-react';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { getApiErrorMessage, getPharmacySupplierByIdApi } from '@/api/api';
 import { DataTable, SearchFilterBar, SupplierCard } from '../components';
 import { pharmacySuppliers } from '../data';
@@ -70,6 +71,10 @@ export function PharmacySuppliersPage() {
   const [viewingSupplier, setViewingSupplier] = useState<Supplier | null>(null);
   const [fetchingSupplierId, setFetchingSupplierId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadAllData();
+  }, []);
 
   const handleViewSupplier = async (supplierId: string) => {
     setFetchingSupplierId(supplierId);
@@ -245,57 +250,61 @@ export function PharmacySuppliersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Supplier Management" subtitle="Track supplier partners and purchase history overview" />
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 mr-2">
-            {[
-              { id: 'list', label: 'List View', icon: List },
-              { id: 'grid', label: 'Grid View', icon: LayoutGrid },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const active = viewType === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setViewType(tab.id as 'list' | 'grid')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    active
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
-                  }`}
-                >
-                  <Icon size={14} />
-                  {tab.label}
-                </button>
-              );
-            })}
+      <PageHeader
+        title="Supplier Management"
+        subtitle="Track supplier partners and purchase history overview"
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <RefreshButton />
+            <div className="flex bg-white/5 p-1 rounded-xl border border-white/10 mr-2">
+              {[
+                { id: 'list', label: 'List View', icon: List },
+                { id: 'grid', label: 'Grid View', icon: LayoutGrid },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = viewType === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setViewType(tab.id as 'list' | 'grid')}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      active
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                    }`}
+                  >
+                    <Icon size={14} />
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={loadAllData}
+              disabled={loading}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-slate-200 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              Sync
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditing(null);
+                setForm(emptySupplier);
+                setValidationError(null);
+                setOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white cursor-pointer"
+            >
+              <Plus size={14} />
+              Add Supplier
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={loadAllData}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-white/10 bg-white/5 text-xs font-bold text-slate-200 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Sync
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setForm(emptySupplier);
-              setValidationError(null);
-              setOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 text-xs font-bold text-white"
-          >
-            <Plus size={14} />
-            Add Supplier
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {(error || pageError) && (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">

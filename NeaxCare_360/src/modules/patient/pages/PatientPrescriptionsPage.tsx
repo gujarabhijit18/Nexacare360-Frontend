@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Eye,
   Download,
@@ -13,7 +13,9 @@ import type { Prescription } from '../types';
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { PatientPageHeader, EmptyState, SkeletonList } from '../components';
 import { Button } from '@/components/ui/button';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
 
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
@@ -48,6 +50,12 @@ export function PatientPrescriptionsPage() {
   const [departmentFilter, setDepartmentFilter] = useState('All Departments');
   const [dateFilter, setDateFilter] = useState<(typeof DATE_OPTIONS)[number]>('All Dates');
   const [viewRx, setViewRx] = useState<Prescription | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, departmentFilter, dateFilter]);
 
   const departments = useMemo(() => {
     const unique = Array.from(new Set(prescriptions.map((p) => p.department))).sort();
@@ -99,6 +107,13 @@ export function PatientPrescriptionsPage() {
     departmentFilter !== 'All Departments' ||
     dateFilter !== 'All Dates';
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedData = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
+
   const handlePrint = () => {
     window.print();
     showToast('Print dialog opened');
@@ -108,7 +123,11 @@ export function PatientPrescriptionsPage() {
 
   return (
     <div className="space-y-6">
-      <PatientPageHeader title="Prescriptions" subtitle="Your medication history" />
+      <PatientPageHeader
+        title="Prescriptions"
+        subtitle="Your medication history"
+        action={<RefreshButton />}
+      />
 
       <div className={`${patientCard} p-4`}>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -191,22 +210,31 @@ export function PatientPrescriptionsPage() {
       ) : (
         <div className={`${patientCard} overflow-hidden`}>
           <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                <Pill size={16} />
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                  <Pill size={16} />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Medication History</p>
+                  <p className="text-[11px] text-slate-500">
+                    {filtered.length > 0 ? (
+                      <>
+                        Showing {Math.min((safePage - 1) * pageSize + 1, filtered.length)}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} prescription
+                        {filtered.length === 1 ? '' : 's'}
+                      </>
+                    ) : (
+                      <>
+                        Showing 0 of {prescriptions.length} prescription
+                        {prescriptions.length === 1 ? '' : 's'}
+                      </>
+                    )}
+                    {' · '}
+                    <span className="font-medium text-slate-600">{departmentFilter}</span>
+                    {' · '}
+                    <span className="font-medium text-slate-600">{dateFilter}</span>
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Medication History</p>
-                <p className="text-[11px] text-slate-500">
-                  Showing {filtered.length} of {prescriptions.length} prescription
-                  {prescriptions.length === 1 ? '' : 's'}
-                  {' · '}
-                  <span className="font-medium text-slate-600">{departmentFilter}</span>
-                  {' · '}
-                  <span className="font-medium text-slate-600">{dateFilter}</span>
-                </p>
-              </div>
-            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -237,14 +265,14 @@ export function PatientPrescriptionsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((rx, index) => (
-                  <tr
-                    key={rx.id}
-                    className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
-                  >
-                    <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
-                      {index + 1}
-                    </td>
+                 {paginatedData.map((rx, index) => (
+                   <tr
+                     key={rx.id}
+                     className="border-b border-slate-100 last:border-0 transition-colors hover:bg-slate-50/80"
+                     >
+                     <td className="whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600">
+                       {(safePage - 1) * pageSize + index + 1}
+                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-[11px] font-mono text-slate-500">
                       {rx.id}
                     </td>
@@ -305,12 +333,23 @@ export function PatientPrescriptionsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+             </table>
+           </div>
+           <Pagination
+             page={safePage}
+             totalPages={totalPages}
+             totalItems={filtered.length}
+             pageSize={pageSize}
+             onPageChange={setPage}
+             onPageSizeChange={(size) => {
+               setPageSize(size);
+               setPage(1);
+             }}
+           />
+         </div>
+       )}
 
-      <Dialog open={!!viewRx} onOpenChange={(open) => !open && setViewRx(null)}>
+       <Dialog open={!!viewRx} onOpenChange={(open) => !open && setViewRx(null)}>
         <DialogContent className="max-w-2xl border-slate-200 bg-white text-slate-900">
           <DialogHeader>
             <DialogTitle className="text-slate-900">

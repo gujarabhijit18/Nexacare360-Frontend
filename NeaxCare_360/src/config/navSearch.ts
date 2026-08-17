@@ -57,6 +57,10 @@ export const EXTRA_NAV_ROUTES: Record<
     label: 'Confirm Visit List',
     roles: ['admin', 'doctor'],
   },
+  'voice-ai': {
+    label: 'Voice AI',
+    roles: ['admin'],
+  },
 };
 
 const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
@@ -76,6 +80,7 @@ const PAGE_KEYWORDS: Partial<Record<PageId | string, string[]>> = {
   notifications: ['notification', 'alert'],
   profile: ['profile', 'account'],
   settings: ['settings', 'preference'],
+  'voice-ai': ['voice', 'ai', 'exotel', 'twilio', 'callback', 'faq', 'reception'],
 };
 
 export type NavSearchKind = 'page' | 'patient' | 'doctor' | 'staff' | 'appointment';

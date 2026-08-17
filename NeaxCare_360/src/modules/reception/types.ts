@@ -48,6 +48,8 @@ export interface ReceptionBill {
   appointmentId?: string;
   consultationFee: number;
   totalAmount: number;
+  paidAmount?: number;
+  balanceAmount?: number;
   paymentStatus: ReceptionPaymentStatus;
   createdAt?: string;
   updatedAt?: string;

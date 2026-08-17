@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Calendar, Clock, ClipboardCheck, FileText } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,7 +37,11 @@ export function NurseShiftsPage() {
       fullWidth
       padding="none"
     >
-      <PageHeader title="Shift Management" subtitle="Nurse shift schedule, attendance tracking, and shift handover notes" />
+      <PageHeader
+        title="Shift Management"
+        subtitle="Nurse shift schedule, attendance tracking, and shift handover notes"
+        action={<RefreshButton />}
+      />
 
       <GlassCard className="p-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

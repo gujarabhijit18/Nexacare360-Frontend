@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2, RefreshCw } from 'lucide-react';
+import { Plus, Search, X, Edit2, Trash2, Pill, ClipboardList, Send, Loader2 } from 'lucide-react';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
 import {
   Sheet,
@@ -914,14 +915,13 @@ export function PrescriptionManagementPage() {
             Create, update, and manage patient clinical prescriptions
           </p>
         </div>
-        <button
-          onClick={fetchPrescriptions}
-          disabled={loading}
-          className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-        >
-          <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
+        <RefreshButton
+          onRefresh={async () => {
+            await loadSelectorOptions();
+            await fetchPrescriptions();
+          }}
+          loading={loading || loadingOptions}
+        />
       </div>
 
       {/* Toolbar */}

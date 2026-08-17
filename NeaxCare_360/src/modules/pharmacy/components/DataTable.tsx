@@ -15,6 +15,8 @@ interface DataTableProps<T> {
   pageSize?: number;
   dense?: boolean;
   alwaysShowPagination?: boolean;
+  cellPadding?: string;
+  tableLayout?: 'auto' | 'fixed';
 }
 
 export function DataTable<T>({
@@ -24,6 +26,8 @@ export function DataTable<T>({
   pageSize = 20,
   dense = true,
   alwaysShowPagination = true,
+  cellPadding = 'px-4',
+  tableLayout = 'auto',
 }: DataTableProps<T>) {
   const [page, setPage] = useState(1);
 
@@ -46,15 +50,16 @@ export function DataTable<T>({
   }, [rows, clampedPage, pageSize]);
 
   const cellPy = dense ? 'py-3' : 'py-3.5';
+  const cellPx = cellPadding;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs text-slate-800">
+        <table className={`w-full text-left text-xs text-slate-800 ${tableLayout === 'fixed' ? 'table-fixed' : 'table-auto'}`}>
           <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 z-10">
             <tr className="text-[11px] uppercase tracking-wider text-slate-500 font-bold">
               {columns.map((column) => (
-                <th key={column.key} className={`${cellPy} px-4 ${column.className ?? ''}`}>
+                <th key={column.key} className={`${cellPy} ${cellPx} ${column.className ?? ''}`}>
                   {column.header}
                 </th>
               ))}
@@ -73,7 +78,7 @@ export function DataTable<T>({
                 return (
                   <tr key={index} className="hover:bg-slate-50/80 transition-colors">
                     {columns.map((column) => (
-                      <td key={column.key} className={`${cellPy} px-4 ${column.className ?? ''}`}>
+                      <td key={column.key} className={`${cellPy} ${cellPx} ${column.className ?? ''}`}>
                         {column.render(row, index, globalRowIndex)}
                       </td>
                     ))}

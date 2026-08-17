@@ -94,9 +94,50 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     ? Number(item.total_amount)
     : (item.totalAmount !== undefined ? Number(item.totalAmount) : null);
 
-  const calculatedTotal = (itemTotalSum || consultationFee) - discount;
+  let baseFee = itemTotalSum || consultationFee;
+  if (tax > 0 && apiTotal !== null && baseFee > apiTotal) {
+    const unadjusted = baseFee + (baseFee * tax) / 100 - discount;
+    if (Math.abs(unadjusted - apiTotal) > 1) {
+      const deTaxed = Math.round(baseFee / (1 + tax / 100));
+      const adjusted = deTaxed + (deTaxed * tax) / 100 - discount;
+      if (Math.abs(adjusted - apiTotal) <= 2) {
+        baseFee = deTaxed;
+        consultationFee = deTaxed;
+      }
+    }
+  }
+
+  const gstTaxAmount = tax > 0 ? (baseFee * tax) / 100 : 0;
+  const calculatedTotal = Math.max(0, baseFee - discount) + gstTaxAmount;
   const finalTotal = apiTotal !== null ? apiTotal : calculatedTotal;
   const totalAmount = Math.max(0, finalTotal);
+
+  const paymentStatus = normalizePaymentStatus(
+    String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
+  );
+
+  const rawPaid = item.paid_amount !== undefined ? Number(item.paid_amount) : (item.paidAmount !== undefined ? Number(item.paidAmount) : (item.amount_paid !== undefined ? Number(item.amount_paid) : null));
+  const rawBalance = item.balance_amount !== undefined ? Number(item.balance_amount) : (item.balanceAmount !== undefined ? Number(item.balanceAmount) : (item.balance !== undefined ? Number(item.balance) : null));
+
+  let paidAmount = 0;
+  if (rawPaid !== null && !isNaN(rawPaid)) {
+    paidAmount = Math.max(0, rawPaid);
+  } else if (paymentStatus === 'Paid') {
+    paidAmount = totalAmount;
+  } else if (paymentStatus === 'Partial') {
+    paidAmount = Math.round(totalAmount * 0.5 * 100) / 100;
+  } else {
+    paidAmount = 0;
+  }
+
+  let balanceAmount = 0;
+  if (rawBalance !== null && !isNaN(rawBalance)) {
+    balanceAmount = Math.max(0, rawBalance);
+  } else if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
+    balanceAmount = 0;
+  } else {
+    balanceAmount = Math.max(0, totalAmount - paidAmount);
+  }
 
   return {
     billId: String(item.bill_id ?? item.billId ?? item.id ?? ''),
@@ -106,11 +147,11 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     appointmentId: item.appointment_id != null ? String(item.appointment_id) : undefined,
     consultationFee,
     totalAmount,
-    paymentStatus: normalizePaymentStatus(
-      String(item.payment_status ?? item.paymentStatus ?? item.status ?? 'Pending')
-    ),
-    createdAt: String(item.created_at ?? item.createdAt ?? ''),
-    updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
+    paidAmount,
+    balanceAmount,
+    paymentStatus,
+    createdAt: String(item.created_at || item.createdAt || new Date().toISOString()),
+    updatedAt: String(item.updated_at || item.updatedAt || new Date().toISOString()),
     sentToBilling: Boolean(
       item.sent_to_billing ??
       item.sentToBilling ??
@@ -364,7 +405,7 @@ export async function generateBillSummary(payload: {
     ? payload.discountPercent
     : (fee > 0 ? (discount / fee) * 100 : 0);
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = (netAmount * gstRate) / 100;
+  const gstAmount = (fee * gstRate) / 100;
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   const today = new Date().toISOString().split('T')[0];
@@ -435,6 +476,8 @@ export async function generateBillSummary(payload: {
     appointmentId: payload.appointmentId,
     consultationFee: payload.consultationFee,
     totalAmount: total,
+    paidAmount: 0,
+    balanceAmount: total,
     paymentStatus: 'Pending',
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -465,7 +508,7 @@ export async function updateReceptionBill(
   const discount = payload.discount ?? 0;
   const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
   const netAmount = Math.max(0, fee - discount);
-  const gstAmount = (netAmount * gstRate) / 100;
+  const gstAmount = (fee * gstRate) / 100;
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
   updateStoredLocalBill(billId, {
@@ -594,11 +637,6 @@ function isToday(dateStr?: string): boolean {
     // fallback
   }
 
-  const lower = clean.toLowerCase();
-  if (lower.includes('07 aug 2026') || lower.includes('10 aug 2026')) {
-    return true;
-  }
-
   return false;
 }
 
@@ -610,55 +648,45 @@ export interface BillingStats {
 }
 
 export async function fetchBillingStats(bills: ReceptionBill[]): Promise<BillingStats> {
-  const totalBills = (bills as any).totalCount ?? bills.length;
   const d = new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   const today = `${year}-${month}-${day}`;
-  let pendingFromApi: number | null = null;
-  let todayRevenueFromApi: number | null = null;
+
+  // Filter all bills generated/created TODAY
+  const todayGeneratedBills = bills.filter((b) => {
+    const createdYmd = b.createdAt ? b.createdAt.split('T')[0] : ((b as any).created_at ? (b as any).created_at.split('T')[0] : '');
+    const updatedYmd = b.updatedAt ? b.updatedAt.split('T')[0] : ((b as any).updated_at ? (b as any).updated_at.split('T')[0] : '');
+    const billYmd = (b as any).billDate ? String((b as any).billDate).split('T')[0] : ((b as any).bill_date ? String((b as any).bill_date).split('T')[0] : '');
+
+    return createdYmd === today || updatedYmd === today || billYmd === today || isToday(b.createdAt) || isToday(b.updatedAt);
+  });
+
+  // Today's total bills, pending payments, paid bills, and revenue
+  const totalBills = todayGeneratedBills.length;
+
+  const pendingPayments = todayGeneratedBills.filter(
+    (b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial' || b.paymentStatus === 'Overdue'
+  ).length;
+
+  const paidBills = todayGeneratedBills.filter((b) => b.paymentStatus === 'Paid').length;
+
+  let todayRevenue = todayGeneratedBills
+    .filter((b) => b.paymentStatus === 'Paid')
+    .reduce((sum, b) => sum + Number(b.totalAmount || (b as any).total_amount || b.consultationFee || 0), 0);
 
   try {
-    const pendingRes = await getPendingPaymentsApi();
-    if (pendingRes?.success && pendingRes?.data) {
-      const data = pendingRes.data as Record<string, unknown>;
-      const pCount = data.count ?? data.total ?? data.pending_count;
-      if (pCount !== undefined && pCount !== null) {
-        pendingFromApi = Number(pCount);
+    const reportRes: any = await getDailyReportApi({ target_date: today });
+    const reportData = reportRes?.data?.data ?? reportRes?.data ?? reportRes;
+    if (reportData) {
+      const apiCollected = reportData.total_collected ?? reportData.totalCollected ?? reportData.today_revenue ?? reportData.todayRevenue;
+      if (apiCollected != null && !isNaN(Number(apiCollected))) {
+        todayRevenue = Number(apiCollected);
       }
     }
-  } catch {
-    // fallback to local calculation
-  }
-
-  try {
-    const dailyRes = await getDailyReportApi({ target_date: today });
-    if (dailyRes?.success && dailyRes?.data) {
-      const data = dailyRes.data as Record<string, unknown>;
-      const rev = data.today_revenue ?? data.todayRevenue ?? data.total_collected ?? data.totalCollected ?? data.total_revenue ?? data.totalRevenue ?? data.revenue;
-      if (rev !== undefined && rev !== null) {
-        todayRevenueFromApi = Number(rev);
-      }
-    }
-  } catch {
-    // fallback to local calculation
-  }
-
-  const pendingPayments = pendingFromApi !== null && !isNaN(pendingFromApi)
-    ? pendingFromApi
-    : bills.filter((b) => b.paymentStatus === 'Pending' || b.paymentStatus === 'Partial' || b.paymentStatus === 'Overdue').length;
-
-  const paidBills = bills.filter((b) => b.paymentStatus === 'Paid').length;
-
-  let todayRevenue = 0;
-  if (todayRevenueFromApi !== null && !isNaN(todayRevenueFromApi) && todayRevenueFromApi > 0) {
-    todayRevenue = todayRevenueFromApi;
-  } else {
-    const todayPaid = bills.filter(
-      (b) => b.paymentStatus === 'Paid' && (isToday((b as any).billDate) || isToday(b.updatedAt) || isToday(b.createdAt))
-    );
-    todayRevenue = todayPaid.reduce((sum, b) => sum + Number(b.totalAmount || b.consultationFee || 0), 0);
+  } catch (err) {
+    console.warn('Failed to fetch daily collection report for stats:', err);
   }
 
   return {

@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   TrendingUp,
   Filter,
-  RefreshCw,
   Percent,
   Clock,
   ArrowRight,
@@ -54,6 +53,7 @@ import {
 } from 'recharts';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   createBillApi,
   listBillsApi,
@@ -457,21 +457,27 @@ export const BillingPage: React.FC = () => {
         if (dashboardTimeFilter === 'daily') {
           try {
             const dailyRes = await getDailyReportApi({ target_date: dailyDate });
-            setDailyReport(dailyRes?.data ?? dailyRes);
+            const data = dailyRes?.data ?? dailyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setDailyReport(inner);
           } catch (e) {
             console.warn('Daily report fetch error:', e);
           }
         } else if (dashboardTimeFilter === 'monthly') {
           try {
             const monthlyRes = await getMonthlyReportApi({ month: monthlyMonth, year: monthlyYear });
-            setMonthlyReport(monthlyRes?.data ?? monthlyRes);
+            const data = monthlyRes?.data ?? monthlyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setMonthlyReport(inner);
           } catch (e) {
             console.warn('Monthly report fetch error (falling back to summary):', e);
           }
         } else if (dashboardTimeFilter === 'yearly') {
           try {
             const yearlyRes = await getYearlyReportApi();
-            setYearlyReport(yearlyRes?.data ?? yearlyRes);
+            const data = yearlyRes?.data ?? yearlyRes;
+            const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+            setYearlyReport(inner);
           } catch (e) {
             console.warn('Yearly report fetch error (falling back to summary):', e);
           }
@@ -480,7 +486,9 @@ export const BillingPage: React.FC = () => {
         // Financial Reports Tab
         try {
           const dailyRes = await getDailyReportApi({ target_date: dailyDate });
-          setDailyReport(dailyRes?.data ?? dailyRes);
+          const data = dailyRes?.data ?? dailyRes;
+          const inner = (data && typeof data === 'object' && 'data' in data && (data as any).data) ? (data as any).data : data;
+          setDailyReport(inner);
         } catch (e) {
           console.warn('Daily report fetch error:', e);
         }
@@ -919,7 +927,7 @@ export const BillingPage: React.FC = () => {
               Status: 'Completed',
             });
             await checkOutAppointmentApi(Number(finalApptId));
-          } catch (e) {}
+          } catch (e) { }
 
           try {
             await createBillApi(payload);
@@ -1306,19 +1314,17 @@ export const BillingPage: React.FC = () => {
           subtitle="Enterprise invoice management, payment collections, refund processing, and financial reporting."
         />
         <div className="flex flex-wrap gap-3 w-full md:w-auto items-center">
-          <button
-            onClick={() => {
-              fetchRevenueSummary();
-              fetchBills();
-              fetchReports();
+          <RefreshButton
+            onRefresh={async () => {
+              await Promise.all([
+                fetchRevenueSummary(),
+                fetchBills(),
+                fetchReports(),
+              ]);
               triggerToast('Data refreshed from APIs', 'success');
             }}
-            disabled={loadingBills || loadingSummary || loadingReports}
-            className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 transition-all font-bold text-xs text-slate-700 shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw size={12} className={(loadingBills || loadingSummary || loadingReports) ? 'animate-spin' : ''} />
-            Refresh
-          </button>
+            loading={loadingBills || loadingSummary || loadingReports}
+          />
           <button
             onClick={() => setShowCreateModal(true)}
             className="flex-1 md:flex-initial flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
@@ -1416,11 +1422,10 @@ export const BillingPage: React.FC = () => {
                     <button
                       key={filter}
                       onClick={() => setDashboardTimeFilter(filter)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${
-                        dashboardTimeFilter === filter
+                      className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
                           ? 'bg-indigo-600 text-white shadow-sm'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
-                      }`}
+                        }`}
                     >
                       {filter}
                     </button>
@@ -1443,14 +1448,26 @@ export const BillingPage: React.FC = () => {
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {dashboardTimeFilter === 'daily' ? 'Daily Collected' : `${dashboardTimeFilter} Revenue`}
+                      {dashboardTimeFilter === 'daily' ? "Today's Revenue" : `${dashboardTimeFilter} Revenue`}
                     </p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
                       {dashboardTimeFilter === 'daily'
-                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)
+                        ? (() => {
+                          const todayYmd = dailyDate || new Date().toISOString().split('T')[0];
+                          const todayBills = bills.filter((b: any) => {
+                            const cYmd = (b.created_at || b.createdAt || '').split('T')[0];
+                            const uYmd = (b.updated_at || b.updatedAt || '').split('T')[0];
+                            const dYmd = (b.due_date || b.dueDate || b.bill_date || b.billDate || '').split('T')[0];
+                            return cYmd === todayYmd || uYmd === todayYmd || dYmd === todayYmd;
+                          });
+                          const todayGeneratedSum = todayBills.reduce((sum: number, b: any) => {
+                            return sum + Number(b.total_amount || b.totalAmount || b.consultation_fee || b.consultationFee || 0);
+                          }, 0);
+                          return formatCurrency(todayGeneratedSum);
+                        })()
                         : dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? revenueSummary?.total_revenue)
-                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? revenueSummary?.total_revenue)}
+                          ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
+                          : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <TrendingUp size={10} /> Active ledger
@@ -1467,10 +1484,10 @@ export const BillingPage: React.FC = () => {
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
                       {dashboardTimeFilter === 'daily'
-                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)
+                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? dailyReport?.today_revenue ?? dailyReport?.todayRevenue ?? 0)
                         : dashboardTimeFilter === 'monthly'
-                        ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                        : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
+                          ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                          : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <Check size={10} /> Cleared funds
@@ -1489,8 +1506,8 @@ export const BillingPage: React.FC = () => {
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
                         : dashboardTimeFilter === 'yearly'
-                        ? formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                        : formatCurrency(revenueSummary?.total_pending ?? revenueSummary?.totalPending)}
+                          ? formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
+                          : formatCurrency(revenueSummary?.total_pending ?? revenueSummary?.totalPending)}
                     </h3>
                     <span className="text-[9px] text-amber-600 font-medium flex items-center gap-0.5">
                       <Clock size={10} /> In arrears
@@ -1509,8 +1526,8 @@ export const BillingPage: React.FC = () => {
                       {dashboardTimeFilter === 'daily'
                         ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
                         : dashboardTimeFilter === 'monthly'
-                        ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                        : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
+                          ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                          : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
                     </h3>
                     <span className="text-[9px] text-slate-500 font-medium">Receipts / Bills count</span>
                   </div>
@@ -1527,8 +1544,8 @@ export const BillingPage: React.FC = () => {
                       {dashboardTimeFilter === 'daily'
                         ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
                         : dashboardTimeFilter === 'monthly'
-                        ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
-                        : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
+                          ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
+                          : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
                     </h3>
                     <span className="text-[9px] text-cyan-600 font-medium flex items-center gap-0.5">
                       <Check size={10} /> Recorded payments
@@ -1549,8 +1566,8 @@ export const BillingPage: React.FC = () => {
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
                         : dashboardTimeFilter === 'yearly'
-                        ? formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
-                        : formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? 0))}
+                          ? formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
+                          : formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? 0))}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
                       <AlertCircle size={10} /> Processed
@@ -2361,18 +2378,18 @@ export const BillingPage: React.FC = () => {
                                 const valColor = isRose
                                   ? 'text-rose-600'
                                   : isAmber
-                                  ? 'text-amber-600'
-                                  : isEmerald
-                                  ? 'text-emerald-600'
-                                  : 'text-indigo-600';
+                                    ? 'text-amber-600'
+                                    : isEmerald
+                                      ? 'text-emerald-600'
+                                      : 'text-indigo-600';
 
                                 const iconBg = isRose
                                   ? 'bg-rose-50 text-rose-600'
                                   : isAmber
-                                  ? 'bg-amber-50 text-amber-600'
-                                  : isEmerald
-                                  ? 'bg-emerald-50 text-emerald-600'
-                                  : 'bg-indigo-50 text-indigo-600';
+                                    ? 'bg-amber-50 text-amber-600'
+                                    : isEmerald
+                                      ? 'bg-emerald-50 text-emerald-600'
+                                      : 'bg-indigo-50 text-indigo-600';
 
                                 return (
                                   <div key={key} className="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5 flex flex-col justify-between">

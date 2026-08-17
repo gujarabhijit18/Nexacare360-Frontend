@@ -95,8 +95,8 @@ export function ReportsAnalyticsSection() {
       {/* Header Section */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-300">Reports</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Generated analytical reports</p>
+          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-800">Analytics Section</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Generated analytical reports</p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <Input

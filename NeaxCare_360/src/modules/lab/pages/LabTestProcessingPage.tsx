@@ -4,6 +4,7 @@ import { GlassCard } from '@/components/cards/GlassCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
+import { RefreshButton } from '@/components/ui/RefreshButton';
 import { AISmartTable } from '@/components/ai/AISmartTable';
 import { motion, AnimatePresence } from 'framer-motion';
 import { hasApiAccessToken } from '@/api/api';
@@ -239,9 +240,12 @@ export function LabTestProcessingPage() {
 
   return (
     <div className="space-y-6 text-slate-100">
-      <div>
-        <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Processing</h1>
-        <p className="text-slate-400 text-sm mt-0.5">Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.</p>
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Processing</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Analyze patient specimens, record diagnostic values, and submit for clinical sign-off.</p>
+        </div>
+        <RefreshButton onRefresh={refreshOrders} />
       </div>
 
       <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
