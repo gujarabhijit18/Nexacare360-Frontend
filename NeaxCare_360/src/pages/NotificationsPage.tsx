@@ -1,13 +1,12 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Bell, BellOff, Search, Filter, Settings, CheckCheck, Trash2,
+import { 
+  Bell, BellOff, Search, Filter, RefreshCw, Settings, CheckCheck, Trash2,
   Siren, Pill, Stethoscope, HeartPulse, User, ClipboardList, Server,
   Clock, Phone, Eye, Check, ChevronRight, X, Activity, Thermometer,
   Droplets, Wind, AlertTriangle, ArrowUpDown, Archive, Volume2, VolumeX,
   FileText, MessageSquare, Timer, CircleDot, Inbox,
 } from 'lucide-react';
-import { RefreshButton } from '@/components/ui/RefreshButton';
 import {
   nurseNotifications as initialNotifications,
   CATEGORY_CONFIG, PRIORITY_CONFIG, STATUS_CONFIG,
@@ -190,7 +189,7 @@ function DetailPanel({ notification: n, onClose }: { notification: NurseNotifica
             <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Patient Information</h4>
             <div className="flex items-center gap-3">
               <img src={n.patient.photo} alt="" className="h-12 w-12 rounded-xl bg-slate-700" />
-              <div>
+        <div>
                 <p className="text-sm font-bold text-white">{n.patient.name}</p>
                 <p className="text-xs text-slate-400">{n.patient.id} · {n.patient.room}</p>
               </div>
@@ -267,8 +266,8 @@ function CategorySidebar({
       {items.map((it) => {
         const isActive = active === it.id;
         const count = counts[it.id] || 0;
-        return (
-          <button
+          return (
+            <button
             key={it.id}
             onClick={() => onChange(it.id)}
             className={`
@@ -283,10 +282,10 @@ function CategorySidebar({
                 {count}
               </span>
             )}
-          </button>
-        );
-      })}
-    </div>
+            </button>
+          );
+        })}
+      </div>
   );
 }
 
@@ -300,20 +299,20 @@ function SkeletonCard() {
         <div className="h-2 w-1/2 bg-white/5 rounded" />
         <div className="h-2 w-full bg-white/5 rounded" />
       </div>
-    </div>
+            </div>
   );
 }
 
 // ─── Empty State ───────────────────────────────────────────────────
 function EmptyState() {
-  return (
+                return (
     <div className="flex flex-col items-center justify-center py-20 text-center">
       <div className="h-20 w-20 rounded-2xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-4">
         <BellOff size={32} className="text-slate-600" />
-      </div>
+                          </div>
       <h3 className="text-lg font-bold text-slate-300 mb-1">No Notifications</h3>
       <p className="text-sm text-slate-500 max-w-xs">You're all caught up. New patient alerts, medication reminders, and updates will appear here.</p>
-    </div>
+                          </div>
   );
 }
 
@@ -398,9 +397,9 @@ export const NotificationsPage: React.FC = () => {
             )}
           </div>
           <p className="text-xs text-slate-400 mt-1">Monitor patient alerts, medication reminders, and doctor instructions.</p>
-        </div>
+                      </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-2 flex-wrap">
           {/* Search */}
           <div className="relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -410,7 +409,7 @@ export const NotificationsPage: React.FC = () => {
               placeholder="Search notifications..."
               className="pl-9 pr-4 py-2 rounded-xl bg-white/[0.03] border border-white/5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500/50 focus:ring-1 focus:ring-indigo-500/20 w-56 transition-colors"
             />
-          </div>
+                    </div>
 
           <button
             onClick={() => setSortBy(sortBy === 'time' ? 'priority' : 'time')}
@@ -429,21 +428,24 @@ export const NotificationsPage: React.FC = () => {
             {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
           </button>
 
-          <RefreshButton
-            onRefresh={handleRefresh}
-            loading={isLoading}
-          />
+          <button
+            onClick={handleRefresh}
+            className={`p-2 rounded-xl bg-white/[0.03] border border-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer ${isLoading ? 'animate-spin' : ''}`}
+            title="Refresh"
+          >
+            <RefreshCw size={14} />
+          </button>
 
           {unreadCount > 0 && (
-            <button
+                        <button
               onClick={handleMarkAllRead}
               className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 font-bold text-xs cursor-pointer transition-colors"
             >
               <CheckCheck size={13} />
               Mark All Read
-            </button>
-          )}
-        </div>
+                        </button>
+                      )}
+                    </div>
       </div>
 
       {/* ── Filter Tabs (mobile-friendly horizontal scroll) ── */}
@@ -495,7 +497,7 @@ export const NotificationsPage: React.FC = () => {
                     onSelect={handleSelect}
                   />
                 ))}
-              </AnimatePresence>
+            </AnimatePresence>
 
               <div className="text-center py-4">
                 <p className="text-[10px] text-slate-600">Showing {filtered.length} of {notifications.length} notifications</p>
@@ -518,9 +520,9 @@ export const NotificationsPage: React.FC = () => {
                 <div className="flex flex-col items-center justify-center h-full text-center px-6">
                   <div className="h-14 w-14 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
                     <Bell size={24} className="text-slate-600" />
-                  </div>
+              </div>
                   <p className="text-xs text-slate-500">Select a notification to view details</p>
-                </div>
+          </div>
               )}
             </AnimatePresence>
           </div>

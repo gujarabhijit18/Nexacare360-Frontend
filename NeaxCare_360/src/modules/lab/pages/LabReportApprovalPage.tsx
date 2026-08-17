@@ -1,39 +1,128 @@
-import { useState, useMemo, useEffect } from 'react';
-import { Search, ShieldCheck, XCircle, Printer, Download, FileText, Check, ShieldAlert, FileSignature, Edit } from 'lucide-react';
-import { ViewActionButton } from '@/components/ui/view-action-button';
+import { useState, useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Search, ShieldCheck, XCircle, Printer, Download, FileText,
+  ShieldAlert, FileSignature, Edit, Clock, User, FlaskConical, Loader2,
+  CheckCircle2, Inbox, Hash,
+} from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { KpiCard } from '@/components/cards/KpiCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
-import {
-  DetailViewBody,
-  DetailViewField,
-  DetailViewGrid,
-} from '@/components/ui/detail-view';
 import { hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import type { Report } from '../types';
+
+type TabFilter = 'pending' | 'decided';
+
+function formatDateTime(iso?: string): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function statusBadge(status: Report['status']) {
+  const map: Record<string, string> = {
+    'Approved': 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
+    'Rejected': 'bg-rose-500/10 text-rose-400 border-rose-500/25',
+    'Pending Approval': 'bg-amber-500/10 text-amber-400 border-amber-500/25',
+    'Draft': 'bg-slate-500/10 text-slate-400 border-slate-500/25',
+  };
+  return map[status] || map['Draft'];
+}
+
+function ReportCard({
+  report, onReview, onPrint, onDownload,
+}: {
+  report: Report;
+  onReview: (r: Report) => void;
+  onPrint: (r: Report) => void;
+  onDownload: (r: Report) => void;
+}) {
+  const isPending = report.status === 'Pending Approval';
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      className={`p-4 rounded-xl border transition-colors ${
+        isPending
+          ? 'border-amber-500/20 bg-amber-500/[0.03] hover:bg-amber-500/[0.06]'
+          : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.04]'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border ${
+            isPending ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
+          }`}>
+            <FileText size={18} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-sm font-bold text-white truncate">{report.patientName}</p>
+              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase border ${statusBadge(report.status)}`}>
+                {report.status}
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 mt-0.5 truncate">{report.testName}</p>
+            <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-500">
+              <span className="flex items-center gap-1"><Hash size={10} />{report.reportNumber || report.id}</span>
+              <span className="flex items-center gap-1"><Clock size={10} />{formatDateTime(report.createdAt || report.generatedDate)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isPending ? (
+            <Button
+              size="sm"
+              onClick={() => onReview(report)}
+              className="bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] h-7 px-3 font-bold"
+            >
+              <FileSignature size={12} className="mr-1" />
+              Review
+            </Button>
+          ) : (
+            <>
+              <button onClick={() => onReview(report)} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer" title="View">
+                <FileText size={14} />
+              </button>
+              <button onClick={() => onPrint(report)} className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer" title="Print">
+                <Printer size={14} />
+              </button>
+              <button onClick={() => onDownload(report)} className="p-1.5 rounded-lg hover:bg-white/10 text-emerald-400 transition-colors cursor-pointer" title="Download">
+                <Download size={14} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
 
 export function LabReportApprovalPage() {
-  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport, refreshOrders, loading } = useLab();
+  const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport, refreshOrders } = useLab();
   const { currentUser } = useApp();
   const { toast } = useToast();
 
-  // State
-  const [activeTab, setActiveTab] = useState<'pending' | 'decided'>('pending');
+  const [activeTab, setActiveTab] = useState<TabFilter>('pending');
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Modals
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [selectedReport, setSelectedReport] = useState<any>(null);
+  const [selectedReport, setSelectedReport] = useState<Report | null>(null);
+  const [actionLoading, setActionLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(false);
 
-  // Form State
   const [reviewerName, setReviewerName] = useState(() => {
     if (currentUser) {
       const userKey = `profile_override_${currentUser.email}`;
@@ -43,367 +132,395 @@ export function LabReportApprovalPage() {
           const parsed = JSON.parse(saved);
           if (parsed.displayName) return parsed.displayName;
         }
-      } catch {}
-      return currentUser.name || 'Dr. Alexander Ross';
+      } catch { /* ignore */ }
+      return currentUser.name || 'Lab Reviewer';
     }
-    return 'Dr. Alexander Ross';
+    return 'Lab Reviewer';
   });
+  const [approvalRemarks, setApprovalRemarks] = useState('');
   const [rejectionRemarks, setRejectionRemarks] = useState('');
   const [editSummary, setEditSummary] = useState('');
-  const [editingReport, setEditingReport] = useState<any>(null);
+  const [editingReport, setEditingReport] = useState<Report | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    const initLoad = async () => {
-      if (hasApiAccessToken()) {
-        try {
-          await refreshOrders();
-        } catch (err) {
-          console.error('Failed to load initial lab reports:', err);
-        }
+  const handleRefresh = async () => {
+    if (!hasApiAccessToken()) return;
+    setRefreshing(true);
+    try {
+      await refreshOrders();
+    } catch (err) {
+      console.error('Failed to refresh lab reports:', err);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const stats = useMemo(() => ({
+    pending: reports.filter(r => r.status === 'Pending Approval' || r.status === 'Draft').length,
+    approved: reports.filter(r => r.status === 'Approved').length,
+    rejected: reports.filter(r => r.status === 'Rejected').length,
+    total: reports.length,
+  }), [reports]);
+
+  const filteredReports = useMemo(() => {
+    return reports.filter(r => {
+      const q = searchQuery.toLowerCase();
+      const matchSearch =
+        r.id.toLowerCase().includes(q) ||
+        (r.reportNumber || '').toLowerCase().includes(q) ||
+        r.patientName.toLowerCase().includes(q) ||
+        r.testName.toLowerCase().includes(q) ||
+        r.doctorName.toLowerCase().includes(q);
+
+      const matchStatus =
+        activeTab === 'pending'
+          ? r.status === 'Pending Approval' || r.status === 'Draft'
+          : r.status === 'Approved' || r.status === 'Rejected';
+
+      return matchSearch && matchStatus;
+    });
+  }, [reports, searchQuery, activeTab]);
+
+  const handleOpenReview = async (report: Report) => {
+    setSelectedReport(report);
+    setApprovalRemarks('');
+    setShowReviewModal(true);
+
+    if (hasApiAccessToken() && report.dbId) {
+      setDetailLoading(true);
+      try {
+        const details = await getLabReport(report.id);
+        if (details) setSelectedReport(details);
+      } catch (err) {
+        console.error('Failed to fetch report details:', err);
+      } finally {
+        setDetailLoading(false);
       }
-    };
-    initLoad();
-  }, []);
+    }
+  };
+
+  const handleApprove = async () => {
+    if (!selectedReport) return;
+    setActionLoading(true);
+    try {
+      const summary = approvalRemarks
+        ? `${selectedReport.resultSummary}\n\nReviewer Notes: ${approvalRemarks}`
+        : selectedReport.resultSummary;
+
+      const updated = await approveReport(selectedReport.id, reviewerName, summary);
+      toast.success(`Report ${selectedReport.reportNumber || selectedReport.id} approved successfully.`);
+      setShowReviewModal(false);
+      setSelectedReport(updated);
+      await handleRefresh();
+    } catch (err: unknown) {
+      showApiError(err, 'Failed to approve report.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!selectedReport || !rejectionRemarks.trim()) {
+      toast.error('Rejection remarks are required.');
+      return;
+    }
+    setActionLoading(true);
+    try {
+      await rejectReport(selectedReport.id, reviewerName, rejectionRemarks);
+      toast.success(`Report ${selectedReport.reportNumber || selectedReport.id} rejected.`);
+      setShowRejectModal(false);
+      setShowReviewModal(false);
+      setSelectedReport(null);
+      setRejectionRemarks('');
+      await handleRefresh();
+    } catch (err: unknown) {
+      showApiError(err, 'Failed to reject report.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handleSaveEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingReport) return;
     try {
       updateReportSummary(editingReport.id, editSummary);
-      toast.success('Report summary updated successfully.');
+      toast.success('Report summary updated.');
       setShowEditModal(false);
       setEditingReport(null);
-      if (selectedReport && selectedReport.id === editingReport.id) {
-        setSelectedReport((prev: any) => ({ ...prev, resultSummary: editSummary }));
+      if (selectedReport?.id === editingReport.id) {
+        setSelectedReport(prev => prev ? { ...prev, resultSummary: editSummary } : null);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       showApiError(err, 'Failed to update report summary.');
     }
   };
 
-  const handleApprove = async () => {
-    if (!selectedReport) return;
-    try {
-      await approveReport(selectedReport.id, reviewerName);
-      toast.success(`Report ${selectedReport.id} successfully approved by ${reviewerName}.`);
-      setShowReviewModal(false);
-      setSelectedReport(null);
-    } catch (err: any) {
-      console.error(err);
-      showApiError(err, 'Failed to approve report.');
-    }
-  };
-
-  const handleReject = async () => {
-    if (!selectedReport || !rejectionRemarks) {
-      toast.error('Rejection remarks are required.');
-      return;
-    }
-    try {
-      await rejectReport(selectedReport.id, reviewerName, rejectionRemarks);
-      toast.success(`Report ${selectedReport.id} rejected.`);
-      setShowRejectModal(false);
-      setShowReviewModal(false);
-      setSelectedReport(null);
-      setRejectionRemarks('');
-    } catch (err: any) {
-      console.error(err);
-      showApiError(err, 'Failed to reject report.');
-    }
-  };
-
-  const handlePrint = (report: any) => {
+  const handlePrint = (report: Report) => {
     setSelectedReport(report);
-    setTimeout(() => {
-      window.print();
-    }, 500);
+    setTimeout(() => window.print(), 500);
   };
 
-  const handleDownload = async (report: any) => {
+  const handleDownload = async (report: Report) => {
     try {
-      toast.success(`Downloading report ${report.id}...`);
+      toast.success(`Downloading ${report.reportNumber || report.id}...`);
       await downloadReport(report.id);
-    } catch (err: any) {
-      console.error(err);
+    } catch (err: unknown) {
       showApiError(err, 'Failed to download report.');
     }
   };
 
-  const handleOpenReview = async (report: any) => {
-    setSelectedReport(report);
-    setReviewerName(report.doctorName || 'Dr. Alexander Ross');
-    setShowReviewModal(true);
-
-    if (hasApiAccessToken()) {
-      try {
-        const details = await getLabReport(report.id);
-        if (details) {
-          setSelectedReport(details);
-        }
-      } catch (err) {
-        console.error('Failed to fetch full lab report details:', err);
-      }
-    }
-  };
-
-  const filteredReports = useMemo(() => {
-    return reports.filter(r => {
-      const matchSearch =
-        r.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.testName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        r.doctorName.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchStatus =
-        activeTab === 'pending'
-          ? r.status === 'Pending Approval'
-          : r.status === 'Approved' || r.status === 'Rejected' || r.status === 'Draft';
-
-      return matchSearch && matchStatus;
-    });
-  }, [reports, searchQuery, activeTab]);
-
   return (
-    <div className="space-y-6 text-slate-100">
-      <div className="flex justify-between items-start">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Report Generation & Approval</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Review diagnostic results, execute clinician verification flows, and generate printable PDF reports.</p>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
+            <FileSignature size={20} className="text-purple-400" />
+          </div>
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Report Approval</h1>
+            <p className="text-slate-400 text-sm mt-0.5">Review, approve, or reject diagnostic reports</p>
+          </div>
         </div>
-        <RefreshButton onRefresh={refreshOrders} />
+        <RefreshButton onRefresh={handleRefresh} loading={refreshing} className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300" />
       </div>
 
-      <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-        {/* Navigation Tabs and Search */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-2 border-b border-white/5">
-          <div className="flex gap-2 bg-white/5 border border-white/10 p-1 rounded-xl">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard title="Pending Approval" value={stats.pending} icon={Clock} color="amber" change="Awaiting review" />
+        <KpiCard title="Approved" value={stats.approved} icon={CheckCircle2} color="emerald" change="Validated reports" />
+        <KpiCard title="Rejected" value={stats.rejected} icon={XCircle} color="rose" change="Sent back for revision" />
+        <KpiCard title="Total Reports" value={stats.total} icon={FileText} color="blue" change="All reports" />
+      </div>
+
+      {/* Main content */}
+      <GlassCard className="border border-white/10 p-5 space-y-4" hover={false}>
+        {/* Tabs + Search */}
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-3 border-b border-white/5">
+          <div className="flex gap-1.5 p-1 rounded-xl bg-white/[0.03] border border-white/5">
             <button
               onClick={() => setActiveTab('pending')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'pending'
-                  ? 'bg-cyan-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'pending' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Awaiting Approval ({reports.filter(r => r.status === 'Pending Approval').length})
+              Pending ({stats.pending})
             </button>
             <button
               onClick={() => setActiveTab('decided')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                activeTab === 'decided'
-                  ? 'bg-cyan-500 text-white'
-                  : 'text-slate-400 hover:text-slate-200'
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'decided' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
               }`}
             >
-              Approved / History ({reports.filter(r => r.status !== 'Pending Approval').length})
+              History ({stats.approved + stats.rejected})
             </button>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <Input
-              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-slate-400"
-              placeholder="Search by report ID, patient, test..."
+              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-slate-500"
+              placeholder="Search report, patient, test..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
         </div>
 
-        {/* Reports Table */}
-        <div className="overflow-hidden">
-          <AISmartTable
-            title=""
-            columns={[
-              { key: 'id', label: 'Report ID' },
-              { key: 'patientName', label: 'Patient Name' },
-              { key: 'testName', label: 'Test Name' },
-              { key: 'generatedDate', label: 'Generated Date' },
-              { key: 'doctorName', label: 'Referred Doctor' },
-              {
-                key: 'status',
-                label: 'Status',
-                render: (row) => (
-                  <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold ${
-                    row.status === 'Approved' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                    row.status === 'Rejected' ? 'bg-rose-500/10 text-rose-500 border border-rose-500/20' :
-                    'bg-amber-500/10 text-amber-500 border border-amber-500/20'
-                  }`}>
-                    {row.status}
-                  </span>
-                )
-              },
-              {
-                key: 'actions',
-                label: 'Actions',
-                render: (row) => (
-                  <div className="flex gap-2">
-                    {row.status === 'Pending Approval' ? (
-                      <Button
-                        size="sm"
-                        onClick={() => handleOpenReview(row)}
-                        className="bg-cyan-500 hover:bg-cyan-600 text-white text-[9px] h-6 px-2.5 font-bold"
-                      >
-                        <FileSignature size={10} className="mr-1" />
-                        Verify
-                      </Button>
-                    ) : (
-                      <>
-                        <ViewActionButton
-                          onClick={() => handleOpenReview(row)}
-                          title="View Details"
-                          size={12}
-                          variant="dark"
-                        />
-                        <button
-                          onClick={() => handlePrint(row)}
-                          className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                          title="Print Report"
-                        >
-                          <Printer size={12} />
-                        </button>
-                        <button
-                          onClick={() => handleDownload(row)}
-                          className="p-1 hover:bg-white/10 rounded-lg text-emerald-400"
-                          title="Download File"
-                        >
-                          <Download size={12} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )
-              }
-            ]}
-            data={filteredReports}
-          />
-        </div>
+        {/* Report list */}
+        {refreshing ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 size={28} className="text-slate-600 animate-spin" />
+          </div>
+        ) : filteredReports.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="h-16 w-16 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
+              <Inbox size={28} className="text-slate-600" />
+            </div>
+            <p className="text-sm text-slate-400">
+              {activeTab === 'pending' ? 'No reports awaiting approval' : 'No approved or rejected reports yet'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2.5 max-h-[calc(100vh-420px)] overflow-y-auto pr-1">
+            <AnimatePresence mode="popLayout">
+              {filteredReports.map((report) => (
+                <ReportCard
+                  key={report.dbId ?? report.id}
+                  report={report}
+                  onReview={handleOpenReview}
+                  onPrint={handlePrint}
+                  onDownload={handleDownload}
+                />
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
       </GlassCard>
 
-      {/* Review & Approve Modal */}
+      {/* Review Sheet */}
       <Sheet open={showReviewModal && !!selectedReport} onOpenChange={(val) => { if (!val) setShowReviewModal(false); }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle className="flex items-center gap-1.5 text-sm">
+            <SheetTitle className="flex items-center gap-2 text-sm">
               <FileText className="text-cyan-400" size={16} />
-              Clinical Report Review
+              Report Review
+              {selectedReport && (
+                <span className={`ml-2 text-[10px] px-2 py-0.5 rounded-full font-bold border ${statusBadge(selectedReport.status)}`}>
+                  {selectedReport.status}
+                </span>
+              )}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
-          <SheetBody>
-            {selectedReport && (
-              <DetailViewBody showClose={false}>
-                <DetailViewGrid>
-                  <DetailViewField label="Report ID" value={selectedReport.id} variant="highlight" />
-                  <DetailViewField
-                    label="Status"
-                    value={selectedReport.status}
-                    variant="badge"
-                    badgeActive={selectedReport.status === 'Approved'}
-                  />
-                  <DetailViewField
-                    label="Patient"
-                    value={`${selectedReport.patientName} (${selectedReport.patientAge} Y / ${selectedReport.patientGender})`}
-                    fullWidth
-                  />
-                  <DetailViewField label="Contact" value={selectedReport.patientContact} />
-                  <DetailViewField label="Referred Doctor" value={selectedReport.doctorName} />
-                  <DetailViewField label="Diagnostic" value={selectedReport.testName} />
-                </DetailViewGrid>
 
-                <div className="space-y-1">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                    Diagnostic Result Summary
-                  </span>
-                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed">
-                    {selectedReport.resultSummary}
+          <SheetBody>
+            {detailLoading ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 size={24} className="text-slate-500 animate-spin" />
+              </div>
+            ) : selectedReport && (
+              <div className="space-y-5">
+                {/* Report meta */}
+                <div className="grid grid-cols-2 gap-3">
+                  {[
+                    { label: 'Report Number', value: selectedReport.reportNumber || selectedReport.id },
+                    { label: 'Order ID', value: selectedReport.orderId },
+                    { label: 'Test Order', value: selectedReport.testOrderId ? `#${selectedReport.testOrderId}` : '—' },
+                    { label: 'Generated', value: formatDateTime(selectedReport.createdAt || selectedReport.generatedDate) },
+                  ].map((field) => (
+                    <div key={field.label} className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{field.label}</p>
+                      <p className="text-xs font-semibold text-slate-900 mt-1">{field.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Patient */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                    <User size={11} /> Patient Information
+                  </p>
+                  <p className="text-sm font-bold text-slate-900">{selectedReport.patientName}</p>
+                  <p className="text-xs text-slate-600">
+                    {selectedReport.patientAge} Y / {selectedReport.patientGender}
+                    {selectedReport.patientContact && ` · ${selectedReport.patientContact}`}
+                  </p>
+                  <p className="text-xs text-slate-600 flex items-center gap-1">
+                    <FlaskConical size={11} /> {selectedReport.testName}
+                  </p>
+                  <p className="text-xs text-slate-500">Referred by: {selectedReport.doctorName}</p>
+                </div>
+
+                {/* Summary */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Diagnostic Summary</p>
+                  <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl font-mono text-[11px] text-slate-800 whitespace-pre-wrap leading-relaxed min-h-[80px]">
+                    {selectedReport.resultSummary || 'No summary provided.'}
                   </div>
                 </div>
 
-                {selectedReport.approvalHistory && (
+                {/* Existing remarks from API */}
+                {selectedReport.remarks && (
+                  <div className="space-y-1.5">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Remarks</p>
+                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
+                      {selectedReport.remarks}
+                    </div>
+                  </div>
+                )}
+
+                {/* Approval info (if already decided) */}
+                {selectedReport.status === 'Approved' && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2">
+                    <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="text-xs font-bold text-emerald-800">Approved</p>
+                      <p className="text-[10px] text-emerald-700">
+                        By {selectedReport.approvedBy || 'Reviewer'} · {formatDateTime(selectedReport.approvedAt || selectedReport.approvalDate)}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Approval remarks input (pending only) */}
+                {selectedReport.status === 'Pending Approval' && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Reviewer Notes (optional)
+                    </label>
+                    <textarea
+                      className="w-full min-h-[60px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                      placeholder="Add approval notes..."
+                      value={approvalRemarks}
+                      onChange={(e) => setApprovalRemarks(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                {/* Audit history */}
+                {selectedReport.approvalHistory && selectedReport.approvalHistory.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Verification History / Audit Log
-                    </p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Audit Trail</p>
                     <div className="space-y-2">
-                      {selectedReport.approvalHistory.map((h: any, idx: number) => (
+                      {selectedReport.approvalHistory.map((h, idx) => (
                         <div key={idx} className="flex gap-2.5 items-start pl-2 border-l-2 border-slate-200">
-                          <div className="h-1.5 w-1.5 rounded-full bg-cyan-500 mt-1 shrink-0" />
+                          <div className="h-1.5 w-1.5 rounded-full bg-cyan-500 mt-1.5 shrink-0" />
                           <div>
-                            <p className="text-slate-800 font-semibold text-xs">{h.status} by {h.actionBy}</p>
+                            <p className="text-xs font-semibold text-slate-800">{h.status} — {h.actionBy}</p>
                             <p className="text-[10px] text-slate-500">{h.actionDate}</p>
-                            {h.remarks && (
-                              <p className="text-[10px] text-amber-700 italic mt-0.5">Remarks: {h.remarks}</p>
-                            )}
+                            {h.remarks && <p className="text-[10px] text-amber-700 italic mt-0.5">{h.remarks}</p>}
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
                 )}
-              </DetailViewBody>
+              </div>
             )}
           </SheetBody>
 
           {selectedReport && (
             <div className="flex justify-between gap-2 px-6 py-4 shrink-0 bg-slate-50 border-t border-slate-200">
-              <div>
-                <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)} className="text-slate-700 border-slate-200 hover:bg-white">
-                  Close
-                </Button>
-              </div>
-              
+              <Button variant="outline" size="sm" onClick={() => setShowReviewModal(false)} className="text-slate-700">
+                Close
+              </Button>
+
               <div className="flex gap-2">
                 {selectedReport.status === 'Pending Approval' ? (
                   <>
                     <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditingReport(selectedReport);
-                        setEditSummary(selectedReport.resultSummary);
-                        setShowEditModal(true);
-                      }}
-                      className="text-amber-500 border-amber-200 hover:bg-amber-50 font-bold"
+                      variant="outline" size="sm"
+                      onClick={() => { setEditingReport(selectedReport); setEditSummary(selectedReport.resultSummary); setShowEditModal(true); }}
+                      className="text-amber-600 border-amber-200 hover:bg-amber-50 font-bold"
                     >
-                      <Edit size={14} className="mr-1" />
-                      Edit
+                      <Edit size={13} className="mr-1" /> Edit
                     </Button>
                     <Button
-                      variant="outline"
-                      size="sm"
+                      variant="outline" size="sm"
                       onClick={() => setShowRejectModal(true)}
-                      className="text-rose-500 border-rose-200 hover:bg-rose-50 font-bold"
+                      disabled={actionLoading}
+                      className="text-rose-600 border-rose-200 hover:bg-rose-50 font-bold"
                     >
-                      <XCircle size={14} className="mr-1" />
-                      Reject Report
+                      <XCircle size={13} className="mr-1" /> Reject
                     </Button>
                     <Button
                       size="sm"
                       onClick={handleApprove}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                      disabled={actionLoading}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold min-w-[100px]"
                     >
-                      <ShieldCheck size={14} className="mr-1" />
-                      Approve
+                      {actionLoading ? <Loader2 size={14} className="animate-spin" /> : <><ShieldCheck size={13} className="mr-1" /> Approve</>}
                     </Button>
                   </>
                 ) : (
                   <>
-                    <Button
-                      size="sm"
-                      onClick={() => handlePrint(selectedReport)}
-                      className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold"
-                    >
-                      <Printer size={14} className="mr-1" />
-                      Print Report
+                    <Button size="sm" onClick={() => handlePrint(selectedReport)} className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold">
+                      <Printer size={13} className="mr-1" /> Print
                     </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => handleDownload(selectedReport)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
-                    >
-                      <Download size={14} className="mr-1" />
-                      Download File
+                    <Button size="sm" onClick={() => handleDownload(selectedReport)} className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                      <Download size={13} className="mr-1" /> Download
                     </Button>
                   </>
                 )}
@@ -413,43 +530,46 @@ export function LabReportApprovalPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Reject Report Remarks Modal */}
+      {/* Reject Sheet */}
       <Sheet open={showRejectModal} onOpenChange={(val) => { if (!val) setShowRejectModal(false); }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle className="flex items-center gap-1.5 text-sm">Reject Report</SheetTitle>
+            <SheetTitle className="flex items-center gap-2 text-sm text-rose-600">
+              <ShieldAlert size={16} /> Reject Report
+            </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
             {selectedReport && (
               <div className="space-y-4">
-                <div className="flex gap-2.5 items-start text-xs">
-                  <div className="p-2 bg-rose-100 text-rose-600 rounded-lg shrink-0">
-                    <ShieldAlert size={18} />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">Reject Report {selectedReport.id}?</h4>
-                    <p className="text-slate-500 mt-1">Please specify the reasons for rejecting this diagnostic output (e.g. invalid values, artifacts, mismatch).</p>
-                  </div>
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200">
+                  <p className="text-sm font-bold text-rose-900">
+                    Reject {selectedReport.reportNumber || selectedReport.id}?
+                  </p>
+                  <p className="text-xs text-rose-700 mt-1">
+                    Patient: {selectedReport.patientName} · {selectedReport.testName}
+                  </p>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] font-semibold text-slate-500">Reason for Rejection *</label>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Reason for Rejection *
+                  </label>
                   <textarea
-                    className="w-full min-h-[70px] rounded-lg bg-slate-50 border border-slate-200 p-2 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                    placeholder="Enter rejection comments..."
+                    className="w-full min-h-[90px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                    placeholder="Specify why this report is being rejected..."
                     value={rejectionRemarks}
                     onChange={(e) => setRejectionRemarks(e.target.value)}
                     required
                   />
                 </div>
 
-                <div className="flex justify-end gap-2 text-xs pt-2">
-                  <Button variant="outline" size="sm" onClick={() => setShowRejectModal(false)} className="text-slate-700 border-slate-200 hover:bg-white">
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setShowRejectModal(false)} disabled={actionLoading}>
                     Cancel
                   </Button>
-                  <Button size="sm" onClick={handleReject} className="bg-rose-600 hover:bg-rose-700 text-white font-bold">
-                    Reject
+                  <Button size="sm" onClick={handleReject} disabled={actionLoading || !rejectionRemarks.trim()} className="bg-rose-600 hover:bg-rose-700 text-white font-bold min-w-[90px]">
+                    {actionLoading ? <Loader2 size={14} className="animate-spin" /> : 'Reject'}
                   </Button>
                 </div>
               </div>
@@ -458,56 +578,31 @@ export function LabReportApprovalPage() {
         </SheetContent>
       </Sheet>
 
-      {/* Edit Report Summary Modal */}
+      {/* Edit Summary Sheet */}
       <Sheet open={showEditModal && !!editingReport} onOpenChange={(val) => { if (!val) { setShowEditModal(false); setEditingReport(null); } }}>
         <SheetContent>
           <SheetHeader>
-            <SheetTitle className="flex items-center gap-1.5 text-sm">Edit Diagnostic Summary</SheetTitle>
+            <SheetTitle className="text-sm">Edit Diagnostic Summary</SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
             {editingReport && (
-              <div className="space-y-4">
-                <div className="flex gap-2.5 items-start text-xs">
-                  <div className="p-2 bg-amber-100 text-amber-600 rounded-lg shrink-0">
-                    <Edit size={18} />
-                  </div>
-                  <div>
-                    <p className="text-slate-500 mt-1 text-xs">Modify the results for Report {editingReport.id}.</p>
-                  </div>
+              <form onSubmit={handleSaveEdit} className="space-y-4">
+                <textarea
+                  className="w-full min-h-[140px] rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  value={editSummary}
+                  onChange={(e) => setEditSummary(e.target.value)}
+                  required
+                />
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => { setShowEditModal(false); setEditingReport(null); }}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
+                    Save Changes
+                  </Button>
                 </div>
-
-                <form onSubmit={handleSaveEdit} className="space-y-4">
-                  <div className="space-y-1 text-xs">
-                    <label className="text-[9px] font-semibold text-slate-500">Result Summary *</label>
-                    <textarea
-                      className="w-full min-h-[120px] rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-cyan-500"
-                      placeholder="Enter diagnostic summary..."
-                      value={editSummary}
-                      onChange={(e) => setEditSummary(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="flex justify-end gap-2 text-xs pt-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setShowEditModal(false);
-                        setEditingReport(null);
-                      }}
-                      className="text-slate-700 border-slate-200 hover:bg-white"
-                    >
-                      Cancel
-                    </Button>
-                    <Button type="submit" size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
-                      Save Changes
-                    </Button>
-                  </div>
-                </form>
-              </div>
+              </form>
             )}
           </SheetBody>
         </SheetContent>

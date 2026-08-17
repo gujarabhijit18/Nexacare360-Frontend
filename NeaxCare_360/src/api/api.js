@@ -1000,6 +1000,19 @@ export const cancelAppointmentApi = async (payload) => {
   return handleApiRequest(() => api.post("/appointments/cancel", payload));
 };
 
+export const getConfirmedVisitsApi = async (params = {}) => {
+  const { _retried, ...clean } = params;
+  const queryParams = {};
+  if (clean.page) queryParams.page = clean.page;
+  if (clean.limit || clean.size) queryParams.limit = clean.limit || clean.size;
+  if (clean.search) queryParams.search = clean.search;
+  if (clean.doctor_id) queryParams.doctor_id = clean.doctor_id;
+  if (clean.department_id) queryParams.department_id = clean.department_id;
+  if (clean.appointment_date) queryParams.appointment_date = clean.appointment_date;
+
+  return handleApiRequest(() => api.get("/appointments/confirmed-visits", { params: queryParams }));
+};
+
 export const rescheduleAppointmentApi = async (payload) => {
   clearApiCache("/appointments");
   return handleApiRequest(() => api.post("/appointments/reschedule", payload));
@@ -1035,11 +1048,13 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
     return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
   } catch (err) {
     const status = err?.status || err?.response?.status;
-    if (status === 400 || status === 404 || status === 422 || status === 405 || status === 500) {
-      console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, applying auto-checkin & status update fallbacks...`);
+    console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, executing auto check-in & fallback routes...`);
+    try {
+      await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => {});
+      return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
+    } catch {
       try {
-        await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => {});
-        return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
+        return await handleApiRequest(() => api.post(`/appointments/${targetId}/check-out`, payload));
       } catch {
         try {
           return await handleApiRequest(() =>
@@ -1058,7 +1073,6 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
         }
       }
     }
-    throw err;
   }
 };
 
@@ -2290,8 +2304,8 @@ export const listLabCompletedTestsApi = async (params = {}) =>
 export const listLabCriticalAlertsApi = async (params = {}) =>
   handleApiRequest(() => api.get("/lab/critical-alerts", { params }));
 
-export const getLabDashboardApi = async () =>
-  handleApiRequest(() => api.get("/lab/dashboard"));
+export const getLabDashboardApi = async (params = {}) =>
+  handleApiRequest(() => api.get("/lab/dashboard", { params }));
 
 export const approveLabReportApi = async (id, payload) =>
   handleApiRequest(() => api.put(`/lab/reports/${id}/approve`, payload));

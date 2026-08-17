@@ -1,26 +1,73 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, ClipboardList, Printer, Trash2, Calendar, FileText, ArrowRight, X, User, CheckCircle, RefreshCw, AlertTriangle } from 'lucide-react';
-import { ViewActionButton } from '@/components/ui/view-action-button';
+import {
+  Search, ClipboardList, Printer, Trash2, Calendar, FileText, X, User,
+  CheckCircle, RefreshCw, AlertTriangle, Loader2, FlaskConical, Clock,
+  Hash, Stethoscope, TestTube2, Inbox, Activity,
+} from 'lucide-react';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { KpiCard } from '@/components/cards/KpiCard';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLab } from '../context/LabContext';
 import { useApp } from '@/context/AppContext';
 import { RefreshButton } from '@/components/ui/RefreshButton';
-import { AISmartTable } from '@/components/ai/AISmartTable';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { listLabTestsApi, hasApiAccessToken, getLabOrderByIdApi, listDoctorsApi, listAppointmentsApi } from '@/api/api';
-import type { LabTest } from '@/api/api';
+import type { LabTest, LabOrder } from '@/api/api';
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { Appointment } from '@/data/appointments';
-import {
-  DetailViewBody,
-  DetailViewField,
-  DetailViewGrid,
-  formatDetailDate,
-} from '@/components/ui/detail-view';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+
+interface OrderDetailView {
+  api: LabOrder | null;
+  patientName: string;
+  doctorName: string;
+  listOrder: {
+    id: string;
+    dbId?: number;
+    patientId: string;
+    patientName: string;
+    doctorName: string;
+    testType: string;
+    orderDate: string;
+    priority: string;
+    notes: string;
+    status: string;
+  };
+}
+
+function formatDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function mapApiStatus(status?: string): string {
+  const s = String(status || '').toLowerCase().replace(/\s+/g, '_');
+  if (s.includes('approved')) return 'Approved';
+  if (s.includes('completed')) return 'Completed';
+  if (s.includes('progress') || s.includes('processing') || s.includes('collected')) return 'In Progress';
+  return 'Pending';
+}
+
+function priorityClass(priority: string) {
+  const p = priority?.toLowerCase() ?? '';
+  if (p.includes('critical') || p.includes('stat')) return 'bg-rose-500/10 text-rose-400 border-rose-500/25';
+  if (p.includes('urgent') || p.includes('high')) return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
+  return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
+}
+
+function statusClass(status: string) {
+  const s = status?.toLowerCase() ?? '';
+  if (s.includes('approved')) return 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25';
+  if (s.includes('completed')) return 'bg-purple-500/10 text-purple-400 border-purple-500/25';
+  if (s.includes('progress')) return 'bg-blue-500/10 text-blue-400 border-blue-500/25';
+  return 'bg-amber-500/10 text-amber-400 border-amber-500/25';
+}
 
 export function LabTestOrderManagementPage() {
   const { testOrders, createOrderFromPrescription, cancelOrder, updateOrderStatus, refreshOrders } = useLab();
@@ -199,8 +246,20 @@ export function LabTestOrderManagementPage() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
-  const [detailedOrder, setDetailedOrder] = useState<any>(null);
+  const [detailedOrder, setDetailedOrder] = useState<OrderDetailView | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
+
+  const resolvePatientName = (patientId: number, fallback?: string) => {
+    const pat = patients.find(p => String(p.id) === String(patientId));
+    return pat?.name || fallback || `Patient #${patientId}`;
+  };
+
+  const resolveDoctorName = (doctorId: number | null | undefined, fallback?: string) => {
+    if (!doctorId) return fallback || '—';
+    const doc = doctorsList.find(d => String(d.id) === String(doctorId));
+    if (doc) return `Dr. ${doc.first_name || ''} ${doc.last_name || ''}`.trim();
+    return fallback || `Doctor #${doctorId}`;
+  };
 
   const handleRefresh = async () => {
     if (!hasApiAccessToken()) return;
@@ -221,14 +280,13 @@ export function LabTestOrderManagementPage() {
     setShowDetailModal(true);
 
     const idToFetch = order.dbId;
-    if (!idToFetch || isNaN(Number(idToFetch))) {
-      // Fallback to local mock order details directly (prevents calling /lab/orders/ or invalid strings)
-      setDetailedOrder(order);
-      return;
-    }
-
-    if (!hasApiAccessToken()) {
-      setDetailedOrder(order);
+    if (!idToFetch || isNaN(Number(idToFetch)) || !hasApiAccessToken()) {
+      setDetailedOrder({
+        api: null,
+        patientName: order.patientName,
+        doctorName: order.doctorName,
+        listOrder: order,
+      });
       return;
     }
 
@@ -236,13 +294,29 @@ export function LabTestOrderManagementPage() {
     try {
       const res = await getLabOrderByIdApi(Number(idToFetch));
       if (res?.success && res?.data) {
-        setDetailedOrder(res.data);
+        const data = res.data;
+        setDetailedOrder({
+          api: data,
+          patientName: resolvePatientName(data.patient_id, order.patientName),
+          doctorName: resolveDoctorName(data.doctor_id, order.doctorName),
+          listOrder: order,
+        });
       } else {
-        setDetailedOrder(order);
+        setDetailedOrder({
+          api: null,
+          patientName: order.patientName,
+          doctorName: order.doctorName,
+          listOrder: order,
+        });
       }
     } catch (err) {
       console.error('Failed to fetch order details:', err);
-      setDetailedOrder(order);
+      setDetailedOrder({
+        api: null,
+        patientName: order.patientName,
+        doctorName: order.doctorName,
+        listOrder: order,
+      });
     } finally {
       setLoadingDetail(false);
     }
@@ -313,14 +387,9 @@ export function LabTestOrderManagementPage() {
     try {
       const res = await getLabOrderByIdApi(Number(idToFetch));
       if (res?.success && res?.data) {
-        const statusRaw = String(res.data.status).toLowerCase();
-        const status =
-          statusRaw === 'approved' ? 'Approved' :
-          statusRaw === 'completed' ? 'Completed' :
-          (statusRaw === 'processing' || statusRaw === 'in_progress' || statusRaw === 'collected' || statusRaw === 'sent_to_lab') ? 'In Progress' :
-          'Pending';
-        updateOrderStatus(order.id, status);
-        toast.success(`Fetched latest status from API: ${status}`);
+        const status = mapApiStatus(res.data.status);
+        updateOrderStatus(order.id, status as any);
+        toast.success(`Latest status: ${status}`);
       } else {
         toast.error('Failed to fetch status from API.');
       }
@@ -329,6 +398,13 @@ export function LabTestOrderManagementPage() {
       showApiError(err, 'Failed to fetch status from API.');
     }
   };
+
+  const stats = useMemo(() => ({
+    total: testOrders.length,
+    pending: testOrders.filter(o => o.status === 'Pending').length,
+    inProgress: testOrders.filter(o => o.status === 'In Progress').length,
+    completed: testOrders.filter(o => o.status === 'Completed' || o.status === 'Approved').length,
+  }), [testOrders]);
 
   const filteredOrders = useMemo(() => {
     return testOrders.filter(o => {
@@ -344,65 +420,66 @@ export function LabTestOrderManagementPage() {
     });
   }, [testOrders, searchQuery, statusFilter]);
 
-  const getPriorityBadgeClass = (priority: string) => {
-    switch (priority) {
-      case 'Critical': return 'bg-rose-500/10 text-rose-500 border border-rose-500/20';
-      case 'Urgent': return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-      default: return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
-    }
-  };
-
-  const getStatusBadgeClass = (status: string) => {
-    switch (status) {
-      case 'Approved': return 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20';
-      case 'Completed': return 'bg-purple-500/10 text-purple-500 border border-purple-500/20';
-      case 'In Progress': return 'bg-blue-500/10 text-blue-500 border border-blue-500/20';
-      default: return 'bg-amber-500/10 text-amber-500 border border-amber-500/20';
-    }
-  };
-
   return (
-    <div className="space-y-6 text-slate-100">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Order Management</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Manage prescriptions, track order lifecycles, and handle cancellations.</p>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center">
+            <ClipboardList size={20} className="text-blue-400" />
+          </div>
+          <div>
+            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Order Management</h1>
+            <p className="text-slate-400 text-sm mt-0.5">Manage prescriptions, track order lifecycles, and view order details</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           {hasApiAccessToken() && (
-            <RefreshButton onRefresh={handleRefresh} />
+            <RefreshButton
+              onRefresh={handleRefresh}
+              loading={isRefreshing}
+              className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300"
+            />
           )}
           <Button
             onClick={() => setShowCreateModal(true)}
             className="bg-gradient-to-r from-blue-600 to-cyan-500 hover:from-blue-700 hover:to-cyan-600 text-white font-bold"
           >
             <ClipboardList size={15} className="mr-2" />
-            Order from Prescription
+            New Order
           </Button>
         </div>
       </div>
 
-      <GlassCard className="border border-white/10 bg-[#0b0f19] p-5 space-y-4" hover={false}>
-        {/* Search & Filter bar */}
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-2 border-b border-white/5">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard title="Total Orders" value={stats.total} icon={ClipboardList} color="blue" change="All test orders" />
+        <KpiCard title="Pending" value={stats.pending} icon={Clock} color="amber" change="Awaiting processing" />
+        <KpiCard title="In Progress" value={stats.inProgress} icon={Activity} color="cyan" change="Currently active" />
+        <KpiCard title="Completed" value={stats.completed} icon={CheckCircle} color="emerald" change="Finished orders" />
+      </div>
+
+      <GlassCard className="border border-white/10 p-5 space-y-4" hover={false}>
+        {/* Search & Filter */}
+        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 pb-3 border-b border-white/5">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
             <Input
-              className="pl-9 bg-white/5 border-white/10 text-white text-xs placeholder:text-slate-400"
-              placeholder="Search by order ID, patient, doctor, or test type..."
+              className="pl-9 bg-white/[0.03] border-white/10 text-white text-xs placeholder:text-slate-500"
+              placeholder="Search order, patient, doctor, test..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5 flex-wrap">
             {['All', 'Pending', 'In Progress', 'Completed', 'Approved'].map(status => (
               <button
                 key={status}
                 onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   statusFilter === status
-                    ? 'bg-cyan-500 border-cyan-500 text-white'
-                    : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'
+                    ? 'bg-cyan-600 text-white'
+                    : 'text-slate-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
                 }`}
               >
                 {status}
@@ -411,79 +488,87 @@ export function LabTestOrderManagementPage() {
           </div>
         </div>
 
-        {/* Orders Table */}
-        <div className="overflow-hidden">
-          <AISmartTable
-            title=""
-            columns={[
-              { key: 'id', label: 'Order ID' },
-              { key: 'patientName', label: 'Patient Name' },
-              { key: 'doctorName', label: 'Doctor' },
-              { key: 'testType', label: 'Test Type' },
-              { key: 'orderDate', label: 'Order Date' },
-              {
-                key: 'priority',
-                label: 'Priority',
-                render: (row) => (
-                  <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full ${getPriorityBadgeClass(row.priority)}`}>
-                    {row.priority}
-                  </span>
-                )
-              },
-              {
-                key: 'status',
-                label: 'Status',
-                render: (row) => (
-                  <button
-                    onClick={() => handleFetchStatus(row)}
-                    className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold text-left flex items-center gap-1 ${getStatusBadgeClass(row.status)} hover:opacity-80 transition-opacity`}
-                    title="Click to fetch latest status from API"
-                  >
-                    {row.status}
-                    <RefreshCw size={8} />
-                  </button>
-                )
-              },
-              {
-                key: 'actions',
-                label: 'Actions',
-                render: (row) => (
-                  <div className="flex gap-2">
-                    <ViewActionButton
-                      onClick={() => handleViewDetail(row)}
-                      title="View Details"
-                      size={12}
-                      variant="dark"
-                    />
-                    <button
-                      onClick={() => {
-                        setSelectedOrder(row);
-                        setShowPrintModal(true);
-                      }}
-                      className="p-1 hover:bg-white/10 rounded-lg text-cyan-400"
-                      title="Print Order Receipt"
+        {/* Order List */}
+        {isRefreshing ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 size={28} className="text-slate-600 animate-spin" />
+          </div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="h-16 w-16 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-center mb-3">
+              <Inbox size={28} className="text-slate-600" />
+            </div>
+            <p className="text-sm text-slate-400">No test orders found</p>
+          </div>
+        ) : (
+          <div className="space-y-2.5 max-h-[calc(100vh-420px)] overflow-y-auto pr-1">
+            <AnimatePresence mode="popLayout">
+              {filteredOrders.map((order) => (
+                <motion.div
+                  key={order.dbId ?? order.id}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex items-center justify-between gap-3 p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-10 w-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0">
+                      <TestTube2 size={18} className="text-cyan-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-sm font-bold text-white truncate">{order.patientName}</p>
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase border ${priorityClass(order.priority)}`}>
+                          {order.priority}
+                        </span>
+                        <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold border ${statusClass(order.status)}`}>
+                          {order.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 truncate mt-0.5">{order.testType} · {order.doctorName}</p>
+                      <div className="flex items-center gap-3 mt-1 text-[10px] text-slate-500">
+                        <span className="flex items-center gap-1"><Hash size={10} />{order.id}</span>
+                        <span className="flex items-center gap-1"><Calendar size={10} />{order.orderDate}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      size="sm"
+                      onClick={() => handleViewDetail(order)}
+                      className="bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] h-7 px-3 font-bold"
                     >
-                      <Printer size={12} />
+                      <FileText size={12} className="mr-1" />
+                      View
+                    </Button>
+                    <button
+                      onClick={() => handleFetchStatus(order)}
+                      className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                      title="Refresh status from API"
+                    >
+                      <RefreshCw size={14} />
                     </button>
-                    {row.status === 'Pending' && (
+                    <button
+                      onClick={() => { setSelectedOrder(order); setShowPrintModal(true); }}
+                      className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer"
+                      title="Print receipt"
+                    >
+                      <Printer size={14} />
+                    </button>
+                    {order.status === 'Pending' && (
                       <button
-                        onClick={() => {
-                          setSelectedOrder(row);
-                          setShowCancelModal(true);
-                        }}
-                        className="p-1 hover:bg-white/10 rounded-lg text-rose-400"
-                        title="Cancel Order"
+                        onClick={() => { setSelectedOrder(order); setShowCancelModal(true); }}
+                        className="p-1.5 rounded-lg hover:bg-white/10 text-rose-400 transition-colors cursor-pointer"
+                        title="Cancel order"
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={14} />
                       </button>
                     )}
                   </div>
-                )
-              }
-            ]}
-            data={filteredOrders}
-          />
-        </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
       </GlassCard>
 
       {/* Prescription Order Modal */}
@@ -752,128 +837,169 @@ export function LabTestOrderManagementPage() {
 
 
 
-      {/* Detailed Order View Modal */}
-      <AnimatePresence>
-        {showDetailModal && selectedOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-2xl bg-[#0b0f19] border border-white/10 rounded-2xl overflow-hidden shadow-2xl"
-            >
-              <div className="p-4 border-b border-white/5 flex justify-between items-center">
-                <span className="font-bold text-sm text-white flex items-center gap-1.5">
-                  <FileText className="text-cyan-400" size={16} />
-                  Lab Order Specifications
+      {/* Order Detail Sheet — connected to GET /lab/orders/:id */}
+      <Sheet open={showDetailModal && !!selectedOrder} onOpenChange={(open) => { if (!open) setShowDetailModal(false); }}>
+        <SheetContent className="max-w-lg">
+          <SheetHeader>
+            <SheetTitle className="flex items-center gap-2 text-sm">
+              <ClipboardList className="text-cyan-400" size={16} />
+              Lab Order Details
+              {detailedOrder?.api && (
+                <span className={`ml-1 text-[10px] px-2 py-0.5 rounded-full font-bold border ${statusClass(mapApiStatus(detailedOrder.api.status))}`}>
+                  {mapApiStatus(detailedOrder.api.status)}
                 </span>
-                <button onClick={() => setShowDetailModal(false)} className="text-slate-400 hover:text-white">
-                  <X size={16} />
-                </button>
+              )}
+            </SheetTitle>
+            <SheetCloseButton />
+          </SheetHeader>
+
+          <SheetBody>
+            {loadingDetail ? (
+              <div className="flex flex-col items-center justify-center py-16 gap-3">
+                <Loader2 size={28} className="text-cyan-400 animate-spin" />
+                <p className="text-xs text-slate-500">Loading order from API...</p>
               </div>
-
-              <div className="p-6 max-h-[75vh] overflow-y-auto">
-                {loadingDetail ? (
-                  <div className="flex flex-col items-center justify-center py-12 space-y-3">
-                    <RefreshCw className="h-8 w-8 text-cyan-400 animate-spin" />
-                    <span className="text-slate-400 font-medium text-xs">Retrieving database order records...</span>
-                  </div>
-                ) : detailedOrder ? (
-                  <DetailViewBody showClose={false}>
-                    <DetailViewGrid>
-                      <DetailViewField
-                        label="Order Number"
-                        value={detailedOrder.order_number || detailedOrder.id}
-                        variant="highlight"
-                      />
-                      <DetailViewField label="Priority" value={detailedOrder.priority || selectedOrder.priority} />
-                      <DetailViewField label="Status" value={detailedOrder.status || selectedOrder.status} />
-                    </DetailViewGrid>
-
-                    <DetailViewGrid>
-                      <DetailViewField label="Patient Name" value={selectedOrder.patientName} fullWidth />
-                      <DetailViewField
-                        label="Ordering Physician"
-                        value={
-                          detailedOrder?.doctor
-                            ? `Dr. ${detailedOrder.doctor.first_name || ''} ${detailedOrder.doctor.last_name || ''}`.trim() || detailedOrder.doctor.name
-                            : selectedOrder?.doctorName || (detailedOrder?.doctor_id ? `Doctor #${detailedOrder.doctor_id}` : 'N/A')
-                        }
-                        fullWidth
-                      />
-                      <DetailViewField
-                        label="Order Placed At"
-                        value={
-                          detailedOrder.ordered_at
-                            ? formatDetailDate(detailedOrder.ordered_at)
-                            : selectedOrder.orderDate
-                        }
-                        variant="mono"
-                      />
-                      {detailedOrder.completed_at && (
-                        <DetailViewField
-                          label="Completed At"
-                          value={formatDetailDate(detailedOrder.completed_at)}
-                          variant="mono"
-                        />
+            ) : detailedOrder ? (
+              <div className="space-y-5">
+                {/* Order header */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Order Number</p>
+                      <p className="text-lg font-bold text-slate-900 mt-0.5">
+                        {detailedOrder.api?.order_number || detailedOrder.listOrder.id}
+                      </p>
+                      {detailedOrder.api?.id && (
+                        <p className="text-[10px] text-slate-500 mt-0.5">DB ID: #{detailedOrder.api.id}</p>
                       )}
-                      <DetailViewField
-                        label="Clinical Notes / Notes"
-                        value={detailedOrder.notes || 'None provided'}
-                        fullWidth
-                      />
-                    </DetailViewGrid>
+                    </div>
+                    <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase border ${priorityClass(detailedOrder.api?.priority || detailedOrder.listOrder.priority)}`}>
+                      {detailedOrder.api?.priority || detailedOrder.listOrder.priority}
+                    </span>
+                  </div>
+                </div>
 
-                    {detailedOrder.lab_test ? (
-                      <DetailViewGrid>
-                        <DetailViewField label="Test Name" value={detailedOrder.lab_test.test_name} fullWidth />
-                        <DetailViewField label="Test Code" value={detailedOrder.lab_test.test_code} variant="mono" />
-                        <DetailViewField label="Category" value={detailedOrder.lab_test.category} />
-                        <DetailViewField label="Sample Type" value={detailedOrder.lab_test.sample_type} />
-                        <DetailViewField label="Price" value={`₹${detailedOrder.lab_test.price}`} variant="mono" />
-                        <DetailViewField
-                          label="Turnaround Time"
-                          value={`${detailedOrder.lab_test.turnaround_hours} hours`}
-                        />
-                        <DetailViewField
-                          label="Normal Reference Range"
-                          value={detailedOrder.lab_test.normal_range || 'N/A'}
-                          variant="mono"
-                          fullWidth
-                        />
-                        <DetailViewField
-                          label="Description"
-                          value={detailedOrder.lab_test.description || 'No description available.'}
-                          fullWidth
-                        />
-                      </DetailViewGrid>
-                    ) : (
-                      <DetailViewGrid>
-                        <DetailViewField label="Test Name" value={selectedOrder.testType} fullWidth />
-                        <DetailViewField
-                          label="Note"
-                          value="Test specifications were not returned by the backend database. Using offline fallbacks."
-                          fullWidth
-                        />
-                      </DetailViewGrid>
+                {/* Patient & Doctor */}
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
+                      <User size={11} /> Patient
+                    </p>
+                    <p className="text-sm font-bold text-slate-900">{detailedOrder.patientName}</p>
+                    {detailedOrder.api?.patient_id && (
+                      <p className="text-xs text-slate-500 mt-0.5">ID: #{detailedOrder.api.patient_id}</p>
                     )}
-                  </DetailViewBody>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1 mb-1">
+                      <Stethoscope size={11} /> Referring Doctor
+                    </p>
+                    <p className="text-sm font-bold text-slate-900">{detailedOrder.doctorName}</p>
+                    {detailedOrder.api?.doctor_id && (
+                      <p className="text-xs text-slate-500 mt-0.5">ID: #{detailedOrder.api.doctor_id}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Timeline */}
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                    <Clock size={11} /> Timeline
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-slate-500">Ordered At</span>
+                      <p className="font-semibold text-slate-800 mt-0.5">
+                        {formatDateTime(detailedOrder.api?.ordered_at || detailedOrder.listOrder.orderDate)}
+                      </p>
+                    </div>
+                    {detailedOrder.api?.completed_at && (
+                      <div>
+                        <span className="text-slate-500">Completed At</span>
+                        <p className="font-semibold text-emerald-700 mt-0.5">
+                          {formatDateTime(detailedOrder.api.completed_at)}
+                        </p>
+                      </div>
+                    )}
+                    {detailedOrder.api?.created_at && (
+                      <div>
+                        <span className="text-slate-500">Created At</span>
+                        <p className="font-semibold text-slate-800 mt-0.5">
+                          {formatDateTime(detailedOrder.api.created_at)}
+                        </p>
+                      </div>
+                    )}
+                    {detailedOrder.api?.appointment_id ? (
+                      <div>
+                        <span className="text-slate-500">Appointment</span>
+                        <p className="font-semibold text-slate-800 mt-0.5">#{detailedOrder.api.appointment_id}</p>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Lab Test Details from API */}
+                {detailedOrder.api?.lab_test ? (
+                  <div className="p-4 rounded-xl bg-cyan-50 border border-cyan-200 space-y-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-700 flex items-center gap-1">
+                      <FlaskConical size={11} /> Lab Test Details
+                    </p>
+                    <p className="text-sm font-bold text-slate-900">{detailedOrder.api.lab_test.test_name}</p>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div><span className="text-slate-500">Code</span><p className="font-mono font-semibold text-slate-800">{detailedOrder.api.lab_test.test_code}</p></div>
+                      <div><span className="text-slate-500">Category</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.category}</p></div>
+                      <div><span className="text-slate-500">Sample Type</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.sample_type}</p></div>
+                      <div><span className="text-slate-500">Price</span><p className="font-semibold text-slate-800">₹{detailedOrder.api.lab_test.price?.toLocaleString('en-IN')}</p></div>
+                      <div><span className="text-slate-500">Turnaround</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.turnaround_hours}h</p></div>
+                      <div><span className="text-slate-500">Status</span><p className="font-semibold text-slate-800">{detailedOrder.api.lab_test.is_active ? 'Active' : 'Inactive'}</p></div>
+                    </div>
+                    {detailedOrder.api.lab_test.normal_range && (
+                      <div className="text-xs">
+                        <span className="text-slate-500">Normal Range</span>
+                        <p className="font-mono text-slate-800 mt-0.5 p-2 bg-white rounded-lg border border-cyan-100">{detailedOrder.api.lab_test.normal_range}</p>
+                      </div>
+                    )}
+                    {detailedOrder.api.lab_test.description && (
+                      <div className="text-xs">
+                        <span className="text-slate-500">Description</span>
+                        <p className="text-slate-700 mt-0.5 leading-relaxed">{detailedOrder.api.lab_test.description}</p>
+                      </div>
+                    )}
+                  </div>
                 ) : (
-                  <div className="text-center py-6 text-slate-400">
-                    Order details could not be parsed.
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Test</p>
+                    <p className="text-sm font-bold text-slate-900">{detailedOrder.listOrder.testType}</p>
                   </div>
                 )}
-              </div>
 
-              <div className="p-3 border-t border-white/5 bg-white/5 flex justify-end gap-2 text-xs">
-                <Button size="sm" onClick={() => setShowDetailModal(false)} className="bg-cyan-500 hover:bg-cyan-600 text-white font-bold">
-                  Close Detail
-                </Button>
+                {/* Clinical Notes */}
+                <div className="space-y-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Clinical Notes</p>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                    {detailedOrder.api?.notes || detailedOrder.listOrder.notes || 'No notes provided.'}
+                  </div>
+                </div>
               </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            ) : (
+              <div className="text-center py-12 text-sm text-slate-500">Order details unavailable.</div>
+            )}
+          </SheetBody>
+
+          {detailedOrder && !loadingDetail && (
+            <div className="flex justify-end gap-2 px-6 py-4 shrink-0 bg-slate-50 border-t border-slate-200">
+              <Button variant="outline" size="sm" onClick={() => setShowDetailModal(false)}>Close</Button>
+              <Button
+                size="sm"
+                onClick={() => { setSelectedOrder(detailedOrder.listOrder); setShowPrintModal(true); }}
+                className="bg-cyan-600 hover:bg-cyan-700 text-white font-bold"
+              >
+                <Printer size={13} className="mr-1" /> Print Receipt
+              </Button>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }

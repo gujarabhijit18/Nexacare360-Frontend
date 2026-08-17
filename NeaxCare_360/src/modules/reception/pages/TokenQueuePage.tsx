@@ -11,7 +11,7 @@ import { listAppointmentsApi, getTodayAppointmentsApi, getApiErrorMessage, listP
 import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
-import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot } from '../services/tokenService';
+import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
@@ -1057,9 +1057,10 @@ export function TokenQueuePage() {
                     {row.status !== 'Confirmed' && row.status !== 'Completed' && row.status !== 'Cancelled' && String(row.status).toLowerCase() !== 'cancelled' && String(row.status).toLowerCase() !== 'canceled' && row.status !== 'No Show' && (
                       <button
                         type="button"
-                        disabled={actionLoading}
+                        disabled={actionLoading || !isPatientCheckedInForAppt(row.appointmentId)}
+                        title={!isPatientCheckedInForAppt(row.appointmentId) ? 'Patient must be checked-in on Check-In / Check-Out page first before confirming token' : 'Confirm Token'}
                         onClick={() => handleConfirmAppointment(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-3.5 py-2 text-[10px] font-bold uppercase tracking-wider text-white shadow-[0_0_15px_rgba(16,185,129,0.3)] hover:shadow-[0_0_22px_rgba(16,185,129,0.65)] border border-emerald-400/20 active:scale-95 transition-all duration-150 shrink-0 whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
                       >
                         <CheckCircle2 size={12} className="stroke-[2.5]" />
                         Confirm

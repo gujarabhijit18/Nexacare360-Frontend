@@ -1280,19 +1280,36 @@ const extractVendorItems = (data: any): any[] => {
   return (
     <div className="space-y-6">
       {/* Top Header & Actions */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Inventory Management" subtitle="Track stock movement, threshold alerts and expiry pipeline" />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRefreshOverview}
-            title="Refresh Live Data"
-            className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-xs cursor-pointer transition-all"
-          >
-            <RefreshCw size={15} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : ''} />
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Inventory Management"
+        subtitle="Track stock movement, threshold alerts and expiry pipeline"
+        action={
+          <div className="flex items-center gap-2">
+            <RefreshButton />
+            <button
+              type="button"
+              onClick={handleRefreshOverview}
+              title="Refresh Live Data"
+              className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-xs cursor-pointer transition-all"
+            >
+              <RefreshCw size={15} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : ''} />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (medicines.length > 0 && !selectedMedId) {
+                  setSelectedMedId(medicines[0].id);
+                }
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-xs font-bold text-white shadow-sm hover:from-indigo-700 cursor-pointer"
+            >
+              <Plus size={14} />
+              Log Stock Adjustment
+            </button>
+          </div>
+        }
+      />
 
       {/* Primary Navigation Tabs */}
       <div className="border border-slate-200 bg-white rounded-2xl p-2 shadow-xs">

@@ -1,12 +1,12 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Loader2, RefreshCw, Search } from 'lucide-react';
 import {
-    Sheet,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetBody,
-    SheetCloseButton,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetCloseButton,
 } from '@/components/ui/sheet';
 import type { User } from '@/data/users';
 import type { Appointment } from '@/data/appointments';
@@ -138,8 +138,8 @@ function splitPatientName(fullName: string): { first_name: string; last_name: st
 function mapBookingError(err: unknown): string {
   const msg = String(
     (err as { message?: string })?.message ||
-      (err as { detail?: string })?.detail ||
-      ''
+    (err as { detail?: string })?.detail ||
+    ''
   ).toLowerCase();
 
   if (msg.includes('already booked') || msg.includes('duplicate'))
@@ -583,26 +583,26 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     try {
       const res = await getDoctorScheduleApi(form.doctorId);
       const slots = Array.isArray(res?.data) ? res.data : [];
-      
+
       const dateObj = new Date(form.date);
       // JS getDay(): 0=Sun, 1=Mon, ..., 6=Sat
       // API expects: 1=Mon, ..., 7=Sun
       const dayOfWeek = dateObj.getDay() === 0 ? 7 : dateObj.getDay();
-      
+
       const daySlots = slots.filter((s: any) => s.day_of_week === dayOfWeek);
 
       let rawSlots: string[] = [];
       const seen = new Set<string>();
-      
+
       for (const slot of daySlots) {
         if (!slot.start_time || !slot.end_time) continue;
         const startParts = slot.start_time.split(':');
         const endParts = slot.end_time.split(':');
         const duration = slot.slot_duration_minutes || 30;
-        
+
         let currentMin = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1], 10);
         const endMin = parseInt(endParts[0], 10) * 60 + parseInt(endParts[1], 10);
-        
+
         while (currentMin < endMin) {
           const h = Math.floor(currentMin / 60);
           const m = currentMin % 60;
@@ -635,7 +635,7 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         try {
           const raw = localStorage.getItem('reception_queue_tokens_v8');
           if (raw) storedTokens = JSON.parse(raw);
-        } catch {}
+        } catch { }
 
         const isBooked = appointmentsListRef.current.some((appt) => {
           const sameDoctor =
@@ -839,12 +839,12 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
 
       if (appointmentId) {
         try {
-          const deptObj: any = departments.find((d: any) => String(d.id || d.department_id) === String(form.departmentId));
+          const deptObj = departments?.find((d) => String(d.department_id) === String(form.departmentId));
           await generateToken(
             String(appointmentId),
             form.patientName,
             selectedDoctor ? formatDoctorLabel(selectedDoctor) : undefined,
-            deptObj?.name || deptObj?.department_name,
+            deptObj?.department_name,
             form.slot
           );
         } catch (tokenErr) {
@@ -890,599 +890,595 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         </SheetHeader>
         <SheetBody className="flex flex-col gap-0">
 
-            <form onSubmit={handleSubmit} className="space-y-5 text-left">
-              {/* Patient Information */}
-              <div className="space-y-3">
-                <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                  Patient Information
-                </span>
+          <form onSubmit={handleSubmit} className="space-y-5 text-left">
+            {/* Patient Information */}
+            <div className="space-y-3">
+              <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
+                Patient Information
+              </span>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">
+                    Patient Name <span className="text-red-500">*</span>
+                  </label>
+                  {selectedPatientId && (
+                    <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                      ✓ Registered Patient
+                    </span>
+                  )}
+                </div>
+                <div ref={patientSearchRef} className="relative">
+                  <div className="relative">
+                    <Search size={12} className="absolute left-3 top-3 text-slate-400" />
+                    <input
+                      type="text"
+                      value={patientSearch}
+                      disabled={disabled}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPatientSearch(val);
+                        const sanitized = val.replace(/[^A-Za-z ]/g, '').replace(/^\s+/, '');
+                        setField('patientName', sanitized);
+                        setSelectedPatientId(null);
+                        setShowPatientDropdown(true);
+                      }}
+                      onFocus={() => {
+                        setShowPatientDropdown(true);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          if (!showPatientDropdown) {
+                            setShowPatientDropdown(true);
+                            setHighlightedPatientIndex(0);
+                          } else if (filteredPatients.length > 0) {
+                            setHighlightedPatientIndex((prev) =>
+                              prev < filteredPatients.length - 1 ? prev + 1 : 0
+                            );
+                          }
+                        } else if (e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          if (showPatientDropdown && filteredPatients.length > 0) {
+                            setHighlightedPatientIndex((prev) =>
+                              prev > 0 ? prev - 1 : filteredPatients.length - 1
+                            );
+                          }
+                        } else if (e.key === 'Enter') {
+                          if (filteredPatients.length > 0 && showPatientDropdown) {
+                            e.preventDefault();
+                            const targetIdx =
+                              highlightedPatientIndex >= 0 && highlightedPatientIndex < filteredPatients.length
+                                ? highlightedPatientIndex
+                                : 0;
+                            const pToSelect = filteredPatients[targetIdx];
+                            if (pToSelect) {
+                              selectPatient(pToSelect);
+                            }
+                          }
+                        } else if (e.key === 'Escape') {
+                          setShowPatientDropdown(false);
+                        }
+                      }}
+                      onBlur={() => handleFieldBlur('patientName')}
+                      placeholder="Search registered patient or type new patient name..."
+                      className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
+                    />
+                  </div>
+
+                  {showPatientDropdown && (
+                    <div
+                      ref={patientDropdownListRef}
+                      className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"
+                    >
+                      {loadingPatients ? (
+                        <div className="p-3 text-xs text-slate-500 flex items-center gap-2">
+                          <Loader2 size={14} className="animate-spin text-indigo-500" />
+                          Loading registered patients...
+                        </div>
+                      ) : (
+                        <>
+                          {filteredPatients.length > 0 ? (
+                            filteredPatients.map((p, index) => {
+                              const isHighlighted = index === highlightedPatientIndex;
+                              const isSelected = selectedPatientId === p.id;
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  disabled={disabled}
+                                  onMouseEnter={() => setHighlightedPatientIndex(index)}
+                                  onClick={() => selectPatient(p)}
+                                  className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors flex items-center justify-between ${isHighlighted || isSelected
+                                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                                    : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                    }`}
+                                >
+                                  <span>{formatPatientLabel(p)}</span>
+                                  {p.gender && (
+                                    <span className="text-[10px] text-slate-400 capitalize">
+                                      {p.gender}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })
+                          ) : (
+                            <div className="p-3 text-xs text-slate-500 text-center">
+                              No matching registered patient found.
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedPatientId(null);
+                              setShowPatientDropdown(false);
+                            }}
+                            className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 bg-indigo-50/50 hover:bg-indigo-50 border-t border-slate-100 flex items-center justify-center gap-1"
+                          >
+                            + Book as New Patient (Register)
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+                {shouldShowError('patientName') && formErrors.patientName && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.patientName}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">
+                    Mobile Number <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={form.mobile}
+                    disabled={disabled}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      if (digits.length > 0 && !/^[6-9]/.test(digits[0])) return;
+                      setField('mobile', digits);
+                    }}
+                    onBlur={() => handleFieldBlur('mobile')}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
+                    placeholder="10-digit number"
+                  />
+                  {shouldShowError('mobile') && formErrors.mobile && (
+                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.mobile}</p>
+                  )}
+                </div>
 
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">
-                      Patient Name <span className="text-red-500">*</span>
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Age <span className="text-red-500">*</span></label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    value={form.age}
+                    disabled={disabled}
+                    onChange={(e) =>
+                      setField('age', e.target.value === '' ? '' : Number(e.target.value))
+                    }
+                    onBlur={() => handleFieldBlur('age')}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('age')}`}
+                    placeholder="0–120"
+                  />
+                  {shouldShowError('age') && formErrors.age && (
+                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.age}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Gender <span className="text-red-500">*</span></label>
+                <div className="flex gap-3">
+                  {(['Male', 'Female', 'Other'] as Gender[]).map((g) => (
+                    <label
+                      key={g}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${form.gender === g
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300'
+                        } ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
+                    >
+                      <input
+                        type="radio"
+                        name="gender"
+                        value={g}
+                        checked={form.gender === g}
+                        disabled={disabled}
+                        onChange={() => {
+                          markTouched('gender');
+                          setField('gender', g);
+                        }}
+                        className="sr-only"
+                      />
+                      {g}
                     </label>
-                    {selectedPatientId && (
-                      <span className="text-[9px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                        ✓ Registered Patient
-                      </span>
+                  ))}
+                </div>
+                {shouldShowError('gender') && formErrors.gender && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.gender}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Medical Information */}
+            <div className="space-y-3">
+              <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
+                Medical Information
+              </span>
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">
+                  Symptoms <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  rows={3}
+                  value={form.symptoms}
+                  disabled={disabled}
+                  onChange={(e) => setField('symptoms', e.target.value)}
+                  onBlur={() => handleFieldBlur('symptoms')}
+                  placeholder="Describe patient's symptoms..."
+                  className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-slate-50 text-slate-900 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
+                />
+                {shouldShowError('symptoms') && formErrors.symptoms && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.symptoms}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Doctor Selection */}
+            <div className="space-y-3">
+              <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
+                Doctor Selection
+              </span>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">
+                  Department <span className="text-red-500">*</span>
+                </label>
+                {isDoctorRole ? (
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={
+                      departments.find((d) => String(d.department_id) === form.departmentId)
+                        ?.department_name ||
+                      selectedDoctor?.department ||
+                      '—'
+                    }
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
+                  />
+                ) : (
+                  <select
+                    value={form.departmentId}
+                    disabled={disabled}
+                    onChange={(e) => handleDepartmentChange(e.target.value)}
+                    onBlur={() => handleFieldBlur('department')}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('department')}`}
+                  >
+                    <option value="">Select a department</option>
+                    {departments.map((d) => (
+                      <option key={d.department_id} value={String(d.department_id)}>
+                        {d.department_name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {shouldShowError('department') && formErrors.department && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.department}</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
+                {isDoctorRole ? (
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={selectedDoctor ? formatDoctorLabel(selectedDoctor) : currentUser?.name || ''}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
+                  />
+                ) : !form.departmentId ? (
+                  <p className="text-[10px] text-slate-400 italic py-2">
+                    Select a department to view doctors.
+                  </p>
+                ) : activeDoctors.length === 0 ? (
+                  <div className="py-2 text-xs">
+                    {loadingDateDoctors ? (
+                      <div className="flex items-center gap-2 text-slate-500">
+                        <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                        Checking available doctors...
+                      </div>
+                    ) : (
+                      <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
+                        No doctors available for this department{form.date ? ` on ${form.date}` : ''}. Please choose another department{form.date ? ' or date' : ''}.
+                      </div>
                     )}
                   </div>
-                  <div ref={patientSearchRef} className="relative">
+                ) : (
+                  <div ref={doctorSearchRef} className="relative">
                     <div className="relative">
-                      <Search size={12} className="absolute left-3 top-3 text-slate-400" />
+                      <Search
+                        size={12}
+                        className="absolute left-3 top-3 text-slate-400"
+                      />
                       <input
                         type="text"
-                        value={patientSearch}
+                        value={doctorSearch}
                         disabled={disabled}
                         onChange={(e) => {
-                          const val = e.target.value;
-                          setPatientSearch(val);
-                          const sanitized = val.replace(/[^A-Za-z ]/g, '').replace(/^\s+/, '');
-                          setField('patientName', sanitized);
-                          setSelectedPatientId(null);
-                          setShowPatientDropdown(true);
+                          setDoctorSearch(e.target.value);
+                          if (e.target.value.trim()) {
+                            setShowDoctorDropdown(true);
+                          } else {
+                            setShowDoctorDropdown(false);
+                          }
                         }}
                         onFocus={() => {
-                          setShowPatientDropdown(true);
+                          if (doctorSearch.trim() && filteredDoctors.length > 0) {
+                            setShowDoctorDropdown(true);
+                          }
                         }}
                         onKeyDown={(e) => {
                           if (e.key === 'ArrowDown') {
                             e.preventDefault();
-                            if (!showPatientDropdown) {
-                              setShowPatientDropdown(true);
-                              setHighlightedPatientIndex(0);
-                            } else if (filteredPatients.length > 0) {
-                              setHighlightedPatientIndex((prev) =>
-                                prev < filteredPatients.length - 1 ? prev + 1 : 0
+                            if (!showDoctorDropdown) {
+                              setShowDoctorDropdown(true);
+                              setHighlightedDoctorIndex(0);
+                            } else if (filteredDoctors.length > 0) {
+                              setHighlightedDoctorIndex((prev) =>
+                                prev < filteredDoctors.length - 1 ? prev + 1 : 0
                               );
                             }
                           } else if (e.key === 'ArrowUp') {
                             e.preventDefault();
-                            if (showPatientDropdown && filteredPatients.length > 0) {
-                              setHighlightedPatientIndex((prev) =>
-                                prev > 0 ? prev - 1 : filteredPatients.length - 1
+                            if (showDoctorDropdown && filteredDoctors.length > 0) {
+                              setHighlightedDoctorIndex((prev) =>
+                                prev > 0 ? prev - 1 : filteredDoctors.length - 1
                               );
                             }
                           } else if (e.key === 'Enter') {
-                            if (filteredPatients.length > 0 && showPatientDropdown) {
+                            if (filteredDoctors.length > 0) {
                               e.preventDefault();
                               const targetIdx =
-                                highlightedPatientIndex >= 0 && highlightedPatientIndex < filteredPatients.length
-                                  ? highlightedPatientIndex
+                                highlightedDoctorIndex >= 0 && highlightedDoctorIndex < filteredDoctors.length
+                                  ? highlightedDoctorIndex
                                   : 0;
-                              const pToSelect = filteredPatients[targetIdx];
-                              if (pToSelect) {
-                                selectPatient(pToSelect);
+                              const docToSelect = filteredDoctors[targetIdx];
+                              if (docToSelect) {
+                                selectDoctor(docToSelect);
                               }
                             }
                           } else if (e.key === 'Escape') {
-                            setShowPatientDropdown(false);
+                            setShowDoctorDropdown(false);
                           }
                         }}
-                        onBlur={() => handleFieldBlur('patientName')}
-                        placeholder="Search registered patient or type new patient name..."
-                        className={`w-full pl-8 pr-3 py-2 border rounded-xl text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('patientName')}`}
+                        placeholder="Search doctors..."
+                        className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
                       />
                     </div>
-
-                    {showPatientDropdown && (
+                    {showDoctorDropdown && filteredDoctors.length > 0 && (
                       <div
-                        ref={patientDropdownListRef}
-                        className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-52 overflow-y-auto"
+                        ref={dropdownListRef}
+                        className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto"
                       >
-                        {loadingPatients ? (
-                          <div className="p-3 text-xs text-slate-500 flex items-center gap-2">
-                            <Loader2 size={14} className="animate-spin text-indigo-500" />
-                            Loading registered patients...
-                          </div>
-                        ) : (
-                          <>
-                            {filteredPatients.length > 0 ? (
-                              filteredPatients.map((p, index) => {
-                                const isHighlighted = index === highlightedPatientIndex;
-                                const isSelected = selectedPatientId === p.id;
-                                return (
-                                  <button
-                                    key={p.id}
-                                    type="button"
-                                    disabled={disabled}
-                                    onMouseEnter={() => setHighlightedPatientIndex(index)}
-                                    onClick={() => selectPatient(p)}
-                                    className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors flex items-center justify-between ${
-                                      isHighlighted || isSelected
-                                        ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                        : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
-                                    }`}
-                                  >
-                                    <span>{formatPatientLabel(p)}</span>
-                                    {p.gender && (
-                                      <span className="text-[10px] text-slate-400 capitalize">
-                                        {p.gender}
-                                      </span>
-                                    )}
-                                  </button>
-                                );
-                              })
-                            ) : (
-                              <div className="p-3 text-xs text-slate-500 text-center">
-                                No matching registered patient found.
-                              </div>
-                            )}
-
+                        {filteredDoctors.map((d, index) => {
+                          const isHighlighted = index === highlightedDoctorIndex;
+                          const isSelected = String(d.id) === form.doctorId;
+                          return (
                             <button
+                              key={d.id}
                               type="button"
-                              onClick={() => {
-                                setSelectedPatientId(null);
-                                setShowPatientDropdown(false);
-                              }}
-                              className="w-full text-left px-3 py-2.5 text-xs font-bold text-indigo-600 bg-indigo-50/50 hover:bg-indigo-50 border-t border-slate-100 flex items-center justify-center gap-1"
+                              disabled={disabled}
+                              onMouseEnter={() => setHighlightedDoctorIndex(index)}
+                              onClick={() => selectDoctor(d)}
+                              className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors ${isHighlighted || isSelected
+                                ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                                : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                                }`}
                             >
-                              + Book as New Patient (Register)
+                              {formatDoctorLabel(d)}
                             </button>
-                          </>
-                        )}
+                          );
+                        })}
                       </div>
                     )}
-                  </div>
-                  {shouldShowError('patientName') && formErrors.patientName && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.patientName}</p>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">
-                      Mobile Number <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="tel"
-                      maxLength={10}
-                      value={form.mobile}
+                    <select
+                      value={form.doctorId}
                       disabled={disabled}
                       onChange={(e) => {
-                        const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
-                        if (digits.length > 0 && !/^[6-9]/.test(digits[0])) return;
-                        setField('mobile', digits);
+                        handleDoctorChange(e.target.value);
+                        const doc = dbDoctors.find((d) => String(d.id) === e.target.value);
+                        if (doc) setDoctorSearch(formatDoctorLabel(doc));
                       }}
-                      onBlur={() => handleFieldBlur('mobile')}
-                      className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 font-mono disabled:opacity-50 ${fieldBorder('mobile')}`}
-                      placeholder="10-digit number"
-                    />
-                    {shouldShowError('mobile') && formErrors.mobile && (
-                      <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.mobile}</p>
-                    )}
+                      onBlur={() => handleFieldBlur('doctor')}
+                      className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
+                    >
+                      <option value="">Select a doctor</option>
+                      {filteredDoctors.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {formatDoctorLabel(d)}
+                        </option>
+                      ))}
+                    </select>
                   </div>
+                )}
+                {shouldShowError('doctor') && formErrors.doctor && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.doctor}</p>
+                )}
+              </div>
+            </div>
 
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">Age <span className="text-red-500">*</span></label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={120}
-                      value={form.age}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        setField('age', e.target.value === '' ? '' : Number(e.target.value))
+            {/* Appointment Date & Time Slot */}
+            <div className="space-y-3">
+              <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
+                Scheduling
+              </span>
+
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">
+                  Appointment Date <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  min={todayStr}
+                  max="9999-12-31"
+                  value={form.date}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    let val = e.target.value;
+                    if (val) {
+                      const parts = val.split('-');
+                      if (parts.length === 3 && parts[0].length > 4) {
+                        val = `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}`;
                       }
-                      onBlur={() => handleFieldBlur('age')}
-                      className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('age')}`}
-                      placeholder="0–120"
-                    />
-                    {shouldShowError('age') && formErrors.age && (
-                      <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.age}</p>
-                    )}
-                  </div>
-                </div>
+                    }
+                    handleDateChange(val);
+                  }}
+                  onBlur={() => handleFieldBlur('date')}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('date')}`}
+                />
+                {shouldShowError('date') && formErrors.date && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.date}</p>
+                )}
+              </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Gender <span className="text-red-500">*</span></label>
-                  <div className="flex gap-3">
-                    {(['Male', 'Female', 'Other'] as Gender[]).map((g) => (
-                      <label
-                        key={g}
-                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition-colors ${
-                          form.gender === g
-                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300'
-                        } ${disabled ? 'opacity-50 pointer-events-none' : ''}`}
+              <div className="space-y-2">
+                <label className="text-[9px] uppercase font-bold text-slate-400">
+                  Time Slot <span className="text-red-500">*</span>
+                </label>
+
+                {!form.doctorId || !form.date ? (
+                  <p className="text-[10px] text-slate-400 italic">
+                    Select a doctor and date to view available slots.
+                  </p>
+                ) : loadingSlots ? (
+                  <div className="flex items-center gap-2 py-3">
+                    <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
+                    <span className="text-xs text-slate-500">Loading available slots...</span>
+                  </div>
+                ) : slotStatus === 'available' ? (
+                  <div className="flex flex-wrap gap-2">
+                    {availableSlots.map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => selectSlot(slot)}
+                        className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${form.slot === slot
+                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300'
+                          }`}
                       >
-                        <input
-                          type="radio"
-                          name="gender"
-                          value={g}
-                          checked={form.gender === g}
-                          disabled={disabled}
-                          onChange={() => {
-                            markTouched('gender');
-                            setField('gender', g);
-                          }}
-                          className="sr-only"
-                        />
-                        {g}
-                      </label>
+                        {slot}
+                      </button>
                     ))}
                   </div>
-                  {shouldShowError('gender') && formErrors.gender && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.gender}</p>
-                  )}
-                </div>
-              </div>
+                ) : slotStatus !== 'idle' ? (
+                  <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+                    {SLOT_MESSAGES[slotStatus]}
+                  </p>
+                ) : null}
 
-              {/* Medical Information */}
-              <div className="space-y-3">
-                <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                  Medical Information
-                </span>
+                {shouldShowError('slot') && formErrors.slot && (
+                  <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.slot}</p>
+                )}
+              </div>
+            </div>
+
+            {/* Optional Fields */}
+            <div className="space-y-3">
+              <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">
+                Optional
+              </span>
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Symptoms <span className="text-red-500">*</span>
+                    Appointment Type
                   </label>
-                  <textarea
-                    rows={3}
-                    value={form.symptoms}
+                  <select
+                    value={form.type}
                     disabled={disabled}
-                    onChange={(e) => setField('symptoms', e.target.value)}
-                    onBlur={() => handleFieldBlur('symptoms')}
-                    placeholder="Describe patient's symptoms..."
-                    className={`w-full border rounded-xl p-3 text-xs focus:outline-none bg-slate-50 text-slate-900 resize-none disabled:opacity-50 ${fieldBorder('symptoms')}`}
-                  />
-                  {shouldShowError('symptoms') && formErrors.symptoms && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.symptoms}</p>
-                  )}
+                    onChange={(e) =>
+                      setField('type', e.target.value as Appointment['type'])
+                    }
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
+                  >
+                    <option value="Consultation">Consultation</option>
+                    <option value="Follow-up">Follow-up</option>
+                    <option value="Emergency">Emergency</option>
+                  </select>
                 </div>
-              </div>
-
-              {/* Doctor Selection */}
-              <div className="space-y-3">
-                <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                  Doctor Selection
-                </span>
-
                 <div className="space-y-1">
                   <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Department <span className="text-red-500">*</span>
+                    Consultation Type
                   </label>
-                  {isDoctorRole ? (
-                    <input
-                      type="text"
-                      readOnly
-                      disabled
-                      value={
-                        departments.find((d) => String(d.department_id) === form.departmentId)
-                          ?.department_name ||
-                        selectedDoctor?.department ||
-                        '—'
-                      }
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
-                    />
-                  ) : (
-                    <select
-                      value={form.departmentId}
-                      disabled={disabled}
-                      onChange={(e) => handleDepartmentChange(e.target.value)}
-                      onBlur={() => handleFieldBlur('department')}
-                      className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('department')}`}
-                    >
-                      <option value="">Select a department</option>
-                      {departments.map((d) => (
-                        <option key={d.department_id} value={String(d.department_id)}>
-                          {d.department_name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {shouldShowError('department') && formErrors.department && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.department}</p>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Doctor <span className="text-red-500">*</span></label>
-                  {isDoctorRole ? (
-                    <input
-                      type="text"
-                      readOnly
-                      disabled
-                      value={selectedDoctor ? formatDoctorLabel(selectedDoctor) : currentUser?.name || ''}
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs bg-slate-100 text-slate-600 cursor-not-allowed"
-                    />
-                  ) : !form.departmentId ? (
-                    <p className="text-[10px] text-slate-400 italic py-2">
-                      Select a department to view doctors.
-                    </p>
-                  ) : activeDoctors.length === 0 ? (
-                    <div className="py-2 text-xs">
-                      {loadingDateDoctors ? (
-                        <div className="flex items-center gap-2 text-slate-500">
-                          <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                          Checking available doctors...
-                        </div>
-                      ) : (
-                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 text-xs font-medium">
-                          No doctors available for this department{form.date ? ` on ${form.date}` : ''}. Please choose another department{form.date ? ' or date' : ''}.
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div ref={doctorSearchRef} className="relative">
-                      <div className="relative">
-                        <Search
-                          size={12}
-                          className="absolute left-3 top-3 text-slate-400"
-                        />
-                        <input
-                          type="text"
-                          value={doctorSearch}
-                          disabled={disabled}
-                          onChange={(e) => {
-                            setDoctorSearch(e.target.value);
-                            if (e.target.value.trim()) {
-                              setShowDoctorDropdown(true);
-                            } else {
-                              setShowDoctorDropdown(false);
-                            }
-                          }}
-                          onFocus={() => {
-                            if (doctorSearch.trim() && filteredDoctors.length > 0) {
-                              setShowDoctorDropdown(true);
-                            }
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              if (!showDoctorDropdown) {
-                                setShowDoctorDropdown(true);
-                                setHighlightedDoctorIndex(0);
-                              } else if (filteredDoctors.length > 0) {
-                                setHighlightedDoctorIndex((prev) =>
-                                  prev < filteredDoctors.length - 1 ? prev + 1 : 0
-                                );
-                              }
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              if (showDoctorDropdown && filteredDoctors.length > 0) {
-                                setHighlightedDoctorIndex((prev) =>
-                                  prev > 0 ? prev - 1 : filteredDoctors.length - 1
-                                );
-                              }
-                            } else if (e.key === 'Enter') {
-                              if (filteredDoctors.length > 0) {
-                                e.preventDefault();
-                                const targetIdx =
-                                  highlightedDoctorIndex >= 0 && highlightedDoctorIndex < filteredDoctors.length
-                                    ? highlightedDoctorIndex
-                                    : 0;
-                                const docToSelect = filteredDoctors[targetIdx];
-                                if (docToSelect) {
-                                  selectDoctor(docToSelect);
-                                }
-                              }
-                            } else if (e.key === 'Escape') {
-                              setShowDoctorDropdown(false);
-                            }
-                          }}
-                          placeholder="Search doctors..."
-                          className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
-                        />
-                      </div>
-                      {showDoctorDropdown && filteredDoctors.length > 0 && (
-                        <div
-                          ref={dropdownListRef}
-                          className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto"
-                        >
-                          {filteredDoctors.map((d, index) => {
-                            const isHighlighted = index === highlightedDoctorIndex;
-                            const isSelected = String(d.id) === form.doctorId;
-                            return (
-                              <button
-                                key={d.id}
-                                type="button"
-                                disabled={disabled}
-                                onMouseEnter={() => setHighlightedDoctorIndex(index)}
-                                onClick={() => selectDoctor(d)}
-                                className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors ${
-                                  isHighlighted || isSelected
-                                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                    : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
-                                }`}
-                              >
-                                {formatDoctorLabel(d)}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <select
-                        value={form.doctorId}
-                        disabled={disabled}
-                        onChange={(e) => {
-                          handleDoctorChange(e.target.value);
-                          const doc = dbDoctors.find((d) => String(d.id) === e.target.value);
-                          if (doc) setDoctorSearch(formatDoctorLabel(doc));
-                        }}
-                        onBlur={() => handleFieldBlur('doctor')}
-                        className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
-                      >
-                        <option value="">Select a doctor</option>
-                        {filteredDoctors.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {formatDoctorLabel(d)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  {shouldShowError('doctor') && formErrors.doctor && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.doctor}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* Appointment Date & Time Slot */}
-              <div className="space-y-3">
-                <span className="text-[9px] uppercase font-bold text-indigo-500 tracking-wider block">
-                  Scheduling
-                </span>
-
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Appointment Date <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    min={todayStr}
-                    max="9999-12-31"
-                    value={form.date}
+                  <select
+                    value={form.consultationType}
                     disabled={disabled}
-                    onChange={(e) => {
-                      let val = e.target.value;
-                      if (val) {
-                        const parts = val.split('-');
-                        if (parts.length === 3 && parts[0].length > 4) {
-                          val = `${parts[0].slice(0, 4)}-${parts[1]}-${parts[2]}`;
-                        }
-                      }
-                      handleDateChange(val);
-                    }}
-                    onBlur={() => handleFieldBlur('date')}
-                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('date')}`}
-                  />
-                  {shouldShowError('date') && formErrors.date && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.date}</p>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Time Slot <span className="text-red-500">*</span>
-                  </label>
-
-                  {!form.doctorId || !form.date ? (
-                    <p className="text-[10px] text-slate-400 italic">
-                      Select a doctor and date to view available slots.
-                    </p>
-                  ) : loadingSlots ? (
-                    <div className="flex items-center gap-2 py-3">
-                      <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-                      <span className="text-xs text-slate-500">Loading available slots...</span>
-                    </div>
-                  ) : slotStatus === 'available' ? (
-                    <div className="flex flex-wrap gap-2">
-                      {availableSlots.map((slot) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => selectSlot(slot)}
-                          className={`px-3 py-2 rounded-xl border text-xs font-bold font-mono transition-all disabled:opacity-50 ${
-                            form.slot === slot
-                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-500/20'
-                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300'
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      ))}
-                    </div>
-                  ) : slotStatus !== 'idle' ? (
-                    <p className="text-xs text-amber-600 font-medium bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
-                      {SLOT_MESSAGES[slotStatus]}
-                    </p>
-                  ) : null}
-
-                  {shouldShowError('slot') && formErrors.slot && (
-                    <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.slot}</p>
-                  )}
+                    onChange={(e) =>
+                      setField('consultationType', e.target.value as ConsultationType)
+                    }
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
+                  >
+                    {CONSULTATION_TYPES.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-
-              {/* Optional Fields */}
-              <div className="space-y-3">
-                <span className="text-[9px] uppercase font-bold text-slate-400 tracking-wider block">
-                  Optional
-                </span>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">
-                      Appointment Type
-                    </label>
-                    <select
-                      value={form.type}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        setField('type', e.target.value as Appointment['type'])
-                      }
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
-                    >
-                      <option value="Consultation">Consultation</option>
-                      <option value="Follow-up">Follow-up</option>
-                      <option value="Emergency">Emergency</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[9px] uppercase font-bold text-slate-400">
-                      Consultation Type
-                    </label>
-                    <select
-                      value={form.consultationType}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        setField('consultationType', e.target.value as ConsultationType)
-                      }
-                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
-                    >
-                      {CONSULTATION_TYPES.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">
-                    Patient Notes
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={form.patientNotes}
-                    disabled={disabled}
-                    onChange={(e) => setField('patientNotes', e.target.value)}
-                    placeholder="Additional notes (optional)"
-                    className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 resize-none disabled:opacity-50"
-                  />
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="submit"
-                  disabled={isBooking}
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
-                >
-                  {isBooking ? (
-                    <>
-                      <RefreshCw size={14} className="animate-spin" />
-                      Booking Appointment...
-                    </>
-                  ) : (
-                    'Book Appointment'
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleClose}
+              <div className="space-y-1">
+                <label className="text-[9px] uppercase font-bold text-slate-400">
+                  Patient Notes
+                </label>
+                <textarea
+                  rows={2}
+                  value={form.patientNotes}
                   disabled={disabled}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer disabled:opacity-50"
-                >
-                  Cancel
-                </button>
+                  onChange={(e) => setField('patientNotes', e.target.value)}
+                  placeholder="Additional notes (optional)"
+                  className="w-full border border-slate-200 rounded-xl p-3 text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 resize-none disabled:opacity-50"
+                />
               </div>
-            </form>
-          </SheetBody>
-        </SheetContent>
-      </Sheet>
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-2 pt-2">
+              <button
+                type="submit"
+                disabled={isBooking}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-50"
+              >
+                {isBooking ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    Booking Appointment...
+                  </>
+                ) : (
+                  'Book Appointment'
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={handleClose}
+                disabled={disabled}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </SheetBody>
+      </SheetContent>
+    </Sheet>
   );
 };

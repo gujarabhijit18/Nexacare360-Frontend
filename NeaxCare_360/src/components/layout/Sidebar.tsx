@@ -268,7 +268,7 @@ export function Sidebar({ mobile, onNavigate }: SidebarProps) {
       </div>
 
       {/* Scrollable nav — all menu + AI modules */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-300/80 dark:[&::-webkit-scrollbar-thumb]:bg-white/20">
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar overflow-x-hidden overscroll-contain">
         <nav className="px-3 py-2 space-y-0.5">
           {menuItems.map((id) => {
             const isActive = currentPage === id && !isModuleDropdownActive;

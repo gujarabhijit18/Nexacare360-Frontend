@@ -32,6 +32,7 @@ import {
   isTodayDate,
   searchVisits,
 } from '../services/checkInService';
+import { isTokenCompletedForAppt } from '../services/tokenService';
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
@@ -332,6 +333,7 @@ export function CheckInCheckOutPage() {
       const updated = await advanceVisitStatus(visit, next);
       updateVisitInList(updated);
       showSuccess(`${visit.patientName} — ${next}`);
+      await loadVisits();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -343,8 +345,8 @@ export function CheckInCheckOutPage() {
     if (targetStatus === visit.visitStatus) return;
 
     const currentLower = String(visit.visitStatus || '').toLowerCase();
-    if (currentLower === 'completed' || currentLower === 'checked out' || currentLower === 'checked-out' || currentLower === 'cancelled' || currentLower === 'canceled') {
-      setError('Completed appointment status cannot be changed.');
+    if (currentLower === 'checked out' || currentLower === 'checked-out' || currentLower === 'cancelled' || currentLower === 'canceled') {
+      setError('Finalized appointment status cannot be changed.');
       return;
     }
 
@@ -370,6 +372,7 @@ export function CheckInCheckOutPage() {
       const updated = await advanceVisitStatus(visit, targetStatus);
       updateVisitInList(updated);
       showSuccess(`${visit.patientName} — Status set to ${targetStatus}`);
+      await loadVisits();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -386,6 +389,7 @@ export function CheckInCheckOutPage() {
       showSuccess(`${checkInVisit.patientName} checked in`);
       setCheckInOpen(false);
       setCheckInVisit(null);
+      await loadVisits();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -406,6 +410,7 @@ export function CheckInCheckOutPage() {
       showSuccess(`Doctor assigned to ${assignVisit.patientName}`);
       setAssignOpen(false);
       setAssignVisit(null);
+      await loadVisits();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -422,6 +427,7 @@ export function CheckInCheckOutPage() {
       showSuccess(`${checkOutVisit.patientName} checked out`);
       setCheckOutOpen(false);
       setCheckOutVisit(null);
+      await loadVisits();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -560,13 +566,20 @@ export function CheckInCheckOutPage() {
                   const isCheckedInOrCompleted = s === 'Checked In' || s === 'In Consultation' || s === 'Completed';
                   const buttonText = isCheckedInOrCompleted ? 'Check-Out' : 'Check-In';
                   const isCheckOut = isCheckedInOrCompleted;
+                  const isTokenCompleted = isTokenCompletedForAppt(row.appointmentId);
+                  const isButtonDisabled = actionLoading || (isCheckOut && !isTokenCompleted);
 
                   return (
                     <button
                       type="button"
-                      disabled={actionLoading}
+                      disabled={isButtonDisabled}
+                      title={
+                        isCheckOut && !isTokenCompleted
+                          ? 'Check-Out is disabled until the token process is confirmed and completed on the Token Management page'
+                          : `${buttonText} Patient`
+                      }
                       onClick={() => handleSimpleAdvance(row)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                         isCheckOut
                           ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
                           : 'bg-indigo-600 hover:bg-indigo-700 text-white border border-indigo-500/30'
