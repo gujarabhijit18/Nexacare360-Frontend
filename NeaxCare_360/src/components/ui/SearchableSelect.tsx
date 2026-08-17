@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 
 export interface SearchableSelectOption {
@@ -32,6 +32,7 @@ export function SearchableSelect({
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -50,21 +51,31 @@ export function SearchableSelect({
 
   // Auto-focus search input when opened
   useEffect(() => {
-    if (isOpen && searchInputRef.current) {
-      searchInputRef.current.focus();
+    if (isOpen) {
+      setHighlightedIndex(0);
+      if (searchInputRef.current) {
+        searchInputRef.current.focus();
+      }
     }
   }, [isOpen]);
 
-  const filteredOptions = options.filter((opt) => {
+  const filteredOptions = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
-    if (!term) return true;
-    return (
-      opt.label.toLowerCase().includes(term) ||
-      (opt.subLabel && opt.subLabel.toLowerCase().includes(term)) ||
-      (opt.details && opt.details.toLowerCase().includes(term)) ||
-      opt.value.toLowerCase().includes(term)
-    );
-  });
+    if (!term) return options;
+    return options.filter((opt) => {
+      return (
+        opt.label.toLowerCase().includes(term) ||
+        (opt.subLabel && opt.subLabel.toLowerCase().includes(term)) ||
+        (opt.details && opt.details.toLowerCase().includes(term)) ||
+        opt.value.toLowerCase().includes(term)
+      );
+    });
+  }, [options, searchTerm]);
+
+  // Reset highlighted index when filteredOptions change
+  useEffect(() => {
+    setHighlightedIndex(0);
+  }, [searchTerm]);
 
   const handleSelect = (optionValue: string) => {
     onChange(optionValue);
@@ -76,6 +87,26 @@ export function SearchableSelect({
     e.stopPropagation();
     onChange('');
     setSearchTerm('');
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (filteredOptions.length > 0) {
+        const targetIndex = highlightedIndex >= 0 && highlightedIndex < filteredOptions.length ? highlightedIndex : 0;
+        handleSelect(filteredOptions[targetIndex].value);
+      }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (filteredOptions.length > 0 ? (prev + 1) % filteredOptions.length : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (filteredOptions.length > 0 ? (prev - 1 + filteredOptions.length) % filteredOptions.length : 0));
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setIsOpen(false);
+    }
   };
 
   return (
@@ -132,6 +163,7 @@ export function SearchableSelect({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyDown={handleKeyDown}
                 placeholder={searchPlaceholder}
                 className="w-full bg-white border border-slate-200 rounded-lg pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20"
               />
@@ -154,16 +186,18 @@ export function SearchableSelect({
                 {emptyText}
               </div>
             ) : (
-              filteredOptions.map((opt) => {
+              filteredOptions.map((opt, index) => {
                 const isSelected = opt.value === value;
+                const isHighlighted = index === highlightedIndex;
                 return (
                   <button
                     key={opt.value}
                     type="button"
                     onClick={() => handleSelect(opt.value)}
+                    onMouseEnter={() => setHighlightedIndex(index)}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-indigo-50/80 text-indigo-900 font-semibold'
+                      isSelected || isHighlighted
+                        ? 'bg-indigo-50/90 text-indigo-950 font-semibold'
                         : 'hover:bg-slate-100/80 text-slate-700 font-medium'
                     }`}
                   >

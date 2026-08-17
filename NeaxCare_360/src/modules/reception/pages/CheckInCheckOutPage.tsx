@@ -323,6 +323,10 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (next === 'Checked Out') {
+      if (!isTokenCompletedForAppt(visit.appointmentId)) {
+        setError('Check-Out is disabled until the token process is completed on the Token Management page.');
+        return;
+      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -362,6 +366,10 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (targetStatus === 'Checked Out') {
+      if (!isTokenCompletedForAppt(visit.appointmentId)) {
+        setError('Check-Out is disabled until the token process is completed on the Token Management page.');
+        return;
+      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;

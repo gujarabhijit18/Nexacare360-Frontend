@@ -1187,12 +1187,12 @@ export function TokenQueuePage() {
             <div className="space-y-3 text-xs">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                  Reason for Cancellation <span className="text-rose-400 font-bold">* (Mandatory)</span>
+                  Reason for Cancellation <span className="text-rose-400 font-bold">*</span>
                 </label>
                 <textarea
                   rows={3}
                   required
-                  placeholder="Enter mandatory reason for cancellation..."
+                  placeholder="Enter reason for cancellation..."
                   value={cancelReasonInput}
                   onChange={(e) => {
                     setCancelReasonInput(e.target.value);
