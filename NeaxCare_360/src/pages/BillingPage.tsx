@@ -26,6 +26,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Receipt,
+  RefreshCw,
 } from 'lucide-react';
 import {
   Sheet,
