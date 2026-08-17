@@ -883,13 +883,8 @@ export const InventoryPage: React.FC = () => {
       }
 
       if (rawItems.length > 0 || totalCount >= 0) {
-<<<<<<< HEAD
         const mapItem = (i: any, itemIdx: number) => {
-          const directVendorName = 
-=======
-        const mapItem = (i: any) => {
           const directVendorName =
->>>>>>> df40a3788223d7607b7804c9c787344d6aee2ab5
             (typeof i.vendor === 'string' ? i.vendor : (i.vendor?.name || i.vendor?.vendor_name || i.vendor?.company_name)) ||
             (typeof i.supplier === 'string' ? i.supplier : (i.supplier?.name || i.supplier?.supplier_name || i.supplier?.company_name)) ||
             i.vendor_name ||
@@ -1112,7 +1107,6 @@ export const InventoryPage: React.FC = () => {
 
     // 2. Load Vendors
     try {
-<<<<<<< HEAD
       const [invRes, genRes]: any[] = await Promise.allSettled([
         listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' }),
         listVendorsApi({ page: 1, size: 1000 }),
@@ -1145,18 +1139,6 @@ export const InventoryPage: React.FC = () => {
       if (finalVItems.length > 0) {
         setLookupVendors(finalVItems);
         if (vendTotal === 0) setVendTotal(finalVItems.length);
-=======
-      const vendorsRes: any = await listVendorsApi({ page: 1, size: 1000, vendor_type: 'inventory' });
-      const vData = vendorsRes?.data ?? vendorsRes;
-      const vItems = Array.isArray(vData?.items) ? vData.items : (Array.isArray(vData?.data) ? vData.data : (Array.isArray(vData) ? vData : []));
-      const invItems = vItems.filter((v: any) => !v.vendor_type || String(v.vendor_type).toLowerCase() === 'inventory');
-      if (invItems.length > 0) {
-        setLookupVendors(invItems);
-        if (vendTotal === 0) setVendTotal(invItems.length);
-      } else if (vItems.length > 0) {
-        setLookupVendors(vItems);
-        setVendTotal(prev => prev === 0 ? vItems.length : prev);
->>>>>>> df40a3788223d7607b7804c9c787344d6aee2ab5
       }
     } catch (err) {
       console.error("Failed to load vendors lookup:", err);

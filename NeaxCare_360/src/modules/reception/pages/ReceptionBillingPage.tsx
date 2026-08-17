@@ -242,7 +242,13 @@ export function ReceptionBillingPage() {
     setActionLoading(true);
     setError(null);
     try {
-      const ok = await updateReceptionBill(bill.billId, { paymentStatus: 'Cancelled' });
+      const ok = await updateReceptionBill(bill.billId, {
+        paymentStatus: 'Cancelled',
+        consultationFee: bill.consultationFee,
+        tax: bill.tax,
+        discount: bill.discount,
+        discountPercent: bill.discountPercent,
+      });
       if (ok) {
         showSuccess(`Overdue bill #${bill.billNumber || bill.billId} has been cancelled.`);
         await loadBills(false);

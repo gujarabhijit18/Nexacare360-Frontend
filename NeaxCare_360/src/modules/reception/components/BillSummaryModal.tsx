@@ -22,26 +22,40 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
   const cleanPatientName = bill ? bill.patientName.replace(/\s*\(?#\d+\)?/g, '').trim() : '';
   const gstRate = bill?.tax ?? 0;
 
-  const hasItemsList = Boolean(bill?.itemsList && bill.itemsList.length > 0);
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
-  const rawFee = bill?.consultationFee ?? 0;
+  const consultationFee = bill?.consultationFee ?? 0;
   const rawTotal = bill?.totalAmount ?? 0;
 
-  let baseConsultationFee = rawFee;
-  if (gstRate > 0 && !hasItemsList && rawFee > 0) {
-    const unadjusted = rawFee + (rawFee * gstRate) / 100 - discountAmount;
-    if (Math.abs(unadjusted - rawTotal) > 1) {
-      const deTaxedFee = Math.round(rawFee / (1 + gstRate / 100));
-      const adjusted = deTaxedFee + (deTaxedFee * gstRate) / 100 - discountAmount;
-      if (Math.abs(adjusted - rawTotal) <= 2) {
-        baseConsultationFee = deTaxedFee;
+  // Filter out tax/discount items from itemsList and normalize consultation item totals
+  const displayItems = (bill?.itemsList || [])
+    .filter((i) => {
+      const type = String(i.itemType || '').toLowerCase();
+      const desc = String(i.description || '').toLowerCase();
+      return type !== 'tax' && desc !== 'tax' && type !== 'discount' && desc !== 'discount';
+    })
+    .map((i) => {
+      const type = String(i.itemType || '').toLowerCase();
+      const desc = String(i.description || '').toLowerCase();
+      let lTotal = i.lineTotal;
+      let uPrice = i.unitPrice;
+
+      if ((type === 'consultation' || desc.includes('consultation')) && consultationFee > 0) {
+        if (lTotal !== consultationFee && gstRate > 0 && Math.abs(lTotal - (consultationFee + (consultationFee * gstRate) / 100)) <= 2) {
+          lTotal = consultationFee;
+          uPrice = consultationFee / (i.quantity || 1);
+        } else if (lTotal !== consultationFee && bill?.itemsList?.length === 1) {
+          lTotal = consultationFee;
+          uPrice = consultationFee / (i.quantity || 1);
+        }
       }
-    }
-  }
+      return { ...i, lineTotal: lTotal, unitPrice: uPrice };
+    });
+
+  const hasItemsList = displayItems.length > 0;
 
   const itemsSubtotal = hasItemsList
-    ? bill!.itemsList!.reduce((sum, item) => sum + item.lineTotal, 0)
-    : baseConsultationFee;
+    ? displayItems.reduce((sum, item) => sum + item.lineTotal, 0)
+    : consultationFee;
 
   const gstAmount = bill && gstRate > 0 ? (itemsSubtotal * gstRate) / 100 : 0;
 
@@ -95,7 +109,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Charges</p>
                 {hasItemsList ? (
                   <div className="space-y-1.5">
-                    {bill!.itemsList!.map((item, idx) => (
+                    {displayItems.map((item, idx) => (
                       <div key={idx} className="flex justify-between items-center gap-2 min-w-0">
                         <span className="text-slate-800 capitalize font-medium break-words min-w-0 flex-1">
                           <ExpandableText text={item.description} maxLength={50} />

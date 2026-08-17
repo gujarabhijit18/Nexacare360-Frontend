@@ -1280,21 +1280,6 @@ const extractVendorItems = (data: any): any[] => {
   return (
     <div className="space-y-6">
       {/* Top Header & Actions */}
-<<<<<<< HEAD
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        <PageHeader title="Inventory Management" subtitle="Track stock movement, threshold alerts and expiry pipeline" />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleRefreshOverview}
-            title="Refresh Live Data"
-            className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 shadow-xs cursor-pointer transition-all"
-          >
-            <RefreshCw size={15} className={isRefreshing || loading ? 'animate-spin text-indigo-600' : ''} />
-          </button>
-        </div>
-      </div>
-=======
       <PageHeader
         title="Inventory Management"
         subtitle="Track stock movement, threshold alerts and expiry pipeline"
@@ -1325,7 +1310,6 @@ const extractVendorItems = (data: any): any[] => {
           </div>
         }
       />
->>>>>>> df40a3788223d7607b7804c9c787344d6aee2ab5
 
       {/* Primary Navigation Tabs */}
       <div className="border border-slate-200 bg-white rounded-2xl p-2 shadow-xs">
