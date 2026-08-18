@@ -20,6 +20,8 @@ import {
   monthlySalesReport,
 } from '../data';
 
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+
 export function PharmacyDashboardPage() {
   const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, loadAllData } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
@@ -519,7 +521,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   const suppliersCount = dashboardSummary?.total_suppliers ?? suppliers.length;
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Header & Time Range Filter Controls */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
         <PageHeader title="Pharmacy Dashboard" subtitle="Centralized pharmacy operations and insights" action={<RefreshButton />} />
@@ -1043,6 +1045,6 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
           </div>
         </div>
       </div>
-    </div>
+    </ResponsiveLayout>
   );
 }

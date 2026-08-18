@@ -37,6 +37,7 @@ import {
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface MedicalRecord {
   id: string;
@@ -665,7 +666,7 @@ export function MedicalRecordsPage() {
 
 
   return (
-    <div className="space-y-6 text-slate-800">
+    <ResponsiveLayout className="space-y-6 text-slate-800" fullWidth padding="none" noOverflow>
       {/* Header */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
@@ -1153,6 +1154,6 @@ export function MedicalRecordsPage() {
         onCancel={() => setDeleteConfirm(null)}
       />
 
-    </div>
+    </ResponsiveLayout>
   );
 }

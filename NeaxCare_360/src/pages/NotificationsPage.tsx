@@ -14,6 +14,7 @@ import {
   type NotificationAction,
 } from '@/data/nurseNotifications';
 import { ExpandableText } from '@/components/ui/expandable-text';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 type FilterTab = 'all' | NotificationCategory | 'completed' | 'unread';
 
@@ -384,7 +385,7 @@ export const NotificationsPage: React.FC = () => {
   }, [notifications, activeTab, searchQuery, sortBy]);
 
   return (
-    <div className="space-y-5 text-left">
+    <ResponsiveLayout className="space-y-5 text-left" fullWidth padding="none" noOverflow>
       {/* ── Header ─────────────────────────────────── */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div>
@@ -555,6 +556,6 @@ export const NotificationsPage: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </ResponsiveLayout>
   );
 };

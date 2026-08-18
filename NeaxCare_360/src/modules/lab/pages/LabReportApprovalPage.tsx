@@ -16,98 +16,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButt
 import { hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
-import type { Report } from '../types';
-
-type TabFilter = 'pending' | 'decided';
-
-function formatDateTime(iso?: string): string {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString('en-IN', {
-    day: 'numeric', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
-}
-
-function statusBadge(status: Report['status']) {
-  const map: Record<string, string> = {
-    'Approved': 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25',
-    'Rejected': 'bg-rose-500/10 text-rose-400 border-rose-500/25',
-    'Pending Approval': 'bg-amber-500/10 text-amber-400 border-amber-500/25',
-    'Draft': 'bg-slate-500/10 text-slate-400 border-slate-500/25',
-  };
-  return map[status] || map['Draft'];
-}
-
-function ReportCard({
-  report, onReview, onPrint, onDownload,
-}: {
-  report: Report;
-  onReview: (r: Report) => void;
-  onPrint: (r: Report) => void;
-  onDownload: (r: Report) => void;
-}) {
-  const isPending = report.status === 'Pending Approval';
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={`p-4 rounded-xl border transition-colors ${
-        isPending
-          ? 'border-amber-500/20 bg-amber-500/[0.03] hover:bg-amber-500/[0.06]'
-          : 'border-white/5 bg-white/[0.02] hover:bg-white/[0.04]'
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border ${
-            isPending ? 'bg-amber-500/10 border-amber-500/20 text-amber-400' : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
-          }`}>
-            <FileText size={18} />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <p className="text-sm font-bold text-white truncate">{report.patientName}</p>
-              <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase border ${statusBadge(report.status)}`}>
-                {report.status}
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5 truncate">{report.testName}</p>
-            <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-500">
-              <span className="flex items-center gap-1"><Hash size={10} />{report.reportNumber || report.id}</span>
-              <span className="flex items-center gap-1"><Clock size={10} />{formatDateTime(report.createdAt || report.generatedDate)}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isPending ? (
-            <Button
-              size="sm"
-              onClick={() => onReview(report)}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] h-7 px-3 font-bold"
-            >
-              <FileSignature size={12} className="mr-1" />
-              Review
-            </Button>
-          ) : (
-            <>
-              <button onClick={() => onReview(report)} className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer" title="View">
-                <FileText size={14} />
-              </button>
-              <button onClick={() => onPrint(report)} className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer" title="Print">
-                <Printer size={14} />
-              </button>
-              <button onClick={() => onDownload(report)} className="p-1.5 rounded-lg hover:bg-white/10 text-emerald-400 transition-colors cursor-pointer" title="Download">
-                <Download size={14} />
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </motion.div>
-  );
-}
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function LabReportApprovalPage() {
   const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport, refreshOrders } = useLab();
@@ -271,17 +180,11 @@ export function LabReportApprovalPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-        <div className="flex items-center gap-3">
-          <div className="h-10 w-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
-            <FileSignature size={20} className="text-purple-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Report Approval</h1>
-            <p className="text-slate-400 text-sm mt-0.5">Review, approve, or reject diagnostic reports</p>
-          </div>
+    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
+      <div className="flex justify-between items-start">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Report Generation & Approval</h1>
+          <p className="text-slate-400 text-sm mt-0.5">Review diagnostic results, execute clinician verification flows, and generate printable PDF reports.</p>
         </div>
         <RefreshButton onRefresh={handleRefresh} loading={refreshing} className="!border-white/10 !bg-white/[0.03] hover:!bg-white/[0.06] !text-slate-300" />
       </div>
@@ -301,17 +204,15 @@ export function LabReportApprovalPage() {
           <div className="flex gap-1.5 p-1 rounded-xl bg-white/[0.03] border border-white/5">
             <button
               onClick={() => setActiveTab('pending')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                activeTab === 'pending' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeTab === 'pending' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
             >
               Pending ({stats.pending})
             </button>
             <button
               onClick={() => setActiveTab('decided')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                activeTab === 'decided' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
-              }`}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${activeTab === 'decided' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'
+                }`}
             >
               History ({stats.approved + stats.rejected})
             </button>
@@ -607,6 +508,6 @@ export function LabReportApprovalPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-    </div>
+    </ResponsiveLayout>
   );
 }

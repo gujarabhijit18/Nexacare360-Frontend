@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function LabTestProcessingPage() {
   const { testOrders, testResults, saveTestResult, submitForApproval, getTestResult, updateTestResult, refreshOrders, loading } = useLab();
@@ -239,7 +240,7 @@ export function LabTestProcessingPage() {
   };
 
   return (
-    <div className="space-y-6 text-slate-100">
+    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Test Processing</h1>
@@ -573,6 +574,6 @@ export function LabTestProcessingPage() {
           </div>
         )}
       </AnimatePresence>
-    </div>
+    </ResponsiveLayout>
   );
 }

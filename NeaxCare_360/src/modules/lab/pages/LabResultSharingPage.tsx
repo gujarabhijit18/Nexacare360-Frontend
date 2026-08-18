@@ -9,6 +9,7 @@ import { AISmartTable } from '@/components/ai/AISmartTable';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function LabResultSharingPage() {
   const { reports, resultShares, shareReport, refreshOrders } = useLab();
@@ -89,7 +90,7 @@ export function LabResultSharingPage() {
   };
 
   return (
-    <div className="space-y-6 text-slate-100">
+    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Result Sharing</h1>
@@ -302,6 +303,6 @@ export function LabResultSharingPage() {
             </SheetBody>
           </SheetContent>
         </Sheet>
-    </div>
+    </ResponsiveLayout>
   );
 }

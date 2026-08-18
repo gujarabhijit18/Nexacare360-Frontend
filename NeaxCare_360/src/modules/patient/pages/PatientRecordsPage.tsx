@@ -9,6 +9,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function formatVisitDate(value: string): string {
   const d = new Date(value);
@@ -67,7 +68,7 @@ export function PatientRecordsPage() {
   if (isLoading) return <SkeletonList count={4} />;
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Medical Records"
         subtitle="Your complete visit history"
@@ -279,6 +280,6 @@ export function PatientRecordsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -6,6 +6,7 @@ import { KpiCard } from '@/components/cards/KpiCard';
 import { GlassCard } from '@/components/cards/GlassCard';
 import { getDoctorDashboardApi, listPatientsApi, listDoctorsApi, listDepartmentsApi, listLabTestsApi } from '@/api/api';
 import type { DoctorDashboardData, PendingLabReportItem } from '@/api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function DoctorDashboard() {
   const [dashboardData, setDashboardData] = useState<DoctorDashboardData | null>(null);
@@ -111,7 +112,7 @@ export function DoctorDashboard() {
   const pendingLabReportsList = dashboardData?.pending_lab_reports?.recent || [];
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-center">
         <h1 className="text-2xl md:text-3xl font-bold text-white">Doctor Workspace</h1>
         {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
@@ -679,6 +680,6 @@ export function DoctorDashboard() {
           </div>
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -33,6 +33,7 @@ import {
   searchVisits,
 } from '../services/checkInService';
 import { isTokenCompletedForAppt } from '../services/tokenService';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
@@ -448,7 +449,7 @@ export function CheckInCheckOutPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Check-In / Check-Out Management"
         subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
@@ -642,6 +643,6 @@ export function CheckInCheckOutPage() {
         }}
         submitting={actionLoading}
       />
-    </div>
+    </ResponsiveLayout>
   );
 }

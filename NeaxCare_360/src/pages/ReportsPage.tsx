@@ -34,6 +34,7 @@ import { DownloadExportDialog } from '@/components/analytics/DownloadExportDialo
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAnalyticsDashboard } from '@/hooks/useAnalyticsDashboard';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface SectionHeaderProps {
   title: string;
@@ -189,7 +190,7 @@ export const ReportsPage = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <DashboardHeader
         lastUpdated={dataUpdatedAt || undefined}
         isRefreshing={isFetching}
@@ -299,6 +300,6 @@ export const ReportsPage = () => {
         open={isDownloadExportOpen}
         onOpenChange={setIsDownloadExportOpen}
       />
-    </div>
+    </ResponsiveLayout>
   );
 };

@@ -1203,7 +1203,7 @@ export function PatientsPage() {
   const prescriptionsFromHistory = history.filter((h) => h.prescription);
 
   return (
-    <div className="space-y-6 text-slate-800">
+    <ResponsiveLayout className="space-y-6 text-slate-800" fullWidth padding="none" noOverflow>
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -2585,6 +2585,6 @@ export function PatientsPage() {
         patientInfo={successPopupConfig?.patientInfo as any}
         onClose={() => setSuccessPopupOpen(false)}
       />
-    </div>
+    </ResponsiveLayout>
   );
 }

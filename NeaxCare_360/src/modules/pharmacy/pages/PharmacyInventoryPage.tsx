@@ -57,6 +57,7 @@ import { DataTable, InventoryCard, ReportChart, StatusBadge } from '../component
 import { usePharmacy } from '../context/PharmacyContext';
 import { weeklyStockTrend } from '../data';
 import type { InventoryOverview, LowStockAlertItem, ExpiryAlertItem, SalesReportData } from '../types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PharmacyInventoryPage() {
   const {
@@ -1287,7 +1288,7 @@ const extractVendorItems = (data: any): any[] => {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Top Header & Actions */}
       <PageHeader
         title="Inventory Management"
@@ -3453,6 +3454,6 @@ const extractVendorItems = (data: any): any[] => {
           </div>
         </>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

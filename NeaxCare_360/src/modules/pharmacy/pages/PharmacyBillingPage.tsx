@@ -10,6 +10,7 @@ import { getApiErrorMessage, getInvoiceByIdApi, hasApiAccessToken } from '@/api/
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetBody, SheetCloseButton } from '@/components/ui/sheet';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function generatePharmacyInvoicePdf(
   invoice: Invoice,
@@ -552,7 +553,7 @@ export function PharmacyBillingPage() {
   const total = subtotal + (subtotal * Number(taxPercent)) / 100 - (subtotal * Number(discountPercent)) / 100;
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Billing & Payments"
         subtitle="Generate medicine invoices with tax and discount calculations"
@@ -1703,6 +1704,6 @@ export function PharmacyBillingPage() {
           </div>
         </>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

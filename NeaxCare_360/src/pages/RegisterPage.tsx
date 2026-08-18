@@ -6,6 +6,7 @@ import { ROLE_LABELS, type UserRole } from '@/data/roles';
 import { LoginVisualPanel } from '@/components/login/LoginVisualPanel';
 import { LoginBrandHeader } from '@/components/login/LoginBrandHeader';
 import { getRolesApi, registerApi, loginApi, getMeApi } from '../api/api';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const REGISTER = {
   primary: '#5B2D6E',
@@ -194,7 +195,7 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-white">
+    <ResponsiveLayout className="min-h-screen flex flex-col lg:flex-row bg-white" fullWidth padding="none" noOverflow>
       <LoginVisualPanel />
 
       <section className="flex-1 relative flex items-center justify-center px-6 py-10 lg:px-14 min-h-screen">
@@ -409,6 +410,6 @@ export function RegisterPage() {
           <p className="text-center text-xs text-slate-400 mt-8">© NexaCare AI 360</p>
         </div>
       </section>
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -287,11 +287,10 @@ export function LabDashboard() {
               <button
                 key={opt.id}
                 onClick={() => setTimeFilter(opt.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  timeFilter === opt.id
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${timeFilter === opt.id
                     ? 'bg-cyan-600 text-white'
                     : 'text-slate-400 hover:text-white hover:bg-white/5'
-                }`}
+                  }`}
               >
                 {opt.label}
               </button>

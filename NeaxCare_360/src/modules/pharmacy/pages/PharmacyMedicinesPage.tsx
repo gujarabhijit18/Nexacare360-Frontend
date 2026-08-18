@@ -10,6 +10,7 @@ import { pharmacyMedicines } from '../data';
 import type { Medicine, MedicineStatus } from '../types';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const MEDICINE_STATUSES: MedicineStatus[] = ['In Stock', 'Low Stock', 'Out of Stock', 'Expiring Soon', 'Expired'];
 
@@ -288,7 +289,7 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
   );
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {!hideHeader ? (
         <PageHeader
           title="Medicine Management"
@@ -587,6 +588,6 @@ export function PharmacyMedicinesPage({ hideHeader }: PharmacyMedicinesPageProps
           </div>
         </>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

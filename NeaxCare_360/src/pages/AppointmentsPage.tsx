@@ -1260,6 +1260,54 @@ export const AppointmentsPage: React.FC = () => {
     fetchRescheduleSlotsRef.current();
   }, [showRescheduleModal, rescheduleDoctorId, rescheduleDate]);
 
+  // Lock body scroll when any modal/popup is open
+  useEffect(() => {
+    const anyOpen =
+      showAddModal ||
+      showBookModal ||
+      showRescheduleModal ||
+      showCancelModal ||
+      showUpdateModal ||
+      showDeleteModal ||
+      showAdvancedFilterModal ||
+      !!selectedApptDetails ||
+      !!selectedDateForPopup;
+
+    // Find the nearest scroll container (DashboardLayout's <main> with overflow-y-auto)
+    const scrollContainer = document.querySelector('main.overflow-y-auto') as HTMLElement | null;
+
+    if (anyOpen) {
+      document.body.style.overflow = 'hidden';
+      if (scrollContainer) {
+        scrollContainer.dataset.prevOverflow = scrollContainer.style.overflow || '';
+        scrollContainer.style.overflow = 'hidden';
+      }
+    } else {
+      document.body.style.overflow = '';
+      if (scrollContainer) {
+        scrollContainer.style.overflow = scrollContainer.dataset.prevOverflow || '';
+        delete scrollContainer.dataset.prevOverflow;
+      }
+    }
+    return () => {
+      document.body.style.overflow = '';
+      if (scrollContainer) {
+        scrollContainer.style.overflow = scrollContainer.dataset.prevOverflow || '';
+        delete scrollContainer.dataset.prevOverflow;
+      }
+    };
+  }, [
+    showAddModal,
+    showBookModal,
+    showRescheduleModal,
+    showCancelModal,
+    showUpdateModal,
+    showDeleteModal,
+    showAdvancedFilterModal,
+    selectedApptDetails,
+    selectedDateForPopup,
+  ]);
+
   const filteredAppts = useMemo(() => {
     return enrichedAppointments.filter(a => {
       if (!isDocItemMatch(a)) return false;
@@ -1344,7 +1392,7 @@ export const AppointmentsPage: React.FC = () => {
   }, [selectedApptDetails]);
 
   return (
-    <div className="space-y-6 text-left relative font-sans">
+    <ResponsiveLayout className="space-y-6 text-left relative font-sans" fullWidth padding="none" noOverflow>
 
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <PageHeader title="Appointments" subtitle="AI-optimized scheduling & physician slots" />
@@ -3205,6 +3253,6 @@ export const AppointmentsPage: React.FC = () => {
           </>
         )}
       </AnimatePresence>
-    </div>
+    </ResponsiveLayout>
   );
 };

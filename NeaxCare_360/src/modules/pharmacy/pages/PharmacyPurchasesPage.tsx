@@ -8,6 +8,7 @@ import { getApiErrorMessage } from '@/api/api';
 import { DataTable, PurchaseCard, StatusBadge } from '../components';
 import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid, formatDetailDate } from '@/components/ui/detail-view';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 interface PharmacyPurchasesPageProps {
   hideHeader?: boolean;
@@ -347,7 +348,7 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {!hideHeader ? (
         <PageHeader
           title="Purchase Management"
@@ -1004,6 +1005,6 @@ export function PharmacyPurchasesPage({ hideHeader }: PharmacyPurchasesPageProps
           </div>
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

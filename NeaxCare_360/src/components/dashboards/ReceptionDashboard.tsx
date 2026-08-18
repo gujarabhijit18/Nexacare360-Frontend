@@ -14,6 +14,7 @@ import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
 import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
 import type { ReceptionBill } from '@/modules/reception/types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 // Queue item interface
 interface QueueItem {
@@ -615,7 +616,7 @@ export function ReceptionDashboard() {
     : safeQueue.filter(q => q.status === 'Absent').length;
 
   return (
-    <div className="space-y-6 text-left relative">
+    <ResponsiveLayout className="space-y-6 text-left relative" fullWidth padding="none" noOverflow>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">Reception Workspace</h1>
@@ -1257,6 +1258,6 @@ export function ReceptionDashboard() {
           </div>
         </GlassCard>
       </div>
-    </div>
+    </ResponsiveLayout>
   );
 }

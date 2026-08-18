@@ -20,6 +20,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const CATEGORY_OPTIONS: (NotificationCategory | 'All Categories')[] = [
   'All Categories',
@@ -143,7 +144,7 @@ export function PatientNotificationsPage() {
   if (isLoading) return <SkeletonList count={4} />;
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Notifications"
         subtitle="Stay updated on your health"
@@ -514,6 +515,6 @@ export function PatientNotificationsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </ResponsiveLayout>
   );
 }

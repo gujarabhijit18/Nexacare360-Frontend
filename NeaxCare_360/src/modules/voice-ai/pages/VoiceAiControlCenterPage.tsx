@@ -47,6 +47,7 @@ import type {
   VoicePolicy,
 } from '../types';
 import { API_LANGUAGE_CODES } from '../types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function nowIso() {
   return new Date().toISOString();
@@ -686,7 +687,7 @@ export function VoiceAiControlCenterPage() {
   }
 
   return (
-    <div className="space-y-6 text-left relative pb-8">
+    <ResponsiveLayout className="space-y-6 text-left relative pb-8" fullWidth padding="none" noOverflow>
       <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-5 md:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
         <div className="flex items-start gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
@@ -1141,7 +1142,7 @@ export function VoiceAiControlCenterPage() {
           <CallbackTickets tickets={tickets} onStatusChange={handleUpdateCallbackStatus} />
         </section>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }
 

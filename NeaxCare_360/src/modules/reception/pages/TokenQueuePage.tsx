@@ -12,6 +12,7 @@ import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
@@ -847,7 +848,7 @@ export function TokenQueuePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Token / Queue Management"
         subtitle="Manage patient queue and token flow for today's consultations"
@@ -1336,6 +1337,6 @@ export function TokenQueuePage() {
         </>
       )}
 
-    </div>
+    </ResponsiveLayout>
   );
 }

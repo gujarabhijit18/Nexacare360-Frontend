@@ -52,6 +52,8 @@ import {
     TransactionItem,
 } from '../api/api';
 
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+
 function extractApiError(err: any): { message: string; fieldErrors?: Record<string, string> } {
     if (!err) return { message: 'An unexpected error occurred' };
 
@@ -1013,7 +1015,7 @@ export const TransactionHistoryPage: React.FC = () => {
     }, [activeTab, fetchTransactions, fetchSummary, fetchTransactionHistories]);
 
     return (
-        <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
+        <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800" fullWidth padding="none" noOverflow>
             {/* ── Header ─────────────────────────────────────────────────────────── */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
                 <PageHeader
@@ -2658,7 +2660,7 @@ export const TransactionHistoryPage: React.FC = () => {
                 </motion.div>
             )}
 
-        </div>
+        </ResponsiveLayout>
     );
 };
 

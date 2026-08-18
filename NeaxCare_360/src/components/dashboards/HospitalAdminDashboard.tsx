@@ -5,6 +5,7 @@ import api, { getApiErrorMessage } from '@/api/api';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
 import { cn } from '@/lib/utils';
 import { GlassCard } from '@/components/cards/GlassCard';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const kpiIconColorMap = {
   blue: 'text-blue-600 bg-blue-50 border-blue-200',
@@ -130,7 +131,7 @@ export function HospitalAdminDashboard() {
     : [];
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div>
         <h1 className="text-2xl md:text-3xl font-bold text-white">Hospital Operations</h1>
         <p className="text-slate-400 text-sm mt-1">Admin dashboard overview</p>
@@ -200,6 +201,6 @@ export function HospitalAdminDashboard() {
           </div>
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

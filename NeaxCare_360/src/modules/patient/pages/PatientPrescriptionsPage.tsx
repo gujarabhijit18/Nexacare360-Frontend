@@ -17,6 +17,7 @@ import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Pagination } from '@/components/ui/Pagination';
 import { patientCard, patientSelect } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const DATE_OPTIONS = ['All Dates', 'This Month', 'Last 3 Months', 'This Year'] as const;
 
@@ -122,7 +123,7 @@ export function PatientPrescriptionsPage() {
   if (isLoading) return <SkeletonList count={3} />;
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Prescriptions"
         subtitle="Your medication history"
@@ -453,6 +454,6 @@ export function PatientPrescriptionsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+    </ResponsiveLayout>
   );
 }

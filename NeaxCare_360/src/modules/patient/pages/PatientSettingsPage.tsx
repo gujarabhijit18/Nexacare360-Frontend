@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { patientCard, patientInput } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -40,7 +41,7 @@ export function PatientSettingsPage() {
   const [newPin, setNewPin] = useState('');
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <ResponsiveLayout className="space-y-6 max-w-2xl" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Settings"
         subtitle="Manage your preferences"
@@ -111,6 +112,6 @@ export function PatientSettingsPage() {
           <p className="text-sm text-slate-600">By using NexaCare Patient Portal you agree to our terms of service. Demo portal only.</p>
         </DialogContent>
       </Dialog>
-    </div>
+    </ResponsiveLayout>
   );
 }

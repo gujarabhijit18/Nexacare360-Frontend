@@ -38,6 +38,7 @@ import {
   SheetCloseButton,
 } from '@/components/ui/sheet';
 import { patientCard, patientInput, patientSelect } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const CONSULTATION_TYPES: ConsultationType[] = ['In-Person', 'Video', 'Follow-up'];
 
@@ -354,7 +355,7 @@ export function PatientAppointmentsPage() {
   ] as const;
 
   return (
-    <div className="space-y-6 text-slate-900">
+    <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="My Appointments"
         subtitle="View history and book a new consultation"
@@ -1237,6 +1238,6 @@ export function PatientAppointmentsPage() {
       </Sheet>
 
       <SuccessDialog open={successOpen} onClose={() => setSuccessOpen(false)} appointment={bookedAppt} />
-    </div>
+    </ResponsiveLayout>
   );
 }

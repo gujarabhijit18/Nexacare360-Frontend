@@ -39,6 +39,8 @@ import {
   getAppointmentByIdApi,
 } from '../api/api';
 
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+
 export interface ConfirmedVisitItem {
   appointment_id: number;
   appointment_number: string;
@@ -636,7 +638,7 @@ export const ConfirmVisitListPage: React.FC = () => {
     Boolean(appointmentDate);
 
   return (
-    <div className="space-y-6 text-left relative font-sans">
+    <ResponsiveLayout className="space-y-6 text-left relative font-sans" fullWidth padding="none" noOverflow>
       {/* Header Area */}
       <div className="flex items-center gap-3">
         <button
@@ -1177,6 +1179,6 @@ export const ConfirmVisitListPage: React.FC = () => {
           </div>
         </SheetContent>
       </Sheet>
-    </div>
+    </ResponsiveLayout>
   );
 };

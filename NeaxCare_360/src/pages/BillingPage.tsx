@@ -76,6 +76,7 @@ import {
 } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 // Interfaces
 interface BillItem {
@@ -1321,7 +1322,7 @@ export const BillingPage: React.FC = () => {
   }, [revenueSummary]);
 
   return (
-    <div className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800">
+    <ResponsiveLayout className="space-y-6 text-left relative min-h-screen pb-12 text-slate-800" fullWidth padding="none" noOverflow>
 
       {/* Title & Top Navigation */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 pb-5">
@@ -3444,7 +3445,7 @@ export const BillingPage: React.FC = () => {
         </DialogContent>
       </Dialog>
 
-    </div>
+    </ResponsiveLayout>
   );
 };
 export default BillingPage;

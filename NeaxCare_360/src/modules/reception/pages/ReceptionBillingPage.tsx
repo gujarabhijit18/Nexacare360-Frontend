@@ -25,6 +25,7 @@ import {
 import { fetchDoctors } from '../services/checkInService';
 import { getVisitStatusOverride } from '../data/mockVisits';
 import { toast } from '@/hooks/useToast';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom'];
@@ -644,7 +645,7 @@ export function ReceptionBillingPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Basic Billing Information"
         subtitle="View consultation charges and forward bill information to the Billing Department"
@@ -1187,6 +1188,6 @@ export function ReceptionBillingPage() {
           </div>
         </>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

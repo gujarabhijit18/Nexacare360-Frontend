@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Sparkles, TrendingUp, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export interface AIModuleKpi {
   title: string;
@@ -96,7 +97,12 @@ export function AIModulePageShell({
   }
 
   return (
-    <div className="space-y-6 text-left relative pb-16">
+    <ResponsiveLayout
+      fullWidth
+      padding="none"
+      noOverflow
+      className="space-y-6 text-left relative pb-16"
+    >
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
         <div>
           <div className="flex items-center gap-2.5">
@@ -169,6 +175,6 @@ export function AIModulePageShell({
           {sidebar && <div className={`${sidebarColSpan} space-y-6`}>{sidebar}</div>}
         </div>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -21,6 +21,7 @@ import { PatientPageHeader, StatusBadge, SkeletonCard } from '../components';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { patientCard, patientCardHover } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function PatientDashboardPage() {
   const {
@@ -119,7 +120,7 @@ export function PatientDashboardPage() {
   }
 
   return (
-    <div className="space-y-6 text-slate-900">
+    <ResponsiveLayout className="space-y-6 text-slate-900" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="Health Dashboard"
         subtitle="Your personal health overview — records, medicines, labs & alerts"
@@ -450,6 +451,6 @@ export function PatientDashboardPage() {
           ))}
         </div>
       </section>
-    </div>
+    </ResponsiveLayout>
   );
 }
