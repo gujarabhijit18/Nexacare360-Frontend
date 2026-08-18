@@ -17,6 +17,104 @@ import { hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import type { Report } from '../types';
+
+// ── Local types ──────────────────────────────────────────────────────────────
+type TabFilter = 'pending' | 'decided';
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function formatDateTime(iso?: string | null): string {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+}
+
+function statusBadge(status: Report['status']): string {
+  switch (status) {
+    case 'Approved':        return 'bg-emerald-500/10 text-emerald-600 border-emerald-400/40';
+    case 'Rejected':        return 'bg-rose-500/10 text-rose-600 border-rose-400/40';
+    case 'Pending Approval': return 'bg-amber-500/10 text-amber-600 border-amber-400/40';
+    default:                return 'bg-slate-500/10 text-slate-500 border-slate-400/30';
+  }
+}
+
+// ── ReportCard sub-component ──────────────────────────────────────────────────
+interface ReportCardProps {
+  report: Report;
+  onReview: (report: Report) => void;
+  onPrint: (report: Report) => void;
+  onDownload: (report: Report) => void;
+}
+
+function ReportCard({ report, onReview, onPrint, onDownload }: ReportCardProps) {
+  const isPending = report.status === 'Pending Approval' || report.status === 'Draft';
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      className="flex items-center justify-between gap-3 p-4 rounded-xl border border-white/5 bg-white/[0.02] hover:bg-white/[0.04] transition-colors"
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="h-10 w-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center shrink-0">
+          <FileSignature size={18} className="text-cyan-400" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="text-sm font-bold text-white truncate">{report.patientName}</p>
+            <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold uppercase border ${statusBadge(report.status)}`}>
+              {report.status}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 truncate mt-0.5">{report.testName} · {report.doctorName}</p>
+          <div className="flex items-center gap-3 mt-1 text-[10px] text-slate-500">
+            <span className="flex items-center gap-1"><Hash size={10} />{report.reportNumber || report.id}</span>
+            <span className="flex items-center gap-1"><Clock size={10} />{report.generatedDate}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        {isPending ? (
+          <button
+            onClick={() => onReview(report)}
+            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] font-bold transition-colors cursor-pointer"
+          >
+            <ShieldCheck size={12} /> Review
+          </button>
+        ) : (
+          <>
+            <button
+              onClick={() => onReview(report)}
+              className="p-1.5 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition-colors cursor-pointer"
+              title="View details"
+            >
+              <User size={14} />
+            </button>
+            <button
+              onClick={() => onPrint(report)}
+              className="p-1.5 rounded-lg hover:bg-white/10 text-cyan-400 transition-colors cursor-pointer"
+              title="Print"
+            >
+              <Printer size={14} />
+            </button>
+            <button
+              onClick={() => onDownload(report)}
+              className="p-1.5 rounded-lg hover:bg-white/10 text-emerald-400 transition-colors cursor-pointer"
+              title="Download"
+            >
+              <Download size={14} />
+            </button>
+          </>
+        )}
+      </div>
+    </motion.div>
+  );
+}
 
 export function LabReportApprovalPage() {
   const { reports, approveReport, rejectReport, downloadReport, updateReportSummary, getLabReport, refreshOrders } = useLab();
