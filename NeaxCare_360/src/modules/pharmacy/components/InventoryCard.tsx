@@ -1,6 +1,6 @@
 interface InventoryCardProps {
   label: string;
-  count: number;
+  count: number | string;
   color: 'emerald' | 'amber' | 'rose' | 'indigo' | 'blue' | 'purple' | 'teal';
 }
 

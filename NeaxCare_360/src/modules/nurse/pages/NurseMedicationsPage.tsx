@@ -505,7 +505,7 @@ export function NurseMedicationsPage() {
   };
 
   return (
-    <div className="space-y-6 text-slate-800">
+    <ResponsiveLayout className="space-y-6 text-slate-800" fullWidth padding="none" noOverflow>
 
       {/* Header section with light theme capability */}
       <div className="flex flex-wrap justify-between items-center gap-4 border-b border-slate-200 pb-4">
@@ -1227,6 +1227,6 @@ export function NurseMedicationsPage() {
         </SheetContent>
       </Sheet>
 
-    </div>
+    </ResponsiveLayout>
   );
 }

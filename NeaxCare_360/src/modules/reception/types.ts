@@ -57,6 +57,14 @@ export interface ReceptionBill {
   tax?: number;
   discount?: number;
   discountPercent?: number;
+  paymentMode?: string;
+  refundAmount?: number;
+  refundReason?: string;
+  refundMode?: string;
+  createdBy?: string;
+  source?: string;
+  department?: string;
+  notes?: string;
 }
 
 export interface ReceptionBillItem {

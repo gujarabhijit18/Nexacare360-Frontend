@@ -240,7 +240,7 @@ export function AIAppointmentAssistantPage() {
   const previewReminder = reminders.find(r => r.id === previewReminderId);
 
   return (
-    <div className="space-y-6 text-left relative pb-16">
+    <ResponsiveLayout className="space-y-6 text-left relative pb-16" fullWidth padding="none" noOverflow>
 
       {/* Top Header Section */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
@@ -1239,6 +1239,6 @@ export function AIAppointmentAssistantPage() {
         </button>
       </div>
 
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -28,6 +28,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { usePatientPortal } from '../context/PatientPortalContext';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { DEMO_SCENARIOS, MOCK_VALID_OTP, MOCK_VALID_PHONE } from '../data/profile';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 type LoginMode = 'otp' | 'password';
 
@@ -167,7 +168,7 @@ export function PatientLoginPage() {
   };
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#f4f7fb] text-slate-900">
+    <ResponsiveLayout className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-[#f4f7fb] text-slate-900" fullWidth padding="none" noOverflow>
       {/* Left panel — 50% Branding */}
       <section className="relative flex flex-col min-h-[640px] lg:min-h-screen bg-[#f8fbff] overflow-hidden">
         <DotGrid />
@@ -406,6 +407,6 @@ export function PatientLoginPage() {
           </div>
         </div>
       </section>
-    </div>
+    </ResponsiveLayout>
   );
 }

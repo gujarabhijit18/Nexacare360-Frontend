@@ -1907,10 +1907,10 @@ export function PatientAIAssistantPage() {
   };
 
   return (
-    <div
+    <ResponsiveLayout
       className="min-h-screen bg-slate-50 text-slate-800 text-base leading-relaxed antialiased relative overflow-hidden pb-24 text-left [&_input]:text-base [&_textarea]:text-base [&_select]:text-base"
       style={{ fontFamily: PORTAL_FONT_FAMILY }}
-    >
+     fullWidth padding="none" noOverflow>
 
       {/* Background Animated Gradients */}
       <div className="absolute top-0 left-0 w-full h-[500px] bg-gradient-to-b from-indigo-50/60 via-cyan-50/20 to-transparent pointer-events-none z-0" />
@@ -3798,6 +3798,6 @@ export function PatientAIAssistantPage() {
         </div>
       </footer>
 
-    </div>
+    </ResponsiveLayout>
   );
 }

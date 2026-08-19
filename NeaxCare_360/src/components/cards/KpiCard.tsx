@@ -32,17 +32,23 @@ const valueColorMap = {
 
 export function KpiCard({ title, value, change, icon: Icon, color = 'blue' }: KpiCardProps) {
   return (
-    <GlassCard className="relative h-full" hover={false}>
-      <div className="flex justify-between items-start">
-        <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</p>
-          <h3 className={cn("text-2xl font-bold tracking-tight", valueColorMap[color])}>{value}</h3>
+    <GlassCard className="relative h-full !p-4 overflow-hidden" hover={false}>
+      <div className="flex justify-between items-start gap-2.5 min-w-0">
+        <div className="flex-1 min-w-0 pr-0.5 space-y-1">
+          <p className="text-[11px] leading-tight font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 break-words max-w-full">
+            {title}
+          </p>
+          <h3 className={cn("text-xl sm:text-2xl font-extrabold tracking-tight truncate", valueColorMap[color])}>
+            {value}
+          </h3>
           {change && (
-            <span className="text-[10px] text-slate-550 dark:text-slate-400 font-semibold block">{change}</span>
+            <span className="text-[10px] leading-tight text-slate-500 dark:text-slate-400 font-semibold block truncate">
+              {change}
+            </span>
           )}
         </div>
-        <div className={cn('p-3 rounded-xl border', colorMap[color])}>
-          <Icon size={20} />
+        <div className={cn('p-2.5 rounded-xl border shrink-0', colorMap[color])}>
+          <Icon size={18} />
         </div>
       </div>
     </GlassCard>

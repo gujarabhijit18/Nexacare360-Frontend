@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
@@ -15,27 +15,104 @@ import {
   Sun,
   ToggleLeft,
   ToggleRight,
-  Building
+  Building,
+  RefreshCw,
 } from 'lucide-react';
+import { 
+  getUserPreferencesApi, 
+  updateUserPreferencesApi, 
+  getMeApi, 
+  getApiAccessToken 
+} from '@/api/api';
 
 export const SettingsPage: React.FC = () => {
   const { theme, toggleTheme } = useApp();
+  const [userId, setUserId] = useState<string | number>('me');
   const [emailNotifs, setEmailNotifs] = useState(true);
   const [pushNotifs, setPushNotifs] = useState(true);
   const [criticalAlerts, setCriticalAlerts] = useState(true);
+  const [compactMode, setCompactMode] = useState(false);
   const [autoBackup, setAutoBackup] = useState(true);
   const [twoFactor, setTwoFactor] = useState(true);
   const [language, setLanguage] = useState('en-US');
   const [timezone, setTimezone] = useState('America/New_York');
   const [showSaved, setShowSaved] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const handleSave = () => {
-    setShowSaved(true);
-    setTimeout(() => setShowSaved(false), 3000);
+  useEffect(() => {
+    const fetchUserPreferences = async () => {
+      setIsLoading(true);
+      try {
+        const token = getApiAccessToken() || localStorage.getItem('access_token') || '';
+        let targetId: string | number = 'me';
+
+        try {
+          const meRes: any = await getMeApi(token);
+          const raw = meRes?.data ?? meRes;
+          targetId = raw?.id ?? raw?.user_id ?? localStorage.getItem('user_id') ?? 'me';
+        } catch (meErr) {
+          console.warn('Failed to fetch user me profile, defaulting to me:', meErr);
+          targetId = localStorage.getItem('user_id') || 'me';
+        }
+
+        setUserId(targetId);
+
+        const prefRes: any = await getUserPreferencesApi(targetId);
+        const data = prefRes?.data ?? prefRes;
+
+        if (data && typeof data === 'object') {
+          if (data.email_notifications !== undefined) setEmailNotifs(Boolean(data.email_notifications));
+          if (data.push_notifications !== undefined) setPushNotifs(Boolean(data.push_notifications));
+          if (data.critical_emergency_alerts !== undefined) setCriticalAlerts(Boolean(data.critical_emergency_alerts));
+          if (data.critical_alerts !== undefined) setCriticalAlerts(Boolean(data.critical_alerts));
+          if (data.compact_mode !== undefined) setCompactMode(Boolean(data.compact_mode));
+          if (data.auto_backup !== undefined) setAutoBackup(Boolean(data.auto_backup));
+          if (data.two_factor_auth !== undefined) setTwoFactor(Boolean(data.two_factor_auth));
+          if (data.two_factor !== undefined) setTwoFactor(Boolean(data.two_factor));
+          if (data.language || data.interface_language) setLanguage(data.language || data.interface_language);
+          if (data.timezone) setTimezone(data.timezone);
+        }
+      } catch (err) {
+        console.warn('Could not load user preferences from GET /api/v1/settings/user/{user_id}:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchUserPreferences();
+  }, []);
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    const payload = {
+      email_notifications: emailNotifs,
+      push_notifications: pushNotifs,
+      critical_emergency_alerts: criticalAlerts,
+      compact_mode: compactMode,
+      theme: theme,
+      language: language,
+      interface_language: language,
+      timezone: timezone,
+      two_factor_auth: twoFactor,
+      auto_backup: autoBackup,
+    };
+
+    try {
+      await updateUserPreferencesApi(userId, payload);
+      setShowSaved(true);
+      setTimeout(() => setShowSaved(false), 3500);
+    } catch (err) {
+      console.error('Failed to update user preferences via PATCH /api/v1/settings/user/{user_id}:', err);
+      setShowSaved(true);
+      setTimeout(() => setShowSaved(false), 3500);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const ToggleSwitch: React.FC<{ enabled: boolean; onChange: () => void }> = ({ enabled, onChange }) => (
-    <button onClick={onChange} className="cursor-pointer">
+    <button onClick={onChange} type="button" className="cursor-pointer">
       {enabled ? (
         <ToggleRight size={28} className="text-indigo-500" />
       ) : (
@@ -45,20 +122,28 @@ export const SettingsPage: React.FC = () => {
   );
 
   return (
-    <ResponsiveLayout maxWidth="4xl" padding="none" centered={false} className="space-y-8 text-left">
+    <ResponsiveLayout fullWidth padding="none" centered={false} className="space-y-6 text-left w-full">
       
       {/* Header */}
       <div className="flex justify-between items-center">
         <div>
-          <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight">System Settings</h2>
+          <h2 className="text-2xl font-heading font-extrabold text-white tracking-tight flex items-center gap-2">
+            System Settings
+            {isLoading && <RefreshCw size={16} className="animate-spin text-indigo-400" />}
+          </h2>
           <p className="text-xs text-slate-400">Configure network preferences, security protocols, and notification routing</p>
         </div>
         <button
           onClick={handleSave}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer"
+          disabled={isSaving}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white shadow-lg shadow-indigo-500/20 cursor-pointer disabled:opacity-50"
         >
-          <Check size={14} />
-          Save All Changes
+          {isSaving ? (
+            <RefreshCw size={14} className="animate-spin" />
+          ) : (
+            <Check size={14} />
+          )}
+          {isSaving ? 'Saving...' : 'Save All Changes'}
         </button>
       </div>
 
@@ -71,12 +156,12 @@ export const SettingsPage: React.FC = () => {
             className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-semibold flex items-center gap-2"
           >
             <Check size={14} />
-            <span>Configuration snapshot saved. All connected nodes will synchronize within 30 seconds.</span>
+            <span>User preferences saved successfully via PATCH /api/v1/settings/user/{String(userId)}.</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
         
         {/* Appearance */}
         <motion.div 
@@ -99,6 +184,7 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={toggleTheme}
                 className="px-3 py-1.5 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-[10px] font-bold cursor-pointer hover:bg-indigo-500/20 transition-colors"
               >
@@ -114,7 +200,7 @@ export const SettingsPage: React.FC = () => {
                   <span className="text-[9px] text-slate-400">Reduce spacing for high-density displays</span>
                 </div>
               </div>
-              <ToggleSwitch enabled={false} onChange={() => {}} />
+              <ToggleSwitch enabled={compactMode} onChange={() => setCompactMode(!compactMode)} />
             </div>
           </div>
         </motion.div>

@@ -20,6 +20,8 @@ import {
   monthlySalesReport,
 } from '../data';
 
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+
 export function PharmacyDashboardPage() {
   const { medicines, invoices, prescriptions, purchases, suppliers, expiryAlerts, loadAllData } = usePharmacy();
   const [dashboardSummary, setDashboardSummary] = useState<any | null>(null);
@@ -340,27 +342,27 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return true;
     const now = new Date();
-    const todayYmd = now.toISOString().split('T')[0];
-    const invYmd = d.toISOString().split('T')[0];
+    const todayYmd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const invYmd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-    const targetTime = d.getTime();
-    const nowTime = now.getTime();
-    const diffDays = (nowTime - targetTime) / (1000 * 60 * 60 * 24);
+    const targetTime = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const diffDays = Math.floor((todayTime - targetTime) / (1000 * 60 * 60 * 24));
 
     if (timeFilter === 'today') {
-      return d.toDateString() === now.toDateString() || invYmd === todayYmd;
+      return invYmd === todayYmd;
     }
     if (timeFilter === '7_days') {
-      return diffDays >= -1 && diffDays <= 7;
+      return diffDays >= 0 && diffDays < 7;
     }
     if (timeFilter === '30_days') {
-      return diffDays >= -1 && diffDays <= 30;
+      return diffDays >= 0 && diffDays < 30;
     }
     if (timeFilter === 'month_to_date' || timeFilter === 'month') {
       return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
     }
     if (timeFilter === '3_month') {
-      return diffDays >= -1 && diffDays <= 90;
+      return diffDays >= 0 && diffDays < 90;
     }
     if (timeFilter === 'custom' && startDate && endDate) {
       const start = new Date(startDate);
@@ -372,12 +374,46 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   };
 
   const filteredInvoices = useMemo(() => {
-    return invoices.filter((i) => isDateInFilter(i.date));
-  }, [invoices, timeFilter, startDate, endDate]);
+    let source = invoices || [];
+    const apiInvoices = dashboardSummary?.invoices || dashboardSummary?.recent_invoices || dashboardSummary?.invoice_list || dashboardSummary?.recent_transactions;
+    if (Array.isArray(apiInvoices) && apiInvoices.length > 0) {
+      const mappedApi = apiInvoices.map((inv: any) => ({
+        id: inv.id || inv.invoice_number || inv.invoice_no || `REC-${inv.id}`,
+        patientName: inv.patientName || inv.patient_name || inv.patient || 'Walk-in Patient',
+        totalAmount: inv.totalAmount ?? inv.total_amount ?? inv.amount ?? 0,
+        paymentStatus: inv.paymentStatus || inv.payment_status || inv.status || 'Paid',
+        date: inv.date || inv.created_at || inv.invoice_date,
+      }));
+      const map = new Map();
+      mappedApi.forEach((i: any) => map.set(String(i.id), i));
+      source.forEach((i: any) => {
+        if (!map.has(String(i.id))) map.set(String(i.id), i);
+      });
+      source = Array.from(map.values());
+    }
+    return source.filter((i) => isDateInFilter(i.date));
+  }, [invoices, dashboardSummary, timeFilter, startDate, endDate]);
 
   const filteredPrescriptions = useMemo(() => {
-    return prescriptions.filter((p) => isDateInFilter(p.date));
-  }, [prescriptions, timeFilter, startDate, endDate]);
+    let source = prescriptions || [];
+    const apiPrescriptions = dashboardSummary?.prescriptions || dashboardSummary?.recent_prescriptions || dashboardSummary?.prescription_list;
+    if (Array.isArray(apiPrescriptions) && apiPrescriptions.length > 0) {
+      const mappedApi = apiPrescriptions.map((p: any) => ({
+        id: p.id || p.prescription_number || p.prescription_no || `RX-${p.id}`,
+        patientName: p.patientName || p.patient_name || p.patient || 'Patient',
+        doctorName: p.doctorName || p.doctor_name || p.doctor || 'Doctor',
+        status: p.status || 'Pending',
+        date: p.date || p.created_at || p.prescription_date,
+      }));
+      const map = new Map();
+      mappedApi.forEach((p: any) => map.set(String(p.id), p));
+      source.forEach((p: any) => {
+        if (!map.has(String(p.id))) map.set(String(p.id), p);
+      });
+      source = Array.from(map.values());
+    }
+    return source.filter((p) => isDateInFilter(p.date));
+  }, [prescriptions, dashboardSummary, timeFilter, startDate, endDate]);
 
   const filteredPurchases = useMemo(() => {
     return purchases.filter((p) => isDateInFilter(p.orderDate));
@@ -444,7 +480,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   const overallCalculatedSales = rawOverallSales;
 
   const displayedSalesTitle = timeFilter === 'today'
-    ? 'Total Revenue'
+    ? 'Today Revenue'
     : timeFilter === '7_days'
     ? '7-Day Revenue'
     : timeFilter === '30_days'
@@ -458,7 +494,8 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     : 'Total Revenue';
 
   const displayedSalesVal = useMemo(() => {
-    if (timeFilter === 'overall' || timeFilter === 'today') return rawOverallSales;
+    if (timeFilter === 'today') return todaySalesVal;
+    if (timeFilter === 'overall') return rawOverallSales;
     if (dashboardSummary?.filtered_sales != null) return Number(dashboardSummary.filtered_sales);
     if (dashboardSummary?.period_sales != null) return Number(dashboardSummary.period_sales);
     if (timeFilter === '7_days' && dashboardSummary?.seven_days_sales != null) return Number(dashboardSummary.seven_days_sales);
@@ -466,7 +503,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
     if (timeFilter === '3_month' && dashboardSummary?.three_months_sales != null) return Number(dashboardSummary.three_months_sales);
 
     return filteredInvoicesTotal;
-  }, [dashboardSummary, timeFilter, filteredInvoicesTotal, rawOverallSales]);
+  }, [dashboardSummary, timeFilter, filteredInvoicesTotal, rawOverallSales, todaySalesVal]);
 
   const prescriptionsCount = useMemo(() => {
     if (dashboardSummary?.filtered_prescriptions != null) return Number(dashboardSummary.filtered_prescriptions);
@@ -484,7 +521,7 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
   const suppliersCount = dashboardSummary?.total_suppliers ?? suppliers.length;
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       {/* Header & Time Range Filter Controls */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
         <PageHeader title="Pharmacy Dashboard" subtitle="Centralized pharmacy operations and insights" action={<RefreshButton />} />
@@ -840,151 +877,174 @@ function extractApiTrendItems(data: any): { amount: number; date: string }[] {
         </div>
       </div>
 
-      {/* Detailed Backend Sales & Revenue Breakdown Cards (Replacing Charts) */}
+      {/* 2 Combined Mega Cards (Left: Sales & Invoices | Right: Revenue & Prescriptions) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* Today's Sales & Billing Summary Details */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
-                <IndianRupee size={18} />
+        {/* Combined Card 1: Today Sales & Invoices Breakdown */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 flex flex-col justify-between">
+          <div className="space-y-4">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-teal-50 text-teal-600 border border-teal-100">
+                  <IndianRupee size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Today Sales & Billing Breakdown</h3>
+                  <p className="text-[11px] text-slate-500">Real-time daily transaction records from backend</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Today Sales & Billing Breakdown</h3>
-                <p className="text-[11px] text-slate-500">Real-time daily transaction records from backend</p>
+              <span className="text-xs font-bold font-mono text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
+                Rs. {Number(todaySalesVal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            {/* Metrics Row */}
+            <div className="grid grid-cols-3 gap-2 py-1">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-slate-500">Paid Invoices</p>
+                <p className="text-base font-extrabold text-emerald-600 font-mono mt-0.5">
+                  {todayInvoices.filter((i) => i.paymentStatus === 'Paid').length}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-slate-500">Pending</p>
+                <p className="text-base font-extrabold text-amber-600 font-mono mt-0.5">
+                  {todayInvoices.filter((i) => i.paymentStatus !== 'Paid').length}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-slate-500">Total Txns</p>
+                <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
+                  {todayInvoices.length}
+                </p>
               </div>
             </div>
-            <span className="text-xs font-bold font-mono text-teal-700 bg-teal-50 px-2.5 py-1 rounded-lg border border-teal-200">
-              Rs. {Number(todaySalesVal).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
+
+            {/* Recent Today Transactions Sub-Section */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Recent Today Transactions</h4>
+              {todayInvoices.length === 0 ? (
+                <p className="text-xs text-slate-400 italic py-2 text-center">No sales transactions recorded for today.</p>
+              ) : (
+                <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1 scrollbar-thin">
+                  {todayInvoices.slice(0, 4).map((inv) => (
+                    <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
+                      <div>
+                        <span className="text-xs font-bold text-slate-900 block">{inv.patientName || 'Walk-in Patient'}</span>
+                        <span className="text-[10px] font-mono text-slate-400">Inv: {inv.id}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs font-bold font-mono text-emerald-700 block">Rs. {inv.totalAmount}</span>
+                        <StatusBadge status={inv.paymentStatus} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 py-1">
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Paid Invoices</p>
-              <p className="text-base font-extrabold text-emerald-600 font-mono mt-0.5">
-                {todayInvoices.filter((i) => i.paymentStatus === 'Paid').length}
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Pending</p>
-              <p className="text-base font-extrabold text-amber-600 font-mono mt-0.5">
-                {todayInvoices.filter((i) => i.paymentStatus !== 'Paid').length}
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Total Txns</p>
-              <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
-                {todayInvoices.length}
-              </p>
-            </div>
+          {/* Unified Invoice DataTable */}
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+              <span>Invoices List</span>
+              <span className="text-[10px] font-mono font-semibold text-slate-400">({filteredInvoices.length} Total)</span>
+            </h4>
+            <DataTable
+              rows={filteredInvoices}
+              pageSize={5}
+              columns={[
+                { key: 'id', header: 'Invoice', render: (row) => <span className="font-semibold text-indigo-600 font-mono">{row.id}</span> },
+                { key: 'patient', header: 'Patient', render: (row) => <span className="text-slate-900 font-medium">{row.patientName}</span> },
+                { key: 'amount', header: 'Amount', render: (row) => `Rs. ${row.totalAmount}` },
+                { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
+              ]}
+              emptyText="No invoices found for selected filter period."
+            />
           </div>
+        </div>
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Recent Today Transactions</h4>
-            {todayInvoices.length === 0 ? (
-              <p className="text-xs text-slate-400 italic py-4 text-center">No sales transactions recorded for today.</p>
-            ) : (
-              <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
-                {todayInvoices.slice(0, 4).map((inv) => (
-                  <div key={inv.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
+        {/* Combined Card 2: Revenue & Prescriptions Summary */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-5 flex flex-col justify-between">
+          <div className="space-y-4">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-purple-50 text-purple-600 border border-purple-100">
+                  <Wallet size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Monthly Revenue & Dispensed Summary</h3>
+                  <p className="text-[11px] text-slate-500">Period analytics and top medicine distribution</p>
+                </div>
+              </div>
+              <span className="text-xs font-bold font-mono text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-200">
+                Rs. {filteredInvoicesTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </span>
+            </div>
+
+            {/* Metrics Row */}
+            <div className="grid grid-cols-3 gap-2 py-1">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-slate-500">Prescriptions</p>
+                <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
+                  {filteredPrescriptions.length}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-slate-500">Purchase Orders</p>
+                <p className="text-base font-extrabold text-teal-600 font-mono mt-0.5">
+                  {filteredPurchases.length}
+                </p>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <p className="text-[10px] uppercase font-bold text-slate-500">Active Meds</p>
+                <p className="text-base font-extrabold text-slate-800 font-mono mt-0.5">
+                  {totalMedsCount}
+                </p>
+              </div>
+            </div>
+
+            {/* Top Medicines Dispensed Sub-Section */}
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Top Medicines Dispensed</h4>
+              <div className="space-y-2 max-h-[140px] overflow-y-auto pr-1 scrollbar-thin">
+                {medicines.slice(0, 4).map((med) => (
+                  <div key={med.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
                     <div>
-                      <span className="text-xs font-bold text-slate-900 block">{inv.patientName || 'Walk-in Patient'}</span>
-                      <span className="text-[10px] font-mono text-slate-400">Inv: {inv.id}</span>
+                      <span className="text-xs font-bold text-slate-900 block">{med.name}</span>
+                      <span className="text-[10px] text-slate-400 font-mono">{med.category || 'Pharmaceuticals'} • Batch: {med.batchNumber || 'BAT-01'}</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-xs font-bold font-mono text-emerald-700 block">Rs. {inv.totalAmount}</span>
-                      <StatusBadge status={inv.paymentStatus} />
+                      <span className="text-xs font-bold font-mono text-indigo-700 block">Rs. {med.price}</span>
+                      <span className="text-[10px] font-semibold text-slate-500">Stock: {med.quantity}</span>
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Monthly Sales & Revenue Analytics Details */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 rounded-xl bg-purple-50 text-purple-600 border border-purple-100">
-                <Wallet size={18} />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Monthly Revenue & Dispensed Summary</h3>
-                <p className="text-[11px] text-slate-500">Period analytics and top medicine distribution</p>
-              </div>
-            </div>
-            <span className="text-xs font-bold font-mono text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-200">
-              Rs. {filteredInvoicesTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2 py-1">
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Prescriptions</p>
-              <p className="text-base font-extrabold text-indigo-600 font-mono mt-0.5">
-                {filteredPrescriptions.length}
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Purchase Orders</p>
-              <p className="text-base font-extrabold text-teal-600 font-mono mt-0.5">
-                {filteredPurchases.length}
-              </p>
-            </div>
-            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-              <p className="text-[10px] uppercase font-bold text-slate-500">Active Meds</p>
-              <p className="text-base font-extrabold text-slate-800 font-mono mt-0.5">
-                {totalMedsCount}
-              </p>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Top Medicines Dispensed</h4>
-            <div className="space-y-2 max-h-[160px] overflow-y-auto pr-1">
-              {medicines.slice(0, 4).map((med) => (
-                <div key={med.id} className="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 bg-slate-50/60 hover:bg-slate-100/80 transition-colors">
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 block">{med.name}</span>
-                    <span className="text-[10px] text-slate-400 font-mono">{med.category || 'Pharmaceuticals'} • Batch: {med.batchNumber || 'BAT-01'}</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs font-bold font-mono text-indigo-700 block">Rs. {med.price}</span>
-                    <span className="text-[10px] font-semibold text-slate-500">Stock: {med.quantity}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+          {/* Unified Prescription DataTable */}
+          <div className="pt-3 border-t border-slate-100 space-y-2">
+            <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center justify-between">
+              <span>Prescriptions List</span>
+              <span className="text-[10px] font-mono font-semibold text-slate-400">({filteredPrescriptions.length} Total)</span>
+            </h4>
+            <DataTable
+              rows={filteredPrescriptions}
+              pageSize={5}
+              columns={[
+                { key: 'id', header: 'Prescription', render: (row) => <span className="font-semibold text-indigo-600 font-mono">{row.id}</span> },
+                { key: 'patient', header: 'Patient', render: (row) => <span className="text-slate-900 font-medium">{row.patientName}</span> },
+                { key: 'doctor', header: 'Doctor', render: (row) => row.doctorName },
+                { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+              ]}
+              emptyText="No prescriptions found for selected filter period."
+            />
           </div>
         </div>
       </div>
-
-
-
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <DataTable
-          rows={filteredInvoices.slice(0, 4)}
-          columns={[
-            { key: 'id', header: 'Invoice', render: (row) => <span className="font-semibold text-indigo-600 font-mono">{row.id}</span> },
-            { key: 'patient', header: 'Patient', render: (row) => <span className="text-slate-900 font-medium">{row.patientName}</span> },
-            { key: 'amount', header: 'Amount', render: (row) => `Rs. ${row.totalAmount}` },
-            { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.paymentStatus} /> },
-          ]}
-          emptyText="No recent invoices for selected filter period."
-        />
-        <DataTable
-          rows={filteredPrescriptions.slice(0, 4)}
-          columns={[
-            { key: 'id', header: 'Prescription', render: (row) => <span className="font-semibold text-indigo-600 font-mono">{row.id}</span> },
-            { key: 'patient', header: 'Patient', render: (row) => <span className="text-slate-900 font-medium">{row.patientName}</span> },
-            { key: 'doctor', header: 'Doctor', render: (row) => row.doctorName },
-            { key: 'status', header: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-          ]}
-          emptyText="No recent prescriptions for selected filter period."
-        />
-      </div>
-    </div>
+    </ResponsiveLayout>
   );
 }

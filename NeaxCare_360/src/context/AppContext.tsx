@@ -276,7 +276,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             name: fullName,
             age,
             gender: item.gender || 'Male',
-            bloodType: item.blood_group || 'O+',
+            bloodType: item.blood_group || '',
             phone: item.phone || '',
             email: item.email || '',
             address: item.address || '',

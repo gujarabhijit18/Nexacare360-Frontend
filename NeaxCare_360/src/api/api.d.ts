@@ -2619,8 +2619,12 @@ export declare const listNurseMedicationSchedulesApi: () => Promise<ApiResponse<
 
 export declare const getPharmacyInventoryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacySalesReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const downloadPharmacySalesReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const getStockSummaryApi: () => Promise<ApiResponse<any>>;
+export declare const downloadPharmacyExpiryReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
+export declare const downloadPharmacyProfitLossReportApi: (params?: Record<string, any>) => Promise<any>;
 export declare const getPharmacyDashboardApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getPharmacyDashboardSummaryApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getMeApi: (token?: string) => Promise<ApiResponse<any>>;
@@ -2635,6 +2639,8 @@ export declare const updateProfileApi: (
   },
   token?: string
 ) => Promise<ApiResponse<any>>;
+export declare const getUserPreferencesApi: (userId?: string | number) => Promise<ApiResponse<any>>;
+export declare const updateUserPreferencesApi: (userId?: string | number, payload?: Record<string, any>) => Promise<ApiResponse<any>>;
 
 declare const api: import('axios').AxiosInstance;
 export default api;

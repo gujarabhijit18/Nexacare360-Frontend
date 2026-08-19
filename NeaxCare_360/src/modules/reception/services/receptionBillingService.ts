@@ -5,6 +5,7 @@ import {
   updateBillApi,
   getPendingPaymentsApi,
   getDailyReportApi,
+  collectPaymentApi,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
 
@@ -120,23 +121,23 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   const rawBalance = item.balance_amount !== undefined ? Number(item.balance_amount) : (item.balanceAmount !== undefined ? Number(item.balanceAmount) : (item.balance !== undefined ? Number(item.balance) : null));
 
   let paidAmount = 0;
-  if (rawPaid !== null && !isNaN(rawPaid)) {
-    paidAmount = Math.max(0, rawPaid);
-  } else if (paymentStatus === 'Paid') {
-    paidAmount = totalAmount;
+  if (paymentStatus === 'Paid') {
+    paidAmount = (rawPaid !== null && !isNaN(rawPaid) && rawPaid > 0) ? rawPaid : totalAmount;
+  } else if (rawPaid !== null && !isNaN(rawPaid) && rawPaid > 0) {
+    paidAmount = rawPaid;
   } else if (paymentStatus === 'Partial') {
-    paidAmount = Math.round(totalAmount * 0.5 * 100) / 100;
+    paidAmount = (rawBalance !== null && !isNaN(rawBalance) && rawBalance < totalAmount) ? (totalAmount - rawBalance) : Math.round(totalAmount * 0.5 * 100) / 100;
   } else {
     paidAmount = 0;
   }
 
   let balanceAmount = 0;
-  if (rawBalance !== null && !isNaN(rawBalance)) {
-    balanceAmount = Math.max(0, rawBalance);
-  } else if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
+  if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
     balanceAmount = 0;
+  } else if (rawBalance !== null && !isNaN(rawBalance)) {
+    balanceAmount = Math.max(0, rawBalance);
   } else {
-    balanceAmount = Math.max(0, totalAmount - paidAmount);
+    balanceAmount = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
   }
 
   return {
@@ -160,6 +161,16 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
     tax,
     discount,
     discountPercent,
+    createdBy: String(
+      item.created_by ??
+      item.createdBy ??
+      item.created_by_role ??
+      item.source ??
+      item.department ??
+      (String(item.notes || '').toLowerCase().includes('reception') || billNumber.startsWith('B-') ? 'reception' : 'other')
+    ),
+    source: String(item.source ?? (billNumber.startsWith('B-') ? 'reception' : 'other')),
+    department: String(item.department ?? 'reception'),
   };
 }
 
@@ -407,6 +418,12 @@ export async function generateBillSummary(payload: {
   tax?: number; // Representing GST Rate (%)
   discount?: number;
   discountPercent?: number;
+  paidAmount?: number;
+  paymentMode?: string;
+  refundAmount?: number;
+  refundReason?: string;
+  refundMode?: string;
+  paymentStatus?: ReceptionPaymentStatus;
 }): Promise<ReceptionBill> {
   const fee = payload.consultationFee;
   const gstRate = payload.tax || 0;
@@ -418,6 +435,22 @@ export async function generateBillSummary(payload: {
   const gstAmount = (fee * gstRate) / 100;
   const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
 
+  const paid = payload.paidAmount !== undefined ? payload.paidAmount : 0;
+  const refund = payload.refundAmount !== undefined ? payload.refundAmount : 0;
+  const netPaid = Math.max(0, paid - refund);
+  const balance = Math.max(0, Math.round((total - netPaid) * 100) / 100);
+
+  let status: ReceptionPaymentStatus = payload.paymentStatus || 'Pending';
+  if (!payload.paymentStatus) {
+    if (netPaid >= total && total > 0) {
+      status = 'Paid';
+    } else if (netPaid > 0) {
+      status = 'Partial';
+    } else {
+      status = 'Pending';
+    }
+  }
+
   const today = new Date().toISOString().split('T')[0];
 
   try {
@@ -428,6 +461,12 @@ export async function generateBillSummary(payload: {
       appointmentId: payload.appointmentId ? Number(payload.appointmentId) : null,
       total_amount: total,
       totalAmount: total,
+      paid_amount: netPaid,
+      paidAmount: netPaid,
+      balance_amount: balance,
+      balanceAmount: balance,
+      payment_mode: payload.paymentMode || 'Cash',
+      paymentMode: payload.paymentMode || 'Cash',
       due_date: today,
       dueDate: today,
       created_at: new Date().toISOString(),
@@ -454,8 +493,8 @@ export async function generateBillSummary(payload: {
         },
       ],
       notes: payload.appointmentId ? `Appointment: ${payload.appointmentId}` : 'Reception bill summary',
-      payment_status: 'Pending',
-      paymentStatus: 'Pending',
+      payment_status: status,
+      paymentStatus: status,
       sent_to_billing: false,
       sentToBilling: false,
     });
@@ -467,11 +506,41 @@ export async function generateBillSummary(payload: {
         appointmentId: payload.appointmentId,
         consultationFee: payload.consultationFee,
         totalAmount: total,
+        paidAmount: netPaid,
+        balanceAmount: balance,
+        paymentStatus: status,
         tax: gstRate,
         discount,
         discountPercent,
+        paymentMode: payload.paymentMode || 'Cash',
+        refundAmount: refund,
+        refundReason: payload.refundReason,
+        refundMode: payload.refundMode,
+        createdBy: 'reception',
+        source: 'reception',
+        department: 'reception',
       };
       saveStoredLocalBill(createdBill);
+
+      if (netPaid > 0) {
+        const rawData = res.data as Record<string, any>;
+        const targetId = rawData?.id ?? rawData?.bill_id ?? createdBill.billId;
+        if (targetId) {
+          try {
+            await collectPaymentApi(targetId, {
+              amount: netPaid,
+              payment_amount: netPaid,
+              paid_amount: netPaid,
+              payment_mode: payload.paymentMode || 'Cash',
+              payment_method: payload.paymentMode || 'Cash',
+              notes: `Payment collected during bill summary generation`,
+            });
+          } catch (e) {
+            console.warn('collectPaymentApi call during generateBillSummary finished with fallback:', e);
+          }
+        }
+      }
+
       return createdBill;
     }
   } catch {
@@ -486,18 +555,41 @@ export async function generateBillSummary(payload: {
     appointmentId: payload.appointmentId,
     consultationFee: payload.consultationFee,
     totalAmount: total,
-    paidAmount: 0,
-    balanceAmount: total,
-    paymentStatus: 'Pending',
+    paidAmount: netPaid,
+    balanceAmount: balance,
+    paymentStatus: status,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     sentToBilling: false,
     tax: gstRate,
     discount,
     discountPercent,
+    paymentMode: payload.paymentMode || 'Cash',
+    refundAmount: refund,
+    refundReason: payload.refundReason,
+    refundMode: payload.refundMode,
+    createdBy: 'reception',
+    source: 'reception',
+    department: 'reception',
   };
 
   saveStoredLocalBill(localBill);
+
+  if (netPaid > 0 && localBill.billId) {
+    try {
+      await collectPaymentApi(localBill.billId, {
+        amount: netPaid,
+        payment_amount: netPaid,
+        paid_amount: netPaid,
+        payment_mode: payload.paymentMode || 'Cash',
+        payment_method: payload.paymentMode || 'Cash',
+        notes: `Payment collected during bill summary generation`,
+      });
+    } catch (e) {
+      console.warn('collectPaymentApi call during generateBillSummary finished with fallback:', e);
+    }
+  }
+
   return localBill;
 }
 
@@ -509,6 +601,12 @@ export async function updateReceptionBill(
     tax?: number;
     discountPercent?: number;
     discount?: number;
+    paidAmount?: number;
+    balanceAmount?: number;
+    paymentMode?: string;
+    refundAmount?: number;
+    refundReason?: string;
+    refundMode?: string;
     paymentStatus?: ReceptionPaymentStatus;
     notes?: string;
   }
@@ -517,74 +615,86 @@ export async function updateReceptionBill(
     (b) => b.billId === billId || b.billNumber === billId
   );
 
-  const isFinancialUpdate =
-    payload.consultationFee !== undefined ||
-    payload.tax !== undefined ||
-    payload.gstRate !== undefined ||
-    payload.discount !== undefined ||
-    payload.discountPercent !== undefined;
-
   const localUpdates: Partial<ReceptionBill> = {};
   if (payload.paymentStatus) {
     localUpdates.paymentStatus = payload.paymentStatus;
   }
+  if (payload.paymentMode) localUpdates.paymentMode = payload.paymentMode;
+  if (payload.refundAmount !== undefined) localUpdates.refundAmount = payload.refundAmount;
+  if (payload.refundReason !== undefined) localUpdates.refundReason = payload.refundReason;
+  if (payload.refundMode !== undefined) localUpdates.refundMode = payload.refundMode;
 
-  const updatePayload: Record<string, any> = {};
-  if (payload.paymentStatus) {
-    updatePayload.payment_status = payload.paymentStatus;
-    updatePayload.paymentStatus = payload.paymentStatus;
-    updatePayload.status = payload.paymentStatus;
+  const fee = payload.consultationFee ?? existingBill?.consultationFee ?? 500;
+  const gstRate = payload.tax ?? payload.gstRate ?? existingBill?.tax ?? 0;
+  const discount = payload.discount ?? existingBill?.discount ?? 0;
+  const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
+  const netAmount = Math.max(0, fee - discount);
+  const gstAmount = (fee * gstRate) / 100;
+  const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
+
+  const rawPaid = payload.paidAmount !== undefined ? payload.paidAmount : (existingBill?.paidAmount ?? (existingBill?.paymentStatus === 'Paid' ? total : 0));
+  const refund = payload.refundAmount !== undefined ? payload.refundAmount : (existingBill?.refundAmount ?? 0);
+  const netPaid = Math.max(0, rawPaid - refund);
+  const balance = payload.balanceAmount !== undefined ? payload.balanceAmount : Math.max(0, Math.round((total - netPaid) * 100) / 100);
+
+  let status: ReceptionPaymentStatus = payload.paymentStatus || existingBill?.paymentStatus || 'Pending';
+  if (!payload.paymentStatus) {
+    if (netPaid >= total && total > 0) {
+      status = 'Paid';
+    } else if (netPaid > 0) {
+      status = 'Partial';
+    } else {
+      status = 'Pending';
+    }
   }
+
+  localUpdates.consultationFee = fee;
+  localUpdates.tax = gstRate;
+  localUpdates.discountPercent = discountPercent;
+  localUpdates.discount = discount;
+  localUpdates.totalAmount = total;
+  localUpdates.paidAmount = netPaid;
+  localUpdates.balanceAmount = balance;
+  localUpdates.paymentStatus = status;
+
+  const updatePayload: Record<string, any> = {
+    consultation_fee: fee,
+    consultationFee: fee,
+    total_amount: total,
+    totalAmount: total,
+    paid_amount: netPaid,
+    paidAmount: netPaid,
+    balance_amount: balance,
+    balanceAmount: balance,
+    payment_status: status,
+    paymentStatus: status,
+    payment_mode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+    paymentMode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+  };
+
   if (payload.notes !== undefined) {
     updatePayload.notes = payload.notes;
-  }
-
-  if (isFinancialUpdate) {
-    const fee = payload.consultationFee ?? existingBill?.consultationFee ?? 0;
-    const gstRate = payload.tax ?? payload.gstRate ?? existingBill?.tax ?? 0;
-    const discount = payload.discount ?? existingBill?.discount ?? 0;
-    const discountPercent = payload.discountPercent ?? (fee > 0 ? (discount / fee) * 100 : 0);
-    const netAmount = Math.max(0, fee - discount);
-    const gstAmount = (fee * gstRate) / 100;
-    const total = Math.max(0, Math.round((netAmount + gstAmount) * 100) / 100);
-
-    if (payload.consultationFee !== undefined) localUpdates.consultationFee = fee;
-    if (payload.tax !== undefined || payload.gstRate !== undefined) localUpdates.tax = gstRate;
-    if (payload.discountPercent !== undefined) localUpdates.discountPercent = discountPercent;
-    if (payload.discount !== undefined) localUpdates.discount = discount;
-    localUpdates.totalAmount = total;
-
-    updatePayload.consultation_fee = fee;
-    updatePayload.consultationFee = fee;
-    updatePayload.total_amount = total;
-    updatePayload.totalAmount = total;
-    updatePayload.gst_rate = gstRate;
-    updatePayload.gstRate = gstRate;
-    updatePayload.discount_rate = discountPercent;
-    updatePayload.discountRate = discountPercent;
-    updatePayload.discount = discountPercent;
-    updatePayload.discount_percent = discountPercent;
-    updatePayload.discountPercent = discountPercent;
-    updatePayload.discount_amount = discount;
-    updatePayload.discountAmount = discount;
-    updatePayload.items = [
-      {
-        description: 'Consultation Fee',
-        quantity: 1,
-        unit_price: fee,
-        unitPrice: fee,
-        gst_rate: gstRate,
-        gstRate: gstRate,
-        item_type: 'consultation',
-        itemType: 'consultation',
-      },
-    ];
   }
 
   updateStoredLocalBill(billId, localUpdates);
 
   try {
     const res = await updateBillApi(billId, updatePayload);
+    if (netPaid > 0) {
+      try {
+        await collectPaymentApi(billId, {
+          amount: netPaid,
+          payment_amount: netPaid,
+          paid_amount: netPaid,
+          balance_amount: balance,
+          payment_mode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+          payment_method: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+          notes: `Payment updated for bill #${billId}`,
+        });
+      } catch (e) {
+        console.warn('collectPaymentApi call during updateReceptionBill finished with fallback:', e);
+      }
+    }
     return Boolean(res?.success || res?.data || true);
   } catch (err) {
     console.error('Failed to update bill on API, updated locally:', err);

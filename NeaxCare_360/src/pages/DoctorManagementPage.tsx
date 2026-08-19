@@ -4,7 +4,6 @@ import {
   Plus, Search, X, Phone, Mail, Clock, Edit2, Trash2,
   Building, Calendar, CheckCircle2,
   UserCheck, Shield, Bookmark, Loader2, RefreshCw, User, Camera,
-  LayoutList, Grid,
 } from 'lucide-react';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -508,6 +507,9 @@ export function DoctorManagementPage() {
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [allDoctors, setAllDoctors] = useState<Doctor[]>([]);
+  const [scheduleDoctors, setScheduleDoctors] = useState<Doctor[]>([]);
+  const [scheduleDoctorsLoading, setScheduleDoctorsLoading] = useState(false);
+  const [schedulePagination, setSchedulePagination] = useState({ page: 1, size: 20, total: 0, pages: 1 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -537,7 +539,7 @@ export function DoctorManagementPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState<'All' | AvailabilityStatus>('All');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
 
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | null>(null);
   const [doctorDetail, setDoctorDetail] = useState<Doctor | null>(null);
@@ -644,9 +646,15 @@ export function DoctorManagementPage() {
   }, [debouncedSearch, statusFilter, deptFilter]);
 
   const filterDepartments = useMemo(() => {
-    const names = new Set(doctors.map((d) => d.department).filter(Boolean));
-    return Array.from(names) as string[];
-  }, [doctors]);
+    const names = new Set<string>();
+    departments.forEach((d) => {
+      if (d.department_name) names.add(d.department_name);
+    });
+    doctors.forEach((d) => {
+      if (d.department) names.add(d.department);
+    });
+    return Array.from(names).sort();
+  }, [doctors, departments]);
 
   const departmentOptions = useMemo(() => {
     const names = departments.map((d) => d.department_name);
@@ -675,7 +683,7 @@ export function DoctorManagementPage() {
       setDepartments(depts);
 
       // Always fetch full list for accurate stat counts
-      const allRes = await listDoctorsApi({ page: 1, size: 20 });
+      const allRes = await listDoctorsApi({ page: 1, size: 1000 });
       const allPaginated = unwrapPaginated(allRes);
       const allItems: Doctor[] = allPaginated.items
         .filter((d) => !d.is_deleted)
@@ -782,12 +790,46 @@ export function DoctorManagementPage() {
     }
   }, []);
 
+  const fetchAllDoctorsForSchedule = useCallback(async () => {
+    setScheduleDoctorsLoading(true);
+    try {
+      const res = await listDoctorsApi({ page: 1, size: 1000 });
+      const paginated = unwrapPaginated(res);
+      const all = paginated.items
+        .filter((d) => !d.is_deleted)
+        .map((doctor) => {
+          const dept = departments.find((dp) => dp.department_id === (doctor as { department_id?: number }).department_id);
+          return { ...doctor, department: dept ? dept.department_name : '' };
+        });
+      setScheduleDoctors(all);
+      const total = all.length;
+      const pages = Math.ceil(total / 20) || 1;
+      setSchedulePagination({ page: 1, size: 20, total, pages });
+    } catch {
+      setScheduleDoctors([]);
+      setSchedulePagination({ page: 1, size: 20, total: 0, pages: 1 });
+    } finally {
+      setScheduleDoctorsLoading(false);
+    }
+  }, [departments]);
+
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => {
-    if (activeTab === 'schedule' && doctors.length > 0) {
-      loadSchedulesForDoctors(doctors);
+    if (activeTab === 'schedule') {
+      fetchAllDoctorsForSchedule();
     }
-  }, [activeTab, doctors, loadSchedulesForDoctors]);
+  }, [activeTab, fetchAllDoctorsForSchedule]);
+
+  const paginatedScheduleDoctors = useMemo(() => {
+    const start = (schedulePagination.page - 1) * schedulePagination.size;
+    return scheduleDoctors.slice(start, start + schedulePagination.size);
+  }, [scheduleDoctors, schedulePagination.page, schedulePagination.size]);
+
+  useEffect(() => {
+    if (activeTab === 'schedule' && paginatedScheduleDoctors.length > 0) {
+      loadSchedulesForDoctors(paginatedScheduleDoctors);
+    }
+  }, [activeTab, paginatedScheduleDoctors, loadSchedulesForDoctors]);
 
   const addDoctorFormState = useMemo<AddDoctorFormState>(
     () => ({
@@ -1518,7 +1560,10 @@ export function DoctorManagementPage() {
             </div>
 
             <select
-              className="rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:border-cyan-500"
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-all focus:outline-none ${deptFilter !== 'All'
+                ? 'bg-indigo-50/80 border-indigo-500 text-indigo-700 font-bold shadow-xs'
+                : 'bg-white border-slate-200 text-slate-700 focus:border-cyan-500'
+                }`}
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
             >
@@ -1541,29 +1586,6 @@ export function DoctorManagementPage() {
               <option value="available">Available</option>
               <option value="on_leave">On Leave</option>
             </select>
-
-            <div className="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shadow-sm">
-              <button
-                onClick={() => setViewMode('list')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'list'
-                    ? 'bg-white text-cyan-600 shadow-xs'
-                    : 'text-slate-400 hover:text-slate-700'
-                  }`}
-                title="List View"
-              >
-                <LayoutList size={16} />
-              </button>
-              <button
-                onClick={() => setViewMode('grid')}
-                className={`p-2 rounded-lg transition-all ${viewMode === 'grid'
-                    ? 'bg-white text-cyan-600 shadow-xs'
-                    : 'text-slate-400 hover:text-slate-700'
-                  }`}
-                title="Grid View"
-              >
-                <Grid size={16} />
-              </button>
-            </div>
 
             <Button
               onClick={openAddStaffModal}
@@ -1646,92 +1668,6 @@ export function DoctorManagementPage() {
                   )}
                 </>
               )}
-            </div>
-          ) : viewMode === 'grid' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {doctors.map((doctor) => (
-                <div
-                  key={doctor.id}
-                  onClick={() => openDoctorDrawer(doctor.id)}
-                  className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-cyan-500/40 hover:shadow-md transition-all duration-300 group cursor-pointer relative"
-                >
-                  <div className="flex justify-between items-start">
-                    <div className="flex gap-3">
-                      {doctor.profile_image ? (
-                        <img
-                          src={doctor.profile_image}
-                          alt=""
-                          className="h-12 w-12 rounded-xl object-cover border border-cyan-100 shrink-0"
-                        />
-                      ) : (
-                        <div className="h-12 w-12 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center font-bold text-sm shrink-0 border border-cyan-100">
-                          {getInitials(doctor)}
-                        </div>
-                      )}
-                      <div>
-                        <h4 className="font-bold text-slate-900 group-hover:text-cyan-600 transition-colors">
-                          {displayName(doctor)}
-                        </h4>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {doctor.doctor_code ?? `#${doctor.id}`} • Doctor
-                        </p>
-                      </div>
-                    </div>
-
-                    <Badge
-                      variant={availabilityBadgeVariant(doctor.availability_status)}
-                      className="capitalize"
-                    >
-                      {formatAvailabilityLabel(doctor.availability_status)}
-                    </Badge>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100 space-y-1.5 text-xs text-slate-600">
-                    <p className="flex items-center gap-2">
-                      <Building size={12} className="text-slate-400 shrink-0" />
-                      <span className="font-medium text-slate-800">
-                        {doctor.department || 'Unassigned'}
-                      </span>
-                    </p>
-                    <p className="flex items-center gap-2">
-                      <Bookmark size={12} className="text-slate-400 shrink-0" />
-                      <span>{doctor.specialization || 'Clinical Generalist'}</span>
-                    </p>
-                    <p className="flex items-center gap-2 font-mono">
-                      <Phone size={12} className="text-slate-400 shrink-0" />
-                      <span>{format10DigitPhone(doctor.phone)}</span>
-                    </p>
-                    <p className="flex items-center gap-2">
-                      <Mail size={12} className="text-slate-400 shrink-0" />
-                      <span className="truncate">{doctor.email}</span>
-                    </p>
-                    <p className="flex items-center gap-2 text-[10px] text-slate-500">
-                      <span>{formatCurrency(doctor.consultation_fee)}</span>
-                      <span>•</span>
-                      <span>Joined {formatDate(doctor.created_at)}</span>
-                    </p>
-                  </div>
-
-                  <div className="mt-4 pt-3 border-t border-slate-100 flex justify-end items-center text-xs">
-                    <div className="flex gap-1">
-                      <button
-                        onClick={(e) => openEditStaffModal(doctor, e)}
-                        className="p-1.5 text-slate-400 hover:text-cyan-600 hover:bg-slate-50 rounded-lg transition"
-                        title="Edit Details"
-                      >
-                        <Edit2 size={13} />
-                      </button>
-                      <button
-                        onClick={(e) => requestStaffDelete(doctor.id, e)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-50 rounded-lg transition"
-                        title="Delete Profile"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
@@ -1854,9 +1790,10 @@ export function DoctorManagementPage() {
               totalPages={pagination.pages}
               totalItems={pagination.total}
               pageSize={pagination.size}
+              alwaysShow
               onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
               onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
-              className="rounded-b-2xl"
+              className="rounded-2xl border border-slate-200"
             />
           )}
         </div>
@@ -1880,7 +1817,7 @@ export function DoctorManagementPage() {
                   size="sm"
                   variant="outline"
                   className="h-8 border-rose-200 text-rose-700 hover:bg-rose-100"
-                  onClick={() => loadSchedulesForDoctors(doctors)}
+                  onClick={() => loadSchedulesForDoctors(paginatedScheduleDoctors)}
                   disabled={schedulesLoading}
                 >
                   <RefreshCw size={12} className="mr-1" /> Retry
@@ -1893,6 +1830,7 @@ export function DoctorManagementPage() {
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                      <th className="p-4 w-12">#</th>
                       <th className="p-4">Clinician</th>
                       {DAYS.map((d) => (
                         <th key={d} className="p-4 text-center">{d}</th>
@@ -1902,8 +1840,11 @@ export function DoctorManagementPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {Array.from({ length: Math.max(doctors.length, 3) }).map((_, i) => (
+                    {Array.from({ length: Math.min(schedulePagination.size || 5, 10) }).map((_, i) => (
                       <tr key={i}>
+                        <td className="p-4">
+                          <div className="h-4 w-6 rounded bg-slate-100 animate-pulse" />
+                        </td>
                         <td className="p-4">
                           <div className="h-4 w-28 rounded bg-slate-100 animate-pulse" />
                           <div className="mt-1.5 h-3 w-20 rounded bg-slate-100 animate-pulse" />
@@ -1928,8 +1869,8 @@ export function DoctorManagementPage() {
 
             {!schedulesLoading &&
               !schedulesError &&
-              doctors.length > 0 &&
-              doctors.every((d) => (schedulesByDoctorId[String(d.id)] ?? []).length === 0) && (
+              paginatedScheduleDoctors.length > 0 &&
+              paginatedScheduleDoctors.every((d) => (schedulesByDoctorId[String(d.id)] ?? []).length === 0) && (
                 <div className="mt-5 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/80 py-12 px-6 text-center">
                   <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-slate-200 text-slate-400">
                     <Calendar size={28} />
@@ -1948,7 +1889,8 @@ export function DoctorManagementPage() {
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-100 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                      <th className="p-4">Clinician</th>
+                      <th className="p-4 w-12">Sr.No</th>
+                      <th className="p-4">Doctors</th>
                       {DAYS.map((d) => (
                         <th key={d} className="p-4 text-center">
                           {d}
@@ -1959,20 +1901,22 @@ export function DoctorManagementPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
-                    {doctors.length === 0 ? (
+                    {paginatedScheduleDoctors.length === 0 ? (
                       <tr>
                         <td colSpan={10} className="p-8 text-center text-slate-400 italic">
-                          No doctors on this page. Go to Doctor Directory or adjust filters.
+                          {scheduleDoctorsLoading ? 'Loading doctors...' : 'No doctors found.'}
                         </td>
                       </tr>
                     ) : (
-                      doctors.map((doctor) => {
+                      paginatedScheduleDoctors.map((doctor, idx) => {
                         const slots = schedulesByDoctorId[String(doctor.id)] ?? [];
+                        const srNo = (schedulePagination.page - 1) * schedulePagination.size + idx + 1;
                         return (
                           <tr
                             key={doctor.id}
                             className="hover:bg-slate-50/50 transition-colors"
                           >
+                            <td className="p-4 text-slate-500 font-medium">{srNo}</td>
                             <td className="p-4">
                               <div className="font-semibold text-slate-900">
                                 {displayName(doctor)}
@@ -2073,15 +2017,15 @@ export function DoctorManagementPage() {
             )}
           </div>
 
-          {!loading && pagination.total > 0 && (
+          {!scheduleDoctorsLoading && schedulePagination.total > 0 && (
             <Pagination
-              page={pagination.page}
-              totalPages={pagination.pages}
-              totalItems={pagination.total}
-              pageSize={pagination.size}
-              onPageChange={(nextPage) => setPagination((p) => ({ ...p, page: nextPage }))}
-              onPageSizeChange={(size) => setPagination(p => ({ ...p, size, page: 1 }))}
-              className="rounded-b-2xl"
+              page={schedulePagination.page}
+              totalPages={schedulePagination.pages}
+              totalItems={schedulePagination.total}
+              pageSize={schedulePagination.size}
+              onPageChange={(nextPage) => setSchedulePagination((p) => ({ ...p, page: nextPage }))}
+              onPageSizeChange={(size) => setSchedulePagination(p => ({ ...p, size, page: 1 }))}
+              className="rounded-2xl border border-slate-200"
             />
           )}
         </div>
@@ -2721,11 +2665,7 @@ export function DoctorManagementPage() {
                 </Button>
                 <Button
                   type="submit"
-                  disabled={
-                    submitting ||
-                    photoCompressing ||
-                    (staffModalMode === 'add' && !isAddFormValid)
-                  }
+                  disabled={submitting || photoCompressing}
                   className="bg-cyan-600 hover:bg-cyan-700 text-white font-semibold"
                 >
                   {submitting ? (
@@ -2899,14 +2839,12 @@ export function DoctorManagementPage() {
                 <button
                   type="button"
                   onClick={() => setEditSlotIsActive((v) => !v)}
-                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                    editSlotIsActive ? 'bg-emerald-500' : 'bg-slate-300'
-                  }`}
+                  className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${editSlotIsActive ? 'bg-emerald-500' : 'bg-slate-300'
+                    }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-                      editSlotIsActive ? 'translate-x-4' : 'translate-x-1'
-                    }`}
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${editSlotIsActive ? 'translate-x-4' : 'translate-x-1'
+                      }`}
                   />
                 </button>
                 <span className={`text-xs font-semibold ${editSlotIsActive ? 'text-emerald-600' : 'text-slate-400'}`}>

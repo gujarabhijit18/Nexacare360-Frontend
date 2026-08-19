@@ -8,7 +8,6 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
-  Stethoscope,
   UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -33,6 +32,7 @@ import {
   searchVisits,
 } from '../services/checkInService';
 import { isTokenCompletedForAppt } from '../services/tokenService';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const ACTION_LABELS: Partial<Record<VisitStatus, string>> = {
   Scheduled: 'Check-In',
@@ -278,10 +278,6 @@ export function CheckInCheckOutPage() {
           s === 'completed'
         );
       }).length,
-      inConsultation: targetVisits.filter((v) => {
-        const s = String(v.visitStatus || '').toLowerCase();
-        return s === 'in consultation' || s.includes('consultation') || s === 'in-progress' || s === 'in_progress';
-      }).length,
       checkedOut: targetVisits.filter((v) => {
         const s = String(v.visitStatus || '').toLowerCase();
         return (
@@ -323,6 +319,10 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (next === 'Checked Out') {
+      if (!isTokenCompletedForAppt(visit.appointmentId)) {
+        setError('Check-Out is disabled until the token process is completed on the Token Management page.');
+        return;
+      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -362,6 +362,10 @@ export function CheckInCheckOutPage() {
       return;
     }
     if (targetStatus === 'Checked Out') {
+      if (!isTokenCompletedForAppt(visit.appointmentId)) {
+        setError('Check-Out is disabled until the token process is completed on the Token Management page.');
+        return;
+      }
       setCheckOutVisit(visit);
       setCheckOutOpen(true);
       return;
@@ -440,7 +444,7 @@ export function CheckInCheckOutPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Check-In / Check-Out Management"
         subtitle="Manage patient arrivals, doctor assignment, and consultation flow"
@@ -466,10 +470,9 @@ export function CheckInCheckOutPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
         <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived and beyond" icon={LogIn} />
-        <StatCard title="In Consultation" value={`${stats.inConsultation}`} hint="Currently with doctor" icon={Stethoscope} />
         <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
       </div>
 
@@ -634,6 +637,6 @@ export function CheckInCheckOutPage() {
         }}
         submitting={actionLoading}
       />
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -19,6 +19,8 @@ import {
   getApiErrorMessage,
 } from '../api/api';
 
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+
 const LOGIN = {
   primary: '#5B2D6E',
   primaryHover: '#4A2458',
@@ -941,7 +943,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-white">
+    <ResponsiveLayout className="min-h-screen flex flex-col lg:flex-row bg-white" fullWidth padding="none" noOverflow>
       <LoginVisualPanel />
 
       <section className="flex-1 relative flex items-center justify-center px-6 py-10 lg:px-14 min-h-screen">
@@ -1388,6 +1390,6 @@ export function LoginPage() {
           <p className="text-center text-xs text-slate-400 mt-8">© NexaCare AI 360</p>
         </div>
       </section>
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -13,6 +13,7 @@ import { getInsightsForRole } from '@/utils/dataSelectors';
 import { bedMonitoring } from '@/data/vitals';
 import { getPatientNurseStatus } from '@/modules/nurse/data';
 import { useRoleNav } from '@/hooks/useRoleNav';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_COLORS: Record<string, string> = {
   Critical: 'bg-rose-500/10 border-rose-500/30 text-rose-400',
@@ -56,7 +57,7 @@ export function NurseDashboard() {
   ];
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <h1 className="text-2xl md:text-3xl font-bold text-white">Nurse Station</h1>
         <Button variant="destructive" size="sm" onClick={() => triggerEmergencyAlert('Code Blue — AI Critical Patient Alert')}>
@@ -136,6 +137,6 @@ export function NurseDashboard() {
           <AIPredictionChart title="Bed Monitoring" data={bedMonitoring.map(b => ({ label: b.ward, actual: b.occupied, predicted: b.total }))} labelKey="label" />
         </BentoCell>
       </BentoGrid>
-    </div>
+    </ResponsiveLayout>
   );
 }

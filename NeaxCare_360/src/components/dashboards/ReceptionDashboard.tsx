@@ -14,6 +14,7 @@ import type { Doctor, DoctorScheduleSlot } from '@/api/api';
 import { mapApiAppointmentToFrontend, type Appointment } from '@/data/appointments';
 import { fetchReceptionBills } from '@/modules/reception/services/receptionBillingService';
 import type { ReceptionBill } from '@/modules/reception/types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 // Queue item interface
 interface QueueItem {
@@ -119,6 +120,7 @@ export function ReceptionDashboard() {
   const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
   const [allApiAppointments, setAllApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
+  const [selectedDayByDoctor, setSelectedDayByDoctor] = useState<Record<string, string>>({});
 
   // API Reception Stats state
   const [apiStats, setApiStats] = useState<{
@@ -142,6 +144,56 @@ export function ReceptionDashboard() {
 
   const [receptionBills, setReceptionBills] = useState<ReceptionBill[]>([]);
   const [fetchingBills, setFetchingBills] = useState<boolean>(false);
+
+  const isDoctorOnLeave = useCallback((doc: any, dateStr?: string) => {
+    if (!doc) return false;
+
+    const status = String(doc.availability_status || doc.availability || doc.status || doc.leave_status || '').toLowerCase().trim();
+    if (['on_leave', 'on-leave', 'onleave', 'leave', 'unavailable', 'off_duty', 'off-duty', 'busy', 'inactive'].includes(status)) {
+      return true;
+    }
+    if (doc.is_on_leave === true || doc.on_leave === true || doc.onLeave === true) {
+      return true;
+    }
+    if (doc.is_available === false || doc.is_available === 0 || doc.is_available === 'false') {
+      return true;
+    }
+
+    if (dateStr) {
+      const selDateObj = new Date(dateStr);
+      if (!isNaN(selDateObj.getTime())) {
+        const currentDayIndex = selDateObj.getDay();
+        const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
+        const docWorkingDaysRaw = doc.working_days || doc.available_days || doc.available_days_list || doc.working_days_list || doc.duty_days || doc.days;
+
+        if (docWorkingDaysRaw) {
+          const workingDaysSet = new Set<string>();
+          if (Array.isArray(docWorkingDaysRaw)) {
+            docWorkingDaysRaw.forEach((d: any) => {
+              if (typeof d === 'number') workingDaysSet.add(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d % 7]);
+              else if (typeof d === 'string') {
+                const trimmed = d.trim().substring(0, 3);
+                const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                workingDaysSet.add(capitalized);
+              }
+            });
+          } else if (typeof docWorkingDaysRaw === 'string') {
+            const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+            parts.forEach((p) => {
+              const trimmed = p.trim().substring(0, 3);
+              const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+              workingDaysSet.add(capitalized);
+            });
+          }
+          if (workingDaysSet.size > 0 && !workingDaysSet.has(currentDayShort)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }, []);
 
   const fetchReceptionStats = useCallback(async (forceRefresh = false) => {
     setFetchingStats(true);
@@ -453,11 +505,13 @@ export function ReceptionDashboard() {
 
       if (!matchesSearch) return false;
 
-      if (docFilter === 'available') return doc.availability_status === 'available';
-      if (docFilter === 'on_leave') return doc.availability_status === 'on_leave';
+      const docOnLeave = isDoctorOnLeave(doc, selectedDate);
+
+      if (docFilter === 'available') return !docOnLeave;
+      if (docFilter === 'on_leave') return docOnLeave;
       return true;
     });
-  }, [safeDoctors, docSearch, docFilter]);
+  }, [safeDoctors, docSearch, docFilter, selectedDate, isDoctorOnLeave]);
 
   const DOC_PAGE_SIZE = 6;
   const totalDocPages = Math.max(1, Math.ceil(filteredDoctorsList.length / DOC_PAGE_SIZE));
@@ -581,7 +635,7 @@ export function ReceptionDashboard() {
 
   const availableDocs = (apiStats && apiStats.available_doctors !== undefined)
     ? apiStats.available_doctors
-    : safeDoctors.filter(d => (d.availability_status || ((d as any).is_available ? 'available' : 'available')) === 'available').length;
+    : safeDoctors.filter(d => !isDoctorOnLeave(d, selectedDate)).length;
 
   const walkinCount = (apiStats && apiStats.walk_in_patients !== undefined)
     ? apiStats.walk_in_patients
@@ -602,20 +656,12 @@ export function ReceptionDashboard() {
     ? apiStats.queue_waiting
     : safeQueue.filter(q => q.status === 'Waiting').length;
 
-  const queueCurrentToken = (apiStats && apiStats.queue_current !== undefined && apiStats.queue_current !== null)
-    ? String(apiStats.queue_current)
-    : (safeQueue.find(q => q.status === 'In Consultation' || q.status === 'Calling')?.tokenNo || 'None');
-
   const queueCompletedCount = (apiStats && apiStats.queue_completed !== undefined)
     ? apiStats.queue_completed
     : safeQueue.filter(q => q.status === 'Completed').length;
 
-  const queueSkippedCount = (apiStats && apiStats.queue_skipped !== undefined)
-    ? apiStats.queue_skipped
-    : safeQueue.filter(q => q.status === 'Absent').length;
-
   return (
-    <div className="space-y-6 text-left relative">
+    <ResponsiveLayout className="space-y-6 text-left relative" fullWidth padding="none" noOverflow>
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">Reception Workspace</h1>
@@ -696,7 +742,7 @@ export function ReceptionDashboard() {
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
         <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
         <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
         <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
@@ -709,9 +755,7 @@ export function ReceptionDashboard() {
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
-        <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="purple" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
-        <KpiCard title="Queue Skipped" value={`${queueSkippedCount}`} change="Tokens skipped" icon={Ban} color="rose" />
       </div>
 
       {/* Main Workspace Panels */}
@@ -785,6 +829,7 @@ export function ReceptionDashboard() {
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-[10px] uppercase text-slate-500 font-bold shadow-2xs">
                 <tr>
+                  <th className="py-2.5 px-2.5">S.No.</th>
                   <th className="py-2.5 px-2.5">Time</th>
                   {showAllDates && <th className="py-2.5 px-2.5">Date</th>}
                   <th className="py-2.5 px-2.5">Patient Name</th>
@@ -796,7 +841,7 @@ export function ReceptionDashboard() {
               <tbody className="divide-y divide-slate-100">
                 {fetchingDateAppts ? (
                   <tr>
-                    <td colSpan={showAllDates ? 6 : 5} className="py-8 text-center text-slate-500">
+                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-slate-500">
                       <div className="flex items-center justify-center gap-2">
                         <Loader2 size={16} className="animate-spin text-indigo-500" />
                         <span>Loading appointments...</span>
@@ -805,13 +850,16 @@ export function ReceptionDashboard() {
                   </tr>
                 ) : filteredDateAppointments.length === 0 ? (
                   <tr>
-                    <td colSpan={showAllDates ? 6 : 5} className="py-8 text-center text-slate-400 italic">
+                    <td colSpan={showAllDates ? 7 : 6} className="py-8 text-center text-slate-400 italic">
                       No appointments found.
                     </td>
                   </tr>
                 ) : (
-                  paginatedDateAppointments.map((appt) => (
+                  paginatedDateAppointments.map((appt, idx) => (
                     <tr key={appt.id} className="hover:bg-slate-50/60 transition-colors">
+                      <td className="py-2.5 px-2.5 font-mono text-slate-500 font-bold">
+                        {(apptPage - 1) * APPT_PAGE_SIZE + idx + 1}
+                      </td>
                       <td className="py-2.5 px-2.5 font-mono font-bold text-slate-800">{appt.time}</td>
                       {showAllDates && <td className="py-2.5 px-2.5 font-mono text-slate-600">{appt.date}</td>}
                       <td className="py-2.5 px-2.5 font-medium text-slate-900">{appt.patientName}</td>
@@ -1009,36 +1057,81 @@ export function ReceptionDashboard() {
                 const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
 
                 const workingDaysSet = new Set<string>();
+
+                // 1. Extract working days from schedule slots API response
                 rawSchedules.forEach((s) => {
                   if (s.day_of_week !== undefined && s.day_of_week !== null) {
                     workingDaysSet.add(getDayLabelFromDow(s.day_of_week));
                   }
                 });
 
-                const todaysSlots = rawSchedules.filter((s) => {
+                // 2. Extract working days from doctor entity fields returned by listDoctorsApi
+                const docWorkingDaysRaw = docAny.working_days || docAny.available_days || docAny.available_days_list || docAny.working_days_list || docAny.duty_days || docAny.days;
+                if (Array.isArray(docWorkingDaysRaw)) {
+                  docWorkingDaysRaw.forEach((d: any) => {
+                    if (typeof d === 'number') workingDaysSet.add(getDayLabelFromDow(d));
+                    else if (typeof d === 'string') {
+                      const trimmed = d.trim().substring(0, 3);
+                      const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                      if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+                        workingDaysSet.add(capitalized);
+                      }
+                    }
+                  });
+                } else if (typeof docWorkingDaysRaw === 'string') {
+                  const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+                  parts.forEach((p) => {
+                    const trimmed = p.trim().substring(0, 3);
+                    const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                    if (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].includes(capitalized)) {
+                      workingDaysSet.add(capitalized);
+                    }
+                  });
+                }
+
+                // Standard day ordering: Mon -> Tue -> Wed -> Thu -> Fri -> Sat -> Sun
+                const ALL_WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+                const sortedWorkingDays = ALL_WEEK_DAYS.filter((day) => workingDaysSet.has(day));
+
+                const strDocId = String(doc.id);
+                const activeDayShort = selectedDayByDoctor[strDocId] || currentDayShort;
+
+                const DAY_SHORT_TO_API_DOW: Record<string, number> = {
+                  Mon: 1,
+                  Tue: 2,
+                  Wed: 3,
+                  Thu: 4,
+                  Fri: 5,
+                  Sat: 6,
+                  Sun: 7,
+                };
+
+                const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
+
+                const selectedDaySlots = rawSchedules.filter((s) => {
                   if (s.day_of_week === undefined || s.day_of_week === null) return true;
                   return (
-                    s.day_of_week === currentApiDay ||
-                    (s.day_of_week % 7) === (currentApiDay % 7)
+                    s.day_of_week === activeApiDow ||
+                    (s.day_of_week % 7) === (activeApiDow % 7)
                   );
                 });
 
-                const activeShiftSource = todaysSlots.length > 0 ? todaysSlots : rawSchedules;
+                const activeShiftSource = selectedDaySlots;
 
                 const docShifts = activeShiftSource.length > 0
                   ? activeShiftSource.map((s: DoctorScheduleSlot) => {
-                      const dayLabel = s.day_of_week !== undefined ? getDayLabelFromDow(s.day_of_week) : '';
+                      const dayLabel = s.day_of_week !== undefined && s.day_of_week !== null ? getDayLabelFromDow(s.day_of_week) : activeDayShort;
                       const timeStr = `${formatShiftTime(s.start_time)} - ${formatShiftTime(s.end_time)}`;
                       return dayLabel ? `${dayLabel}: ${timeStr}` : timeStr;
                     })
-                  : ['No shifts scheduled'];
+                  : [`${activeDayShort}: No shifts scheduled`];
 
-                const isAvailable = status === 'available';
-                const isOnLeave = status === 'on_leave';
+                const isOnLeave = isDoctorOnLeave(doc, selectedDate);
+                const isAvailable = !isOnLeave;
 
                 const { workingDays, summaryText: weekSummary } = (() => {
-                  const wDays = Array.from(workingDaysSet);
-                  let text = 'Mon - Fri';
+                  const wDays = sortedWorkingDays;
+                  let text = '';
                   if (wDays.length === 0) text = 'No Schedule';
                   else if (wDays.length === 7) text = 'Mon - Sun (Daily)';
                   else if (wDays.length === 6 && wDays.includes('Mon') && wDays.includes('Sat')) text = 'Mon - Sat';
@@ -1084,7 +1177,7 @@ export function ReceptionDashboard() {
                             </span>
                             {docShifts.length > 1 && (
                               <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
-                                {docShifts.length} Shifts Today
+                                {docShifts.length} Shifts ({activeDayShort})
                               </span>
                             )}
                           </div>
@@ -1093,15 +1186,19 @@ export function ReceptionDashboard() {
                             <select
                               onFocus={() => fetchSingleDoctorSchedule(doc.id)}
                               onClick={() => fetchSingleDoctorSchedule(doc.id)}
-                              className="w-full bg-emerald-50/70 text-emerald-900 font-mono font-bold text-[9.5px] py-1 px-2 rounded-md border border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 transition-all cursor-pointer"
+                              className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${
+                                selectedDaySlots.length > 0
+                                  ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
+                                  : 'bg-slate-100/90 text-slate-600 font-medium border-slate-300 focus:ring-slate-400'
+                              }`}
                               defaultValue={docShifts[0]}
+                              key={`${strDocId}-${activeDayShort}`}
                             >
                               {docShifts.map((shift: string, sIdx: number) => {
-                                let cleanShift = shift;
-
+                                const optionText = selectedDaySlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
                                 return (
                                   <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
-                                    {`Shift ${sIdx + 1}: ${cleanShift}`}
+                                    {optionText}
                                   </option>
                                 );
                               })}
@@ -1134,22 +1231,36 @@ export function ReceptionDashboard() {
                         <div className="grid grid-cols-7 gap-0.5 pt-0.5">
                           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
                             const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
-                            const isCurrentSelectedDay = day === currentDayShort;
+                            const isCurrentSelectedDay = day === activeDayShort;
 
                             return (
-                              <div
+                              <button
                                 key={day}
-                                className={`text-center py-0.5 rounded text-[8px] font-bold transition-all ${
-                                  isWorking
-                                    ? isCurrentSelectedDay
-                                      ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400'
-                                      : 'bg-emerald-50 text-emerald-800 border border-emerald-400'
-                                    : 'bg-slate-100 text-slate-400 border border-slate-200/50'
+                                type="button"
+                                onClick={() => {
+                                  fetchSingleDoctorSchedule(doc.id);
+                                  setSelectedDayByDoctor((prev) => ({
+                                    ...prev,
+                                    [strDocId]: day,
+                                  }));
+                                }}
+                                className={`text-center py-0.5 rounded text-[8px] font-bold transition-all cursor-pointer select-none active:scale-95 ${
+                                  isCurrentSelectedDay
+                                    ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400 font-extrabold scale-105 z-10'
+                                    : isWorking
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-400 border border-slate-200/50'
                                 }`}
-                                title={isWorking ? `${day}: Duty (${docShifts.join(' | ')})` : `${day}: Off`}
+                                title={
+                                  isCurrentSelectedDay
+                                    ? `Viewing ${day} Schedule`
+                                    : isWorking
+                                    ? `Click to view ${day} Schedule`
+                                    : `Click to view ${day} (Off)`
+                                }
                               >
                                 {day}
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
@@ -1220,6 +1331,6 @@ export function ReceptionDashboard() {
           </div>
         </GlassCard>
       </div>
-    </div>
+    </ResponsiveLayout>
   );
 }

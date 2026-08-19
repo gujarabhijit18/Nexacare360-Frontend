@@ -22,23 +22,32 @@ import {
   analyticsByRange,
   initialCallbackTickets,
   initialDocuments,
-  initialFaqs,
   initialOverviewStats,
   initialPolicies,
-  seedFaqs,
   VOICE_LANGUAGES,
   VOICE_PROFILES,
 } from '../data';
+import {
+  createFaqApi,
+  listFaqsApi,
+  seedFaqsApi,
+  updateFaqApi,
+} from '../api/voiceAiApi';
 import type {
   AnalyticsDateRange,
   CallbackTicket,
   CallbackTicketStatus,
+  CreateFaqPayload,
+  UpdateFaqPayload,
   VoiceAiSectionId,
   VoiceConfiguration,
   VoiceDocument,
   VoiceFaq,
+  VoiceFaqApiResponse,
   VoicePolicy,
 } from '../types';
+import { API_LANGUAGE_CODES } from '../types';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function nowIso() {
   return new Date().toISOString();
@@ -46,6 +55,21 @@ function nowIso() {
 
 function createId(prefix: string) {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+function mapApiFaqToFrontend(apiFaq: VoiceFaqApiResponse): VoiceFaq {
+  return {
+    id: String(apiFaq.id),
+    question: apiFaq.question,
+    answer: apiFaq.answer,
+    language: API_LANGUAGE_CODES[apiFaq.language] || apiFaq.language,
+    category: 'General',
+    tags: apiFaq.tags
+      ? apiFaq.tags.split(',').map((t) => t.trim()).filter(Boolean)
+      : [],
+    active: apiFaq.is_active,
+    updatedAt: apiFaq.created_at,
+  };
 }
 
 /**
@@ -202,12 +226,21 @@ export function VoiceAiControlCenterPage() {
   const [showApiToken, setShowApiToken] = useState(false);
 
   // Subsections Data State
-  const [faqs, setFaqs] = useState<VoiceFaq[]>(initialFaqs);
   const [policies, setPolicies] = useState<VoicePolicy[]>(initialPolicies);
   const [documents, setDocuments] = useState<VoiceDocument[]>(initialDocuments);
   const [tickets, setTickets] = useState<CallbackTicket[]>(initialCallbackTickets);
   const [refreshing, setRefreshing] = useState(false);
   const [analyticsRange, setAnalyticsRange] = useState<AnalyticsDateRange>('30d');
+
+  // FAQ API State
+  const [faqs, setFaqs] = useState<VoiceFaq[]>([]);
+  const [faqLoading, setFaqLoading] = useState(false);
+  const [faqCreating, setFaqCreating] = useState(false);
+  const [faqUpdating, setFaqUpdating] = useState(false);
+  const [faqSeeding, setFaqSeeding] = useState(false);
+  const [faqUpdatingId, setFaqUpdatingId] = useState<string | null>(null);
+  const [faqLanguageFilter, setFaqLanguageFilter] = useState<string | null>(null);
+  const [faqError, setFaqError] = useState<string | null>(null);
 
   // GET Voice Configuration
   const fetchVoiceConfig = useCallback(async () => {
@@ -252,16 +285,39 @@ export function VoiceAiControlCenterPage() {
     }
   }, []);
 
+  const fetchFaqs = useCallback(async (language?: string | null) => {
+    setFaqLoading(true);
+    setFaqError(null);
+    const hospitalId = getHospitalId();
+    try {
+      const data = await listFaqsApi(hospitalId, language);
+      setFaqs(data.map(mapApiFaqToFrontend));
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to load FAQs. Please try again.';
+      setFaqError(msg);
+    } finally {
+      setFaqLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const t = window.setTimeout(() => setBootLoading(false), 350);
     fetchVoiceConfig();
     return () => window.clearTimeout(t);
   }, [fetchVoiceConfig]);
 
+  useEffect(() => {
+    if (activeSection === 'faqs') {
+      fetchFaqs(faqLanguageFilter);
+    }
+  }, [activeSection, faqLanguageFilter, fetchFaqs]);
+
   const handleRefresh = async () => {
     setRefreshing(true);
     await fetchVoiceConfig();
-    setFaqs(initialFaqs);
+    if (activeSection === 'faqs') {
+      await fetchFaqs(faqLanguageFilter);
+    }
     setPolicies(initialPolicies);
     setDocuments(initialDocuments);
     setTickets(initialCallbackTickets);
@@ -437,40 +493,122 @@ export function VoiceAiControlCenterPage() {
     return analyticsByRange[key];
   }, [analyticsRange]);
 
-  // Handlers for FAQ, Policy, Document, Callback Tickets
-  const handleCreateFAQ = (payload: Omit<VoiceFaq, 'id' | 'updatedAt'>) => {
-    setFaqs((prev) => [{ ...payload, id: createId('faq'), updatedAt: nowIso() }, ...prev]);
-    toast.success('FAQ created successfully.');
+  // ─── FAQ API Handlers ──────────────────────────────────────────────────────
+
+  const handleCreateFAQ = async (payload: Omit<VoiceFaq, 'id' | 'updatedAt'>) => {
+    setFaqCreating(true);
+    const hospitalId = getHospitalId();
+    try {
+      const apiPayload: CreateFaqPayload = {
+        hospital_id: hospitalId,
+        question: payload.question,
+        answer: payload.answer,
+        language: payload.language,
+        tags: payload.tags.join(', '),
+        is_active: payload.active,
+      };
+      const created = await createFaqApi(hospitalId, apiPayload);
+      setFaqs((prev) => [mapApiFaqToFrontend(created), ...prev]);
+      toast.success('FAQ created successfully.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to save FAQ. Please try again.';
+      toast.error(msg);
+    } finally {
+      setFaqCreating(false);
+    }
   };
 
-  const handleUpdateFAQ = (id: string, payload: Omit<VoiceFaq, 'id' | 'updatedAt'>) => {
-    setFaqs((prev) =>
-      prev.map((faq) => (faq.id === id ? { ...faq, ...payload, updatedAt: nowIso() } : faq))
-    );
-    toast.success('FAQ updated successfully.');
+  const handleUpdateFAQ = async (id: string, payload: Omit<VoiceFaq, 'id' | 'updatedAt'>) => {
+    setFaqUpdating(true);
+    setFaqUpdatingId(id);
+    const faqId = Number(id);
+    try {
+      const apiPayload: UpdateFaqPayload = {
+        question: payload.question,
+        answer: payload.answer,
+        language: payload.language,
+        tags: payload.tags.join(', '),
+        is_active: payload.active,
+      };
+      const updated = await updateFaqApi(faqId, apiPayload);
+      setFaqs((prev) =>
+        prev.map((faq) => (faq.id === id ? mapApiFaqToFrontend(updated) : faq))
+      );
+      toast.success('FAQ updated successfully.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to save FAQ. Please try again.';
+      toast.error(msg);
+    } finally {
+      setFaqUpdating(false);
+      setFaqUpdatingId(null);
+    }
   };
 
-  const handleToggleFAQ = (id: string) => {
-    setFaqs((prev) =>
-      prev.map((faq) =>
-        faq.id === id ? { ...faq, active: !faq.active, updatedAt: nowIso() } : faq
-      )
-    );
-    toast.success('FAQ status updated.');
+  const handleToggleFAQ = async (id: string) => {
+    const faq = faqs.find((f) => f.id === id);
+    if (!faq) return;
+
+    setFaqUpdatingId(id);
+    const faqId = Number(id);
+    try {
+      const apiPayload: UpdateFaqPayload = {
+        question: faq.question,
+        answer: faq.answer,
+        language: faq.language,
+        tags: faq.tags.join(', '),
+        is_active: !faq.active,
+      };
+      const updated = await updateFaqApi(faqId, apiPayload);
+      setFaqs((prev) =>
+        prev.map((f) => (f.id === id ? mapApiFaqToFrontend(updated) : f))
+      );
+      toast.success('FAQ status updated.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to update FAQ status. Please try again.';
+      toast.error(msg);
+    } finally {
+      setFaqUpdatingId(null);
+    }
   };
 
-  const handleDeleteFAQ = (id: string) => {
-    setFaqs((prev) => prev.filter((faq) => faq.id !== id));
-    toast.success('FAQ deleted successfully.');
+  const handleDeleteFAQ = async (id: string) => {
+    const faq = faqs.find((f) => f.id === id);
+    if (!faq) return;
+
+    setFaqUpdatingId(id);
+    const faqId = Number(id);
+    try {
+      const apiPayload: UpdateFaqPayload = {
+        question: faq.question,
+        answer: faq.answer,
+        language: faq.language,
+        tags: faq.tags.join(', '),
+        is_active: false,
+      };
+      await updateFaqApi(faqId, apiPayload);
+      setFaqs((prev) => prev.filter((f) => f.id !== id));
+      toast.success('FAQ deleted successfully.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to delete FAQ. Please try again.';
+      toast.error(msg);
+    } finally {
+      setFaqUpdatingId(null);
+    }
   };
 
-  const handleSeedFAQs = () => {
-    setFaqs((prev) => {
-      const existingQuestions = new Set(prev.map((f) => f.question));
-      const toAdd = seedFaqs.filter((f) => !existingQuestions.has(f.question));
-      return [...toAdd, ...prev];
-    });
-    toast.success('Seed FAQs added to knowledge base.');
+  const handleSeedFAQs = async () => {
+    setFaqSeeding(true);
+    const hospitalId = getHospitalId();
+    try {
+      await seedFaqsApi(hospitalId);
+      await fetchFaqs(faqLanguageFilter);
+      toast.success('Seed FAQs added to knowledge base.');
+    } catch (err: any) {
+      const msg = getApiErrorMessage(err) || 'Unable to seed FAQs. Please try again.';
+      toast.error(msg);
+    } finally {
+      setFaqSeeding(false);
+    }
   };
 
   const handleCreatePolicy = (payload: Omit<VoicePolicy, 'id' | 'updatedAt'>) => {
@@ -549,7 +687,7 @@ export function VoiceAiControlCenterPage() {
   }
 
   return (
-    <div className="space-y-6 text-left relative pb-8">
+    <ResponsiveLayout className="space-y-6 text-left relative pb-8" fullWidth padding="none" noOverflow>
       <header className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 p-5 md:p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
         <div className="flex items-start gap-3 min-w-0">
           <div className="h-11 w-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
@@ -932,13 +1070,35 @@ export function VoiceAiControlCenterPage() {
 
       {activeSection === 'faqs' && (
         <section id="faqs" className="rounded-2xl border border-slate-200 bg-white p-4 md:p-6 shadow-sm">
+          {faqError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 mb-4 text-sm text-red-700 flex items-center gap-2">
+              <AlertCircle size={16} className="shrink-0" />
+              <span className="flex-1">{faqError}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fetchFaqs(faqLanguageFilter)}
+                className="border-red-200 text-red-700 hover:bg-red-100 shrink-0"
+              >
+                Retry
+              </Button>
+            </div>
+          )}
           <FAQSection
             faqs={faqs}
+            loading={faqLoading}
+            creating={faqCreating}
+            updating={faqUpdating}
+            seeding={faqSeeding}
+            updatingId={faqUpdatingId}
+            languageFilter={faqLanguageFilter ?? undefined}
             onCreate={handleCreateFAQ}
             onUpdate={handleUpdateFAQ}
             onToggle={handleToggleFAQ}
             onDelete={handleDeleteFAQ}
             onSeed={handleSeedFAQs}
+            onLanguageChange={setFaqLanguageFilter}
           />
         </section>
       )}
@@ -982,7 +1142,7 @@ export function VoiceAiControlCenterPage() {
           <CallbackTickets tickets={tickets} onStatusChange={handleUpdateCallbackStatus} />
         </section>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }
 

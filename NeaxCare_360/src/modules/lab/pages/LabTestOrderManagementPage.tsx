@@ -133,13 +133,13 @@ export function LabTestOrderManagementPage() {
 
   const patientAppointments = useMemo(() => {
     if (!prescriptionPatientName) return [];
-    
+
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    
+
     const selectedPatient = patients.find(p => p.name.toLowerCase().trim() === prescriptionPatientName.toLowerCase().trim());
     const listToFilter = appointmentsList.length > 0 ? appointmentsList : appointments;
-    
+
     return listToFilter.filter(appt => {
       const nameMatch = appt.patientName.toLowerCase().trim() === prescriptionPatientName.toLowerCase().trim();
       const idMatch = selectedPatient ? String(appt.patientId) === String(selectedPatient.id) : false;
@@ -147,12 +147,12 @@ export function LabTestOrderManagementPage() {
       return (nameMatch || idMatch) && dateMatch;
     }).map(appt => {
       let doctorName = appt.doctorName;
-      const isPlaceholder = !doctorName || 
-                            doctorName === 'Unknown Doctor' || 
-                            doctorName.toLowerCase().includes('doctor #') || 
-                            !isNaN(Number(doctorName)) || 
-                            doctorName.toLowerCase() === 'doctor';
-                            
+      const isPlaceholder = !doctorName ||
+        doctorName === 'Unknown Doctor' ||
+        doctorName.toLowerCase().includes('doctor #') ||
+        !isNaN(Number(doctorName)) ||
+        doctorName.toLowerCase() === 'doctor';
+
       if (isPlaceholder && doctorsList.length > 0) {
         let lookupId = appt.doctorId && appt.doctorId !== 'undefined' ? appt.doctorId : '';
         if (!lookupId && doctorName) {
@@ -344,7 +344,7 @@ export function LabTestOrderManagementPage() {
 
       toast.success('Order created from prescription successfully.');
       setShowCreateModal(false);
-      
+
       // Reset form
       setPrescriptionPatientName('');
       if (doctorsList.length > 0) {
@@ -413,9 +413,9 @@ export function LabTestOrderManagementPage() {
         o.patientName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.testType.toLowerCase().includes(searchQuery.toLowerCase()) ||
         o.doctorName.toLowerCase().includes(searchQuery.toLowerCase());
-      
+
       const matchStatus = statusFilter === 'All' || o.status === statusFilter;
-      
+
       return matchSearch && matchStatus;
     });
   }, [testOrders, searchQuery, statusFilter]);
@@ -476,11 +476,10 @@ export function LabTestOrderManagementPage() {
               <button
                 key={status}
                 onClick={() => setStatusFilter(status)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  statusFilter === status
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${statusFilter === status
                     ? 'bg-cyan-600 text-white'
                     : 'text-slate-400 hover:text-white hover:bg-white/5 bg-white/[0.02]'
-                }`}
+                  }`}
               >
                 {status}
               </button>
@@ -623,10 +622,10 @@ export function LabTestOrderManagementPage() {
                     disabled={!prescriptionPatientName}
                   >
                     <option className="bg-[#0b0f19]" value="">
-                      {!prescriptionPatientName 
-                        ? '-- Choose Patient First --' 
-                        : patientAppointments.length === 0 
-                          ? '-- No Appointments Found --' 
+                      {!prescriptionPatientName
+                        ? '-- Choose Patient First --'
+                        : patientAppointments.length === 0
+                          ? '-- No Appointments Found --'
                           : '-- Select Appointment --'}
                     </option>
                     {patientAppointments.map(appt => (

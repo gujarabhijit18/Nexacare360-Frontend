@@ -16,6 +16,7 @@ import {
 import { hasApiAccessToken } from '@/api/api';
 import { useToast } from '@/hooks/useToast';
 import { showApiError } from '@/utils/showApiError';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const isScanOrRay = (type: string) => {
   if (!type) return false;
@@ -149,7 +150,7 @@ export function LabSampleCollectionPage() {
   };
 
   return (
-    <div className="space-y-6 text-slate-100">
+    <ResponsiveLayout className="space-y-6 text-slate-100" fullWidth padding="none" noOverflow>
       <div className="flex justify-between items-start">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">Sample Collection & Tracking</h1>
@@ -462,6 +463,6 @@ export function LabSampleCollectionPage() {
           </SheetBody>
         </SheetContent>
       </Sheet>
-    </div>
+    </ResponsiveLayout>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -12,6 +12,7 @@ import { mapApiAppointmentToFrontend } from '@/data/appointments';
 import type { QueueToken, TokenStatus } from '../types';
 import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
 
@@ -377,6 +378,11 @@ export function TokenQueuePage() {
   useEffect(() => {
     loadTokens(doctorFilter, departmentFilter, statusFilter);
   }, [doctorFilter, departmentFilter, statusFilter, loadTokens]);
+
+  const handleRefresh = useCallback(async () => {
+    clearQueueLookupCache();
+    await loadTokens();
+  }, [loadTokens]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
@@ -847,26 +853,16 @@ export function TokenQueuePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Token / Queue Management"
         subtitle="Manage patient queue and token flow for today's consultations"
         action={
-          <div className="flex items-center gap-2">
-            <RefreshButton />
-            <button
-              type="button"
-              onClick={() => {
-                clearQueueLookupCache();
-                loadTokens();
-              }}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 shadow-xs hover:border-indigo-400/50 transition-all cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-400' : 'text-indigo-400'} />
-              Refresh
-            </button>
-          </div>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={loading}
+            showText
+          />
         }
       />
 
@@ -1186,13 +1182,13 @@ export function TokenQueuePage() {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                  Reason for Cancellation <span className="text-rose-400 font-bold">* (Mandatory)</span>
+                <label className="text-[10px] uppercase font-bold text-slate-400 flex items-center mb-1">
+                  Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
                 </label>
                 <textarea
                   rows={3}
                   required
-                  placeholder="Enter mandatory reason for cancellation..."
+                  placeholder="Enter reason for cancellation..."
                   value={cancelReasonInput}
                   onChange={(e) => {
                     setCancelReasonInput(e.target.value);
@@ -1336,6 +1332,6 @@ export function TokenQueuePage() {
         </>
       )}
 
-    </div>
+    </ResponsiveLayout>
   );
 }

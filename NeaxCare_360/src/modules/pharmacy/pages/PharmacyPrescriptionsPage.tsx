@@ -90,7 +90,7 @@ export function PharmacyPrescriptionsPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Prescription Management"
         subtitle="Validate and complete prescriptions with medicine mapping"
@@ -210,6 +210,6 @@ export function PharmacyPrescriptionsPage() {
           </div>
         </>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

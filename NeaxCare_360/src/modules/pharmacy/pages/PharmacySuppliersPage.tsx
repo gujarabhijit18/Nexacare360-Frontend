@@ -10,6 +10,7 @@ import type { Supplier, SupplierStatus } from '../types';
 import { usePharmacy } from '../context/PharmacyContext';
 import { DetailViewBody, DetailViewField, DetailViewGrid } from '@/components/ui/detail-view';
 import { ExpandableText } from '@/components/ui/expandable-text';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 const emptySupplier: Supplier = {
   id: '',
@@ -249,7 +250,7 @@ export function PharmacySuppliersPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PageHeader
         title="Supplier Management"
         subtitle="Track supplier partners and purchase history overview"
@@ -512,6 +513,6 @@ export function PharmacySuppliersPage() {
           </div>
         </>
       )}
-    </div>
+    </ResponsiveLayout>
   );
 }

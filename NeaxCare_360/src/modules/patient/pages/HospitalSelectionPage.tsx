@@ -7,6 +7,7 @@ import { usePatientPortal } from '../context/PatientPortalContext';
 import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 export function HospitalSelectionPage() {
   const navigate = useNavigate();
@@ -34,7 +35,7 @@ export function HospitalSelectionPage() {
   }, [availableHospitalsForPhone, searchTerm]);
 
   return (
-    <div className="min-h-screen bg-[#f4f7fb] text-slate-900 flex flex-col">
+    <ResponsiveLayout className="min-h-screen bg-[#f4f7fb] text-slate-900 flex flex-col" fullWidth padding="none" noOverflow>
       {/* Header Bar */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-3">
@@ -188,6 +189,6 @@ export function HospitalSelectionPage() {
           </div>
         )}
       </main>
-    </div>
+    </ResponsiveLayout>
   );
 }

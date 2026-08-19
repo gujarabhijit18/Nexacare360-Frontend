@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { patientCard, patientInput, patientSelect } from '../styles';
+import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
 function formatDob(value: string): string {
   const d = new Date(value);
@@ -150,7 +151,7 @@ function profileToForm(patient: Partial<PatientProfile> & {
     fullName: patient.fullName || '',
     gender: patient.gender || 'Male',
     dateOfBirth: patient.dateOfBirth || '',
-    bloodGroup: patient.bloodGroup || 'O+',
+    bloodGroup: patient.bloodGroup || '',
     maritalStatus: patient.maritalStatus || 'Single',
     phone: patient.phone || '',
     email: patient.email || '',
@@ -204,7 +205,7 @@ export function PatientProfilePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <ResponsiveLayout className="space-y-6" fullWidth padding="none" noOverflow>
       <PatientPageHeader
         title="My Profile"
         subtitle="Personal and medical information"
@@ -500,6 +501,6 @@ export function PatientProfilePage() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </ResponsiveLayout>
   );
 }
