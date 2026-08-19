@@ -1182,8 +1182,8 @@ export function TokenQueuePage() {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                  Reason for Cancellation <span className="text-rose-400 font-bold">*</span>
+                <label className="text-[10px] uppercase font-bold text-slate-400 flex items-center mb-1">
+                  Reason for Cancellation <span className="text-rose-500 text-sm font-black ml-1 text-base leading-none">*</span>
                 </label>
                 <textarea
                   rows={3}
