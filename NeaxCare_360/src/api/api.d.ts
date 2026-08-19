@@ -1513,7 +1513,7 @@ export declare const getInvoicePdfApi: (id: number | string) => Promise<any>;
 export declare const getDailyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getMonthlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getYearlyReportApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
-export declare const getPendingPaymentsApi: () => Promise<ApiResponse<any>>;
+export declare const getPendingPaymentsApi: (params?: Record<string, any>) => Promise<ApiResponse<any>>;
 export declare const getRevenueSummaryApi: () => Promise<ApiResponse<any>>;
 
 // Token / Queue Management API declarations

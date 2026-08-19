@@ -86,6 +86,18 @@ interface BillItem {
   gst_rate: number;
   item_type: string;
   medicine_id?: number;
+  gstRate?: number;
+  tax_rate?: number;
+  taxRate?: number;
+  unitPrice?: number;
+  rate?: number;
+  price?: number;
+  itemType?: string;
+  type?: string;
+  name?: string;
+  item_name?: string;
+  itemName?: string;
+  qty?: number;
 }
 
 interface Bill {
@@ -107,16 +119,30 @@ interface Bill {
   status?: string;
   payment_status?: string;
   paymentStatus?: string;
+  billing_status?: string;
+  billingStatus?: string;
   due_date?: string;
   dueDate?: string;
+  due_date_time?: string;
   notes?: string;
+  remarks?: string;
+  invoice_remarks?: string;
+  invoiceRemarks?: string;
+  comments?: string;
+  description?: string;
   gst_rate?: number;
   gstRate?: number;
+  tax_rate?: number;
+  taxRate?: number;
+  gst_percent?: number;
+  gstPercent?: number;
   discount_rate?: number;
   discountRate?: number;
   discount_percent?: number;
+  discount_percent_rate?: number;
   discount_amount?: number;
   discountAmount?: number;
+  discount?: number;
   insurance?: string;
   created_at?: string;
   createdAt?: string;
@@ -124,7 +150,17 @@ interface Bill {
   appointmentId?: number | string | null;
   sent_to_billing?: boolean;
   sentToBilling?: boolean;
+  is_refunded?: boolean;
+  isRefunded?: boolean;
+  refund_status?: string;
+  refundStatus?: string;
+  refund_amount?: number;
+  refundAmount?: number;
   items?: BillItem[];
+  bill_items?: BillItem[];
+  invoice_items?: BillItem[];
+  line_items?: BillItem[];
+  details?: BillItem[];
 }
 
 const formatStatusLabel = (statusStr: string | undefined): string => {
@@ -132,6 +168,103 @@ const formatStatusLabel = (statusStr: string | undefined): string => {
   const s = statusStr.trim().toLowerCase();
   if (s === 'partial' || s === 'partially paid' || s === 'partiallypaid') return 'Partially Paid';
   return statusStr;
+};
+
+const normalizeStatusForDropdown = (statusStr: string | undefined | null, bill?: any): string => {
+  const effective = bill ? getEffectiveBillStatus(bill) : '';
+  const target = (effective || statusStr || 'Pending').trim();
+  const lower = target.toLowerCase().replace(/[\_\s]+/g, '');
+
+  if (lower === 'paid') return 'Paid';
+  if (lower === 'partiallypaid' || lower === 'partial') return 'Partially Paid';
+  if (lower === 'refunded') return 'Refunded';
+  if (lower === 'cancelled' || lower === 'canceled') return 'Cancelled';
+  if (lower === 'overdue') return 'Overdue';
+  if (lower === 'pending') return 'Pending';
+
+  return target.charAt(0).toUpperCase() + target.slice(1);
+};
+
+const getEffectiveBillStatus = (bill: any): string => {
+  if (!bill) return 'Pending';
+
+  const rawStatus = String(
+    bill.payment_status ??
+    bill.paymentStatus ??
+    bill.status ??
+    bill.billing_status ??
+    bill.billingStatus ??
+    ''
+  ).trim();
+
+  const rawLower = rawStatus.toLowerCase().replace(/\s+/g, '');
+
+  if (rawLower === 'refunded') return 'Refunded';
+  if (rawLower === 'cancelled') return 'Cancelled';
+
+  const total = Number(bill.total_amount ?? bill.totalAmount ?? 0);
+  const paid = Number(bill.paid_amount ?? bill.paidAmount ?? 0);
+  const balance = Number(bill.balance_amount ?? bill.balanceAmount ?? (total > 0 ? total - paid : 0));
+
+  if (total > 0 && paid >= total) {
+    return 'Paid';
+  }
+
+  if (rawLower === 'paid') {
+    return 'Paid';
+  }
+
+  if (paid > 0 && balance > 0) {
+    return 'Partially Paid';
+  }
+
+  if (rawLower === 'partiallypaid' || rawLower === 'partial') {
+    return 'Partially Paid';
+  }
+
+  const dueDateStr = bill.due_date ?? bill.dueDate;
+  if (dueDateStr && (balance > 0 || (total === 0 && paid === 0))) {
+    const dueDate = new Date(dueDateStr);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    if (!isNaN(dueDate.getTime()) && dueDate < today) {
+      return 'Overdue';
+    }
+  }
+
+  if (rawLower === 'overdue') return 'Overdue';
+
+  return formatStatusLabel(rawStatus) || 'Pending';
+};
+
+const isAppointmentBilled = (appt: any, billsList: any[] = []): boolean => {
+  if (!appt) return false;
+
+  const rawBillingStatus = String(
+    appt.is_billed ??
+    appt.billed ??
+    appt.billing_status ??
+    appt.billingStatus ??
+    appt.payment_status ??
+    appt.paymentStatus ??
+    ''
+  ).trim().toLowerCase();
+
+  if (rawBillingStatus === 'true' || rawBillingStatus === 'billed' || rawBillingStatus === 'paid') {
+    return true;
+  }
+
+  const apptId = String(appt.id ?? appt.appointment_id ?? appt.appointmentId ?? '');
+  if (!apptId) return false;
+
+  return billsList.some((b) => {
+    const bApptId = String(b.appointment_id ?? b.appointmentId ?? b.appointment?.id ?? '');
+    if (bApptId && bApptId === apptId) {
+      const status = getEffectiveBillStatus(b);
+      return status === 'Paid' || status === 'Partially Paid' || status === 'Pending';
+    }
+    return false;
+  });
 };
 
 const isAppointmentCompleted = (appt: any): boolean => {
@@ -230,6 +363,10 @@ export const BillingPage: React.FC = () => {
   const [monthlyReport, setMonthlyReport] = useState<any>(null);
   const [yearlyReport, setYearlyReport] = useState<any>(null);
   const [pendingPayments, setPendingPayments] = useState<any[]>([]);
+  const [pendingPage, setPendingPage] = useState<number>(1);
+  const [pendingPageSize, setPendingPageSize] = useState<number>(10);
+  const [pendingTotalPages, setPendingTotalPages] = useState<number>(1);
+  const [pendingTotalItems, setPendingTotalItems] = useState<number>(0);
   const [loadingReports, setLoadingReports] = useState(false);
 
   // Selection Detail States
@@ -271,6 +408,8 @@ export const BillingPage: React.FC = () => {
   const [newBillAppointmentId, setNewBillAppointmentId] = useState<string>('');
   const [appointmentsList, setAppointmentsList] = useState<any[]>([]);
   const [loadingAppointments, setLoadingAppointments] = useState(false);
+  const [loadingApptItems, setLoadingApptItems] = useState(false);
+  const [apptBilledWarning, setApptBilledWarning] = useState<string | null>(null);
 
   // EDIT BILL FORM STATES
   const [editDiscount, setEditDiscount] = useState(0);
@@ -455,7 +594,11 @@ export const BillingPage: React.FC = () => {
         res = await getBillByIdApi(internalId);
       }
 
-      const fetchedData = res?.data ?? res;
+      const rawData = res?.data ?? res;
+      const fetchedData = (rawData && typeof rawData === 'object' && 'data' in rawData && rawData.data && typeof rawData.data === 'object')
+        ? rawData.data
+        : (rawData?.bill ?? rawData?.invoice ?? rawData);
+
       setSelectedBillDetail(localBill ? { ...localBill, ...fetchedData } : fetchedData);
     } catch (err) {
       showApiError(err, 'Error loading bill details.');
@@ -525,17 +668,26 @@ export const BillingPage: React.FC = () => {
           }
         } else if (reportsTab === 'pending') {
           try {
-            const res = await getPendingPaymentsApi();
+            const res = await getPendingPaymentsApi({ page: pendingPage, size: pendingPageSize, page_size: pendingPageSize });
             const data = res?.data ?? res;
-            if (data && Array.isArray(data.items)) {
-              setPendingPayments(data.items);
-            } else if (data && Array.isArray(data.bills)) {
-              setPendingPayments(data.bills);
-            } else if (Array.isArray(data)) {
-              setPendingPayments(data);
-            } else {
-              setPendingPayments([]);
-            }
+            const items = Array.isArray(data?.items)
+              ? data.items
+              : Array.isArray(data?.bills)
+              ? data.bills
+              : Array.isArray(data?.data)
+              ? data.data
+              : Array.isArray(data)
+              ? data
+              : [];
+            setPendingPayments(items);
+
+            const total = data?.total ?? data?.total_items ?? data?.totalItems ?? data?.count ?? items.length;
+            const size = data?.size ?? data?.page_size ?? data?.pageSize ?? data?.limit ?? pendingPageSize;
+            const pages = data?.total_pages ?? data?.totalPages ?? data?.pages ?? (size > 0 ? Math.ceil(total / size) : 1);
+
+            setPendingTotalItems(total);
+            setPendingPageSize(size);
+            setPendingTotalPages(pages || 1);
           } catch (e) {
             console.warn('Pending payments fetch error:', e);
           }
@@ -546,7 +698,7 @@ export const BillingPage: React.FC = () => {
     } finally {
       setLoadingReports(false);
     }
-  }, [activeTab, dashboardTimeFilter, reportsTab, dailyDate, monthlyMonth, monthlyYear]);
+  }, [activeTab, dashboardTimeFilter, reportsTab, dailyDate, monthlyMonth, monthlyYear, pendingPage, pendingPageSize]);
 
   // Initial and reactive loads
   useEffect(() => {
@@ -574,30 +726,45 @@ export const BillingPage: React.FC = () => {
   }, [fetchReports]);
 
   // Sync edit modal fields when bill detail is loaded
+  const syncEditFormFromDetail = useCallback((bill: Bill | null) => {
+    if (!bill) return;
+
+    const discount = bill.discount_percent ?? bill.discount_rate ?? bill.discountRate ?? bill.discount_percent_rate ?? bill.discount ?? 0;
+    setEditDiscount(Number(discount) || 0);
+
+    const remarks = bill.notes ?? bill.remarks ?? bill.invoice_remarks ?? bill.invoiceRemarks ?? bill.comments ?? bill.description ?? '';
+    setEditNotes(String(remarks));
+
+    const statusVal = normalizeStatusForDropdown(bill.status ?? bill.payment_status ?? bill.paymentStatus ?? bill.billing_status ?? bill.billingStatus, bill);
+    setEditStatus(statusVal);
+
+    const rawDueDate = bill.due_date ?? bill.dueDate ?? bill.due_date_time ?? '';
+    const formattedDueDate = rawDueDate.includes('T') ? rawDueDate.split('T')[0] : String(rawDueDate);
+    setEditDueDate(formattedDueDate);
+
+    const items = bill.items ?? bill.bill_items ?? bill.invoice_items ?? bill.line_items ?? bill.details ?? [];
+    const gst = bill.gst_rate ?? bill.gstRate ?? bill.tax_rate ?? bill.taxRate ?? bill.gst_percent ?? bill.gstPercent ?? (items.length > 0 ? (items[0].gst_rate ?? items[0].gstRate ?? items[0].tax_rate ?? 18) : 18);
+    setEditGstRate(Number(gst) || 0);
+
+    setEditItems(
+      items.length > 0
+        ? items.map((item: any) => ({
+            description: item.description || item.name || item.item_name || item.itemName || '',
+            quantity: Number(item.quantity ?? item.qty ?? 1),
+            unit_price: Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? item.unit_rate ?? 0),
+            gst_rate: Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? item.tax_percent ?? gst),
+            item_type: item.item_type || item.itemType || item.type || item.category || 'Consultation',
+            medicine_id: item.medicine_id ?? item.medicineId,
+          }))
+        : [{ description: '', quantity: 1, unit_price: 0, gst_rate: Number(gst) || 0, item_type: 'Consultation' }]
+    );
+  }, []);
+
   useEffect(() => {
     if (selectedBillDetail) {
-      setEditDiscount(selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0);
-      setEditNotes(selectedBillDetail.notes ?? '');
-      const rawStatus = selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending';
-      setEditStatus(formatStatusLabel(rawStatus));
-
-      const rawDueDate = selectedBillDetail.due_date ?? selectedBillDetail.dueDate ?? '';
-      setEditDueDate(rawDueDate.includes('T') ? rawDueDate.split('T')[0] : rawDueDate);
-
-      const items = selectedBillDetail.items ?? [];
-      const gst = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? 18) : 18);
-      setEditGstRate(gst);
-
-      setEditItems(items.length > 0 ? items.map((item: any) => ({
-        description: item.description || '',
-        quantity: item.quantity || 1,
-        unit_price: item.unit_price || item.unitPrice || item.rate || 0,
-        gst_rate: item.gst_rate || item.gstRate || gst,
-        item_type: item.item_type || item.itemType || 'Consultation',
-        medicine_id: item.medicine_id
-      })) : []);
+      syncEditFormFromDetail(selectedBillDetail);
     }
-  }, [selectedBillDetail]);
+  }, [selectedBillDetail, showEditModal, syncEditFormFromDetail]);
 
   // Pre-fill collect payment when modal opens
   useEffect(() => {
@@ -675,6 +842,259 @@ export const BillingPage: React.FC = () => {
 
     fetchPatientAppointments();
   }, [newBillPatientId, patientsList]);
+
+  // Helper to normalize any backend item structure into a valid BillItem
+  const mapBackendItemToBillItem = (it: any): BillItem => {
+    if (!it || typeof it !== 'object') {
+      return { description: 'Service Item', quantity: 1, unit_price: 0, gst_rate: 0, item_type: 'Consultation' };
+    }
+
+    const rawType = String(it.item_type ?? it.itemType ?? it.type ?? it.category ?? 'Consultation').trim();
+    let normalizedType = 'Consultation';
+    const lower = rawType.toLowerCase();
+
+    if (lower.includes('consult') || lower.includes('doctor') || lower.includes('visit')) {
+      normalizedType = 'Consultation';
+    } else if (lower.includes('lab') || lower.includes('test') || lower.includes('pathology')) {
+      normalizedType = 'Laboratory';
+    } else if (lower.includes('pharm') || lower.includes('med') || lower.includes('drug')) {
+      normalizedType = 'Pharmacy';
+    } else if (lower.includes('room') || lower.includes('bed') || lower.includes('ward') || lower.includes('rent')) {
+      normalizedType = 'Room Rent';
+    } else if (lower.includes('surg') || lower.includes('op') || lower.includes('procedure')) {
+      normalizedType = 'Surgery';
+    } else if (['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(rawType)) {
+      normalizedType = rawType;
+    } else {
+      normalizedType = rawType || 'Other';
+    }
+
+    const desc = String(
+      it.description ??
+      it.item_name ??
+      it.itemName ??
+      it.name ??
+      it.service_name ??
+      it.serviceName ??
+      it.title ??
+      'Billing Item'
+    ).trim();
+
+    const qty = Math.max(1, Number(it.quantity ?? it.qty ?? it.count ?? 1));
+    const rate = Math.max(0, Number(it.unit_price ?? it.unitPrice ?? it.rate ?? it.price ?? it.amount ?? it.fee ?? it.cost ?? 0));
+    const tax = Math.max(0, Number(it.gst_rate ?? it.gstRate ?? it.tax_rate ?? it.taxRate ?? it.tax ?? 0));
+
+    return {
+      id: it.id ? String(it.id) : undefined,
+      description: desc,
+      quantity: isNaN(qty) ? 1 : qty,
+      unit_price: isNaN(rate) ? 0 : rate,
+      gst_rate: isNaN(tax) ? 0 : tax,
+      item_type: normalizedType,
+      medicine_id: it.medicine_id ?? it.medicineId,
+    };
+  };
+
+  // Automatically fetch and populate billing items from backend when Patient + Appointment are selected
+  useEffect(() => {
+    if (!newBillPatientId || !newBillAppointmentId) {
+      return;
+    }
+
+    let isMounted = true;
+
+    const fetchAndPopulateBillingItems = async () => {
+      setLoadingApptItems(true);
+      try {
+        const numericApptId = !isNaN(Number(newBillAppointmentId)) ? Number(newBillAppointmentId) : newBillAppointmentId;
+        const numericPatientId = !isNaN(Number(newBillPatientId)) ? Number(newBillPatientId) : newBillPatientId;
+
+        // 1. Find appointment object from local appointmentsList
+        const localAppt = appointmentsList.find(
+          (app) => String(app.id) === String(newBillAppointmentId) || String(app.appointment_id) === String(newBillAppointmentId)
+        );
+
+        // 2. Fetch full single appointment details from backend API GET /appointments/:id
+        let apptDetail: any = null;
+        try {
+          const { getAppointmentByIdApi } = await import('@/api/api');
+          const res = await getAppointmentByIdApi(numericApptId);
+          const raw = res?.data ?? res;
+          apptDetail = (raw && typeof raw === 'object' && 'data' in raw && raw.data) ? raw.data : raw;
+        } catch (err) {
+          console.warn('Could not fetch single appointment detail:', err);
+        }
+
+        const apptObj = { ...localAppt, ...apptDetail };
+
+        const isAlreadyBilled = isAppointmentBilled(apptObj, bills);
+        if (isAlreadyBilled) {
+          if (isMounted) {
+            setNewBillItems([]);
+            setApptBilledWarning('This appointment has already been billed or has an active invoice.');
+            setLoadingApptItems(false);
+          }
+          return;
+        } else if (isMounted) {
+          setApptBilledWarning(null);
+        }
+
+        let fetchedItems: BillItem[] = [];
+
+        // 3. Try dedicated backend billing endpoints for this appointment
+        const endpointsToTry = [
+          `/appointments/${numericApptId}/billing-items`,
+          `/appointments/${numericApptId}/items`,
+          `/billing/items?appointment_id=${numericApptId}`,
+          `/billing/appointment-items?appointment_id=${numericApptId}`,
+          `/billing/billables?appointment_id=${numericApptId}&patient_id=${numericPatientId}`,
+        ];
+
+        for (const ep of endpointsToTry) {
+          try {
+            const apiModule = await import('@/api/api');
+            const api = apiModule.default || (apiModule as any).api;
+            if (api) {
+              const res = await api.get(ep);
+              const raw = res?.data?.items ?? res?.data ?? res;
+              if (Array.isArray(raw) && raw.length > 0) {
+                fetchedItems = raw.map(mapBackendItemToBillItem);
+                break;
+              }
+            }
+          } catch (e) {
+            // Ignore missing endpoints
+          }
+        }
+
+        // 4. If no items from dedicated endpoints, check inside the appointment object itself
+        if (fetchedItems.length === 0) {
+          const rawItems = apptObj?.billing_items ?? apptObj?.billingItems ?? apptObj?.bill_items ?? apptObj?.billItems ?? apptObj?.items ?? apptObj?.billables ?? apptObj?.services;
+          if (Array.isArray(rawItems) && rawItems.length > 0) {
+            fetchedItems = rawItems.map(mapBackendItemToBillItem);
+          }
+        }
+
+        // 5. Fetch any prescribed medicines for this appointment
+        let rxMeds: BillItem[] = [];
+        try {
+          const apiModule = await import('@/api/api');
+          const api = apiModule.default || (apiModule as any).api;
+          if (api) {
+            const res = await api.get('/pharmacy/prescriptions', { params: { appointment_id: numericApptId } }).catch(() => null);
+            const raw = res?.data?.items ?? res?.data ?? res;
+            if (Array.isArray(raw) && raw.length > 0) {
+              raw.forEach((rx: any) => {
+                const meds = rx.medicines ?? rx.items ?? (rx.medicine_name ? [rx] : []);
+                if (Array.isArray(meds)) {
+                  meds.forEach((m: any) => {
+                    const medName = m.medicine_name ?? m.name ?? m.medicineName ?? 'Prescribed Medicine';
+                    const qty = Math.max(1, Number(m.quantity ?? m.qty ?? 1));
+                    const price = Math.max(0, Number(m.unit_price ?? m.price ?? m.rate ?? 0));
+                    rxMeds.push({
+                      description: `Medicine: ${medName}`,
+                      quantity: qty,
+                      unit_price: price,
+                      gst_rate: Math.max(0, Number(m.gst_rate ?? m.gstRate ?? 0)),
+                      item_type: 'Pharmacy',
+                      medicine_id: m.medicine_id ?? m.id,
+                    });
+                  });
+                }
+              });
+            }
+          }
+        } catch (e) {
+          // Ignore prescription fetch error
+        }
+
+        // 6. Check for Doctor Consultation Fee if no Consultation item exists in fetchedItems
+        const hasConsultationItem = fetchedItems.some((i) => i.item_type === 'Consultation');
+        if (!hasConsultationItem) {
+          let consultationFee = Number(
+            apptObj?.consultation_fee ??
+            apptObj?.consultationFee ??
+            apptObj?.fee ??
+            apptObj?.doctor_fee ??
+            apptObj?.doctorFee ??
+            apptObj?.amount ??
+            apptObj?.doctor?.consultation_fee ??
+            apptObj?.doctor?.consultationFee ??
+            apptObj?.doctor?.fee ??
+            0
+          );
+
+          let doctorName = apptObj?.doctor_name ?? apptObj?.doctorName ?? (apptObj?.doctor ? [apptObj.doctor.first_name, apptObj.doctor.last_name].filter(Boolean).join(' ') || apptObj.doctor.name : '');
+
+          const docId = apptObj?.doctor_id ?? apptObj?.doctorId ?? apptObj?.doctor?.id;
+          if (!consultationFee && docId) {
+            try {
+              const { getDoctorByIdApi } = await import('@/api/api');
+              const docRes: any = await getDoctorByIdApi(docId);
+              const docData = docRes?.data ?? docRes;
+              if (docData) {
+                consultationFee = Number(docData.consultation_fee ?? docData.consultationFee ?? docData.fee ?? 0);
+                if (!doctorName) {
+                  doctorName = [docData.first_name, docData.last_name].filter(Boolean).join(' ') || docData.name || '';
+                }
+              }
+            } catch (e) {
+              // Ignore doctor fetch error
+            }
+          }
+
+          const desc = doctorName
+            ? `Consultation Fee - Dr. ${doctorName.replace(/^Dr\.\s*/i, '')}`
+            : apptObj?.appointment_type
+            ? `${apptObj.appointment_type} Consultation`
+            : 'Doctor Consultation';
+
+          if (consultationFee > 0 || fetchedItems.length === 0) {
+            fetchedItems.unshift({
+              description: desc,
+              quantity: 1,
+              unit_price: consultationFee,
+              gst_rate: Number(apptObj?.gst_rate ?? apptObj?.gstRate ?? 0),
+              item_type: 'Consultation',
+            });
+          }
+        }
+
+        const isItemBilled = (it: any): boolean => {
+          if (!it || typeof it !== 'object') return false;
+          const st = String(it.is_billed ?? it.billed ?? it.is_paid ?? it.paid ?? it.status ?? it.payment_status ?? '').toLowerCase();
+          return st === 'true' || st === 'billed' || st === 'paid';
+        };
+
+        const unbilledFetchedItems = fetchedItems.filter(it => !isItemBilled(it));
+        const unbilledRxMeds = rxMeds.filter(med => !isItemBilled(med));
+
+        const combined = [...unbilledFetchedItems, ...unbilledRxMeds];
+
+        if (isMounted) {
+          if (combined.length > 0) {
+            setNewBillItems(combined);
+            setApptBilledWarning(null);
+          } else {
+            setNewBillItems([]);
+            setApptBilledWarning('All billable items for this appointment have already been billed or paid.');
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching appointment billing items:', err);
+      } finally {
+        if (isMounted) {
+          setLoadingApptItems(false);
+        }
+      }
+    };
+
+    fetchAndPopulateBillingItems();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [newBillAppointmentId, newBillPatientId, appointmentsList, bills]);
 
   // Calculations for creating bill
   const newBillCalculations = useMemo(() => {
@@ -1055,6 +1475,14 @@ export const BillingPage: React.FC = () => {
     e.preventDefault();
     if (!selectedBillDetail || !selectedBillId) return;
     const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
+    const statusRaw = String(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? selectedBillDetail.billing_status ?? selectedBillDetail.billingStatus ?? '').trim().toLowerCase();
+    const isRefunded = statusRaw === 'refunded' || statusRaw === 'fully refunded' || Boolean(selectedBillDetail.is_refunded ?? selectedBillDetail.isRefunded);
+
+    if (balance <= 0 || isRefunded || statusRaw === 'paid' || statusRaw === 'fully paid' || statusRaw === 'void' || statusRaw === 'voided' || statusRaw === 'cancelled') {
+      triggerToast('Payment collection is not allowed for this invoice.', 'error');
+      return;
+    }
+
     const amt = Number(collectAmount);
 
     if (isNaN(amt) || amt <= 0) {
@@ -1110,6 +1538,15 @@ export const BillingPage: React.FC = () => {
     e.preventDefault();
     if (!selectedBillDetail || !selectedBillId) return;
     const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
+    const statusRaw = String(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? selectedBillDetail.billing_status ?? selectedBillDetail.billingStatus ?? '').trim().toLowerCase();
+    const isRefunded = statusRaw === 'refunded' || statusRaw === 'fully refunded' || Boolean(selectedBillDetail.is_refunded ?? selectedBillDetail.isRefunded);
+    const refundAmtOnBill = Number(selectedBillDetail.refund_amount ?? selectedBillDetail.refundAmount ?? 0);
+
+    if (paid <= 0 || isRefunded || statusRaw === 'void' || statusRaw === 'voided' || statusRaw === 'cancelled' || (refundAmtOnBill > 0 && refundAmtOnBill >= paid)) {
+      triggerToast('Refund processing is not allowed for this invoice.', 'error');
+      return;
+    }
+
     const amt = Number(refundAmount);
 
     if (isNaN(amt) || amt <= 0) {
@@ -1247,8 +1684,8 @@ export const BillingPage: React.FC = () => {
 
     if (statusFilter !== 'All') {
       filtered = filtered.filter(bill => {
-        const status = bill.status ?? bill.payment_status ?? bill.paymentStatus ?? 'Pending';
-        const normStatus = formatStatusLabel(status).toLowerCase();
+        const effectiveStatus = getEffectiveBillStatus(bill);
+        const normStatus = effectiveStatus.toLowerCase();
         const normFilter = formatStatusLabel(statusFilter).toLowerCase();
         return normStatus === normFilter;
       });
@@ -1295,7 +1732,8 @@ export const BillingPage: React.FC = () => {
     const s = (statusStr || 'Pending').toLowerCase().replace(/\s+/g, '');
     if (s === 'paid') return 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400';
     if (s === 'partiallypaid' || s === 'partial') return 'bg-blue-500/10 border-blue-500/20 text-blue-400';
-    if (s === 'refunded') return 'bg-rose-500/10 border-rose-500/20 text-rose-400';
+    if (s === 'overdue') return 'bg-rose-500/10 border-rose-500/20 text-rose-400';
+    if (s === 'refunded') return 'bg-purple-500/10 border-purple-500/20 text-purple-400';
     if (s === 'cancelled') return 'bg-slate-500/10 border-slate-500/20 text-slate-400';
     return 'bg-amber-500/10 border-amber-500/20 text-amber-400';
   };
@@ -1457,33 +1895,130 @@ export const BillingPage: React.FC = () => {
                   <div key={i} className="h-28 rounded-2xl border bg-slate-50 border-slate-200 animate-pulse" />
                 ))}
               </div>
+            ) : dashboardTimeFilter === 'daily' ? (
+              /* Daily Tab: Clean summary section matching Daily Collection presentation pattern */
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Left Column: Summary Metric Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 content-start">
+                  {/* Total Collected Card */}
+                  <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center gap-2">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Collected</p>
+                        {(dailyReport?.date ?? dailyReport?.target_date ?? dailyDate) && (
+                          <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 font-bold border border-emerald-100">
+                            {dailyReport?.date ?? dailyReport?.target_date ?? dailyDate}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-xl font-bold tracking-tight text-emerald-600">
+                        {formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0)}
+                      </h3>
+                      <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
+                        <Check size={10} /> Daily collection total
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600">
+                      <CreditCard size={20} />
+                    </div>
+                  </div>
+
+                  {/* Payment Count Card */}
+                  <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Count</p>
+                      <h3 className="text-xl font-bold tracking-tight text-slate-900">
+                        {dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0}
+                      </h3>
+                      <span className="text-[9px] text-indigo-600 font-medium flex items-center gap-0.5">
+                        <Receipt size={10} /> Recorded transactions
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-indigo-50 text-indigo-600">
+                      <Receipt size={20} />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Payment Method Breakdown Summary Card */}
+                <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm space-y-4">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div>
+                      <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900 flex items-center gap-2">
+                        <Wallet size={16} className="text-indigo-600" />
+                        Payment Method Breakdown
+                      </h4>
+                      <p className="text-[10px] text-slate-500 mt-0.5">Collection distribution from backend by_method</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3 pt-1">
+                    {(() => {
+                      const methodsObj = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
+                      
+                      // Filter out pharmacy entries dynamically from backend response
+                      const entries = Object.entries(methodsObj).filter(
+                        ([key]) => !key.toLowerCase().includes('pharm')
+                      );
+
+                      const totalCollected = Number(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? 0);
+
+                      if (entries.length === 0) {
+                        return (
+                          <div className="py-6 text-center text-slate-400 text-xs italic">
+                            No payment method breakdown available for this date.
+                          </div>
+                        );
+                      }
+
+                      return entries.map(([methodKey, val]) => {
+                        const amt = Number(val || 0);
+                        const isRefund = methodKey.toLowerCase().includes('refund');
+                        const displayAmt = isRefund ? Math.abs(amt) : amt;
+                        const pct = totalCollected > 0 ? Math.min(100, Math.round((displayAmt / totalCollected) * 100)) : 0;
+
+                        const formattedName = methodKey
+                          .replace(/_/g, ' ')
+                          .replace(/([a-z])([A-Z])/g, '$1 $2')
+                          .replace(/\b\w/g, (char) => char.toUpperCase());
+
+                        return (
+                          <div key={methodKey} className="space-y-1.5">
+                            <div className="flex justify-between items-center text-xs font-medium">
+                              <span className="text-slate-700 font-bold">{formattedName}</span>
+                              <span className="text-slate-900 font-mono">
+                                {isRefund && amt < 0 ? '-' : ''}{formatCurrency(displayAmt)} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                              <div
+                                style={{ width: `${pct}%` }}
+                                className={`h-full ${
+                                  isRefund
+                                    ? 'bg-rose-500'
+                                    : 'bg-gradient-to-r from-indigo-500 to-purple-500'
+                                } transition-all duration-500`}
+                              />
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+              </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-5">
-
                 {/* Total Revenue / Billed */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {dashboardTimeFilter === 'daily' ? "Today's Revenue" : `${dashboardTimeFilter} Revenue`}
+                      {`${dashboardTimeFilter} Revenue`}
                     </p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {dashboardTimeFilter === 'daily'
-                        ? (() => {
-                          const todayYmd = dailyDate || new Date().toISOString().split('T')[0];
-                          const todayBills = bills.filter((b: any) => {
-                            const cYmd = (b.created_at || b.createdAt || '').split('T')[0];
-                            const uYmd = (b.updated_at || b.updatedAt || '').split('T')[0];
-                            const dYmd = (b.due_date || b.dueDate || b.bill_date || b.billDate || '').split('T')[0];
-                            return cYmd === todayYmd || uYmd === todayYmd || dYmd === todayYmd;
-                          });
-                          const todayGeneratedSum = todayBills.reduce((sum: number, b: any) => {
-                            return sum + Number(b.total_amount || b.totalAmount || b.consultation_fee || b.consultationFee || 0);
-                          }, 0);
-                          return formatCurrency(todayGeneratedSum);
-                        })()
-                        : dashboardTimeFilter === 'monthly'
-                          ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
-                          : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_billed ?? monthlyReport?.totalBilled ?? 0)
+                        : formatCurrency(yearlyReport?.total_billed ?? yearlyReport?.totalBilled ?? 0)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <TrendingUp size={10} /> Active ledger
@@ -1499,11 +2034,9 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Paid</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {dashboardTimeFilter === 'daily'
-                        ? formatCurrency(dailyReport?.total_collected ?? dailyReport?.totalCollected ?? dailyReport?.today_revenue ?? dailyReport?.todayRevenue ?? 0)
-                        : dashboardTimeFilter === 'monthly'
-                          ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
-                          : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
+                      {dashboardTimeFilter === 'monthly'
+                        ? formatCurrency(monthlyReport?.total_collected ?? monthlyReport?.totalCollected ?? revenueSummary?.total_paid)
+                        : formatCurrency(yearlyReport?.total_collected ?? yearlyReport?.totalCollected ?? revenueSummary?.total_paid)}
                     </h3>
                     <span className="text-[9px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <Check size={10} /> Cleared funds
@@ -1521,9 +2054,7 @@ export const BillingPage: React.FC = () => {
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_pending ?? monthlyReport?.totalPending ?? monthlyReport?.pending_amount ?? monthlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                        : dashboardTimeFilter === 'yearly'
-                          ? formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)
-                          : formatCurrency(revenueSummary?.total_pending ?? revenueSummary?.totalPending)}
+                        : formatCurrency(yearlyReport?.total_pending ?? yearlyReport?.totalPending ?? yearlyReport?.pending_amount ?? yearlyReport?.pendingAmount ?? revenueSummary?.total_pending)}
                     </h3>
                     <span className="text-[9px] text-amber-600 font-medium flex items-center gap-0.5">
                       <Clock size={10} /> In arrears
@@ -1534,16 +2065,14 @@ export const BillingPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Invoices Count */}
+                {/* Bill Count */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Invoices Count</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Bill Count</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {dashboardTimeFilter === 'daily'
-                        ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
-                        : dashboardTimeFilter === 'monthly'
-                          ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
-                          : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
+                      {dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.bill_count ?? monthlyReport?.billCount ?? monthlyReport?.total_invoices ?? monthlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)
+                        : (yearlyReport?.bill_count ?? yearlyReport?.billCount ?? yearlyReport?.total_invoices ?? yearlyReport?.totalInvoices ?? revenueSummary?.pending_bills ?? 0)}
                     </h3>
                     <span className="text-[9px] text-slate-500 font-medium">Receipts / Bills count</span>
                   </div>
@@ -1557,11 +2086,9 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-1.5">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Payment Count</p>
                     <h3 className="text-xl font-bold tracking-tight text-slate-900">
-                      {dashboardTimeFilter === 'daily'
-                        ? (dailyReport?.payment_count ?? dailyReport?.paymentCount ?? 0)
-                        : dashboardTimeFilter === 'monthly'
-                          ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
-                          : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
+                      {dashboardTimeFilter === 'monthly'
+                        ? (monthlyReport?.payment_count ?? monthlyReport?.paymentCount ?? 0)
+                        : (yearlyReport?.payment_count ?? yearlyReport?.paymentCount ?? 0)}
                     </h3>
                     <span className="text-[9px] text-cyan-600 font-medium flex items-center gap-0.5">
                       <Check size={10} /> Recorded payments
@@ -1575,15 +2102,11 @@ export const BillingPage: React.FC = () => {
                 {/* Overdue / Refunds */}
                 <div className="p-5 rounded-2xl border bg-white border-slate-200 shadow-sm flex items-center justify-between">
                   <div className="space-y-1.5">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      {dashboardTimeFilter === 'daily' ? 'Refunds' : 'Refunds / Overdue'}
-                    </p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Refunds / Overdue</p>
                     <h3 className="text-xl font-bold tracking-tight text-rose-600">
                       {dashboardTimeFilter === 'monthly'
                         ? formatCurrency(monthlyReport?.total_refunded ?? monthlyReport?.totalRefunded ?? monthlyReport?.refunded_amount ?? monthlyReport?.refundedAmount ?? 0)
-                        : dashboardTimeFilter === 'yearly'
-                          ? formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)
-                          : formatCurrency(Math.abs(dailyReport?.by_method?.refund ?? dailyReport?.byMethod?.refund ?? 0))}
+                        : formatCurrency(yearlyReport?.total_refunded ?? yearlyReport?.totalRefunded ?? yearlyReport?.refunded_amount ?? yearlyReport?.refundedAmount ?? 0)}
                     </h3>
                     <span className="text-[9px] text-rose-600 font-medium flex items-center gap-0.5">
                       <AlertCircle size={10} /> Processed
@@ -1593,7 +2116,6 @@ export const BillingPage: React.FC = () => {
                     <AlertCircle size={20} />
                   </div>
                 </div>
-
               </div>
             )}
 
@@ -1830,9 +2352,7 @@ export const BillingPage: React.FC = () => {
                           <th className="py-3.5 px-3">SR. NO.</th>
                           <th className="py-3.5 px-3">Bill Number</th>
                           <th className="py-3.5 px-3">Patient</th>
-                          <th className="py-3.5 px-3">Total Amount</th>
-                          <th className="py-3.5 px-3">Paid Amount</th>
-                          <th className="py-3.5 px-3">Balance Amount</th>
+                          <th className="py-3.5 px-3">Amount Overview</th>
                           <th className="py-3.5 px-3">Status</th>
                           <th className="py-3.5 px-3">Due Date</th>
                           <th className="py-3.5 px-3">Created Date</th>
@@ -1848,9 +2368,11 @@ export const BillingPage: React.FC = () => {
                           const total = bill.total_amount ?? bill.totalAmount ?? 0;
                           const paid = bill.paid_amount ?? bill.paidAmount ?? 0;
                           const balance = bill.balance_amount ?? bill.balanceAmount ?? 0;
-                          const status = bill.status ?? bill.payment_status ?? bill.paymentStatus ?? 'Pending';
+                          const status = getEffectiveBillStatus(bill);
                           const dueDate = bill.due_date ?? bill.dueDate;
                           const createdAt = bill.created_at ?? bill.createdAt;
+
+                          const balanceNum = Number(balance || 0);
 
                           return (
                             <tr key={billNum} className="hover:bg-slate-50/50 transition-colors group">
@@ -1863,14 +2385,21 @@ export const BillingPage: React.FC = () => {
                               <td className="py-4 px-3">
                                 <div className="font-bold text-slate-900">{getPatientDisplay(patId)}</div>
                               </td>
-                              <td className="py-4 px-3 font-mono font-semibold text-slate-900">
-                                {formatCurrency(total)}
-                              </td>
-                              <td className="py-4 px-3 font-mono text-emerald-600">
-                                {formatCurrency(paid)}
-                              </td>
-                              <td className="py-4 px-3 font-mono text-amber-600">
-                                {formatCurrency(balance)}
+                              <td className="py-4 px-3 font-mono text-xs">
+                                <div className="space-y-0.5">
+                                  <div className="text-slate-900 font-bold">
+                                    <span className="text-slate-500 font-medium font-sans">Total: </span>
+                                    {formatCurrency(total)}
+                                  </div>
+                                  <div className="text-emerald-600 font-semibold">
+                                    <span className="text-emerald-600/80 font-medium font-sans">Paid: </span>
+                                    {formatCurrency(paid)}
+                                  </div>
+                                  <div className={`font-semibold ${balanceNum > 0 ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                    <span className="text-slate-500 font-medium font-sans">Balance: </span>
+                                    {formatCurrency(balance)}
+                                  </div>
+                                </div>
                               </td>
                               <td className="py-4 px-3">
                                 <div className="flex flex-col gap-1 items-start">
@@ -2274,60 +2803,76 @@ export const BillingPage: React.FC = () => {
                           No pending collections on file.
                         </div>
                       ) : (
-                        <div className="overflow-x-auto">
-                          <table className="w-full text-left text-xs text-slate-700">
-                            <thead>
-                              <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
-                                <th className="py-3 px-3">Bill Number</th>
-                                <th className="py-3 px-3">Patient</th>
-                                <th className="py-3 px-3">Due Date</th>
-                                <th className="py-3 px-3">Balance Amount</th>
-                                <th className="py-3 px-3">Status</th>
-                                <th className="py-3 px-3 text-right">Quick Action</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                              {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
-                                const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
-                                const balance = item.balance_amount ?? item.balanceAmount ?? 0;
-                                const status = item.status ?? item.payment_status ?? item.paymentStatus ?? 'Pending';
+                        <div className="space-y-3">
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs text-slate-700">
+                              <thead>
+                                <tr className="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                                  <th className="py-3 px-3">Bill Number</th>
+                                  <th className="py-3 px-3">Patient</th>
+                                  <th className="py-3 px-3">Due Date</th>
+                                  <th className="py-3 px-3">Balance Amount</th>
+                                  <th className="py-3 px-3">Status</th>
+                                  <th className="py-3 px-3 text-right">Quick Action</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {Array.isArray(pendingPayments) && pendingPayments.map((item, idx) => {
+                                  const billNum = item.bill_number ?? item.billNumber ?? item.bill_id ?? item.billId ?? '—';
+                                  const balance = item.balance_amount ?? item.balanceAmount ?? 0;
+                                  const status = getEffectiveBillStatus(item);
 
-                                return (
-                                  <tr key={idx} className="hover:bg-slate-50/50">
-                                    <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
-                                    <td className="py-3 px-3 font-semibold text-slate-900">{getPatientDisplay(item.patient_id ?? item.patientId)}</td>
-                                    <td className="py-3 px-3 font-mono text-slate-500">{formatDate(item.due_date ?? item.dueDate)}</td>
-                                    <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
-                                    <td className="py-3 px-3">
-                                      <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
-                                        {formatStatusLabel(status)}
-                                      </span>
-                                    </td>
-                                    <td className="py-3 px-3 text-right">
-                                      <button
-                                        onClick={async () => {
-                                          setLoadingDetail(true);
-                                          try {
-                                            const res = await getBillByIdApi(item.id ?? item.billing_id ?? item.bill_id ?? item.billNumber);
-                                            setSelectedBillDetail(res?.data ?? res);
-                                            setSelectedBillId(String(res?.data?.id ?? (res as any)?.id ?? item.id));
-                                            setShowPaymentModal(true);
-                                          } catch (e) {
-                                            triggerToast('Failed to fetch details for payment collection', 'error');
-                                          } finally {
-                                            setLoadingDetail(false);
-                                          }
-                                        }}
-                                        className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 transition-all text-[10px] font-bold cursor-pointer"
-                                      >
-                                        Collect Payment
-                                      </button>
-                                    </td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
+                                  return (
+                                    <tr key={idx} className="hover:bg-slate-50/50">
+                                      <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
+                                      <td className="py-3 px-3 font-semibold text-slate-900">{getPatientDisplay(item.patient_id ?? item.patientId)}</td>
+                                      <td className="py-3 px-3 font-mono text-slate-500">{formatDate(item.due_date ?? item.dueDate)}</td>
+                                      <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
+                                      <td className="py-3 px-3">
+                                        <span className={`inline-flex px-1.5 py-0.5 rounded text-[8px] font-bold border ${getStatusBadgeStyle(status)}`}>
+                                          {formatStatusLabel(status)}
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-3 text-right">
+                                        <button
+                                          onClick={async () => {
+                                            setLoadingDetail(true);
+                                            try {
+                                              const res = await getBillByIdApi(item.id ?? item.billing_id ?? item.bill_id ?? item.billNumber);
+                                              setSelectedBillDetail(res?.data ?? res);
+                                              setSelectedBillId(String(res?.data?.id ?? (res as any)?.id ?? item.id));
+                                              setShowPaymentModal(true);
+                                            } catch (e) {
+                                              triggerToast('Failed to fetch details for payment collection', 'error');
+                                            } finally {
+                                              setLoadingDetail(false);
+                                            }
+                                          }}
+                                          className="px-2.5 py-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-600 border border-emerald-200 transition-all text-[10px] font-bold cursor-pointer"
+                                        >
+                                          Collect Payment
+                                        </button>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          <Pagination
+                            page={pendingPage}
+                            totalPages={pendingTotalPages}
+                            totalItems={pendingTotalItems}
+                            pageSize={pendingPageSize}
+                            onPageChange={(newPage) => setPendingPage(newPage)}
+                            onPageSizeChange={(newSize) => {
+                              setPendingPageSize(newSize);
+                              setPendingPage(1);
+                            }}
+                            alwaysShow={true}
+                            className="border-slate-100 rounded-xl"
+                          />
                         </div>
                       )}
                     </div>
@@ -2526,9 +3071,9 @@ export const BillingPage: React.FC = () => {
                 <DetailViewGrid>
                   <DetailViewField
                     label="Bill Status"
-                    value={formatStatusLabel(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus ?? 'Pending')}
+                    value={getEffectiveBillStatus(selectedBillDetail)}
                     variant="badge"
-                    badgeActive={(selectedBillDetail.status ?? selectedBillDetail.payment_status ?? selectedBillDetail.paymentStatus) === 'Paid'}
+                    badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
                   />
                   <DetailViewField
                     label="Patient"
@@ -2677,23 +3222,80 @@ export const BillingPage: React.FC = () => {
             )}
 
             {/* Actions Footer */}
-            {selectedBillDetail && (
-              <div className="pt-5 mt-6 grid grid-cols-2 gap-3.5">
-                <button
-                  onClick={() => setShowPaymentModal(true)}
-                  disabled={Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0) <= 0}
-                  className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  <CreditCard size={14} /> Collect Payment
-                </button>
+            {selectedBillDetail && (() => {
+              const statusRaw = String(
+                selectedBillDetail.status ??
+                  selectedBillDetail.payment_status ??
+                  selectedBillDetail.paymentStatus ??
+                  selectedBillDetail.billing_status ??
+                  selectedBillDetail.billingStatus ??
+                  ''
+              ).trim().toLowerCase();
 
-                <button
-                  onClick={() => setShowRefundModal(true)}
-                  disabled={Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0) <= 0}
-                  className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  <Clock size={14} /> Process Refund
-                </button>
+              const isRefunded =
+                statusRaw === 'refunded' ||
+                statusRaw === 'fully refunded' ||
+                Boolean(
+                  selectedBillDetail.is_refunded ??
+                    selectedBillDetail.isRefunded ??
+                    (selectedBillDetail.refund_status ?? selectedBillDetail.refundStatus) === 'Refunded'
+                );
+
+              const isVoidedOrCancelled = statusRaw === 'void' || statusRaw === 'voided' || statusRaw === 'cancelled';
+              const isFullyPaid = statusRaw === 'paid' || statusRaw === 'fully paid';
+
+              const balanceAmount = Number(selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0);
+              const paidAmount = Number(selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0);
+              const refundAmount = Number(selectedBillDetail.refund_amount ?? selectedBillDetail.refundAmount ?? 0);
+
+              const isCollectPaymentDisabled = balanceAmount <= 0 || isFullyPaid || isRefunded || isVoidedOrCancelled;
+              const isProcessRefundDisabled =
+                paidAmount <= 0 ||
+                isRefunded ||
+                isVoidedOrCancelled ||
+                (refundAmount > 0 && refundAmount >= paidAmount);
+
+              return (
+                <div className="pt-5 mt-6 grid grid-cols-2 gap-3.5">
+                  <button
+                    onClick={() => setShowPaymentModal(true)}
+                    disabled={isCollectPaymentDisabled}
+                    title={
+                      isCollectPaymentDisabled
+                        ? (isRefunded
+                            ? 'Refund has already been processed for this invoice'
+                            : isVoidedOrCancelled
+                            ? 'Invoice is voided or cancelled'
+                            : isFullyPaid || balanceAmount <= 0
+                            ? 'Payment has already been collected in full'
+                            : 'Payment collection unavailable')
+                        : 'Collect payment for this invoice'
+                    }
+                    className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <CreditCard size={14} /> Collect Payment
+                  </button>
+
+                  <button
+                    onClick={() => setShowRefundModal(true)}
+                    disabled={isProcessRefundDisabled}
+                    title={
+                      isProcessRefundDisabled
+                        ? (isRefunded
+                            ? 'Applicable refund has already been processed'
+                            : isVoidedOrCancelled
+                            ? 'Invoice is voided or cancelled'
+                            : paidAmount <= 0
+                            ? 'No paid amount available to refund'
+                            : refundAmount > 0 && refundAmount >= paidAmount
+                            ? 'Full refund amount has already been processed'
+                            : 'Refund processing unavailable')
+                        : 'Process refund for this invoice'
+                    }
+                    className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    <Clock size={14} /> Process Refund
+                  </button>
                 <button
                   onClick={() => setShowEditModal(true)}
                   className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
@@ -2719,7 +3321,8 @@ export const BillingPage: React.FC = () => {
                   <Trash2 size={14} /> Void Invoice (Delete)
                 </button>
               </div>
-            )}
+            );
+          })()}
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -2767,14 +3370,22 @@ export const BillingPage: React.FC = () => {
                     ) : (
                       <>
                         <option value="">Select appointment</option>
-                        {appointmentsList.map((app) => (
-                          <option key={app.id} value={app.id}>
-                            Appt #{app.id} - {app.appointment_date || app.date || 'N/A'}{app.appointment_time || app.time ? ` - ${app.appointment_time || app.time}` : ''}
-                          </option>
-                        ))}
+                        {appointmentsList.map((app) => {
+                          const billed = isAppointmentBilled(app, bills);
+                          return (
+                            <option key={app.id} value={app.id}>
+                              Appt #{app.id} - {app.appointment_date || app.date || 'N/A'}{app.appointment_time || app.time ? ` - ${app.appointment_time || app.time}` : ''} {billed ? '(Already Billed)' : ''}
+                            </option>
+                          );
+                        })}
                       </>
                     )}
                   </select>
+                  {apptBilledWarning && (
+                    <p className="text-[10px] font-semibold text-amber-600 bg-amber-50 p-2 rounded-lg border border-amber-200 mt-1">
+                      ⚠️ {apptBilledWarning}
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1">
@@ -2842,7 +3453,14 @@ export const BillingPage: React.FC = () => {
               {/* Items List */}
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
-                  <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
+                  <div className="flex items-center gap-2">
+                    <label className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Billing Items</label>
+                    {loadingApptItems && (
+                      <span className="flex items-center gap-1 text-[10px] text-indigo-600 font-medium animate-pulse">
+                        <Loader2 size={10} className="animate-spin" /> Fetching items...
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -3036,6 +3654,12 @@ export const BillingPage: React.FC = () => {
             <SheetCloseButton />
           </SheetHeader>
           <SheetBody>
+            {loadingDetail && !selectedBillDetail ? (
+              <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-400">
+                <Loader2 size={24} className="animate-spin text-indigo-600" />
+                <span className="text-xs font-medium">Fetching invoice details...</span>
+              </div>
+            ) : (
             <form onSubmit={handleEditBill} className="space-y-4">
               <div className="space-y-1">
                 <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
@@ -3059,6 +3683,7 @@ export const BillingPage: React.FC = () => {
                   <option value="Pending">Pending</option>
                   <option value="Partially Paid">Partially Paid</option>
                   <option value="Paid">Paid</option>
+                  <option value="Overdue">Overdue</option>
                   <option value="Cancelled">Cancelled</option>
                   <option value="Refunded">Refunded</option>
                 </select>
@@ -3265,6 +3890,7 @@ export const BillingPage: React.FC = () => {
                 </button>
               </div>
             </form>
+            )}
           </SheetBody>
         </SheetContent>
       </Sheet>

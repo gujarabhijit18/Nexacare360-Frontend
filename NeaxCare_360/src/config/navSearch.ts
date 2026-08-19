@@ -9,7 +9,7 @@ export const PAGE_LABELS: Record<PageId, string> = {
   'pharmacy-medicines': 'Medicines',
   'pharmacy-inventory': 'Inventory',
   'pharmacy-prescriptions': 'Prescriptions',
-  'pharmacy-billing': 'Billing',
+  'pharmacy-billing': 'Pharmacy Billing',
   'pharmacy-suppliers': 'Suppliers',
   'pharmacy-purchases': 'Purchase Management',
   'pharmacy-reports': 'Reports',
