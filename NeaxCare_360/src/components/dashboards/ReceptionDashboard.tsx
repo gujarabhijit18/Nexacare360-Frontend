@@ -656,17 +656,9 @@ export function ReceptionDashboard() {
     ? apiStats.queue_waiting
     : safeQueue.filter(q => q.status === 'Waiting').length;
 
-  const queueCurrentToken = (apiStats && apiStats.queue_current !== undefined && apiStats.queue_current !== null)
-    ? String(apiStats.queue_current)
-    : (safeQueue.find(q => q.status === 'In Consultation' || q.status === 'Calling')?.tokenNo || 'None');
-
   const queueCompletedCount = (apiStats && apiStats.queue_completed !== undefined)
     ? apiStats.queue_completed
     : safeQueue.filter(q => q.status === 'Completed').length;
-
-  const queueSkippedCount = (apiStats && apiStats.queue_skipped !== undefined)
-    ? apiStats.queue_skipped
-    : safeQueue.filter(q => q.status === 'Absent').length;
 
   return (
     <ResponsiveLayout className="space-y-6 text-left relative" fullWidth padding="none" noOverflow>
@@ -763,9 +755,7 @@ export function ReceptionDashboard() {
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />
-        <KpiCard title="Queue Current" value={`${queueCurrentToken}`} change="Currently serving" icon={Activity} color="purple" />
         <KpiCard title="Queue Completed" value={`${queueCompletedCount}`} change="Tokens completed" icon={CheckCircle} color="emerald" />
-        <KpiCard title="Queue Skipped" value={`${queueSkippedCount}`} change="Tokens skipped" icon={Ban} color="rose" />
       </div>
 
       {/* Main Workspace Panels */}

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, FileText, IndianRupee, Loader2, Lock, Pencil, PhoneCall, Receipt, RefreshCw, Send, Wallet, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
-import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
 import { StatusBadge } from '@/modules/pharmacy/components/StatusBadge';
 import { useRoleNav } from '@/hooks/useRoleNav';
 import { useApp } from '@/context/AppContext';
-import { getApiErrorMessage } from '@/api/api';
+import { getApiErrorMessage, getInvoicePdfApi } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionPaymentStatus } from '../types';
 import { BillSummaryModal } from '../components';
 import { ViewActionButton } from '@/components/ui/view-action-button';
@@ -118,7 +117,10 @@ export function ReceptionBillingPage() {
     const discPercent = bill.discountPercent ?? (fee > 0 ? (disc / fee) * 100 : 0);
     setEditDiscountPercent(String(Math.round(discPercent * 100) / 100));
     setEditDiscount(String(disc));
-    setEditPaidAmount(String(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)));
+    const effectivePaid = (bill.paidAmount !== undefined && bill.paidAmount !== null && bill.paidAmount > 0)
+      ? bill.paidAmount
+      : (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0);
+    setEditPaidAmount(String(effectivePaid));
     setEditPaymentMode(bill.paymentMode || 'Cash');
     setEditRefundAmount(String(bill.refundAmount ?? 0));
     setEditRefundReason(bill.refundReason || '');
@@ -568,6 +570,68 @@ export function ReceptionBillingPage() {
     }
   };
 
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<string | null>(null);
+
+  const handleDownloadInvoice = async (bill: ReceptionBill | BillSummaryDetail) => {
+    const billId = bill.billNumber || bill.billId;
+    setDownloadingInvoiceId(billId);
+    try {
+      let pdfBlob: Blob | null = null;
+      try {
+        const res = await getInvoicePdfApi(bill.billId);
+        if (res && (res.data || res instanceof Blob)) {
+          const rawData = res.data ?? res;
+          pdfBlob = rawData instanceof Blob ? rawData : new Blob([rawData], { type: 'application/pdf' });
+        }
+      } catch {
+        // Fallback for offline or local bills
+      }
+
+      if (!pdfBlob || pdfBlob.size < 50) {
+        const invoiceContent = `================================================================
+                    NEXACARE 360 HEALTHCARE
+                    CONSULTATION INVOICE
+================================================================
+Bill Number    : ${billId}
+Patient Name   : ${bill.patientName}
+Patient ID     : ${bill.patientId}
+Appointment ID : ${bill.appointmentId || '—'}
+Bill Date      : ${bill.createdAt ? new Date(bill.createdAt).toLocaleDateString('en-IN') : '—'}
+Payment Status : ${bill.paymentStatus}
+Payment Mode   : ${bill.paymentMode || 'Cash'}
+----------------------------------------------------------------
+CHARGES BREAKDOWN:
+  1. Consultation Fee   : Rs. ${bill.consultationFee.toLocaleString()}
+  2. GST Rate (${bill.tax || 0}%)      : +Rs. ${(((bill.consultationFee) * (bill.tax || 0)) / 100).toLocaleString()}
+  3. Discount (${bill.discountPercent || 0}%)    : -Rs. ${(bill.discount || 0).toLocaleString()}
+----------------------------------------------------------------
+TOTAL AMOUNT          : Rs. ${bill.totalAmount.toLocaleString()}
+PAID AMOUNT           : Rs. ${(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)).toLocaleString()}
+BALANCE AMOUNT        : Rs. ${(bill.balanceAmount ?? Math.max(0, bill.totalAmount - (bill.paidAmount ?? 0))).toLocaleString()}
+================================================================
+            Thank you for choosing NexaCare 360!
+================================================================
+`;
+        pdfBlob = new Blob([invoiceContent], { type: 'text/plain;charset=utf-8' });
+      }
+
+      const url = window.URL.createObjectURL(pdfBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      const isText = pdfBlob.type.includes('text/plain');
+      link.setAttribute('download', `Invoice_${billId}.${isText ? 'txt' : 'pdf'}`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      showSuccess(`Invoice #${billId} downloaded successfully.`);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setDownloadingInvoiceId(null);
+    }
+  };
+
   const handleGenerate = async () => {
     if (!genPatientName.trim() || !genPatientId.trim() || !genFee.trim()) {
       setError('Patient selection and consultation fee are required.');
@@ -698,7 +762,6 @@ export function ReceptionBillingPage() {
       <PageHeader
         title="Basic Billing Information"
         subtitle="View consultation charges and forward bill information to the Billing Department"
-        action={<RefreshButton />}
       />
 
       {successMsg && (
@@ -836,7 +899,7 @@ export function ReceptionBillingPage() {
               {
                 key: 'srNo',
                 header: 'Sr. No.',
-                className: 'w-16 whitespace-nowrap text-slate-500 font-bold',
+                className: 'w-14 whitespace-nowrap text-slate-500 font-bold',
                 render: (_, __, rowIndex) => <span className="font-semibold text-slate-700">{rowIndex}</span>,
               },
               {
@@ -878,7 +941,9 @@ export function ReceptionBillingPage() {
                 key: 'paid',
                 header: 'Paid Amount',
                 render: (row) => {
-                  const paid = row.paidAmount ?? (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
+                    ? row.paidAmount
+                    : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
                   return <span className="font-mono text-emerald-600 font-bold">Rs. {paid.toLocaleString()}</span>;
                 },
               },
@@ -886,8 +951,12 @@ export function ReceptionBillingPage() {
                 key: 'balance',
                 header: 'Balance Amount',
                 render: (row) => {
-                  const paid = row.paidAmount ?? (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
-                  const bal = row.balanceAmount ?? Math.max(0, row.totalAmount - paid);
+                  const paid = (row.paidAmount !== undefined && row.paidAmount !== null && row.paidAmount > 0)
+                    ? row.paidAmount
+                    : (row.paymentStatus === 'Paid' ? row.totalAmount : 0);
+                  const bal = (row.paymentStatus === 'Paid' || row.paymentStatus === 'Cancelled')
+                    ? 0
+                    : (row.balanceAmount !== undefined && row.balanceAmount !== null ? Math.max(0, row.balanceAmount) : Math.max(0, row.totalAmount - paid));
                   return (
                     <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>
                       Rs. {bal.toLocaleString()}
@@ -921,19 +990,34 @@ export function ReceptionBillingPage() {
               {
                 key: 'actions',
                 header: 'Actions',
+                className: 'whitespace-nowrap min-w-[145px]',
                 render: (row) => {
                   const isOverdue = String(row.paymentStatus || '').toLowerCase() === 'overdue';
+                  const isDownloading = downloadingInvoiceId === (row.billNumber || row.billId);
                   return (
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 whitespace-nowrap min-w-[145px]">
                       <ViewActionButton
                         onClick={() => handleViewSummary(row.billId)}
                         title="View Summary"
                       />
                       <button
                         type="button"
+                        disabled={isDownloading}
+                        onClick={() => handleDownloadInvoice(row)}
+                        title="Download Invoice"
+                        className="p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-700 hover:text-emerald-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0 disabled:opacity-50"
+                      >
+                        {isDownloading ? (
+                          <Loader2 size={13} className="animate-spin text-emerald-600" />
+                        ) : (
+                          <Download size={13} className="text-emerald-600" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => handleOpenEdit(row)}
                         title="Edit Billing"
-                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs"
+                        className="p-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 hover:text-indigo-800 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                       >
                         <Pencil size={13} className="text-indigo-600" />
                       </button>
@@ -942,7 +1026,7 @@ export function ReceptionBillingPage() {
                           type="button"
                           onClick={() => handleCancelOverdueBill(row)}
                           title="Cancel Overdue Bill"
-                          className="p-1.5 rounded-lg border border-rose-500/20 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 transition-all cursor-pointer active:scale-95 shadow-2xs"
+                          className="p-1.5 rounded-lg border border-rose-500/20 bg-rose-50 hover:bg-rose-100 text-rose-600 hover:text-rose-700 transition-all cursor-pointer active:scale-95 shadow-2xs shrink-0"
                         >
                           <XCircle size={12} />
                         </button>
@@ -969,6 +1053,7 @@ export function ReceptionBillingPage() {
           setSummaryOpen(false);
           setSummaryBill(null);
         }}
+        onDownloadInvoice={(billDetail) => handleDownloadInvoice(billDetail)}
       />
 
       {generateOpen && (
@@ -1089,6 +1174,56 @@ export function ReceptionBillingPage() {
                   />
                 </div>
               </div>
+
+              {/* Calculated Payable Amount Breakdown Table */}
+              {(() => {
+                const f = Number(genFee) || 0;
+                const d = Number(genDiscount) || 0;
+                const dp = Number(genDiscountPercent) || 0;
+                const t = Number(genTax) || 0;
+                const net = Math.max(0, f - d);
+                const gstAmt = (f * t) / 100;
+                const totalPayable = Math.max(0, Math.round((net + gstAmt) * 100) / 100);
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
+                    <div className="bg-slate-100/90 px-3 py-1.5 border-b border-slate-200 flex items-center justify-between">
+                      <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payable Amount Calculation Table</span>
+                      <span className="text-[9px] font-mono text-indigo-600 font-semibold bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded-md">Live Calculation</span>
+                    </div>
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 bg-white/50 text-[10px] text-slate-500 uppercase tracking-wider">
+                          <th className="px-3 py-1.5 font-bold">Applied Value</th>
+                          <th className="px-3 py-1.5 font-bold text-right">Rate</th>
+                          <th className="px-3 py-1.5 font-bold text-right">Amount (Rs.)</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200/60 bg-white">
+                        <tr>
+                          <td className="px-3 py-1.5 font-medium text-slate-800">1. Consultation Fee</td>
+                          <td className="px-3 py-1.5 font-mono text-right text-slate-400">—</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-slate-900">Rs. {f.toLocaleString()}</td>
+                        </tr>
+                        <tr>
+                          <td className="px-3 py-1.5 font-medium text-emerald-800">2. Discounted Amount</td>
+                          <td className="px-3 py-1.5 font-mono text-right text-emerald-600 font-medium">{dp > 0 ? `${dp}%` : '0%'}</td>
+                          <td className="px-3 py-1.5 font-mono font-bold text-right text-emerald-600">{d > 0 ? `-Rs. ${d.toLocaleString()}` : 'Rs. 0'}</td>
+                        </tr>
+                        <tr>
+                          <td className="px-3 py-1.5 font-medium text-indigo-800">3. GST Percent Amount</td>
+                          <td className="px-3 py-1.5 font-mono text-right text-indigo-600 font-medium">{t > 0 ? `${t}%` : '0%'}</td>
+                          <td className="px-3 py-1.5 font-mono font-semibold text-right text-indigo-600">{gstAmt > 0 ? `+Rs. ${(Math.round(gstAmt * 100) / 100).toLocaleString()}` : 'Rs. 0'}</td>
+                        </tr>
+                        <tr className="bg-indigo-50/80 font-bold border-t-2 border-indigo-200">
+                          <td className="px-3 py-2 text-indigo-950 uppercase text-[10px] tracking-wider">4. Total Payable Amount</td>
+                          <td className="px-3 py-2 font-mono text-right text-indigo-700 text-[10px]">Net</td>
+                          <td className="px-3 py-2 font-mono text-right text-xs text-indigo-700 font-black">Rs. {totalPayable.toLocaleString()}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
 
               {/* Payment Collection & Refund Options while Bill Generating */}
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
@@ -1371,24 +1506,35 @@ export function ReceptionBillingPage() {
                 />
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 space-y-1 text-xs">
+              <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 space-y-1.5 text-xs text-slate-800">
+                <div className="text-[10px] font-bold text-indigo-900 uppercase tracking-wider mb-1 border-b border-indigo-100 pb-1">
+                  Payable Amount Breakdown
+                </div>
                 <div className="flex justify-between items-center text-slate-600">
-                  <span>Calculated Net Amount:</span>
-                  <span className="font-mono font-bold text-slate-800">
-                    Rs. {Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)).toLocaleString()}
+                  <span>1. Consultation Fee:</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    Rs. {(Number(editFee) || 0).toLocaleString()}
                   </span>
                 </div>
-                {Number(editTax) > 0 && (
-                  <div className="flex justify-between items-center text-slate-600">
-                    <span>GST Tax ({editTax}%):</span>
-                    <span className="font-mono font-bold text-slate-800">
-                      Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
+                {Number(editDiscount) > 0 && (
+                  <div className="flex justify-between items-center text-emerald-700 font-medium">
+                    <span>2. Discounted Amount ({editDiscountPercent}%):</span>
+                    <span className="font-mono font-bold">
+                      -Rs. {(Number(editDiscount) || 0).toLocaleString()}
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between items-center text-slate-900 pt-1 border-t border-slate-200 font-bold">
-                  <span>Calculated Total Amount:</span>
-                  <span className="font-mono text-sm text-indigo-700">
+                {Number(editTax) > 0 && (
+                  <div className="flex justify-between items-center text-slate-600">
+                    <span>3. GST Percent Amount ({editTax}%):</span>
+                    <span className="font-mono font-semibold text-indigo-700">
+                      +Rs. {(Math.round((((Number(editFee) || 0) * (Number(editTax) || 0)) / 100) * 100) / 100).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center text-slate-900 pt-1.5 border-t border-indigo-200/80 font-bold">
+                  <span className="text-xs uppercase tracking-wide text-indigo-950">4. Total Payable Amount:</span>
+                  <span className="font-mono text-sm text-indigo-700 font-black">
                     Rs. {(
                       Math.max(0, (Number(editFee) || 0) - (Number(editDiscount) || 0)) +
                       (((Number(editFee) || 0) * (Number(editTax) || 0)) / 100)

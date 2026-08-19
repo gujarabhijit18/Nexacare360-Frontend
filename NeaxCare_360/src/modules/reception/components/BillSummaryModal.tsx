@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, Send } from 'lucide-react';
+import { CheckCircle2, Download, Loader2, Send } from 'lucide-react';
 import { ExpandableText } from '@/components/ui/expandable-text';
 import type { BillSummaryDetail } from '../types';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -10,9 +10,10 @@ interface BillSummaryModalProps {
   bill: BillSummaryDetail | null;
   onClose: () => void;
   onSendToBilling?: (billId: string) => void;
+  onDownloadInvoice?: (bill: BillSummaryDetail) => void;
 }
 
-export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling }: BillSummaryModalProps) {
+export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling, onDownloadInvoice }: BillSummaryModalProps) {
   const additionalCharges = bill?.additionalCharges || [];
   const discountCharge = additionalCharges.find((c) => c.description.toLowerCase() === 'discount');
   const otherCharges = additionalCharges.filter(
@@ -25,6 +26,23 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
   const discountAmount = bill?.discount || (discountCharge ? discountCharge.amount : 0);
   const consultationFee = bill?.consultationFee ?? 0;
   const rawTotal = bill?.totalAmount ?? 0;
+
+  const rawPaid = bill?.paidAmount;
+  const rawBalance = bill?.balanceAmount;
+
+  const effectivePaidAmount = bill
+    ? (bill.paymentStatus === 'Paid'
+        ? (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : rawTotal)
+        : (rawPaid !== undefined && rawPaid !== null && rawPaid > 0 ? rawPaid : 0))
+    : 0;
+
+  const effectiveBalanceAmount = bill
+    ? (bill.paymentStatus === 'Paid' || bill.paymentStatus === 'Cancelled'
+        ? 0
+        : (rawBalance !== undefined && rawBalance !== null
+            ? Math.max(0, rawBalance)
+            : Math.max(0, rawTotal - effectivePaidAmount)))
+    : 0;
 
   // Filter out tax/discount items from itemsList and normalize consultation item totals
   const displayItems = (bill?.itemsList || [])
@@ -105,79 +123,73 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                 )}
               </DetailViewGrid>
 
-              <div className="rounded-xl border border-slate-200/90 bg-slate-50/80 p-4 space-y-2.5 text-xs text-slate-700 overflow-x-hidden shadow-2xs">
-                <p className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Charges</p>
-                {hasItemsList ? (
-                  <div className="space-y-1.5">
-                    {displayItems.map((item, idx) => (
-                      <div key={idx} className="flex justify-between items-center gap-2 min-w-0">
-                        <span className="text-slate-800 capitalize font-medium break-words min-w-0 flex-1">
-                          <ExpandableText text={item.description} maxLength={50} />
-                          {item.quantity > 1 && (
-                            <span className="text-[10px] text-slate-500 font-mono ml-1">
-                              ({item.quantity} × Rs. {item.unitPrice.toLocaleString()})
-                            </span>
-                          )}
-                        </span>
-                        <span className="text-slate-900 font-semibold font-mono shrink-0">
-                          Rs. {item.lineTotal.toLocaleString()}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex justify-between items-center gap-2">
-                    <span className="text-slate-800 font-medium break-words min-w-0 flex-1">Consultation Fee</span>
-                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {consultationFee.toLocaleString()}</span>
-                  </div>
-                )}
-                {otherCharges.length > 0 && !hasItemsList && (
-                  <div className="space-y-1 pt-1 border-t border-slate-200">
-                    <p className="text-[10px] uppercase text-slate-500 font-bold">Additional Charges</p>
-                    {otherCharges.map((charge, idx) => (
-                      <div key={idx} className="flex justify-between items-center gap-2">
-                        <span className="text-slate-800 font-medium break-words min-w-0 flex-1"><ExpandableText text={charge.description} maxLength={50} /></span>
-                        <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {charge.amount.toLocaleString()}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {gstRate > 0 && gstAmount > 0 && (
-                  <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
-                    <span className="text-slate-600 font-medium">GST ({gstRate}%)</span>
-                    <span className="text-slate-900 font-semibold font-mono shrink-0">Rs. {Math.round(gstAmount).toLocaleString()}</span>
-                  </div>
-                )}
-                {discountAmount > 0 && (
-                  <div className="flex justify-between items-center gap-2 pt-1 border-t border-slate-200">
-                    <span className="text-slate-600 font-medium">
-                      Discount {bill?.discountPercent ? `(${bill.discountPercent}%)` : ''}
-                    </span>
-                    <span className="text-emerald-600 font-semibold font-mono shrink-0">-Rs. {Math.abs(discountAmount).toLocaleString()}</span>
-                  </div>
-                )}
-                <div className="flex justify-between items-center gap-2 pt-2 border-t border-slate-200 font-bold text-slate-900 text-sm">
-                  <span>Total Amount</span>
-                  <span className="font-mono shrink-0 text-slate-900">Rs. {bill.totalAmount.toLocaleString()}</span>
+              {/* Payable Amount Calculation Table */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/90 overflow-hidden shadow-2xs">
+                <div className="bg-slate-100/90 px-4 py-2 border-b border-slate-200 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payable Amount Calculation Table</span>
+                  <span className="text-[10px] font-mono text-indigo-700 font-semibold bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">Bill Breakdown</span>
                 </div>
-                <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-emerald-700">
-                  <span>Paid Amount {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
-                  <span className="font-mono shrink-0">Rs. {(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)).toLocaleString()}</span>
-                </div>
-                {Boolean(bill.refundAmount && bill.refundAmount > 0) && (
-                  <div className="space-y-0.5 pt-1 border-t border-slate-200/60">
-                    <div className="flex justify-between items-center gap-2 font-semibold text-xs text-rose-600">
-                      <span>Refunded Amount {bill.refundMode ? `(${bill.refundMode})` : ''}</span>
-                      <span className="font-mono shrink-0">-Rs. {bill.refundAmount!.toLocaleString()}</span>
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-white/60 text-[10px] text-slate-500 uppercase tracking-wider">
+                      <th className="px-4 py-2 font-bold">Applied Value Component</th>
+                      <th className="px-4 py-2 font-bold text-right">Applied Rate</th>
+                      <th className="px-4 py-2 font-bold text-right">Amount (Rs.)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/70 bg-white">
+                    <tr>
+                      <td className="px-4 py-2 font-medium text-slate-800">1. Consultation Fee</td>
+                      <td className="px-4 py-2 font-mono text-right text-slate-400">—</td>
+                      <td className="px-4 py-2 font-mono font-semibold text-right text-slate-900">Rs. {consultationFee.toLocaleString()}</td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2 font-medium text-emerald-800">2. Discounted Amount</td>
+                      <td className="px-4 py-2 font-mono text-right text-emerald-600 font-medium">
+                        {bill?.discountPercent ? `${bill.discountPercent}%` : '0%'}
+                      </td>
+                      <td className="px-4 py-2 font-mono font-bold text-right text-emerald-600">
+                        {discountAmount > 0 ? `-Rs. ${Math.abs(discountAmount).toLocaleString()}` : 'Rs. 0'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2 font-medium text-indigo-800">3. GST Percent Amount</td>
+                      <td className="px-4 py-2 font-mono text-right text-indigo-600 font-medium">
+                        {gstRate > 0 ? `${gstRate}%` : '0%'}
+                      </td>
+                      <td className="px-4 py-2 font-mono font-semibold text-right text-indigo-600">
+                        {gstAmount > 0 ? `+Rs. ${Math.round(gstAmount).toLocaleString()}` : 'Rs. 0'}
+                      </td>
+                    </tr>
+                    <tr className="bg-indigo-50/80 font-bold border-t-2 border-indigo-200">
+                      <td className="px-4 py-2.5 text-indigo-950 uppercase text-[11px] tracking-wider">4. Total Payable Amount</td>
+                      <td className="px-4 py-2.5 font-mono text-right text-indigo-700 text-[10px]">Net Total</td>
+                      <td className="px-4 py-2.5 font-mono text-right text-sm text-indigo-700 font-black">Rs. {rawTotal.toLocaleString()}</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                {/* Paid and Balance Footer */}
+                <div className="p-3.5 bg-slate-50 border-t border-slate-200 space-y-1.5 text-xs">
+                  <div className="flex justify-between items-center text-emerald-700 font-semibold">
+                    <span>Paid Amount {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
+                    <span className="font-mono font-bold">Rs. {effectivePaidAmount.toLocaleString()}</span>
+                  </div>
+                  {Boolean(bill.refundAmount && bill.refundAmount > 0) && (
+                    <div className="space-y-0.5">
+                      <div className="flex justify-between items-center text-rose-600 font-semibold">
+                        <span>Refunded Amount {bill.refundMode ? `(${bill.refundMode})` : ''}</span>
+                        <span className="font-mono font-bold">-Rs. {bill.refundAmount!.toLocaleString()}</span>
+                      </div>
+                      {bill.refundReason && (
+                        <p className="text-[10px] text-slate-500 italic">Reason: {bill.refundReason}</p>
+                      )}
                     </div>
-                    {bill.refundReason && (
-                      <p className="text-[10px] text-slate-500 italic">Reason: {bill.refundReason}</p>
-                    )}
+                  )}
+                  <div className="flex justify-between items-center text-amber-700 font-semibold pt-1 border-t border-slate-200/80">
+                    <span>Balance Amount</span>
+                    <span className="font-mono font-bold">Rs. {effectiveBalanceAmount.toLocaleString()}</span>
                   </div>
-                )}
-                <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-amber-700">
-                  <span>Balance Amount</span>
-                  <span className="font-mono shrink-0">Rs. {(bill.balanceAmount ?? Math.max(0, bill.totalAmount - (bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)))).toLocaleString()}</span>
                 </div>
               </div>
 
@@ -191,7 +203,19 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
         </div>
 
         {/* Pinned Fixed Footer */}
-        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-end shrink-0 sticky bottom-0 z-20">
+        <div className="px-6 py-3.5 border-t border-slate-150 bg-white flex items-center justify-between shrink-0 sticky bottom-0 z-20">
+          {bill && onDownloadInvoice ? (
+            <button
+              type="button"
+              onClick={() => onDownloadInvoice(bill)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer shadow-sm active:scale-95"
+            >
+              <Download size={14} />
+              <span>Download Invoice</span>
+            </button>
+          ) : (
+            <div />
+          )}
           <button
             type="button"
             onClick={onClose}

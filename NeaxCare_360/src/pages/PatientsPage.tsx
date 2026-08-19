@@ -781,6 +781,7 @@ export function PatientsPage() {
       status: 'All',
     });
     setSearchQuery('');
+    setDebouncedSearch('');
     setPagination((p) => ({ ...p, page: 1 }));
   };
 
@@ -816,7 +817,7 @@ export function PatientsPage() {
     last_name: lastName.trim(),
     gender,
     dob,
-    blood_group: bloodGroup || undefined,
+    blood_group: bloodGroup ? bloodGroup : null,
     marital_status: maritalStatus.trim() || undefined,
     phone,
     email: email.trim() || undefined,
@@ -1025,7 +1026,7 @@ export function PatientsPage() {
         dob: patient.dob?.split('T')[0] ?? patient.dob,
         phone: patient.phone,
         email: patient.email || undefined,
-        blood_group: patient.blood_group || undefined,
+        blood_group: patient.blood_group ? patient.blood_group : null,
         marital_status: patient.marital_status || undefined,
         address: patient.address || undefined,
         city: patient.city || undefined,
@@ -1391,14 +1392,15 @@ export function PatientsPage() {
           ))}
         </select>
 
-        <Button
+        <button
           type="button"
-          variant="outline"
           onClick={resetFilters}
-          className="text-xs border-slate-200 rounded-xl"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:text-slate-900 text-slate-700 font-semibold text-xs px-3.5 py-2 shadow-2xs transition-all cursor-pointer active:scale-95 hover:border-slate-300"
+          title="Reset Search and Filters"
         >
-          Reset
-        </Button>
+          <RefreshCw size={13} className="text-slate-500" />
+          <span>Reset</span>
+        </button>
         {activeRole !== 'nurse' && (
           <Button
             onClick={openAddModal}
@@ -1802,7 +1804,7 @@ export function PatientsPage() {
                       <Badge variant={statusBadgeVariant(selectedPatient.status)}>
                         {selectedPatient.status}
                       </Badge>
-                      {selectedPatient.blood_group && (
+                      {selectedPatient.blood_group && selectedPatient.blood_group !== 'null' && (
                         <Badge variant="secondary">{selectedPatient.blood_group}</Badge>
                       )}
                       {selectedPatient.condition_status && (
@@ -1823,7 +1825,7 @@ export function PatientsPage() {
                     variant="badge"
                     badgeActive={String(selectedPatient.status || '').toLowerCase() === 'active'}
                   />
-                  <DetailViewField label="Blood Group" value={selectedPatient.blood_group} />
+                  <DetailViewField label="Blood Group" value={selectedPatient.blood_group && selectedPatient.blood_group !== 'null' ? selectedPatient.blood_group : null} />
                   <DetailViewField label="Marital Status" value={selectedPatient.marital_status} />
                   <DetailViewField label="Preferred Language" value={selectedPatient.preferred_language} />
                   <DetailViewField label="Date of Birth" value={selectedPatient.dob} variant="mono" />

@@ -151,7 +151,7 @@ function profileToForm(patient: Partial<PatientProfile> & {
     fullName: patient.fullName || '',
     gender: patient.gender || 'Male',
     dateOfBirth: patient.dateOfBirth || '',
-    bloodGroup: patient.bloodGroup || 'O+',
+    bloodGroup: patient.bloodGroup || '',
     maritalStatus: patient.maritalStatus || 'Single',
     phone: patient.phone || '',
     email: patient.email || '',

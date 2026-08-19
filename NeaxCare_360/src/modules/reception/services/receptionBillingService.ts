@@ -5,6 +5,7 @@ import {
   updateBillApi,
   getPendingPaymentsApi,
   getDailyReportApi,
+  collectPaymentApi,
 } from '@/api/api';
 import type { BillSummaryDetail, ReceptionBill, ReceptionBillItem, ReceptionPaymentStatus } from '../types';
 
@@ -120,23 +121,23 @@ export function mapApiBillToReceptionBill(item: Record<string, unknown>): Recept
   const rawBalance = item.balance_amount !== undefined ? Number(item.balance_amount) : (item.balanceAmount !== undefined ? Number(item.balanceAmount) : (item.balance !== undefined ? Number(item.balance) : null));
 
   let paidAmount = 0;
-  if (rawPaid !== null && !isNaN(rawPaid)) {
-    paidAmount = Math.max(0, rawPaid);
-  } else if (paymentStatus === 'Paid') {
-    paidAmount = totalAmount;
+  if (paymentStatus === 'Paid') {
+    paidAmount = (rawPaid !== null && !isNaN(rawPaid) && rawPaid > 0) ? rawPaid : totalAmount;
+  } else if (rawPaid !== null && !isNaN(rawPaid) && rawPaid > 0) {
+    paidAmount = rawPaid;
   } else if (paymentStatus === 'Partial') {
-    paidAmount = Math.round(totalAmount * 0.5 * 100) / 100;
+    paidAmount = (rawBalance !== null && !isNaN(rawBalance) && rawBalance < totalAmount) ? (totalAmount - rawBalance) : Math.round(totalAmount * 0.5 * 100) / 100;
   } else {
     paidAmount = 0;
   }
 
   let balanceAmount = 0;
-  if (rawBalance !== null && !isNaN(rawBalance)) {
-    balanceAmount = Math.max(0, rawBalance);
-  } else if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
+  if (paymentStatus === 'Paid' || paymentStatus === 'Cancelled') {
     balanceAmount = 0;
+  } else if (rawBalance !== null && !isNaN(rawBalance)) {
+    balanceAmount = Math.max(0, rawBalance);
   } else {
-    balanceAmount = Math.max(0, totalAmount - paidAmount);
+    balanceAmount = Math.max(0, Math.round((totalAmount - paidAmount) * 100) / 100);
   }
 
   return {
@@ -520,6 +521,26 @@ export async function generateBillSummary(payload: {
         department: 'reception',
       };
       saveStoredLocalBill(createdBill);
+
+      if (netPaid > 0) {
+        const rawData = res.data as Record<string, any>;
+        const targetId = rawData?.id ?? rawData?.bill_id ?? createdBill.billId;
+        if (targetId) {
+          try {
+            await collectPaymentApi(targetId, {
+              amount: netPaid,
+              payment_amount: netPaid,
+              paid_amount: netPaid,
+              payment_mode: payload.paymentMode || 'Cash',
+              payment_method: payload.paymentMode || 'Cash',
+              notes: `Payment collected during bill summary generation`,
+            });
+          } catch (e) {
+            console.warn('collectPaymentApi call during generateBillSummary finished with fallback:', e);
+          }
+        }
+      }
+
       return createdBill;
     }
   } catch {
@@ -553,6 +574,22 @@ export async function generateBillSummary(payload: {
   };
 
   saveStoredLocalBill(localBill);
+
+  if (netPaid > 0 && localBill.billId) {
+    try {
+      await collectPaymentApi(localBill.billId, {
+        amount: netPaid,
+        payment_amount: netPaid,
+        paid_amount: netPaid,
+        payment_mode: payload.paymentMode || 'Cash',
+        payment_method: payload.paymentMode || 'Cash',
+        notes: `Payment collected during bill summary generation`,
+      });
+    } catch (e) {
+      console.warn('collectPaymentApi call during generateBillSummary finished with fallback:', e);
+    }
+  }
+
   return localBill;
 }
 
@@ -643,6 +680,21 @@ export async function updateReceptionBill(
 
   try {
     const res = await updateBillApi(billId, updatePayload);
+    if (netPaid > 0) {
+      try {
+        await collectPaymentApi(billId, {
+          amount: netPaid,
+          payment_amount: netPaid,
+          paid_amount: netPaid,
+          balance_amount: balance,
+          payment_mode: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+          payment_method: payload.paymentMode || existingBill?.paymentMode || 'Cash',
+          notes: `Payment updated for bill #${billId}`,
+        });
+      } catch (e) {
+        console.warn('collectPaymentApi call during updateReceptionBill finished with fallback:', e);
+      }
+    }
     return Boolean(res?.success || res?.data || true);
   } catch (err) {
     console.error('Failed to update bill on API, updated locally:', err);
