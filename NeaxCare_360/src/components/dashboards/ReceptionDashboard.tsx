@@ -120,6 +120,7 @@ export function ReceptionDashboard() {
   const [dateApiAppointments, setDateApiAppointments] = useState<Appointment[]>([]);
   const [allApiAppointments, setAllApiAppointments] = useState<Appointment[]>([]);
   const [fetchingDateAppts, setFetchingDateAppts] = useState<boolean>(false);
+  const [selectedDayByDoctor, setSelectedDayByDoctor] = useState<Record<string, string>>({});
 
   // API Reception Stats state
   const [apiStats, setApiStats] = useState<{
@@ -1102,23 +1103,38 @@ export function ReceptionDashboard() {
                 const ALL_WEEK_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
                 const sortedWorkingDays = ALL_WEEK_DAYS.filter((day) => workingDaysSet.has(day));
 
-                const todaysSlots = rawSchedules.filter((s) => {
+                const strDocId = String(doc.id);
+                const activeDayShort = selectedDayByDoctor[strDocId] || currentDayShort;
+
+                const DAY_SHORT_TO_API_DOW: Record<string, number> = {
+                  Mon: 1,
+                  Tue: 2,
+                  Wed: 3,
+                  Thu: 4,
+                  Fri: 5,
+                  Sat: 6,
+                  Sun: 7,
+                };
+
+                const activeApiDow = DAY_SHORT_TO_API_DOW[activeDayShort] ?? currentApiDay;
+
+                const selectedDaySlots = rawSchedules.filter((s) => {
                   if (s.day_of_week === undefined || s.day_of_week === null) return true;
                   return (
-                    s.day_of_week === currentApiDay ||
-                    (s.day_of_week % 7) === (currentApiDay % 7)
+                    s.day_of_week === activeApiDow ||
+                    (s.day_of_week % 7) === (activeApiDow % 7)
                   );
                 });
 
-                const activeShiftSource = todaysSlots;
+                const activeShiftSource = selectedDaySlots;
 
                 const docShifts = activeShiftSource.length > 0
                   ? activeShiftSource.map((s: DoctorScheduleSlot) => {
-                      const dayLabel = s.day_of_week !== undefined && s.day_of_week !== null ? getDayLabelFromDow(s.day_of_week) : currentDayShort;
+                      const dayLabel = s.day_of_week !== undefined && s.day_of_week !== null ? getDayLabelFromDow(s.day_of_week) : activeDayShort;
                       const timeStr = `${formatShiftTime(s.start_time)} - ${formatShiftTime(s.end_time)}`;
                       return dayLabel ? `${dayLabel}: ${timeStr}` : timeStr;
                     })
-                  : [`${currentDayShort}: No shifts scheduled today`];
+                  : [`${activeDayShort}: No shifts scheduled`];
 
                 const isOnLeave = isDoctorOnLeave(doc, selectedDate);
                 const isAvailable = !isOnLeave;
@@ -1171,7 +1187,7 @@ export function ReceptionDashboard() {
                             </span>
                             {docShifts.length > 1 && (
                               <span className="text-[8.5px] font-bold text-indigo-700 bg-indigo-50 px-1 py-0.2 rounded border border-indigo-100">
-                                {docShifts.length} Shifts Today
+                                {docShifts.length} Shifts ({activeDayShort})
                               </span>
                             )}
                           </div>
@@ -1181,14 +1197,15 @@ export function ReceptionDashboard() {
                               onFocus={() => fetchSingleDoctorSchedule(doc.id)}
                               onClick={() => fetchSingleDoctorSchedule(doc.id)}
                               className={`w-full font-mono text-[9.5px] py-1 px-2 rounded-md border focus:outline-none focus:ring-1 transition-all cursor-pointer ${
-                                todaysSlots.length > 0
+                                selectedDaySlots.length > 0
                                   ? 'bg-emerald-50/70 text-emerald-900 font-bold border-emerald-500 focus:ring-emerald-500'
                                   : 'bg-slate-100/90 text-slate-600 font-medium border-slate-300 focus:ring-slate-400'
                               }`}
                               defaultValue={docShifts[0]}
+                              key={`${strDocId}-${activeDayShort}`}
                             >
                               {docShifts.map((shift: string, sIdx: number) => {
-                                const optionText = todaysSlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
+                                const optionText = selectedDaySlots.length > 0 ? `Shift ${sIdx + 1}: ${shift}` : shift;
                                 return (
                                   <option key={sIdx} value={shift} className="bg-white text-slate-900 font-sans">
                                     {optionText}
@@ -1224,22 +1241,36 @@ export function ReceptionDashboard() {
                         <div className="grid grid-cols-7 gap-0.5 pt-0.5">
                           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => {
                             const isWorking = workingDays.some((w) => w.toLowerCase().startsWith(day.toLowerCase()));
-                            const isCurrentSelectedDay = day === currentDayShort;
+                            const isCurrentSelectedDay = day === activeDayShort;
 
                             return (
-                              <div
+                              <button
                                 key={day}
-                                className={`text-center py-0.5 rounded text-[8px] font-bold transition-all ${
-                                  isWorking
-                                    ? isCurrentSelectedDay
-                                      ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400'
-                                      : 'bg-emerald-50 text-emerald-800 border border-emerald-400'
-                                    : 'bg-slate-100 text-slate-400 border border-slate-200/50'
+                                type="button"
+                                onClick={() => {
+                                  fetchSingleDoctorSchedule(doc.id);
+                                  setSelectedDayByDoctor((prev) => ({
+                                    ...prev,
+                                    [strDocId]: day,
+                                  }));
+                                }}
+                                className={`text-center py-0.5 rounded text-[8px] font-bold transition-all cursor-pointer select-none active:scale-95 ${
+                                  isCurrentSelectedDay
+                                    ? 'bg-indigo-600 text-white shadow-2xs ring-1 ring-indigo-400 font-extrabold scale-105 z-10'
+                                    : isWorking
+                                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-400'
+                                    : 'bg-slate-100 hover:bg-slate-200 text-slate-400 border border-slate-200/50'
                                 }`}
-                                title={isWorking ? `${day}: Duty (${docShifts.join(' | ')})` : `${day}: Off`}
+                                title={
+                                  isCurrentSelectedDay
+                                    ? `Viewing ${day} Schedule`
+                                    : isWorking
+                                    ? `Click to view ${day} Schedule`
+                                    : `Click to view ${day} (Off)`
+                                }
                               >
                                 {day}
-                              </div>
+                              </button>
                             );
                           })}
                         </div>
