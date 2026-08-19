@@ -64,6 +64,7 @@ export interface ReceptionBill {
   createdBy?: string;
   source?: string;
   department?: string;
+  notes?: string;
 }
 
 export interface ReceptionBillItem {
