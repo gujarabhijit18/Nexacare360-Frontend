@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect } from 'react';
-import { Plus, Trash2, AlertCircle, X, Download, Loader2, Receipt, Edit2, Eye } from 'lucide-react';
+import { Plus, Trash2, AlertCircle, AlertOctagon, AlertTriangle, X, Download, Loader2, Receipt, Edit2, Eye } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
@@ -214,6 +214,52 @@ function handlePrintInvoice(invoice: Invoice) {
     printWin.document.write(htmlContent);
     printWin.document.close();
   }
+}
+
+function getMedicineExpiryDetails(medicine: any): {
+  isExpired: boolean;
+  isExpiringSoon: boolean;
+  daysLeft: number | null;
+  formattedExpiryDate: string;
+} {
+  if (!medicine) {
+    return { isExpired: false, isExpiringSoon: false, daysLeft: null, formattedExpiryDate: '' };
+  }
+
+  const rawExpiry = medicine.expiryDate || medicine.expiry_date || medicine.expiry || medicine.exp_date;
+  let isExpired = false;
+  let isExpiringSoon = false;
+  let daysLeft: number | null = null;
+  let formattedExpiryDate = '';
+
+  if (rawExpiry && rawExpiry !== '-' && rawExpiry !== '—' && rawExpiry !== 'N/A') {
+    const expDate = new Date(rawExpiry);
+    if (!isNaN(expDate.getTime())) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      expDate.setHours(0, 0, 0, 0);
+
+      const diffTime = expDate.getTime() - today.getTime();
+      daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      formattedExpiryDate = expDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+      if (daysLeft <= 0) {
+        isExpired = true;
+      } else if (daysLeft <= 30) {
+        isExpiringSoon = true;
+      }
+    } else {
+      formattedExpiryDate = String(rawExpiry);
+    }
+  } else if (medicine.expiryDate) {
+    formattedExpiryDate = String(medicine.expiryDate);
+  }
+
+  const status = String(medicine.status || '').toLowerCase();
+  if (status === 'expired') isExpired = true;
+  if (status === 'expiring soon' || status === 'expiring_soon') isExpiringSoon = true;
+
+  return { isExpired, isExpiringSoon, daysLeft, formattedExpiryDate };
 }
 
 export function PharmacyBillingPage() {
@@ -815,13 +861,27 @@ export function PharmacyBillingPage() {
           <div className="space-y-2">
             {items.map((item, index) => {
               const currentMed = medicines.find((m) => m.id === item.medicineId);
+              const expiryInfo = getMedicineExpiryDetails(currentMed);
+              const isExpired = expiryInfo.isExpired;
+              const isExpiringSoon = expiryInfo.isExpiringSoon && !isExpired;
+
               const isMissingOrOutOfStock = !item.medicineId || (item as any).isNotAvailable || (currentMed && currentMed.quantity <= 0);
               const isNotFoundInSystem = !currentMed && !item.medicineId;
               const errorMsg = (item as any).availabilityError || (isNotFoundInSystem ? `Medicine '${item.medicineName}' is not in system or not available` : (currentMed && currentMed.quantity <= 0 ? `Medicine '${currentMed.name}' is out of stock` : null));
 
               return (
                 <div key={`${item.medicineId || item.medicineName}-${index}`} className="space-y-2">
-                  <div className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${isMissingOrOutOfStock ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs' : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'}`}>
+                  <div
+                    className={`grid grid-cols-1 sm:grid-cols-12 gap-3 items-center p-3 rounded-xl border transition-all ${
+                      isExpired
+                        ? 'bg-rose-50/95 border-2 border-rose-500 shadow-sm'
+                        : isExpiringSoon
+                        ? 'bg-amber-50/90 border-2 border-amber-400 shadow-xs'
+                        : isMissingOrOutOfStock
+                        ? 'bg-rose-50/90 border-2 border-rose-400 shadow-xs'
+                        : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
+                    }`}
+                  >
                     <div className="sm:col-span-5">
                       <select
                         value={item.medicineId}
@@ -844,16 +904,38 @@ export function PharmacyBillingPage() {
                             )
                           );
                         }}
-                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${isMissingOrOutOfStock ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400' : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'}`}
+                        className={`w-full rounded-xl px-3 py-2.5 text-xs font-bold focus:outline-none transition-all ${
+                          isExpired
+                            ? 'bg-white border-2 border-rose-600 text-rose-950 font-extrabold focus:ring-2 focus:ring-rose-500'
+                            : isExpiringSoon
+                            ? 'bg-white border-2 border-amber-500 text-amber-950 font-bold focus:ring-2 focus:ring-amber-400'
+                            : isMissingOrOutOfStock
+                            ? 'bg-white border-2 border-rose-500 text-rose-900 shadow-xs focus:ring-2 focus:ring-rose-400'
+                            : 'border border-slate-200 bg-slate-50/50 text-slate-800 focus:border-indigo-500'
+                        }`}
                       >
                         <option value="" className="text-rose-700 font-bold">
                           {item.medicineName ? `-- Select Medicine (Not Available: ${item.medicineName}) --` : '-- Select Medicine --'}
                         </option>
-                        {medicines.map((medicine) => (
-                          <option key={medicine.id} value={medicine.id} className="text-slate-800 font-medium">
-                            {medicine.name} (Available: {medicine.quantity}) {medicine.quantity <= 0 ? ' [OUT OF STOCK]' : ''}
-                          </option>
-                        ))}
+                        {medicines.map((medicine) => {
+                          const mExp = getMedicineExpiryDetails(medicine);
+                          let expiryTag = '';
+                          if (mExp.isExpired) {
+                            expiryTag = ` [⚠️ EXPIRED: Expired on ${mExp.formattedExpiryDate || 'past date'}]`;
+                          } else if (mExp.isExpiringSoon) {
+                            expiryTag = ` [⚠️ EXPIRES SOON: Exp: ${mExp.formattedExpiryDate || ''}${mExp.daysLeft !== null ? ` in ${mExp.daysLeft}d` : ''}]`;
+                          }
+
+                          return (
+                            <option
+                              key={medicine.id}
+                              value={medicine.id}
+                              className={mExp.isExpired ? 'text-rose-700 font-bold bg-rose-50' : mExp.isExpiringSoon ? 'text-amber-800 font-bold bg-amber-50' : 'text-slate-800 font-medium'}
+                            >
+                              {medicine.name} (Available: {medicine.quantity}){medicine.quantity <= 0 ? ' [OUT OF STOCK]' : ''}{expiryTag}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
 
@@ -912,7 +994,38 @@ export function PharmacyBillingPage() {
                     </div>
                   </div>
 
-                  {errorMsg && (
+                  {/* EXPIRED RED ERROR BANNER */}
+                  {isExpired && (
+                    <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
+                      <AlertOctagon size={16} className="shrink-0 text-rose-600 mt-0.5" />
+                      <div>
+                        <strong className="font-bold text-rose-950 block">⚠️ MEDICINE EXPIRED — CANNOT BE BILLED / DISPENSED</strong>
+                        <span>
+                          Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> expired on{' '}
+                          <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'past expiry date'}</strong>
+                          {expiryInfo.daysLeft !== null && ` (${Math.abs(expiryInfo.daysLeft)} days ago)`}. Expired medicines cannot be billed or dispensed. Please select an active unexpired medicine or remove this item.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* EXPIRING SOON AMBER WARNING BANNER */}
+                  {isExpiringSoon && (
+                    <div className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-amber-900 bg-amber-100 border border-amber-300 rounded-xl shadow-2xs font-medium animate-in fade-in duration-150">
+                      <AlertTriangle size={16} className="shrink-0 text-amber-700 mt-0.5" />
+                      <div>
+                        <strong className="font-bold text-amber-950 block">⚠️ MEDICINE EXPIRING SOON WARNING</strong>
+                        <span>
+                          Medicine <strong>'{item.medicineName || currentMed?.name}'</strong> will expire soon on{' '}
+                          <strong className="underline font-bold">{expiryInfo.formattedExpiryDate || 'near date'}</strong>
+                          {expiryInfo.daysLeft !== null && ` (in ${expiryInfo.daysLeft} day${expiryInfo.daysLeft === 1 ? '' : 's'})`}. Please check batch details before dispensing.
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Missing/Out-of-Stock Error */}
+                  {!isExpired && errorMsg && (
                     <div className="flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-rose-900 bg-rose-100 border border-rose-300 rounded-xl shadow-xs animate-in fade-in duration-150">
                       <AlertCircle size={16} className="shrink-0 text-rose-600" />
                       <span className="font-bold text-rose-900">{errorMsg}</span>
@@ -1000,6 +1113,14 @@ export function PharmacyBillingPage() {
                 const invalidItem = items.find((i) => !i.medicineId || (i as any).isNotAvailable);
                 if (invalidItem) {
                   setValidationError(`Cannot generate invoice: Medicine '${invalidItem.medicineName}' is not in system or not available in stock. Please select an available medicine or remove the item.`);
+                  return;
+                }
+                const expiredItem = items.find((i) => {
+                  const med = medicines.find((m) => m.id === i.medicineId);
+                  return getMedicineExpiryDetails(med).isExpired;
+                });
+                if (expiredItem) {
+                  setValidationError(`Cannot generate invoice: Medicine '${expiredItem.medicineName}' has EXPIRED and cannot be billed. Please select an unexpired medicine or remove the item.`);
                   return;
                 }
                 if (taxPercent !== '' && (Number(taxPercent) < 0 || Number(taxPercent) > 100)) {
