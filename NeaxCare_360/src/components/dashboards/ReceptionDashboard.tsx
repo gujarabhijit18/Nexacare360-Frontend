@@ -144,6 +144,56 @@ export function ReceptionDashboard() {
   const [receptionBills, setReceptionBills] = useState<ReceptionBill[]>([]);
   const [fetchingBills, setFetchingBills] = useState<boolean>(false);
 
+  const isDoctorOnLeave = useCallback((doc: any, dateStr?: string) => {
+    if (!doc) return false;
+
+    const status = String(doc.availability_status || doc.availability || doc.status || doc.leave_status || '').toLowerCase().trim();
+    if (['on_leave', 'on-leave', 'onleave', 'leave', 'unavailable', 'off_duty', 'off-duty', 'busy', 'inactive'].includes(status)) {
+      return true;
+    }
+    if (doc.is_on_leave === true || doc.on_leave === true || doc.onLeave === true) {
+      return true;
+    }
+    if (doc.is_available === false || doc.is_available === 0 || doc.is_available === 'false') {
+      return true;
+    }
+
+    if (dateStr) {
+      const selDateObj = new Date(dateStr);
+      if (!isNaN(selDateObj.getTime())) {
+        const currentDayIndex = selDateObj.getDay();
+        const currentDayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][currentDayIndex];
+        const docWorkingDaysRaw = doc.working_days || doc.available_days || doc.available_days_list || doc.working_days_list || doc.duty_days || doc.days;
+
+        if (docWorkingDaysRaw) {
+          const workingDaysSet = new Set<string>();
+          if (Array.isArray(docWorkingDaysRaw)) {
+            docWorkingDaysRaw.forEach((d: any) => {
+              if (typeof d === 'number') workingDaysSet.add(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d % 7]);
+              else if (typeof d === 'string') {
+                const trimmed = d.trim().substring(0, 3);
+                const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+                workingDaysSet.add(capitalized);
+              }
+            });
+          } else if (typeof docWorkingDaysRaw === 'string') {
+            const parts = docWorkingDaysRaw.split(/[,;\s]+/);
+            parts.forEach((p) => {
+              const trimmed = p.trim().substring(0, 3);
+              const capitalized = trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+              workingDaysSet.add(capitalized);
+            });
+          }
+          if (workingDaysSet.size > 0 && !workingDaysSet.has(currentDayShort)) {
+            return true;
+          }
+        }
+      }
+    }
+
+    return false;
+  }, []);
+
   const fetchReceptionStats = useCallback(async (forceRefresh = false) => {
     setFetchingStats(true);
     setFetchingDateAppts(true);
@@ -454,11 +504,13 @@ export function ReceptionDashboard() {
 
       if (!matchesSearch) return false;
 
-      if (docFilter === 'available') return doc.availability_status === 'available';
-      if (docFilter === 'on_leave') return doc.availability_status === 'on_leave';
+      const docOnLeave = isDoctorOnLeave(doc, selectedDate);
+
+      if (docFilter === 'available') return !docOnLeave;
+      if (docFilter === 'on_leave') return docOnLeave;
       return true;
     });
-  }, [safeDoctors, docSearch, docFilter]);
+  }, [safeDoctors, docSearch, docFilter, selectedDate, isDoctorOnLeave]);
 
   const DOC_PAGE_SIZE = 6;
   const totalDocPages = Math.max(1, Math.ceil(filteredDoctorsList.length / DOC_PAGE_SIZE));
@@ -582,7 +634,7 @@ export function ReceptionDashboard() {
 
   const availableDocs = (apiStats && apiStats.available_doctors !== undefined)
     ? apiStats.available_doctors
-    : safeDoctors.filter(d => (d.availability_status || ((d as any).is_available ? 'available' : 'available')) === 'available').length;
+    : safeDoctors.filter(d => !isDoctorOnLeave(d, selectedDate)).length;
 
   const walkinCount = (apiStats && apiStats.walk_in_patients !== undefined)
     ? apiStats.walk_in_patients
@@ -697,7 +749,7 @@ export function ReceptionDashboard() {
       </div>
 
       {/* KPI Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3.5">
         <KpiCard title="Total Registered Patients" value={`${totalRegisteredPatients}`} change="" icon={Users} color="blue" />
         <KpiCard title="Date Appointments" value={`${dateScheduledAppts}`} change={`Scheduled for ${selectedDate}`} icon={Calendar} color="cyan" />
         <KpiCard title="Checked-in Patients" value={`${checkedInCount}`} change="Arrived & checked in" icon={UserCheck} color="emerald" />
@@ -1068,8 +1120,8 @@ export function ReceptionDashboard() {
                     })
                   : [`${currentDayShort}: No shifts scheduled today`];
 
-                const isAvailable = status === 'available';
-                const isOnLeave = status === 'on_leave';
+                const isOnLeave = isDoctorOnLeave(doc, selectedDate);
+                const isAvailable = !isOnLeave;
 
                 const { workingDays, summaryText: weekSummary } = (() => {
                   const wDays = sortedWorkingDays;

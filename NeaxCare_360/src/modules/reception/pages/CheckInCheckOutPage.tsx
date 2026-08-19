@@ -8,7 +8,6 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
-  Stethoscope,
   UserCheck,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -279,10 +278,6 @@ export function CheckInCheckOutPage() {
           s === 'completed'
         );
       }).length,
-      inConsultation: targetVisits.filter((v) => {
-        const s = String(v.visitStatus || '').toLowerCase();
-        return s === 'in consultation' || s.includes('consultation') || s === 'in-progress' || s === 'in_progress';
-      }).length,
       checkedOut: targetVisits.filter((v) => {
         const s = String(v.visitStatus || '').toLowerCase();
         return (
@@ -475,10 +470,9 @@ export function CheckInCheckOutPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard title="Today's Appointments" value={`${stats.today}`} hint="Scheduled for today" icon={Calendar} />
         <StatCard title="Checked In" value={`${stats.checkedIn}`} hint="Arrived and beyond" icon={LogIn} />
-        <StatCard title="In Consultation" value={`${stats.inConsultation}`} hint="Currently with doctor" icon={Stethoscope} />
         <StatCard title="Checked Out" value={`${stats.checkedOut}`} hint="Visit completed" icon={LogOut} />
       </div>
 
