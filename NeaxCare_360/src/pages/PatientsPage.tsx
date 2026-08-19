@@ -660,7 +660,6 @@ export function PatientsPage() {
       }
 
       const paginated = unwrapPaginated(res);
-      applyPatientApiCounts(res);
       let items = (paginated.items || []).filter((p) => !p.is_deleted);
 
       // Doctor role scoping: only patients assigned to or accessible by doctor
