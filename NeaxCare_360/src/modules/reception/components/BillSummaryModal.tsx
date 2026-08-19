@@ -161,9 +161,20 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                   <span className="font-mono shrink-0 text-slate-900">Rs. {bill.totalAmount.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-emerald-700">
-                  <span>Paid Amount</span>
+                  <span>Paid Amount {bill.paymentMode ? `(${bill.paymentMode})` : ''}</span>
                   <span className="font-mono shrink-0">Rs. {(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)).toLocaleString()}</span>
                 </div>
+                {Boolean(bill.refundAmount && bill.refundAmount > 0) && (
+                  <div className="space-y-0.5 pt-1 border-t border-slate-200/60">
+                    <div className="flex justify-between items-center gap-2 font-semibold text-xs text-rose-600">
+                      <span>Refunded Amount {bill.refundMode ? `(${bill.refundMode})` : ''}</span>
+                      <span className="font-mono shrink-0">-Rs. {bill.refundAmount!.toLocaleString()}</span>
+                    </div>
+                    {bill.refundReason && (
+                      <p className="text-[10px] text-slate-500 italic">Reason: {bill.refundReason}</p>
+                    )}
+                  </div>
+                )}
                 <div className="flex justify-between items-center gap-2 pt-1 font-semibold text-xs text-amber-700">
                   <span>Balance Amount</span>
                   <span className="font-mono shrink-0">Rs. {(bill.balanceAmount ?? Math.max(0, bill.totalAmount - (bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)))).toLocaleString()}</span>

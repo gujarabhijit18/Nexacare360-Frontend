@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, RefreshCw, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, Info, ListOrdered, Loader2, PhoneCall, Plus, Ticket, UserCheck, UserX, XCircle } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { RefreshButton } from '@/components/ui/RefreshButton';
 import { DataTable, SearchFilterBar, StatCard } from '@/modules/pharmacy/components';
@@ -377,6 +377,11 @@ export function TokenQueuePage() {
   useEffect(() => {
     loadTokens(doctorFilter, departmentFilter, statusFilter);
   }, [doctorFilter, departmentFilter, statusFilter, loadTokens]);
+
+  const handleRefresh = useCallback(async () => {
+    clearQueueLookupCache();
+    await loadTokens();
+  }, [loadTokens]);
 
   const loadAppointmentsForGenerate = useCallback(async () => {
     try {
@@ -852,21 +857,11 @@ export function TokenQueuePage() {
         title="Token / Queue Management"
         subtitle="Manage patient queue and token flow for today's consultations"
         action={
-          <div className="flex items-center gap-2">
-            <RefreshButton />
-            <button
-              type="button"
-              onClick={() => {
-                clearQueueLookupCache();
-                loadTokens();
-              }}
-              disabled={loading}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-3.5 py-2 text-xs font-semibold text-slate-200 shadow-xs hover:border-indigo-400/50 transition-all cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-400' : 'text-indigo-400'} />
-              Refresh
-            </button>
-          </div>
+          <RefreshButton
+            onRefresh={handleRefresh}
+            loading={loading}
+            showText
+          />
         }
       />
 

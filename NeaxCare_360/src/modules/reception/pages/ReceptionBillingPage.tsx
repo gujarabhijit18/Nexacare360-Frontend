@@ -28,6 +28,7 @@ import { toast } from '@/hooks/useToast';
 
 const PAYMENT_FILTERS = ['All', 'Pending', 'Paid', 'Partial', 'Cancelled', 'Overdue'];
 const DATE_FILTERS = ['All', 'Today', 'Yesterday', 'This Week', 'This Month', 'Custom'];
+const CREATOR_FILTERS = ['Reception Only', 'All Bills', 'Other Departments'];
 
 export function ReceptionBillingPage() {
   const { role } = useRoleNav();
@@ -41,6 +42,7 @@ export function ReceptionBillingPage() {
   useEffect(() => {
     fetchDoctors().then(setDoctors).catch(() => { });
   }, []);
+  const [creatorFilter, setCreatorFilter] = useState('Reception Only');
   const [statusFilter, setStatusFilter] = useState('All');
   const [dateFilter, setDateFilter] = useState('All');
   const [startDate, setStartDate] = useState('');
@@ -60,6 +62,11 @@ export function ReceptionBillingPage() {
   const [genTax, setGenTax] = useState('');
   const [genDiscountPercent, setGenDiscountPercent] = useState('0');
   const [genDiscount, setGenDiscount] = useState('0');
+  const [genPaidAmount, setGenPaidAmount] = useState('0');
+  const [genPaymentMode, setGenPaymentMode] = useState('Cash');
+  const [genRefundAmount, setGenRefundAmount] = useState('0');
+  const [genRefundReason, setGenRefundReason] = useState('');
+  const [genRefundMode, setGenRefundMode] = useState('Cash');
 
   const resetGenerateForm = () => {
     setSelectedPatientId('');
@@ -70,6 +77,11 @@ export function ReceptionBillingPage() {
     setGenTax('');
     setGenDiscountPercent('0');
     setGenDiscount('0');
+    setGenPaidAmount('0');
+    setGenPaymentMode('Cash');
+    setGenRefundAmount('0');
+    setGenRefundReason('');
+    setGenRefundMode('Cash');
   };
 
   const handleOpenGenerateModal = () => {
@@ -88,6 +100,11 @@ export function ReceptionBillingPage() {
   const [editTax, setEditTax] = useState('0');
   const [editDiscountPercent, setEditDiscountPercent] = useState('0');
   const [editDiscount, setEditDiscount] = useState('0');
+  const [editPaidAmount, setEditPaidAmount] = useState('0');
+  const [editPaymentMode, setEditPaymentMode] = useState('Cash');
+  const [editRefundAmount, setEditRefundAmount] = useState('0');
+  const [editRefundReason, setEditRefundReason] = useState('');
+  const [editRefundMode, setEditRefundMode] = useState('Cash');
   const [editPaymentStatus, setEditPaymentStatus] = useState<ReceptionPaymentStatus>('Pending');
   const [editNotes, setEditNotes] = useState('');
 
@@ -100,6 +117,11 @@ export function ReceptionBillingPage() {
     const discPercent = bill.discountPercent ?? (fee > 0 ? (disc / fee) * 100 : 0);
     setEditDiscountPercent(String(Math.round(discPercent * 100) / 100));
     setEditDiscount(String(disc));
+    setEditPaidAmount(String(bill.paidAmount ?? (bill.paymentStatus === 'Paid' ? bill.totalAmount : 0)));
+    setEditPaymentMode(bill.paymentMode || 'Cash');
+    setEditRefundAmount(String(bill.refundAmount ?? 0));
+    setEditRefundReason(bill.refundReason || '');
+    setEditRefundMode(bill.refundMode || 'Cash');
     setEditPaymentStatus(bill.paymentStatus || 'Pending');
     setEditNotes('');
     setEditModalOpen(true);
@@ -212,6 +234,11 @@ export function ReceptionBillingPage() {
         tax: gstRate,
         discountPercent,
         discount,
+        paidAmount: Number(editPaidAmount) || 0,
+        paymentMode: editPaymentMode,
+        refundAmount: Number(editRefundAmount) || 0,
+        refundReason: editRefundReason.trim() || undefined,
+        refundMode: editRefundMode,
         paymentStatus: editPaymentStatus,
         notes: editNotes,
       });
@@ -481,9 +508,26 @@ export function ReceptionBillingPage() {
           }
         }
 
-        return matchesSearch && matchesStatus && matchesDate;
+        const isReception =
+          (b.createdBy ?? '').toLowerCase() === 'reception' ||
+          (b.source ?? '').toLowerCase() === 'reception' ||
+          (b.department ?? '').toLowerCase() === 'reception' ||
+          (b.billId ?? '').startsWith('B-') ||
+          (b.billNumber ?? '').startsWith('B-') ||
+          (b.notes ?? '').toLowerCase().includes('reception') ||
+          (b.notes ?? '').toLowerCase().includes('appointment') ||
+          b.consultationFee > 0;
+
+        let matchesCreator = true;
+        if (creatorFilter === 'Reception Only') {
+          matchesCreator = isReception;
+        } else if (creatorFilter === 'Other Departments') {
+          matchesCreator = !isReception;
+        }
+
+        return matchesSearch && matchesStatus && matchesDate && matchesCreator;
       });
-  }, [bills, search, statusFilter, dateFilter, startDate, endDate, patients]);
+  }, [bills, search, statusFilter, dateFilter, startDate, endDate, creatorFilter, patients]);
 
   const showSuccess = (msg: string) => {
     setSuccessMsg(msg);
@@ -606,6 +650,11 @@ export function ReceptionBillingPage() {
         tax: gstRate,
         discountPercent,
         discount,
+        paidAmount: Number(genPaidAmount) || 0,
+        paymentMode: genPaymentMode,
+        refundAmount: Number(genRefundAmount) || 0,
+        refundReason: genRefundReason.trim() || undefined,
+        refundMode: genRefundMode,
       });
       if (created) {
         showSuccess(`Bill summary generated for ${created.patientName}`);
@@ -689,14 +738,26 @@ export function ReceptionBillingPage() {
               searchValue={search}
               onSearchChange={setSearch}
               placeholder="Search bills, patients, appointments..."
-              filterLabel="Payment"
-              filterValue={statusFilter}
-              filterOptions={PAYMENT_FILTERS}
-              onFilterChange={setStatusFilter}
-              secondaryFilterLabel="Date"
-              secondaryFilterValue={dateFilter}
-              secondaryFilterOptions={DATE_FILTERS}
-              onSecondaryFilterChange={setDateFilter}
+              filters={[
+                {
+                  label: 'Created By',
+                  value: creatorFilter,
+                  options: CREATOR_FILTERS,
+                  onChange: setCreatorFilter,
+                },
+                {
+                  label: 'Payment',
+                  value: statusFilter,
+                  options: PAYMENT_FILTERS,
+                  onChange: setStatusFilter,
+                },
+                {
+                  label: 'Date',
+                  value: dateFilter,
+                  options: DATE_FILTERS,
+                  onChange: setDateFilter,
+                },
+              ]}
             />
 
             {(dateFilter === 'Custom' || startDate || endDate) && (
@@ -722,11 +783,12 @@ export function ReceptionBillingPage() {
               </div>
             )}
 
-            {(search || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
+            {(search || creatorFilter !== 'Reception Only' || statusFilter !== 'All' || dateFilter !== 'All' || startDate || endDate) && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
+                  setCreatorFilter('Reception Only');
                   setStatusFilter('All');
                   setDateFilter('All');
                   setStartDate('');
@@ -828,6 +890,28 @@ export function ReceptionBillingPage() {
                   return (
                     <span className={`font-mono font-bold ${bal > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>
                       Rs. {bal.toLocaleString()}
+                    </span>
+                  );
+                },
+              },
+              {
+                key: 'createdBy',
+                header: 'Created By',
+                render: (row) => {
+                  const isReception =
+                    (row.createdBy ?? '').toLowerCase() === 'reception' ||
+                    (row.source ?? '').toLowerCase() === 'reception' ||
+                    (row.department ?? '').toLowerCase() === 'reception' ||
+                    (row.billId ?? '').startsWith('B-') ||
+                    (row.billNumber ?? '').startsWith('B-') ||
+                    (row.notes ?? '').toLowerCase().includes('reception') ||
+                    (row.notes ?? '').toLowerCase().includes('appointment') ||
+                    row.consultationFee > 0;
+                  return (
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}>
+                      {isReception ? 'Reception' : 'Pharmacy / Billing'}
                     </span>
                   );
                 },
@@ -1004,6 +1088,89 @@ export function ReceptionBillingPage() {
                   />
                 </div>
               </div>
+
+              {/* Payment Collection & Refund Options while Bill Generating */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
+                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                      : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
+                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}>
+                    Status: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? 'Partial' : 'Pending')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Collect Payment (Rs.)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={genPaidAmount}
+                      onKeyDown={blockInvalidNumberKeys}
+                      onChange={(e) => setGenPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Mode</label>
+                    <select
+                      value={genPaymentMode}
+                      onChange={(e) => setGenPaymentMode(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Debit Card">Debit Card</option>
+                      <option value="Credit Card">Credit Card</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Refund Amount (Rs.)</label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={genRefundAmount}
+                        onKeyDown={blockInvalidNumberKeys}
+                        onChange={(e) => setGenRefundAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 font-bold focus:outline-none focus:border-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Refund Mode</label>
+                      <select
+                        value={genRefundMode}
+                        onChange={(e) => setGenRefundMode(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Debit Card">Debit Card</option>
+                        <option value="Credit Card">Credit Card</option>
+                      </select>
+                    </div>
+                  </div>
+                  {Number(genRefundAmount) > 0 && (
+                    <input
+                      type="text"
+                      placeholder="Reason for refund..."
+                      value={genRefundReason}
+                      onChange={(e) => setGenRefundReason(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-600"
+                    />
+                  )}
+                </div>
+              </div>
               <div className="flex gap-3 pt-3">
                 <button
                   type="button"
@@ -1102,6 +1269,78 @@ export function ReceptionBillingPage() {
                     onChange={(e) => handleEditDiscountChange(e.target.value)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 focus:bg-white font-mono"
                   />
+                </div>
+              </div>
+
+              {/* Payment Collection & Refund Options for Edit Billing */}
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Collect Payment (Rs.)</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={editPaidAmount}
+                      onKeyDown={blockInvalidNumberKeys}
+                      onChange={(e) => setEditPaidAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-700 font-bold focus:outline-none focus:border-indigo-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Payment Mode</label>
+                    <select
+                      value={editPaymentMode}
+                      onChange={(e) => setEditPaymentMode(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                    >
+                      <option value="Cash">Cash</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Debit Card">Debit Card</option>
+                      <option value="Credit Card">Credit Card</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Refund Amount (Rs.)</label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={editRefundAmount}
+                        onKeyDown={blockInvalidNumberKeys}
+                        onChange={(e) => setEditRefundAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-mono text-rose-700 font-bold focus:outline-none focus:border-rose-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] uppercase font-bold text-slate-500 block mb-1">Refund Mode</label>
+                      <select
+                        value={editRefundMode}
+                        onChange={(e) => setEditRefundMode(e.target.value)}
+                        className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 focus:outline-none focus:border-indigo-600 font-medium cursor-pointer"
+                      >
+                        <option value="Cash">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Debit Card">Debit Card</option>
+                        <option value="Credit Card">Credit Card</option>
+                      </select>
+                    </div>
+                  </div>
+                  {Number(editRefundAmount) > 0 && (
+                    <input
+                      type="text"
+                      placeholder="Reason for refund..."
+                      value={editRefundReason}
+                      onChange={(e) => setEditRefundReason(e.target.value)}
+                      className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-indigo-600"
+                    />
+                  )}
                 </div>
               </div>
 

@@ -151,6 +151,14 @@ function format10DigitPhone(phone?: string): string {
   return digits || '—';
 }
 
+function isValidCity(city: string | null | undefined): boolean {
+  if (!city) return false;
+  const trimmed = city.trim();
+  if (!trimmed) return false;
+  const invalidPlaceholders = ['—', '-', '--', 'n/a', 'na', 'null', 'undefined', 'none', 'unknown'];
+  return !invalidPlaceholders.includes(trimmed.toLowerCase());
+}
+
 function mapPatientToTableRow(p: PatientApi) {
   return {
     id: p.patient_code ?? String(p.id),
@@ -186,14 +194,35 @@ function getEmergencyPhoneError(number: string): string | undefined {
 function getEmailError(email: string): string | undefined {
   const trimmed = email.trim();
   if (!trimmed) return undefined;
+  if (trimmed.length > 254) return 'Email cannot exceed 254 characters.';
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-  if (!emailRegex.test(trimmed)) return 'Enter a valid email address.';
+  if (!emailRegex.test(trimmed)) return 'Enter a valid email address (e.g. name@example.com).';
+  const parts = trimmed.split('@');
+  if (parts.length === 2) {
+    const [local, domain] = parts;
+    if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) {
+      return 'Enter a valid email address.';
+    }
+    if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) {
+      return 'Enter a valid email domain.';
+    }
+    const domainParts = domain.split('.');
+    const tld = domainParts[domainParts.length - 1];
+    if (/^\d+$/.test(tld)) return 'Invalid top-level domain extension.';
+  }
   return undefined;
 }
 
 function getFamilyNameError(name: string): string | undefined {
-  if (!name.trim()) return 'Full name is required.';
-  if (!/^[a-zA-Z\s]+$/.test(name.trim())) return 'Name must contain letters only.';
+  const trimmed = name.trim();
+  if (!trimmed) return 'Full name is required.';
+  if (trimmed.length < 2) return 'Full name must be at least 2 characters.';
+  if (trimmed.length > 100) return 'Full name cannot exceed 100 characters.';
+  if (!/^[a-zA-Z\s.'-]+$/.test(trimmed)) return 'Name can only contain letters, spaces, dots, and hyphens.';
+  const lettersOnly = trimmed.replace(/[\s.'-]/g, '');
+  if (lettersOnly.length < 2) return 'Full name must contain at least 2 letters.';
+  const uniqueChars = new Set(lettersOnly.toLowerCase());
+  if (uniqueChars.size === 1 && lettersOnly.length > 3) return 'Please enter a valid full name.';
   return undefined;
 }
 
@@ -552,9 +581,15 @@ export function PatientsPage() {
   }, [patients, pagination.page, pagination.size]);
 
   const uniqueCities = useMemo(() => {
-    const set = new Set(allPatients.map((p) => p.city).filter(Boolean) as string[]);
-    return Array.from(set);
-  }, [allPatients]);
+    const listToUse = allPatients.length > 0 ? allPatients : patients;
+    const set = new Set(
+      listToUse
+        .map((p) => p.city)
+        .filter((c) => isValidCity(c))
+        .map((c) => c!.trim())
+    );
+    return Array.from(set).sort();
+  }, [allPatients, patients]);
 
   const fetchPatients = useCallback(async () => {
     setLoading(true);
@@ -1194,9 +1229,18 @@ export function PatientsPage() {
   }, [apiInactiveCount, allPatients]);
 
   const cityCount = useMemo(() => {
-    if (typeof apiCityCount === 'number') return apiCityCount;
-    return new Set(allPatients.map((p) => p.city).filter(Boolean)).size;
-  }, [apiCityCount, allPatients]);
+    const listToUse = allPatients.length > 0 ? allPatients : patients;
+    if (listToUse.length === 0 && typeof apiCityCount === 'number') {
+      return apiCityCount;
+    }
+    const set = new Set(
+      listToUse
+        .map((p) => p.city)
+        .filter((c) => isValidCity(c))
+        .map((c) => c!.trim())
+    );
+    return set.size;
+  }, [allPatients, patients, apiCityCount]);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -2090,22 +2134,24 @@ export function PatientsPage() {
                     <p className="text-[9px] font-bold text-slate-400 uppercase">Add family member</p>
                     <div>
                       <Input
-                        placeholder="Full name"
+                        placeholder="Full name *"
                         value={familyName}
+                        onBlur={() => {
+                          const err = getFamilyNameError(familyName);
+                          setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
+                        }}
                         onChange={(e) => {
-                          setFamilyName(e.target.value.replace(/[^a-zA-Z\s]/g, ''));
+                          const val = e.target.value.replace(/[^a-zA-Z\s.'-]/g, '');
+                          setFamilyName(val);
                           if (familyFormErrors.fullName) {
-                            setFamilyFormErrors((prev) => {
-                              const next = { ...prev };
-                              delete next.fullName;
-                              return next;
-                            });
+                            const err = getFamilyNameError(val);
+                            setFamilyFormErrors((prev) => ({ ...prev, fullName: err }));
                           }
                         }}
-                        className={`text-xs bg-white ${familyFormErrors.fullName ? 'border-rose-400' : ''}`}
+                        className={`text-xs bg-white ${familyFormErrors.fullName ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
                       />
                       {familyFormErrors.fullName && (
-                        <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.fullName}</p>
+                        <p className="text-[10px] text-rose-600 mt-0.5 font-medium">{familyFormErrors.fullName}</p>
                       )}
                     </div>
                     <select
@@ -2122,25 +2168,26 @@ export function PatientsPage() {
                     <div>
                       <Input
                         type="tel"
-                        placeholder="Phone (10 digits)"
+                        placeholder="Phone (10 digits) *"
                         value={familyPhone}
+                        onBlur={() => {
+                          const err = getPhoneError(familyPhone);
+                          setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
+                        }}
                         onChange={(e) => {
                           const d = e.target.value.replace(/\D/g, '').slice(0, 10);
                           if (!d.length || ['6', '7', '8', '9'].includes(d[0])) {
                             setFamilyPhone(d);
                             if (familyFormErrors.phone) {
-                              setFamilyFormErrors((prev) => {
-                                const next = { ...prev };
-                                delete next.phone;
-                                return next;
-                              });
+                              const err = getPhoneError(d);
+                              setFamilyFormErrors((prev) => ({ ...prev, phone: err }));
                             }
                           }
                         }}
-                        className={`text-xs bg-white ${familyFormErrors.phone ? 'border-rose-400' : ''}`}
+                        className={`text-xs bg-white ${familyFormErrors.phone ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
                       />
                       {familyFormErrors.phone && (
-                        <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.phone}</p>
+                        <p className="text-[10px] text-rose-600 mt-0.5 font-medium">{familyFormErrors.phone}</p>
                       )}
                     </div>
                     <div>
@@ -2148,20 +2195,22 @@ export function PatientsPage() {
                         type="email"
                         placeholder="Email (optional)"
                         value={familyEmail}
+                        onBlur={() => {
+                          const err = getEmailError(familyEmail);
+                          setFamilyFormErrors((prev) => ({ ...prev, email: err }));
+                        }}
                         onChange={(e) => {
-                          setFamilyEmail(e.target.value);
+                          const val = e.target.value;
+                          setFamilyEmail(val);
                           if (familyFormErrors.email) {
-                            setFamilyFormErrors((prev) => {
-                              const next = { ...prev };
-                              delete next.email;
-                              return next;
-                            });
+                            const err = getEmailError(val);
+                            setFamilyFormErrors((prev) => ({ ...prev, email: err }));
                           }
                         }}
-                        className={`text-xs bg-white ${familyFormErrors.email ? 'border-rose-400' : ''}`}
+                        className={`text-xs bg-white ${familyFormErrors.email ? 'border-rose-400 focus-visible:ring-rose-400' : ''}`}
                       />
                       {familyFormErrors.email && (
-                        <p className="text-[10px] text-rose-600 mt-0.5">{familyFormErrors.email}</p>
+                        <p className="text-[10px] text-rose-600 mt-0.5 font-medium">{familyFormErrors.email}</p>
                       )}
                     </div>
                     <Button
