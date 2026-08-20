@@ -550,14 +550,14 @@ export function PatientsPage() {
           dbDoctorsRef.current = items;
           setDbDoctors(items);
         })
-        .catch(() => {});
-      listAppointmentsApi({ page: 1, size: 500 })
+        .catch(() => { });
+      listAppointmentsApi({ page: 1, size: 20 })
         .then((res) => {
           const items = res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
           dbAppointmentsRef.current = items;
           setDbAppointments(items);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [activeRole, currentUser?.role, currentUser?.id]);
 
@@ -567,7 +567,7 @@ export function PatientsPage() {
   }, [searchQuery]);
 
   useEffect(() => {
-    setPagination((p) => ({ ...p, page: 1 }));
+    setPagination((p) => (p.page === 1 ? p : { ...p, page: 1 }));
   }, [debouncedSearch, filters, appliedFromDate, appliedToDate]);
 
   const tableData = useMemo(() => {
@@ -705,25 +705,12 @@ export function PatientsPage() {
       }
 
       setPatients(items);
+      applyPatientApiCounts(res);
       setPagination((p) => ({
         ...p,
         total: paginated.total ?? items.length,
         pages: (paginated.pages ?? Math.ceil((paginated.total ?? items.length) / pagination.size)) || 1,
       }));
-
-      // Always load all patients via GET /patients to populate metrics summary cards
-      try {
-        const allRes = await listPatientsApi({ page: 1, size: 500 });
-        applyPatientApiCounts(allRes);
-        const allUnwrapped = unwrapPaginated(allRes);
-        let allItems = (allUnwrapped.items || []).filter((p) => !p.is_deleted);
-        if (activeRole === 'doctor' || currentUser?.role === 'doctor') {
-          allItems = allItems.filter((p) => isPatientAccessibleByDoctor(p, currentUser, doctorsList, apptsList));
-        }
-        setAllPatients(allItems);
-      } catch {
-        setAllPatients((prev) => (prev.length > 0 ? prev : items));
-      }
     } catch (err) {
       const msg = getApiErrorMessage(err);
       setError(msg);
@@ -1099,10 +1086,10 @@ export function PatientsPage() {
       const docsList = Array.isArray(docsData)
         ? docsData
         : Array.isArray(docsData?.data)
-        ? docsData.data
-        : Array.isArray(docsData?.items)
-        ? docsData.items
-        : [];
+          ? docsData.data
+          : Array.isArray(docsData?.items)
+            ? docsData.items
+            : [];
       setDocuments(docsList);
       const family = familyRes?.data;
       setFamilyMembers(Array.isArray(family) ? family : []);
@@ -1138,10 +1125,10 @@ export function PatientsPage() {
     const docsList = Array.isArray(docsData)
       ? docsData
       : Array.isArray(docsData?.data)
-      ? docsData.data
-      : Array.isArray(docsData?.items)
-      ? docsData.items
-      : [];
+        ? docsData.data
+        : Array.isArray(docsData?.items)
+          ? docsData.items
+          : [];
     setDocuments(docsList);
     const family = familyRes?.data;
     setFamilyMembers(Array.isArray(family) ? family : []);
@@ -1229,10 +1216,10 @@ export function PatientsPage() {
   }, [apiInactiveCount, allPatients]);
 
   const cityCount = useMemo(() => {
-    const listToUse = allPatients.length > 0 ? allPatients : patients;
-    if (listToUse.length === 0 && typeof apiCityCount === 'number') {
+    if (typeof apiCityCount === 'number') {
       return apiCityCount;
     }
+    const listToUse = allPatients.length > 0 ? allPatients : patients;
     const set = new Set(
       listToUse
         .map((p) => p.city)
@@ -1240,7 +1227,7 @@ export function PatientsPage() {
         .map((c) => c!.trim())
     );
     return set.size;
-  }, [allPatients, patients, apiCityCount]);
+  }, [apiCityCount, allPatients, patients]);
 
   const todayStr = new Date().toISOString().split('T')[0];
 
@@ -1526,8 +1513,8 @@ export function PatientsPage() {
                   {appliedFromDate || appliedToDate
                     ? 'No patients found for the selected date range.'
                     : debouncedSearch.trim()
-                    ? 'No patients match your search.'
-                    : 'No patients found.'}
+                      ? 'No patients match your search.'
+                      : 'No patients found.'}
                 </p>
               )}
             </div>
@@ -1618,8 +1605,8 @@ export function PatientsPage() {
                   {appliedFromDate || appliedToDate
                     ? 'No patients found for the selected date range.'
                     : debouncedSearch.trim()
-                    ? 'No patients match your search.'
-                    : 'No patients found.'}
+                      ? 'No patients match your search.'
+                      : 'No patients found.'}
                 </div>
               )}
             </div>
@@ -1702,8 +1689,8 @@ export function PatientsPage() {
                   {appliedFromDate || appliedToDate
                     ? 'No patients found for the selected date range.'
                     : debouncedSearch.trim()
-                    ? 'No patients match your search.'
-                    : 'No patients found.'}
+                      ? 'No patients match your search.'
+                      : 'No patients found.'}
                 </div>
               )}
             </div>
@@ -2394,9 +2381,8 @@ export function PatientsPage() {
                     Gender <span className="text-rose-600">*</span>
                   </label>
                   <select
-                    className={`w-full rounded-xl bg-slate-50 border ${
-                      formErrors.gender ? 'border-rose-400' : 'border-slate-200'
-                    } px-3 py-2 text-slate-800`}
+                    className={`w-full rounded-xl bg-slate-50 border ${formErrors.gender ? 'border-rose-400' : 'border-slate-200'
+                      } px-3 py-2 text-slate-800`}
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                   >
@@ -2545,7 +2531,7 @@ export function PatientsPage() {
                     className="bg-slate-50 border-slate-200"
                   />
                 </div>
-                 <div className="md:col-span-2">
+                <div className="md:col-span-2">
                   <label className="font-semibold text-slate-500 block mb-1">
                     Diagnosis <span className="text-rose-600">*</span>
                   </label>

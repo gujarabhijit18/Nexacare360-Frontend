@@ -252,54 +252,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [currentUser]);
 
   const refreshPatients = useCallback(async () => {
-    if (!hasApiAccessToken()) return;
-    try {
-      const res = await listPatientsApi({ page: 1, size: 500 });
-      if (res?.success && res?.data?.items) {
-        const mapped = res.data.items.map((item: any) => {
-          const fName = item.first_name || '';
-          const lName = item.last_name || '';
-          const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;
-
-          let birthYear = 1990;
-          let age = 35;
-          if (item.dob) {
-            birthYear = new Date(item.dob).getFullYear();
-            if (!isNaN(birthYear)) {
-              age = new Date().getFullYear() - birthYear;
-            }
-          }
-
-          return {
-            id: String(item.id),
-            dbId: item.id,
-            name: fullName,
-            age,
-            gender: item.gender || 'Male',
-            bloodType: item.blood_group || '',
-            phone: item.phone || '',
-            email: item.email || '',
-            address: item.address || '',
-            lastVisit: String(item.created_at || new Date().toISOString()).split('T')[0],
-            status: (item.status === 'active' ? 'Inpatient' : 'Outpatient') as 'Inpatient' | 'Outpatient' | 'ICU' | 'Discharged',
-            room: item.room || 'Ward-101',
-            primaryDoctor: 'Dr. Alexander Ross',
-            vitals: {
-              heartRate: 75,
-              bloodPressure: '120/80',
-              temperature: '98.6°F',
-              oxygenLevel: 98
-            },
-            symptoms: [],
-            allergies: [],
-            medications: []
-          };
-        });
-        setPatients(mapped);
-      }
-    } catch (error) {
-      console.error('Failed to refresh patients in context:', error);
-    }
+    // Patient fetching is handled locally on demand
   }, []);
 
   const resolveNurseId = async (): Promise<number> => {
