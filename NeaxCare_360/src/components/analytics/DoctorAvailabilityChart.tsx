@@ -55,7 +55,7 @@ export function DoctorAvailabilityChart({ data }: DoctorAvailabilityChartProps) 
       emptyMessage="No availability data available."
     >
       <div className="flex h-full flex-col justify-between overflow-y-auto pr-1">
-        <div className="h-44 w-full shrink-0">
+        <div className="h-64 min-h-[240px] w-full shrink-0 flex-1">
           <PieAnalyticsChart data={pieData} variant="light" donut showLegend={false} />
         </div>
         <div className="mt-3 space-y-2">

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Navigate, useLocation } from 'react-router-dom';
-import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft } from 'lucide-react';
+import { Mail, Eye, EyeOff, User, Phone, Calendar, Shield, ChevronDown, ArrowLeft, Lock, Smartphone, CheckCircle2, ArrowRight, Activity, AlertCircle } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { demoUsers } from '../data/users';
 import { ROLE_LABELS } from '@/data/roles';
@@ -291,7 +291,12 @@ export function LoginPage() {
   };
 
   const sendLoginOtpPhone = async () => {
-    const response = (await sendOtpApi({ phone: phone.trim() })) as {
+    const digitsOnly = phone.trim().replace(/\D/g, '');
+    if (!digitsOnly || digitsOnly.length !== 10) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return false;
+    }
+    const response = (await sendOtpApi({ phone: digitsOnly })) as {
       success?: boolean;
       message?: string;
       data?: { message?: string };
@@ -430,7 +435,7 @@ export function LoginPage() {
       };
     } else if (loginMethod === 'phone-otp') {
       payload = {
-        phone: phone.trim(),
+        phone: phone.trim().replace(/\D/g, ''),
         otp: otp.trim(),
       };
     }
@@ -446,7 +451,7 @@ export function LoginPage() {
       otp: otp.trim(),
     };
     if (loginMethod === 'phone-otp') {
-      payload.phone = phone.trim();
+      payload.phone = phone.trim().replace(/\D/g, '');
     } else {
       payload.email = email.trim();
     }
@@ -742,8 +747,14 @@ export function LoginPage() {
         return;
       }
     } else if (loginMethod === 'phone-otp') {
-      if (!trimmedPhone) {
+      const digitsOnly = trimmedPhone.replace(/\D/g, '');
+      if (!digitsOnly) {
         setError('Please enter your mobile number.');
+        setLoading(false);
+        return;
+      }
+      if (digitsOnly.length !== 10) {
+        setError('Please enter a valid 10-digit mobile number.');
         setLoading(false);
         return;
       }
@@ -762,7 +773,12 @@ export function LoginPage() {
         return;
       }
       if (!otp.trim()) {
-        setError('Please enter the OTP.');
+        setError('Please enter the 6-digit OTP.');
+        setLoading(false);
+        return;
+      }
+      if (otp.trim().replace(/\D/g, '').length !== 6) {
+        setError('Please enter a valid 6-digit OTP.');
         setLoading(false);
         return;
       }
@@ -943,451 +959,494 @@ export function LoginPage() {
   };
 
   return (
-    <ResponsiveLayout className="min-h-screen flex flex-col lg:flex-row bg-white" fullWidth padding="none" noOverflow>
+    <ResponsiveLayout className="min-h-screen flex flex-col xl:flex-row bg-slate-50/70 relative overflow-hidden" fullWidth padding="none">
+      {/* Decorative soft purple glow shapes & dot matrix matching tablet background design */}
+      <div className="absolute top-10 -left-16 w-80 h-80 rounded-full bg-purple-200/40 blur-3xl pointer-events-none" aria-hidden />
+      <div className="absolute bottom-0 -right-16 w-96 h-96 rounded-full bg-purple-300/30 blur-3xl pointer-events-none" aria-hidden />
+      <div className="absolute top-1/3 left-10 w-24 h-24 rounded-full bg-purple-100/50 blur-xl pointer-events-none" aria-hidden />
+
+      {/* Decorative dots grid pattern top right */}
+      <div className="absolute top-12 right-12 hidden sm:grid grid-cols-5 gap-2 opacity-15 pointer-events-none" aria-hidden>
+        {Array.from({ length: 25 }).map((_, i) => (
+          <div key={i} className="w-1.5 h-1.5 rounded-full bg-[#5B2D6E]" />
+        ))}
+      </div>
+
       <LoginVisualPanel />
 
-      <section className="flex-1 relative flex items-center justify-center px-6 py-10 lg:px-14 min-h-screen">
-        <div
-          className="absolute bottom-0 right-0 w-64 h-64 rounded-full bg-purple-100/70 translate-x-1/3 translate-y-1/3 pointer-events-none"
-          aria-hidden
-        />
+      <section className="flex-1 relative flex flex-col items-center justify-between px-4 py-8 sm:px-10 min-h-screen z-10">
+        <div className="w-full max-w-md my-auto flex flex-col items-center">
 
-        <div className="relative z-10 w-full max-w-md">
-          <div className="lg:hidden mb-8 flex justify-center">
-            <LoginBrandHeader />
+          {/* Centered Brand Header matching screenshot */}
+          <div className="flex flex-col items-center text-center mb-6">
+            <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-[#5B2D6E] text-white flex items-center justify-center shadow-lg shadow-[#5B2D6E]/30 mb-3">
+              <Activity className="h-7 w-7 sm:h-8 sm:w-8 text-white" />
+            </div>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-wide uppercase">
+              NEXACARE <span className="text-[#5B2D6E]">AI 360</span>
+            </h2>
+            <p className="text-[10px] sm:text-xs font-bold tracking-[0.22em] text-slate-400 uppercase mt-1">
+              INTELLIGENT HEALTHCARE MANAGEMENT
+            </p>
           </div>
 
-          <div className="hidden lg:block mb-10">
-            <LoginBrandHeader />
-          </div>
+          {/* Main White Card Box matching screenshot */}
+          <div className="bg-white border border-slate-100 rounded-3xl p-6 sm:p-8 shadow-xl shadow-purple-950/5 w-full">
+            {authView === 'signin' && (
+              <>
+                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 text-center">Sign In</h1>
+                <p className="mt-2 text-xs sm:text-sm text-slate-500 text-center font-medium leading-relaxed">
+                  Welcome to <strong className="text-[#5B2D6E] font-bold">NexaCare AI 360</strong>.
+                  <br />
+                  Choose your preferred login method to access your dashboard.
+                </p>
 
-          {authView === 'signin' && (
-            <>
-              <h1 className="text-3xl font-bold text-slate-900">Sign In</h1>
-              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-                Welcome to <strong className="text-slate-700 font-semibold">NexaCare AI 360</strong>.
-                Choose your preferred login method to access your dashboard.
-              </p>
-
-              {/* Login Method Tabs */}
-              <div className="mt-6 flex p-1 bg-slate-100 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMethod('email-password');
-                    clearMessages();
-                    setOtpSent(false);
-                    setOtp('');
-                  }}
-                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${loginMethod === 'email-password'
-                      ? 'bg-white text-slate-800 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
+                {/* Login Method Tabs */}
+                <div className="mt-6 flex p-1 bg-slate-100/90 border border-slate-200/60 rounded-2xl gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod('email-password');
+                      clearMessages();
+                      setOtpSent(false);
+                      setOtp('');
+                    }}
+                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      loginMethod === 'email-password'
+                        ? 'bg-white text-[#5B2D6E] shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
                     }`}
-                >
-                  Email & Password
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMethod('email-otp');
-                    clearMessages();
-                    setOtpSent(false);
-                    setOtp('');
-                  }}
-                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${loginMethod === 'email-otp'
-                      ? 'bg-white text-slate-800 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
+                  >
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    <span>Email & Password</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod('email-otp');
+                      clearMessages();
+                      setOtpSent(false);
+                      setOtp('');
+                    }}
+                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      loginMethod === 'email-otp'
+                        ? 'bg-white text-[#5B2D6E] shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
                     }`}
-                >
-                  Email & OTP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMethod('phone-otp');
-                    clearMessages();
-                    setOtpSent(false);
-                    setOtp('');
-                  }}
-                  className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${loginMethod === 'phone-otp'
-                      ? 'bg-white text-slate-800 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-800'
+                  >
+                    <Mail className="h-3.5 w-3.5 shrink-0" />
+                    <span>Email & OTP</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod('phone-otp');
+                      clearMessages();
+                      setOtpSent(false);
+                      setOtp('');
+                    }}
+                    className={`flex-1 py-2.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                      loginMethod === 'phone-otp'
+                        ? 'bg-white text-[#5B2D6E] shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
                     }`}
-                >
-                  Mobile & OTP
-                </button>
-              </div>
+                  >
+                    <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                    <span>Mobile & OTP</span>
+                  </button>
+                </div>
 
-              <form onSubmit={handleLogin} className="mt-4 space-y-4">
-                {loginMethod !== 'phone-otp' ? (
-                  <div>
-                    <label htmlFor="email" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                      Email
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="email"
-                        type="email"
-                        className={inputClass}
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        required
-                        autoComplete="email"
-                      />
-                      <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <label htmlFor="phone" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                      Mobile Number
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="phone"
-                        type="tel"
-                        className={inputClass}
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 15))}
-                        placeholder="Enter mobile number"
-                        required
-                        autoComplete="tel"
-                      />
-                      <Phone className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
-                    </div>
-                  </div>
-                )}
-
-                {loginMethod === 'email-password' && (
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label htmlFor="password" className="text-sm font-medium text-slate-700">
-                        Password
+                <form onSubmit={handleLogin} className="mt-5 space-y-4">
+                  {loginMethod !== 'phone-otp' ? (
+                    <div>
+                      <label htmlFor="email" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                        Email
                       </label>
+                      <div className="relative">
+                        <input
+                          id="email"
+                          type="email"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="hospitaladmin@example.com"
+                          required
+                          autoComplete="email"
+                        />
+                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                      </div>
                     </div>
-                    <div className="relative">
-                      <input
-                        id="password"
-                        type={showPassword ? 'text' : 'password'}
-                        className={inputClass}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        required
-                        autoComplete="current-password"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                 {loginMethod !== 'email-password' && otpSent && (
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="text-sm font-medium text-slate-700">
-                        OTP Code
+                  ) : (
+                    <div>
+                      <label htmlFor="phone" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                        Mobile Number
                       </label>
-                      <div className="flex items-center gap-3">
+                      <div className="relative">
+                        <input
+                          id="phone"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={10}
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                          placeholder="Enter 10-digit mobile number"
+                          required
+                          autoComplete="tel"
+                        />
+                        <Phone className="absolute right-3.5 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                      </div>
+                    </div>
+                  )}
+
+                  {loginMethod === 'email-password' && (
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="password" className="text-xs font-bold text-slate-700">
+                          Password
+                        </label>
+                      </div>
+                      <div className="relative">
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="••••••••"
+                          required
+                          autoComplete="current-password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3.5 top-3 text-slate-400 hover:text-[#5B2D6E] cursor-pointer"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {loginMethod !== 'email-password' && otpSent && (
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="text-xs font-bold text-slate-700">
+                          OTP Code
+                        </label>
                         <button
                           type="button"
                           onClick={handleResendOtp}
                           disabled={loading}
-                          className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
+                          className="text-xs text-[#5B2D6E] hover:text-[#4A2458] font-extrabold cursor-pointer disabled:opacity-60"
                         >
                           Resend OTP
                         </button>
                       </div>
+
+                      <div className="grid grid-cols-6 gap-2 sm:gap-2.5 mb-2">
+                        {Array.from({ length: 6 }).map((_, index) => (
+                          <input
+                            key={index}
+                            ref={(el) => {
+                              if (el) otpInputsRef.current[index] = el;
+                            }}
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={1}
+                            className={`w-full h-12 text-center rounded-xl border text-lg font-black text-slate-900 outline-none transition-all ${
+                              otpArray[index]
+                                ? 'border-[#5B2D6E] bg-white shadow-sm ring-2 ring-[#5B2D6E]/15'
+                                : 'border-slate-200 bg-white focus:border-[#5B2D6E] focus:ring-2 focus:ring-[#5B2D6E]/20'
+                            }`}
+                            value={otpArray[index] || ''}
+                            onChange={(e) => handleOtpBoxChange(e.target.value, index)}
+                            onKeyDown={(e) => handleOtpKeyDown(e, index)}
+                            onPaste={handleOtpPaste}
+                            placeholder="-"
+                            required
+                            autoComplete="one-time-code"
+                          />
+                        ))}
+                      </div>
+
+                      <p className="mt-1.5 text-[11px] text-slate-500 font-medium">
+                        Enter the 6-digit OTP sent to your <strong className="text-slate-700">{loginMethod === 'email-otp' ? 'email' : 'mobile number'}</strong>.
+                      </p>
                     </div>
-                    
-                    <div className="flex gap-2 justify-between mb-2">
-                      {Array.from({ length: 6 }).map((_, index) => (
+                  )}
+
+                  {loginMethod === 'email-password' && (
+                    <div className="flex items-center justify-between text-xs pt-1">
+                      <label className="flex items-center gap-2 text-slate-600 cursor-pointer font-medium">
                         <input
-                          key={index}
-                          ref={(el) => {
-                            if (el) otpInputsRef.current[index] = el;
-                          }}
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={1}
-                          className="w-12 h-12 text-center rounded-lg border border-slate-200 bg-white text-lg font-bold text-slate-900 outline-none focus:ring-2 focus:ring-[#5B2D6E]/25 focus:border-[#5B2D6E]"
-                          value={otpArray[index] || ''}
-                          onChange={(e) => handleOtpBoxChange(e.target.value, index)}
-                          onKeyDown={(e) => handleOtpKeyDown(e, index)}
-                          onPaste={handleOtpPaste}
-                          placeholder="-"
-                          required
-                          autoComplete="one-time-code"
+                          type="checkbox"
+                          checked={rememberMe}
+                          onChange={(e) => setRememberMe(e.target.checked)}
+                          className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
                         />
-                      ))}
-                    </div>
-                    
-                    <p className="mt-1.5 text-xs text-slate-500">
-                      Enter the 6-digit OTP sent to your {loginMethod === 'email-otp' ? 'email' : 'mobile number'}.
-                    </p>
-                  </div>
-                )}
-
-                {loginMethod === 'email-password' && (
-                  <div className="flex items-center justify-between text-sm pt-1">
-                    <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={rememberMe}
-                        onChange={(e) => setRememberMe(e.target.checked)}
-                        className="rounded border-slate-300 text-[#5B2D6E] focus:ring-[#5B2D6E]"
-                      />
-                      Keep me signed in
-                    </label>
-                    <button
-                      type="button"
-                      onClick={openForgotPassword}
-                      className="text-[#5B2D6E] hover:text-[#4A2458] font-medium"
-                    >
-                      Forget Password?
-                    </button>
-                  </div>
-                )}
-
-                {successMessage && (
-                  <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
-                    {successMessage}
-                  </p>
-                )}
-
-                {error && (
-                  <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
-                >
-                  {loading
-                    ? 'Loading...'
-                    : loginMethod === 'email-password'
-                      ? 'Sign In'
-                      : otpSent
-                        ? 'Sign In'
-                        : 'Send OTP'}
-                </button>
-              </form>
-            </>
-          )}
-
-          {authView === 'forgot' && (
-            <>
-              <h1 className="text-3xl font-bold text-slate-900">Reset Password</h1>
-              <p className="mt-2 text-sm text-slate-500 leading-relaxed">
-                {forgotStep === 1
-                  ? 'Enter your email and we will send you an OTP to reset your password.'
-                  : 'Enter the OTP and your new password below.'}
-              </p>
-
-              {forgotStep === 1 ? (
-                <form onSubmit={handleForgotSendOtp} className="mt-6 space-y-4">
-                  <div>
-                    <label htmlFor="forgot-email" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                      Email
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="forgot-email"
-                        type="email"
-                        className={inputClass}
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        required
-                        autoComplete="email"
-                      />
-                      <Mail className="absolute right-3 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
-                    </div>
-                  </div>
-
-                  {successMessage && (
-                    <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
-                      {successMessage}
-                    </p>
-                  )}
-
-                  {error && (
-                    <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                      {error}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
-                  >
-                    {loading ? 'Sending OTP…' : 'Send OTP'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={backToSignIn}
-                    className="w-full text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium"
-                  >
-                    Back to Sign In
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
-                  <div>
-                    <label htmlFor="forgot-email-readonly" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                      Email
-                    </label>
-                    <input
-                      id="forgot-email-readonly"
-                      type="email"
-                      className={`${inputClass} bg-slate-50`}
-                      value={email}
-                      readOnly
-                    />
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label htmlFor="forgot-otp" className="text-sm font-medium text-slate-700">
-                        OTP
+                        Keep me signed in
                       </label>
                       <button
                         type="button"
-                        onClick={handleForgotResendOtp}
-                        disabled={loading}
-                        className="text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium disabled:opacity-60"
+                        onClick={openForgotPassword}
+                        className="text-[#5B2D6E] hover:text-[#4A2458] font-bold cursor-pointer"
                       >
-                        Resend OTP
+                        Forget Password?
                       </button>
                     </div>
-                    <input
-                      id="forgot-otp"
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      className={inputClass}
-                      value={forgotOtp}
-                      onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="Enter 6-digit OTP"
-                      required
-                      autoComplete="one-time-code"
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="new-password" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                      New Password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="new-password"
-                        type={showNewPassword ? 'text' : 'password'}
-                        className={inputClass}
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="••••••••"
-                        required
-                        autoComplete="new-password"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewPassword(!showNewPassword)}
-                        className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
-                        aria-label={showNewPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showNewPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label htmlFor="confirm-password" className="text-sm font-medium text-slate-700 mb-1.5 block">
-                      Confirm Password
-                    </label>
-                    <div className="relative">
-                      <input
-                        id="confirm-password"
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        className={inputClass}
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="••••••••"
-                        required
-                        autoComplete="new-password"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-3 text-slate-400 hover:text-[#5B2D6E]"
-                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showConfirmPassword ? <EyeOff size={20} /> : <Eye size={20} />}
-                      </button>
-                    </div>
-                  </div>
+                  )}
 
                   {successMessage && (
-                    <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">
-                      {successMessage}
-                    </p>
+                    <div className="bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span>{successMessage}</span>
+                    </div>
                   )}
 
                   {error && (
-                    <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                      {error}
-                    </p>
+                    <div className="bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                      <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                      <span>{error}</span>
+                    </div>
                   )}
 
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full h-11 rounded-lg bg-[#5B2D6E] text-white text-sm font-semibold hover:bg-[#4A2458] active:opacity-90 disabled:opacity-60 disabled:bg-slate-400"
+                    className="w-full h-11 sm:h-12 rounded-xl bg-[#5B2D6E] hover:bg-[#4A2458] text-white text-sm font-bold shadow-md shadow-[#5B2D6E]/20 hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 disabled:bg-slate-400"
                   >
-                    {loading ? 'Resetting…' : 'Reset Password'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotStep(1);
-                      clearMessages();
-                    }}
-                    className="w-full text-sm text-slate-500 hover:text-slate-700"
-                  >
-                    Change email
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={backToSignIn}
-                    className="w-full text-sm text-[#5B2D6E] hover:text-[#4A2458] font-medium"
-                  >
-                    Back to Sign In
+                    <span>
+                      {loading
+                        ? 'Loading...'
+                        : loginMethod === 'email-password'
+                          ? 'Sign In'
+                          : otpSent
+                            ? 'Sign In'
+                            : 'Send OTP'}
+                    </span>
+                    {!loading && <ArrowRight className="h-4 w-4" />}
                   </button>
                 </form>
-              )}
-            </>
-          )}
 
-          {authView === 'signin' && (
-            <p className="mt-6 text-center text-sm text-slate-500">
-              Don&apos;t have an account? Contact Admin
-            </p>
-          )}
+                <p className="mt-6 text-center text-xs sm:text-sm text-slate-500 font-medium">
+                  Don&apos;t have an account?{' '}
+                  <span className="text-[#5B2D6E] font-bold cursor-pointer hover:underline">
+                    Contact Admin
+                  </span>
+                </p>
+              </>
+            )}
 
-          <p className="text-center text-xs text-slate-400 mt-8">© NexaCare AI 360</p>
+            {authView === 'forgot' && (
+              <>
+                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 text-center">Reset Password</h1>
+                <p className="mt-2 text-xs sm:text-sm text-slate-500 text-center font-medium leading-relaxed">
+                  {forgotStep === 1
+                    ? 'Enter your email and we will send you an OTP to reset your password.'
+                    : 'Enter the OTP and your new password below.'}
+                </p>
+
+                {forgotStep === 1 ? (
+                  <form onSubmit={handleForgotSendOtp} className="mt-6 space-y-4">
+                    <div>
+                      <label htmlFor="forgot-email" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                        Email
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="forgot-email"
+                          type="email"
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E] transition-all"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          required
+                          autoComplete="email"
+                        />
+                        <Mail className="absolute right-3.5 top-3 h-5 w-5 text-slate-400 pointer-events-none" />
+                      </div>
+                    </div>
+
+                    {successMessage && (
+                      <div className="bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span>{successMessage}</span>
+                      </div>
+                    )}
+
+                    {error && (
+                      <div className="bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full h-12 rounded-xl bg-[#5B2D6E] text-white text-sm font-bold hover:bg-[#4A2458] transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <span>{loading ? 'Sending OTP…' : 'Send OTP'}</span>
+                      {!loading && <ArrowRight className="h-4 w-4" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={backToSignIn}
+                      className="w-full text-xs text-[#5B2D6E] hover:text-[#4A2458] font-bold cursor-pointer text-center"
+                    >
+                      Back to Sign In
+                    </button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleResetPassword} className="mt-6 space-y-4">
+                    <div>
+                      <label htmlFor="forgot-email-readonly" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                        Email
+                      </label>
+                      <input
+                        id="forgot-email-readonly"
+                        type="email"
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-slate-200 bg-slate-100 text-sm text-slate-700 outline-none"
+                        value={email}
+                        readOnly
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label htmlFor="forgot-otp" className="text-xs font-bold text-slate-700">
+                          OTP
+                        </label>
+                        <button
+                          type="button"
+                          onClick={handleForgotResendOtp}
+                          disabled={loading}
+                          className="text-xs text-[#5B2D6E] hover:text-[#4A2458] font-bold disabled:opacity-60 cursor-pointer"
+                        >
+                          Resend OTP
+                        </button>
+                      </div>
+                      <input
+                        id="forgot-otp"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        className="w-full h-11 pl-4 pr-4 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                        value={forgotOtp}
+                        onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="Enter 6-digit OTP"
+                        required
+                        autoComplete="one-time-code"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="new-password" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                        New Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="new-password"
+                          type={showNewPassword ? 'text' : 'password'}
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="••••••••"
+                          required
+                          autoComplete="new-password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPassword(!showNewPassword)}
+                          className="absolute right-3.5 top-3 text-slate-400 hover:text-[#5B2D6E] cursor-pointer"
+                          aria-label={showNewPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="confirm-password" className="text-xs font-bold text-slate-700 mb-1.5 block">
+                        Confirm Password
+                      </label>
+                      <div className="relative">
+                        <input
+                          id="confirm-password"
+                          type={showConfirmPassword ? 'text' : 'password'}
+                          className="w-full h-11 pl-4 pr-11 rounded-xl border border-slate-200 bg-slate-50/50 text-sm text-slate-900 outline-none focus:bg-white focus:ring-2 focus:ring-[#5B2D6E]/20 focus:border-[#5B2D6E]"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="••••••••"
+                          required
+                          autoComplete="new-password"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                          className="absolute right-3.5 top-3 text-slate-400 hover:text-[#5B2D6E] cursor-pointer"
+                          aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {successMessage && (
+                      <div className="bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                        <span>{successMessage}</span>
+                      </div>
+                    )}
+
+                    {error && (
+                      <div className="bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-semibold rounded-xl p-3 flex items-center gap-2.5">
+                        <AlertCircle className="h-4 w-4 text-rose-600 shrink-0" />
+                        <span>{error}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full h-12 rounded-xl bg-[#5B2D6E] text-white text-sm font-bold hover:bg-[#4A2458] transition-all cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                    >
+                      <span>{loading ? 'Resetting…' : 'Reset Password'}</span>
+                      {!loading && <ArrowRight className="h-4 w-4" />}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotStep(1);
+                        clearMessages();
+                      }}
+                      className="w-full text-xs text-slate-500 hover:text-slate-700 cursor-pointer text-center"
+                    >
+                      Change email
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={backToSignIn}
+                      className="w-full text-xs text-[#5B2D6E] hover:text-[#4A2458] font-bold cursor-pointer text-center"
+                    >
+                      Back to Sign In
+                    </button>
+                  </form>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Page Footer matching screenshot */}
+          <div className="flex items-center justify-center gap-2 text-xs font-semibold text-slate-400 mt-6 sm:mt-8">
+            <Shield className="h-4 w-4 text-[#5B2D6E]" />
+            <span>© NexaCare AI 360 All rights reserved.</span>
+          </div>
         </div>
       </section>
     </ResponsiveLayout>

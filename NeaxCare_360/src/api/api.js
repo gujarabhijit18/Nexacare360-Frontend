@@ -1050,7 +1050,7 @@ export const checkOutAppointmentApi = async (id, payload = {}) => {
     const status = err?.status || err?.response?.status;
     console.warn(`checkOutAppointmentApi: PATCH /appointments/${targetId}/check-out returned ${status}, executing auto check-in & fallback routes...`);
     try {
-      await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => {});
+      await api.patch(`/appointments/${targetId}/check-in`, {}).catch(() => { });
       return await handleApiRequest(() => api.patch(`/appointments/${targetId}/check-out`, payload));
     } catch {
       try {

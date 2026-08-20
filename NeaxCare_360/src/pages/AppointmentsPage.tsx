@@ -74,19 +74,29 @@ export const AppointmentsPage: React.FC = () => {
   const lookupDataLoadedRef = useRef(false);
 
   const loggedInDoctorId = useMemo(() => {
-    if (!currentUser || currentUser.role !== 'doctor') return null;
+    const isDoc = (currentUser?.role || '').toLowerCase() === 'doctor' || (currentUser as any)?.role_name?.toLowerCase() === 'doctor';
+    if (!currentUser || !isDoc) return null;
+
+    if ((currentUser as any).doctor_id) return String((currentUser as any).doctor_id);
+    if ((currentUser as any).doctorId) return String((currentUser as any).doctorId);
+
     const match = dbDoctors.find(
       (d) =>
         (d.email || '').toLowerCase() === (currentUser.email || '').toLowerCase() ||
         `${d.first_name} ${d.last_name}`.toLowerCase() === (currentUser.name || '').toLowerCase()
     );
-    return match ? String(match.id) : null;
+    if (match) return String(match.id);
+
+    if (currentUser.id && !isNaN(Number(currentUser.id))) {
+      return String(currentUser.id);
+    }
+    return null;
   }, [currentUser, dbDoctors]);
 
-  const isDocItemMatch = (item: any) => {
+  const isDocItemMatch = useCallback((item: any) => {
     if (!currentUser || currentUser.role !== 'doctor') return true;
 
-    const docId = String(item.doctor_id || item.doctorId || '');
+    const docId = String(item.doctor_id || item.doctorId || (item.doctor ? item.doctor.id : '') || '');
     if (loggedInDoctorId && docId === loggedInDoctorId) return true;
 
     const docObj = dbDoctors.find((d) => String(d.id) === docId);
@@ -109,7 +119,7 @@ export const AppointmentsPage: React.FC = () => {
     }
 
     return false;
-  };
+  }, [currentUser, dbDoctors, loggedInDoctorId]);
 
   // Selection states
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -576,16 +586,36 @@ export const AppointmentsPage: React.FC = () => {
   // Helper to sync dashboard card counts from get appointment API response summary fields
   const applyApiCounts = useCallback((data: any) => {
     if (!data) return;
+    if (typeof data.total_appointments === 'number') {
+      setTotalAppointmentsCount(data.total_appointments);
+    } else if (typeof data.total === 'number') {
+      setTotalAppointmentsCount(data.total);
+    }
     if (typeof data.today_appointments === 'number') {
       setTodayCount(data.today_appointments);
+    }
+    if (typeof data.total_scheduled === 'number') {
+      setScheduledCount(data.total_scheduled);
+    }
+    if (typeof data.completed === 'number') {
+      setCompletedCount(data.completed);
+    }
+    if (typeof data.cancelled === 'number') {
+      setCancelledCount(data.cancelled);
     }
   }, []);
 
   // Fetch stats dashboard counts
-  const fetchCounts = async () => {
+  const fetchCounts = useCallback(async () => {
     try {
-      // Fetch large size so counts reflect the full dataset across pages
-      const allRes = await listAppointmentsApi({ page: 1, size: 1000 });
+      const isDoctor = currentUser?.role === 'doctor';
+      const countPayload: any = { page: 1, size: 100 };
+      if (isDoctor && loggedInDoctorId) {
+        countPayload.doctor_id = loggedInDoctorId;
+      }
+
+      // Fetch appointments API response which includes top-level summary metrics
+      const allRes = await listAppointmentsApi(countPayload);
       let items: any[] = [];
       let d: any = null;
 
@@ -599,58 +629,71 @@ export const AppointmentsPage: React.FC = () => {
         }
       }
 
-      // Include local appointments from localStorage
-      let localAppts: any[] = [];
-      try {
-        const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
-        if (rawLocal) localAppts = JSON.parse(rawLocal);
-      } catch {}
+      // Check if backend API returned all summary count fields
+      const hasApiSummary =
+        d &&
+        typeof d.total_appointments === 'number' &&
+        typeof d.today_appointments === 'number' &&
+        typeof d.total_scheduled === 'number' &&
+        typeof d.completed === 'number' &&
+        typeof d.cancelled === 'number';
 
-      const seenIds = new Set(items.map((it: any) => String(it.id)));
-      for (const loc of localAppts) {
-        if (!seenIds.has(String(loc.id))) {
-          items.push(loc);
+      if (!hasApiSummary) {
+        // Include local appointments from localStorage if API summary is absent
+        let localAppts: any[] = [];
+        try {
+          const rawLocal = localStorage.getItem('nexacare_local_appointments_v1');
+          if (rawLocal) localAppts = JSON.parse(rawLocal);
+        } catch { }
+
+        const seenIds = new Set(items.map((it: any) => String(it.id)));
+        for (const loc of localAppts) {
+          if (!seenIds.has(String(loc.id))) {
+            items.push(loc);
+          }
+        }
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        let s = 0; // Scheduled / Confirmed / Pending
+        let c = 0; // Completed
+        let cn = 0; // Cancelled
+        let td = 0; // Today
+
+        for (const item of items) {
+          if (isDoctor && loggedInDoctorId && !isDocItemMatch(item)) {
+            continue;
+          }
+
+          const statusRaw = String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
+          const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
+
+          if (apptDate === todayStr) {
+            td++;
+          }
+
+          if (statusRaw === 'completed' || statusRaw === 'complete' || statusRaw === 'checked-in') {
+            c++;
+          } else if (statusRaw === 'cancelled' || statusRaw === 'cancel') {
+            cn++;
+          } else {
+            s++;
+          }
+        }
+
+        setTotalAppointmentsCount(d?.total || items.length);
+        setScheduledCount(s);
+        setCompletedCount(c);
+        setCancelledCount(cn);
+        if (d?.today_appointments === undefined) {
+          setTodayCount(td);
         }
       }
 
-      const todayStr = new Date().toISOString().split('T')[0];
-      let s = 0; // Scheduled / Confirmed / Pending
-      let c = 0; // Completed
-      let cn = 0; // Cancelled
-      let td = 0; // Today
-
-      for (const item of items) {
-        if (currentUser?.role === 'doctor' && loggedInDoctorId && !isDocItemMatch(item)) {
-          continue;
-        }
-
-        const statusRaw = String(item.appointment_status || item.status || 'Pending').toLowerCase().trim();
-        const apptDate = String(item.appointment_date || item.date || '').split('T')[0];
-
-        if (apptDate === todayStr) {
-          td++;
-        }
-
-        if (statusRaw === 'completed' || statusRaw === 'complete' || statusRaw === 'checked-in') {
-          c++;
-        } else if (statusRaw === 'cancelled' || statusRaw === 'cancel') {
-          cn++;
-        } else {
-          s++;
-        }
+      const upPayload: any = { limit: isDoctor ? 100 : 20 };
+      if (isDoctor && loggedInDoctorId) {
+        upPayload.doctor_id = loggedInDoctorId;
       }
-
-      const totalCalculated = items.length;
-      setTotalAppointmentsCount(totalCalculated);
-      setScheduledCount(s);
-      setCompletedCount(c);
-      setCancelledCount(cn);
-
-      if (d?.today_appointments === undefined) {
-        setTodayCount(td);
-      }
-
-      const upcomingRes = await getUpcomingAppointmentsApi({ limit: currentUser?.role === 'doctor' ? 100 : 20 });
+      const upcomingRes = await getUpcomingAppointmentsApi(upPayload);
       if (upcomingRes?.success && upcomingRes?.data) {
         const filtered = upcomingRes.data.filter((item: any) => isDocItemMatch(item));
         setUpcomingCount(filtered.length);
@@ -658,7 +701,7 @@ export const AppointmentsPage: React.FC = () => {
     } catch (err) {
       console.error('Failed to fetch counts:', err);
     }
-  };
+  }, [applyApiCounts, currentUser?.role, loggedInDoctorId, isDocItemMatch]);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 

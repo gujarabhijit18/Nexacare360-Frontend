@@ -497,20 +497,21 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
     }
   }, [form.date, form.departmentId, form.doctorId, activeDoctors, loadingDateDoctors]);
 
-  const filteredDoctors = useMemo(() => {
-    if (!form.departmentId) return [];
-    const q = doctorSearch.trim().toLowerCase();
-    if (!q) return activeDoctors;
-    return activeDoctors.filter((d) => {
-      const label = formatDoctorLabel(d).toLowerCase();
-      return label.includes(q);
-    });
-  }, [activeDoctors, doctorSearch, form.departmentId]);
-
   const selectedDoctor = useMemo(
     () => dbDoctors.find((d) => String(d.id) === form.doctorId),
     [dbDoctors, form.doctorId]
   );
+
+  const filteredDoctors = useMemo(() => {
+    if (!form.departmentId) return [];
+    const q = doctorSearch.trim().toLowerCase();
+    const selectedLabel = selectedDoctor ? formatDoctorLabel(selectedDoctor).trim().toLowerCase() : '';
+    if (!q || q === selectedLabel) return activeDoctors;
+    return activeDoctors.filter((d) => {
+      const label = formatDoctorLabel(d).toLowerCase();
+      return label.includes(q);
+    });
+  }, [activeDoctors, doctorSearch, form.departmentId, selectedDoctor]);
 
   const todayStr = formatDateString(new Date());
 
@@ -1203,112 +1204,20 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div ref={doctorSearchRef} className="relative">
-                    <div className="relative">
-                      <Search
-                        size={12}
-                        className="absolute left-3 top-3 text-slate-400"
-                      />
-                      <input
-                        type="text"
-                        value={doctorSearch}
-                        disabled={disabled}
-                        onChange={(e) => {
-                          setDoctorSearch(e.target.value);
-                          if (e.target.value.trim()) {
-                            setShowDoctorDropdown(true);
-                          } else {
-                            setShowDoctorDropdown(false);
-                          }
-                        }}
-                        onFocus={() => {
-                          if (doctorSearch.trim() && filteredDoctors.length > 0) {
-                            setShowDoctorDropdown(true);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'ArrowDown') {
-                            e.preventDefault();
-                            if (!showDoctorDropdown) {
-                              setShowDoctorDropdown(true);
-                              setHighlightedDoctorIndex(0);
-                            } else if (filteredDoctors.length > 0) {
-                              setHighlightedDoctorIndex((prev) =>
-                                prev < filteredDoctors.length - 1 ? prev + 1 : 0
-                              );
-                            }
-                          } else if (e.key === 'ArrowUp') {
-                            e.preventDefault();
-                            if (showDoctorDropdown && filteredDoctors.length > 0) {
-                              setHighlightedDoctorIndex((prev) =>
-                                prev > 0 ? prev - 1 : filteredDoctors.length - 1
-                              );
-                            }
-                          } else if (e.key === 'Enter') {
-                            if (filteredDoctors.length > 0) {
-                              e.preventDefault();
-                              const targetIdx =
-                                highlightedDoctorIndex >= 0 && highlightedDoctorIndex < filteredDoctors.length
-                                  ? highlightedDoctorIndex
-                                  : 0;
-                              const docToSelect = filteredDoctors[targetIdx];
-                              if (docToSelect) {
-                                selectDoctor(docToSelect);
-                              }
-                            }
-                          } else if (e.key === 'Escape') {
-                            setShowDoctorDropdown(false);
-                          }
-                        }}
-                        placeholder="Search doctors..."
-                        className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 bg-slate-50 text-slate-900 disabled:opacity-50"
-                      />
-                    </div>
-                    {showDoctorDropdown && filteredDoctors.length > 0 && (
-                      <div
-                        ref={dropdownListRef}
-                        className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg max-h-48 overflow-y-auto"
-                      >
-                        {filteredDoctors.map((d, index) => {
-                          const isHighlighted = index === highlightedDoctorIndex;
-                          const isSelected = String(d.id) === form.doctorId;
-                          return (
-                            <button
-                              key={d.id}
-                              type="button"
-                              disabled={disabled}
-                              onMouseEnter={() => setHighlightedDoctorIndex(index)}
-                              onClick={() => selectDoctor(d)}
-                              className={`w-full text-left px-3 py-2 text-xs font-medium transition-colors ${isHighlighted || isSelected
-                                ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                                : 'text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
-                                }`}
-                            >
-                              {formatDoctorLabel(d)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                    <select
-                      value={form.doctorId}
-                      disabled={disabled}
-                      onChange={(e) => {
-                        handleDoctorChange(e.target.value);
-                        const doc = dbDoctors.find((d) => String(d.id) === e.target.value);
-                        if (doc) setDoctorSearch(formatDoctorLabel(doc));
-                      }}
-                      onBlur={() => handleFieldBlur('doctor')}
-                      className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
-                    >
-                      <option value="">Select a doctor</option>
-                      {filteredDoctors.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {formatDoctorLabel(d)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    value={form.doctorId}
+                    disabled={disabled}
+                    onChange={(e) => handleDoctorChange(e.target.value)}
+                    onBlur={() => handleFieldBlur('doctor')}
+                    className={`w-full border rounded-xl px-3 py-2 text-xs focus:outline-none bg-slate-50 text-slate-900 disabled:opacity-50 ${fieldBorder('doctor')}`}
+                  >
+                    <option value="">Select a doctor</option>
+                    {activeDoctors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {formatDoctorLabel(d)}
+                      </option>
+                    ))}
+                  </select>
                 )}
                 {shouldShowError('doctor') && formErrors.doctor && (
                   <p className="text-rose-500 text-[10px] font-medium mt-0.5">{formErrors.doctor}</p>

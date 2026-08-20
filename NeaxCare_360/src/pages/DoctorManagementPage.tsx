@@ -497,6 +497,25 @@ function mapDoctorOnboardError(err: unknown): string {
     : 'Unable to register doctor. Please try again.';
 }
 
+function matchesStatusFilter(doctor: Doctor, filter: 'All' | AvailabilityStatus): boolean {
+  if (filter === 'All') return true;
+  const rawStatus = (doctor.availability_status || '').toLowerCase().trim();
+  const normalized = rawStatus.replace(/[-_]/g, ' ');
+
+  if (filter === 'available') {
+    return normalized === 'available';
+  }
+  if (filter === 'on_leave') {
+    return (
+      normalized === 'on leave' ||
+      normalized === 'leave' ||
+      normalized === 'unavailable' ||
+      (normalized !== 'available' && normalized !== '')
+    );
+  }
+  return normalized === filter.toLowerCase().replace(/[-_]/g, ' ');
+}
+
 export function DoctorManagementPage() {
   const pageBg = 'bg-sky-50';
   const pageTitle = 'Doctor Management';
@@ -677,19 +696,19 @@ export function DoctorManagementPage() {
     setLoading(true);
     setError(null);
     try {
-      const deptsRes = await listDepartmentsApi({ page: 1, size: 100 });
-      const deptsPaginated = unwrapDepartmentsPaginated(deptsRes);
-      const depts = deptsPaginated.items;
-      setDepartments(depts);
+      let depts = departments;
+      if (depts.length === 0) {
+        depts = await fetchDepartments();
+      }
 
-      // Always fetch full list for accurate stat counts
+      // Always fetch doctor list from Doctor API
       const allRes = await listDoctorsApi({ page: 1, size: 1000 });
       const allPaginated = unwrapPaginated(allRes);
       const allItems: Doctor[] = allPaginated.items
         .filter((d) => !d.is_deleted)
         .map((doctor) => {
           const dept = depts.find((d) => d.department_id === (doctor as { department_id?: number }).department_id);
-          return { ...doctor, department: dept ? dept.department_name : '' };
+          return { ...doctor, department: dept ? dept.department_name : (doctor.department || '') };
         });
       setAllDoctors(allItems);
       applyDoctorApiCounts(allRes);
@@ -712,7 +731,7 @@ export function DoctorManagementPage() {
 
       // Apply status and department filters client-side
       if (statusFilter !== 'All') {
-        filtered = filtered.filter((d) => d.availability_status === statusFilter);
+        filtered = filtered.filter((d) => matchesStatusFilter(d, statusFilter));
       }
       if (deptFilter !== 'All') {
         filtered = filtered.filter((d) => d.department === deptFilter);
@@ -744,6 +763,8 @@ export function DoctorManagementPage() {
       setLoading(false);
     }
   }, [
+    departments,
+    fetchDepartments,
     pagination.page,
     pagination.size,
     debouncedSearch,
@@ -993,13 +1014,21 @@ export function DoctorManagementPage() {
   const buildUpdatePayload = () => buildDoctorFields();
 
   const openAddStaffModal = async () => {
-    const depts = await fetchDepartments();
+    await fetchDepartments();
     setStaffModalMode('add');
     setEditingDoctorId(null);
     resetStaffForm();
-    setDepartment(depts[0]?.department_name ?? '');
+    setDepartment('');
     setShowStaffModal(true);
   };
+
+  useEffect(() => {
+    if (showStaffModal && staffModalMode === 'add') {
+      setDepartment('');
+      setStaffEmail('');
+      setStaffPassword('');
+    }
+  }, [showStaffModal, staffModalMode]);
 
   const openEditStaffModal = async (doctor: Doctor, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -1456,8 +1485,8 @@ export function DoctorManagementPage() {
 
   // Stats — API response values take priority, fallback to local computation
   const totalDoctorsCount = typeof apiTotalDoctors === 'number' ? apiTotalDoctors : allDoctors.length;
-  const availableCount = typeof apiAvailableDoctors === 'number' ? apiAvailableDoctors : allDoctors.filter((d) => d.availability_status === 'available').length;
-  const onLeaveCount = typeof apiOnLeaveDoctors === 'number' ? apiOnLeaveDoctors : allDoctors.filter((d) => d.availability_status === 'on_leave').length;
+  const availableCount = typeof apiAvailableDoctors === 'number' ? apiAvailableDoctors : allDoctors.filter((d) => matchesStatusFilter(d, 'available')).length;
+  const onLeaveCount = typeof apiOnLeaveDoctors === 'number' ? apiOnLeaveDoctors : allDoctors.filter((d) => matchesStatusFilter(d, 'on_leave')).length;
   const selectedDoctor =
     doctorDetail ?? doctors.find((d) => d.id === selectedDoctorId) ?? null;
 
@@ -1505,12 +1534,34 @@ export function DoctorManagementPage() {
       {/* KPI metrics row */}
       <BentoGrid>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+          <div
+            onClick={() => setStatusFilter('All')}
+            className={`relative bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+              statusFilter === 'All'
+                ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
+                : 'border-slate-200 hover:border-blue-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('All');
+              }
+            }}
+          >
+            {statusFilter === 'All' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${
+              statusFilter === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+            }`}>
               <UserCheck size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
                 {totalCountLabel}
               </p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{totalDoctorsCount}</h3>
@@ -1518,12 +1569,34 @@ export function DoctorManagementPage() {
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+          <div
+            onClick={() => setStatusFilter('available')}
+            className={`relative bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+              statusFilter === 'available'
+                ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+                : 'border-slate-200 hover:border-emerald-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('available');
+              }
+            }}
+          >
+            {statusFilter === 'available' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${
+              statusFilter === 'available' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+            }`}>
               <CheckCircle2 size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
                 Available Now
               </p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{availableCount}</h3>
@@ -1531,12 +1604,34 @@ export function DoctorManagementPage() {
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex items-center gap-4 hover:border-cyan-500/20 transition duration-200">
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+          <div
+            onClick={() => setStatusFilter('on_leave')}
+            className={`relative bg-white border rounded-2xl p-5 shadow-sm flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${
+              statusFilter === 'on_leave'
+                ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
+                : 'border-slate-200 hover:border-amber-300'
+            }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setStatusFilter('on_leave');
+              }
+            }}
+          >
+            {statusFilter === 'on_leave' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${
+              statusFilter === 'on_leave' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+            }`}>
               <Clock size={20} />
             </div>
             <div>
-              <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">
                 On Leave
               </p>
               <h3 className="text-xl font-bold text-slate-900 mt-0.5">{onLeaveCount}</h3>
@@ -2217,7 +2312,7 @@ export function DoctorManagementPage() {
           </SheetHeader>
 
           <SheetBody>
-            <form noValidate onSubmit={handleStaffSubmit} className="space-y-4 text-xs">
+            <form noValidate onSubmit={handleStaffSubmit} autoComplete="off" className="space-y-4 text-xs">
               <div className="flex flex-col items-center gap-3 pb-1 border-b border-slate-100">
                 <div className="relative group">
                   <button
@@ -2534,6 +2629,7 @@ export function DoctorManagementPage() {
                   <label className="font-semibold text-slate-500">Email</label>
                   <Input
                     type="email"
+                    autoComplete="off"
                     placeholder="name@gmail.com"
                     value={staffEmail}
                     onChange={(e) => handleEmailChange(e.target.value)}
@@ -2585,6 +2681,7 @@ export function DoctorManagementPage() {
                   </label>
                   <Input
                     type="password"
+                    autoComplete="new-password"
                     placeholder="Min. 8 characters"
                     value={staffPassword}
                     onChange={(e) => {

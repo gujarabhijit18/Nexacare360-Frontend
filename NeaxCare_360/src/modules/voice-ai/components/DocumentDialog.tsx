@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -6,18 +7,16 @@ import type { VoiceDocument } from '../types';
 import { DOCUMENT_SOURCES, VOICE_LANGUAGES } from '../data';
 import { lightInputClassName, lightSelectClassName, lightTextareaClassName } from './lightFormStyles';
 
-const MAX_CHARS = 5000;
-
 interface DocumentDialogProps {
   open: boolean;
   initial?: VoiceDocument | null;
+  loading?: boolean;
   onClose: () => void;
   onSave: (doc: Omit<VoiceDocument, 'id' | 'updatedAt'> & { id?: string }) => void;
 }
 
 const emptyForm = {
   title: '',
-  description: '',
   content: '',
   source: 'Hospital Admin',
   language: 'English',
@@ -25,92 +24,113 @@ const emptyForm = {
   active: true,
 };
 
-export function DocumentDialog({ open, initial, onClose, onSave }: DocumentDialogProps) {
+export function DocumentDialog({ open, initial, loading, onClose, onSave }: DocumentDialogProps) {
   const [form, setForm] = useState(emptyForm);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
+    setErrors({});
     if (initial) {
       setForm({
         title: initial.title,
-        description: initial.description,
         content: initial.content,
-        source: initial.source,
-        language: initial.language,
-        category: initial.category,
-        active: initial.active,
+        source: initial.source || 'Hospital Admin',
+        language: initial.language || 'English',
+        category: initial.category || 'General',
+        active: initial.active ?? true,
       });
     } else {
       setForm(emptyForm);
     }
   }, [open, initial]);
 
+  const validate = () => {
+    const errs: Record<string, string> = {};
+    if (!form.title.trim()) errs.title = 'Document title is required';
+    if (!form.content.trim()) errs.content = 'Document content is required';
+    if (!form.source.trim()) errs.source = 'Source is required';
+    if (!form.language) errs.language = 'Language is required';
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) return;
+
+    onSave({
+      id: initial?.id,
+      title: form.title.trim(),
+      description: form.content.trim().slice(0, 120),
+      content: form.content.trim(),
+      source: form.source.trim(),
+      language: form.language,
+      category: form.category,
+      active: form.active,
+    });
+  };
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next && !loading) onClose();
       }}
     >
       <DialogContent className="max-w-2xl bg-white text-slate-900 border-slate-200">
         <DialogHeader>
-          <DialogTitle className="text-slate-900">{initial ? 'Edit Document' : 'Upload / Create Document'}</DialogTitle>
+          <DialogTitle className="text-slate-900">{initial ? 'Edit Document' : 'Add Document'}</DialogTitle>
         </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!form.title.trim() || !form.content.trim()) return;
-            onSave({
-              id: initial?.id,
-              title: form.title.trim(),
-              description: form.description.trim() || form.content.trim().slice(0, 120),
-              content: form.content.trim().slice(0, MAX_CHARS),
-              source: form.source,
-              language: form.language,
-              category: form.category,
-              active: form.active,
-            });
-          }}
-        >
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label htmlFor="doc-title" className="text-xs font-semibold mb-1.5 block">
-              Title
+              Document Title <span className="text-red-500">*</span>
             </label>
             <Input
               id="doc-title"
               value={form.title}
-              onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
-              required
-             className={lightInputClassName}
+              disabled={loading}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, title: e.target.value }));
+                if (errors.title) setErrors((prev) => ({ ...prev, title: '' }));
+              }}
+              placeholder="e.g. Hospital Information Guide"
+              className={lightInputClassName}
             />
+            {errors.title && <p className="text-xs text-red-500 mt-1">{errors.title}</p>}
           </div>
           <div>
             <label htmlFor="doc-content" className="text-xs font-semibold mb-1.5 block">
-              Content
+              Document Content <span className="text-red-500">*</span>
             </label>
             <textarea
               id="doc-content"
-              rows={7}
+              rows={8}
               value={form.content}
-              maxLength={MAX_CHARS}
-              onChange={(e) => setForm((f) => ({ ...f, content: e.target.value }))}
-              required
+              disabled={loading}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, content: e.target.value }));
+                if (errors.content) setErrors((prev) => ({ ...prev, content: '' }));
+              }}
+              placeholder="Enter full document text content..."
               className={lightTextareaClassName}
             />
-            <p className="text-xs text-slate-500 mt-1 text-right">
-              {form.content.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} characters
-            </p>
+            {errors.content && <p className="text-xs text-red-500 mt-1">{errors.content}</p>}
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label htmlFor="doc-source" className="text-xs font-semibold mb-1.5 block">
-                Source
+                Source <span className="text-red-500">*</span>
               </label>
               <select
                 id="doc-source"
                 value={form.source}
-                onChange={(e) => setForm((f) => ({ ...f, source: e.target.value }))}
+                disabled={loading}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, source: e.target.value }));
+                  if (errors.source) setErrors((prev) => ({ ...prev, source: '' }));
+                }}
                 className={lightSelectClassName}
               >
                 {DOCUMENT_SOURCES.map((source) => (
@@ -119,15 +139,20 @@ export function DocumentDialog({ open, initial, onClose, onSave }: DocumentDialo
                   </option>
                 ))}
               </select>
+              {errors.source && <p className="text-xs text-red-500 mt-1">{errors.source}</p>}
             </div>
             <div>
               <label htmlFor="doc-language" className="text-xs font-semibold mb-1.5 block">
-                Language
+                Language <span className="text-red-500">*</span>
               </label>
               <select
                 id="doc-language"
                 value={form.language}
-                onChange={(e) => setForm((f) => ({ ...f, language: e.target.value }))}
+                disabled={loading}
+                onChange={(e) => {
+                  setForm((f) => ({ ...f, language: e.target.value }));
+                  if (errors.language) setErrors((prev) => ({ ...prev, language: '' }));
+                }}
                 className={lightSelectClassName}
               >
                 {VOICE_LANGUAGES.map((lang) => (
@@ -136,27 +161,21 @@ export function DocumentDialog({ open, initial, onClose, onSave }: DocumentDialo
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label htmlFor="doc-category" className="text-xs font-semibold mb-1.5 block">
-                Category
-              </label>
-              <Input
-                id="doc-category"
-                value={form.category}
-                onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
-               className={lightInputClassName}
-            />
+              {errors.language && <p className="text-xs text-red-500 mt-1">{errors.language}</p>}
             </div>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2">
-            <span className="text-sm font-medium">Active</span>
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 bg-slate-50">
+            <div>
+              <span className="text-sm font-semibold text-slate-900 block">Active Status</span>
+              <span className="text-xs text-slate-500">Enable document grounding for Voice AI answers</span>
+            </div>
             <button
               type="button"
               role="switch"
+              disabled={loading}
               aria-checked={form.active}
               onClick={() => setForm((f) => ({ ...f, active: !f.active }))}
-              className={`relative h-7 w-12 rounded-full ${form.active ? 'bg-emerald-500' : 'bg-slate-300'}`}
+              className={`relative h-7 w-12 rounded-full transition-colors ${form.active ? 'bg-emerald-500' : 'bg-slate-300'}`}
             >
               <span
                 className={`absolute top-0.5 left-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
@@ -165,14 +184,32 @@ export function DocumentDialog({ open, initial, onClose, onSave }: DocumentDialo
               />
             </button>
           </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={onClose} className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading}
+              onClick={onClose}
+              className="border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            >
               Cancel
             </Button>
-            <Button type="submit">Save Document</Button>
+            <Button type="submit" disabled={loading} className="bg-indigo-600 hover:bg-indigo-700 text-white min-w-[100px]">
+              {loading ? (
+                <span className="flex items-center gap-1.5">
+                  <Loader2 size={14} className="animate-spin" />
+                  {initial ? 'Updating...' : 'Creating...'}
+                </span>
+              ) : initial ? (
+                'Update Document'
+              ) : (
+                'Create Document'
+              )}
+            </Button>
           </div>
         </form>
       </DialogContent>
     </Dialog>
   );
 }
+

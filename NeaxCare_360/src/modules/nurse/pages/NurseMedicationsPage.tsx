@@ -589,8 +589,8 @@ export function NurseMedicationsPage() {
         <button
           onClick={() => { setActiveTab('schedule'); setSearch(''); }}
           className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'schedule'
-              ? 'border-cyan-600 text-cyan-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+            ? 'border-cyan-600 text-cyan-600'
+            : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
         >
           Active Schedule & Medication Log
@@ -598,8 +598,8 @@ export function NurseMedicationsPage() {
         <button
           onClick={() => { setActiveTab('ehr'); setSearch(''); }}
           className={`pb-3 px-1 font-bold text-sm border-b-2 transition-all cursor-pointer ${activeTab === 'ehr'
-              ? 'border-cyan-600 text-cyan-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
+            ? 'border-cyan-600 text-cyan-600'
+            : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
         >
           Prescriptions Database
@@ -626,8 +626,8 @@ export function NurseMedicationsPage() {
                 key={opt}
                 onClick={() => setFilter(opt)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border cursor-pointer ${filter === opt
-                    ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
                   }`}
               >
                 {opt === 'Administered' ? 'Given' : opt}

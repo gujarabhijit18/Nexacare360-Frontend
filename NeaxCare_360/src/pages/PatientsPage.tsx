@@ -377,10 +377,10 @@ export function PatientsPage() {
   const [apiInactiveCount, setApiInactiveCount] = useState<number | null>(null);
   const [apiCityCount, setApiCityCount] = useState<number | null>(null);
 
-  const applyPatientApiCounts = useCallback((res: any) => {
+  const applyPatientApiCounts = useCallback((res: any, isUnfiltered: boolean = false) => {
     if (!res) return;
     const data = res?.data ?? res;
-    if (typeof data.total === 'number') {
+    if (isUnfiltered && typeof data.total === 'number') {
       setTotalPatientsCount(data.total);
     }
     if (typeof data.active_count === 'number') {
@@ -705,7 +705,7 @@ export function PatientsPage() {
       }
 
       setPatients(items);
-      applyPatientApiCounts(res);
+      applyPatientApiCounts(res, !searchActive && !activeFiltersExist);
       setPagination((p) => ({
         ...p,
         total: paginated.total ?? items.length,
@@ -842,7 +842,11 @@ export function PatientsPage() {
     setLastName(lName);
     setGender(patient.gender || '');
     setDob(patient.dob?.split('T')[0] ?? patient.dob ?? '');
-    setBloodGroup(patient.blood_group || '');
+    const validBloodGroup =
+      patient.blood_group && (BLOOD_GROUPS as readonly string[]).includes(patient.blood_group)
+        ? patient.blood_group
+        : BLOOD_GROUPS[0];
+    setBloodGroup(validBloodGroup);
     setMaritalStatus(patient.marital_status ?? '');
     let cleanPhone = (patient.phone || '').replace(/\D/g, '');
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.slice(-10);
@@ -905,6 +909,7 @@ export function PatientsPage() {
       dob: !dob ? 'Date of birth is required.' : undefined,
       emergencyPhone: getEmergencyPhoneError(emergencyPhone),
       gender: !gender ? 'Gender is required.' : undefined,
+      bloodGroup: !bloodGroup ? 'Blood group is required.' : undefined,
       diagnosis: !diagnosis.trim() ? 'Diagnosis is required.' : undefined,
     };
     if (dob && new Date(dob) > new Date()) {
@@ -1277,8 +1282,28 @@ export function PatientsPage() {
 
       <BentoGrid>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-blue-50 text-blue-600 rounded-xl">
+          <div
+            onClick={() => setFilters((f) => ({ ...f, status: 'All' }))}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'All'
+              ? 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/30'
+              : 'border-slate-200 hover:border-blue-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, status: 'All' }));
+              }
+            }}
+          >
+            {filters.status === 'All' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'All' ? 'bg-blue-600 text-white' : 'bg-blue-50 text-blue-600'
+              }`}>
               <Users size={20} />
             </div>
             <div>
@@ -1290,8 +1315,28 @@ export function PatientsPage() {
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+          <div
+            onClick={() => setFilters((f) => ({ ...f, status: 'active' }))}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'active'
+              ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/30'
+              : 'border-slate-200 hover:border-emerald-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, status: 'active' }));
+              }
+            }}
+          >
+            {filters.status === 'active' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'active' ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600'
+              }`}>
               <UserCheck size={20} />
             </div>
             <div>
@@ -1303,8 +1348,28 @@ export function PatientsPage() {
           </div>
         </BentoCell>
         <BentoCell>
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex items-center gap-4">
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
+          <div
+            onClick={() => setFilters((f) => ({ ...f, status: 'inactive' }))}
+            className={`relative bg-white border rounded-2xl p-5 shadow-xs flex items-center gap-4 cursor-pointer transition-all duration-200 hover:scale-[1.02] hover:shadow-md select-none ${filters.status === 'inactive'
+              ? 'border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30'
+              : 'border-slate-200 hover:border-amber-300'
+              }`}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setFilters((f) => ({ ...f, status: 'inactive' }));
+              }
+            }}
+          >
+            {filters.status === 'inactive' && (
+              <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 border border-amber-200 shadow-2xs">
+                Selected
+              </span>
+            )}
+            <div className={`p-3 rounded-xl transition-colors ${filters.status === 'inactive' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-600'
+              }`}>
               <ShieldAlert size={20} />
             </div>
             <div>
@@ -2398,19 +2463,25 @@ export function PatientsPage() {
                   )}
                 </div>
                 <div>
-                  <label className="font-semibold text-slate-500 block mb-1">Blood Group</label>
+                  <label className="font-semibold text-slate-500 block mb-1">
+                    Blood Group <span className="text-rose-600">*</span>
+                  </label>
                   <select
-                    className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 text-slate-800"
+                    className={`w-full rounded-xl bg-slate-50 border ${formErrors.bloodGroup ? 'border-rose-400' : 'border-slate-200'
+                      } px-3 py-2 text-slate-800`}
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                   >
-                    <option value="">Select Blood Group</option>
+                    {modalMode !== 'edit' && <option value="">Select Blood Group</option>}
                     {BLOOD_GROUPS.map((b) => (
                       <option key={b} value={b}>
                         {b}
                       </option>
                     ))}
                   </select>
+                  {formErrors.bloodGroup && (
+                    <p className="text-rose-600 text-[10px] mt-0.5">{formErrors.bloodGroup}</p>
+                  )}
                 </div>
                 <div>
                   <label className="font-semibold text-slate-500 block mb-1">Marital Status</label>
