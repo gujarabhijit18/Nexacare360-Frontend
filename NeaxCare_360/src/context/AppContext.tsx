@@ -255,7 +255,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!hasApiAccessToken()) return;
     try {
       const res = await listPatientsApi({ page: 1, size: 1000 });
-      const rawObj: any = res?.data ?? res;
+      const rawObj = res?.data ?? res;
       const items = Array.isArray(rawObj)
         ? rawObj
         : (Array.isArray(rawObj?.items)
