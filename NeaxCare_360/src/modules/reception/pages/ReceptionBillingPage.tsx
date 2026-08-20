@@ -50,7 +50,7 @@ export function ReceptionBillingPage() {
 
   const loadPatients = useCallback(async () => {
     try {
-      const res = await listPatientsApi({ page: 1, size: 1000 });
+      const res: any = await listPatientsApi({ page: 1, size: 1000 });
       const rawObj = res?.data ?? res;
       const items = Array.isArray(rawObj)
         ? rawObj
