@@ -93,7 +93,7 @@ const LABELS: Record<PageId, string> = {
   'pharmacy-medicines': 'Medicine Management',
   'pharmacy-inventory': 'Inventory Management',
   'pharmacy-prescriptions': 'Prescriptions',
-  'pharmacy-billing': 'Billing',
+  'pharmacy-billing': 'Pharmacy Billing',
   'pharmacy-suppliers': 'Suppliers',
   'pharmacy-purchases': 'Purchase Management',
   'pharmacy-reports': 'Reports',

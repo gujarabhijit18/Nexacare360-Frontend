@@ -94,6 +94,23 @@ const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(isNaN(amount) ? 0 : amount);
 };
 
+const normalizeVendorPaymentMethod = (pm?: string): string => {
+    if (!pm) return 'Debit Card';
+    const s = pm.trim().toLowerCase();
+    if (s === 'debit card' || s === 'debit') return 'Debit Card';
+    if (s === 'credit card' || s === 'credit') return 'Credit Card';
+    if (s === 'prepaid card' || s === 'prepaid') return 'Prepaid Card';
+    if (s.includes('neft')) return 'Bank Transfer – NEFT';
+    if (s.includes('rtgs')) return 'Bank Transfer – RTGS';
+    if (s.includes('imps')) return 'Bank Transfer – IMPS';
+    if (s.includes('net banking') || s.includes('netbank')) return 'Net Banking';
+    if (s.includes('upi') || s.includes('bhim')) return 'UPI / BHIM Pay';
+    if (s.includes('cash')) return 'Cash';
+    if (s.includes('bank') || s === 'bank transfer') return 'Bank Transfer – NEFT';
+    if (s === 'card' || s.includes('debit/credit/prepaid card')) return 'Debit Card';
+    return pm;
+};
+
 export const ExpensesPage: React.FC = () => {
     const [activeTab, setActiveTab] = useState<'dashboard' | 'history' | 'categories' | 'vendors'>('dashboard');
     const [vendorSubTab, setVendorSubTab] = useState<'vendors' | 'payments'>('vendors');
@@ -1305,6 +1322,7 @@ export const ExpensesPage: React.FC = () => {
                         amount: Number(updated.amount),
                         vendor: paymentVendor,
                         date: updated.payment_date?.split('T')[0] || updated.payment_date || '—',
+                        paymentMethod: paymentMethod,
                         status: 'Paid'
                     } : p));
 
@@ -1400,6 +1418,9 @@ export const ExpensesPage: React.FC = () => {
         setPaymentAmount(String(pay.amount));
         setPaymentVendor(pay.vendor);
         setPaymentDate(pay.date);
+        if (pay.paymentMethod) {
+            setPaymentMethod(normalizeVendorPaymentMethod(pay.paymentMethod));
+        }
         setShowPaymentModal(true);
 
         try {
@@ -1410,7 +1431,7 @@ export const ExpensesPage: React.FC = () => {
                     setPaymentExpenseId(`EXP-${res.data.expense_id}`);
                 }
                 if (res.data.payment_method) {
-                    setPaymentMethod(res.data.payment_method);
+                    setPaymentMethod(normalizeVendorPaymentMethod(res.data.payment_method));
                 }
             }
         } catch (err) {
@@ -1514,102 +1535,90 @@ export const ExpensesPage: React.FC = () => {
                         {!summaryLoading && expensesSummary && (
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6 items-stretch">
                                 {/* Expenses by Category Card */}
-                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between h-full">
-                                    <div>
-                                        <div className="flex justify-between items-center mb-4">
-                                            <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
-                                                <List size={16} className="text-indigo-500" />
-                                                Expenses by Category
-                                            </h3>
-                                            {sortedCategories.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setAllCategoriesSearch('');
-                                                        setDrawerCatPage(1);
-                                                        setShowAllCategoriesModal(true);
-                                                    }}
-                                                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
-                                                >
-                                                    View All ({sortedCategories.length})
-                                                </button>
-                                            )}
-                                        </div>
-                                        <div className="space-y-2.5">
-                                            {topCategories.map((cat, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg"
-                                                >
-                                                    <div className="min-w-0 flex-1 pr-3">
-                                                        <p className="text-sm font-semibold text-slate-800 capitalize truncate">
-                                                            {cat.name}
-                                                        </p>
-                                                        <p className="text-xs text-slate-500 font-medium">
-                                                            {cat.count} {cat.count === 1 ? 'record' : 'records'}
-                                                        </p>
-                                                    </div>
-                                                    <p className="text-sm font-bold text-slate-900 shrink-0 font-mono">
-                                                        {formatCurrency(cat.total_amount)}
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col h-[425px] max-h-[425px]">
+                                    <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-slate-100">
+                                        <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                                            <List size={16} className="text-indigo-500" />
+                                            Expenses by Category
+                                        </h3>
+                                        {sortedCategories.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('categories')}
+                                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
+                                            >
+                                                View All ({sortedCategories.length})
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 overflow-y-auto min-h-0 pr-1.5 space-y-2.5 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-300 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-400">
+                                        {sortedCategories.map((cat, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg"
+                                            >
+                                                <div className="min-w-0 flex-1 pr-3">
+                                                    <p className="text-sm font-semibold text-slate-800 capitalize truncate">
+                                                        {cat.name}
+                                                    </p>
+                                                    <p className="text-xs text-slate-500 font-medium">
+                                                        {cat.count} {cat.count === 1 ? 'record' : 'records'}
                                                     </p>
                                                 </div>
-                                            ))}
-                                            {topCategories.length === 0 && (
-                                                <p className="text-xs text-slate-500 italic text-center py-6">
-                                                    No category data
+                                                <p className="text-sm font-bold text-slate-900 shrink-0 font-mono">
+                                                    {formatCurrency(cat.total_amount)}
                                                 </p>
-                                            )}
-                                        </div>
+                                            </div>
+                                        ))}
+                                        {sortedCategories.length === 0 && (
+                                            <p className="text-xs text-slate-500 italic text-center py-6">
+                                                No category data
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
 
                                 {/* Expenses by Vendor Card */}
-                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col justify-between h-full">
-                                    <div>
-                                        <div className="flex justify-between items-center mb-4">
-                                            <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
-                                                <Building size={16} className="text-indigo-500" />
-                                                Expenses by Vendor
-                                            </h3>
-                                            {sortedVendors.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setAllVendorsSearch('');
-                                                        setDrawerVenPage(1);
-                                                        setShowAllVendorsModal(true);
-                                                    }}
-                                                    className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
-                                                >
-                                                    View All ({sortedVendors.length})
-                                                </button>
-                                            )}
-                                        </div>
-                                        <div className="space-y-2.5">
-                                            {topVendors.map((ven, idx) => (
-                                                <div
-                                                    key={idx}
-                                                    className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg"
-                                                >
-                                                    <div className="min-w-0 flex-1 pr-3">
-                                                        <p className="text-sm font-semibold text-slate-800 truncate">
-                                                            {ven.name}
-                                                        </p>
-                                                        <p className="text-xs text-slate-500 font-medium">
-                                                            {ven.count} {ven.count === 1 ? 'record' : 'records'}
-                                                        </p>
-                                                    </div>
-                                                    <p className="text-sm font-bold text-slate-900 shrink-0 font-mono">
-                                                        {formatCurrency(ven.total_amount)}
+                                <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col h-[425px] max-h-[425px]">
+                                    <div className="flex justify-between items-center mb-4 shrink-0 pb-3 border-b border-slate-100">
+                                        <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
+                                            <Building size={16} className="text-indigo-500" />
+                                            Expenses by Vendor
+                                        </h3>
+                                        {sortedVendors.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('vendors')}
+                                                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 hover:underline cursor-pointer flex items-center gap-1"
+                                            >
+                                                View All ({sortedVendors.length})
+                                            </button>
+                                        )}
+                                    </div>
+                                    <div className="flex-1 overflow-y-auto min-h-0 pr-1.5 space-y-2.5 [scrollbar-width:thin] [scrollbar-color:#cbd5e1_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-slate-300 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-slate-400">
+                                        {sortedVendors.map((ven, idx) => (
+                                            <div
+                                                key={idx}
+                                                className="flex justify-between items-center p-3 bg-slate-50 hover:bg-slate-100/80 transition-colors rounded-lg"
+                                            >
+                                                <div className="min-w-0 flex-1 pr-3">
+                                                    <p className="text-sm font-semibold text-slate-800 truncate">
+                                                        {ven.name}
+                                                    </p>
+                                                    <p className="text-xs text-slate-500 font-medium">
+                                                        {ven.count} {ven.count === 1 ? 'record' : 'records'}
                                                     </p>
                                                 </div>
-                                            ))}
-                                            {topVendors.length === 0 && (
-                                                <p className="text-xs text-slate-500 italic text-center py-6">
-                                                    No vendor data
+                                                <p className="text-sm font-bold text-slate-900 shrink-0 font-mono">
+                                                    {formatCurrency(ven.total_amount)}
                                                 </p>
-                                            )}
-                                        </div>
+                                            </div>
+                                        ))}
+                                        {sortedVendors.length === 0 && (
+                                            <p className="text-xs text-slate-500 italic text-center py-6">
+                                                No vendor data
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                                 <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm lg:col-span-2">
@@ -2163,7 +2172,7 @@ export const ExpensesPage: React.FC = () => {
                                             setPaymentAmount('');
                                             setPaymentVendor(vendors[0]?.name || '');
                                             setPaymentDate(new Date().toISOString().split('T')[0]);
-                                            setPaymentMethod('Cash');
+                                            setPaymentMethod('Debit Card');
                                             setPaymentExpenseId(expenses[0]?.id || '');
                                             setShowPaymentModal(true);
                                         }}
@@ -2774,24 +2783,27 @@ export const ExpensesPage: React.FC = () => {
                                     </select>
                                 )}
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Date</label>
-                                    <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500" />
-                                </div>
-                                <div className="space-y-1">
-                                    <label className="text-[9px] uppercase font-bold text-slate-400">Payment Method</label>
-                                    <select
-                                        value={paymentMethod}
-                                        onChange={e => setPaymentMethod(e.target.value)}
-                                        className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-indigo-500"
-                                    >
-                                        <option value="Cash">Cash</option>
-                                        <option value="Card">Credit/Debit Card</option>
-                                        <option value="Bank Transfer">Bank Transfer</option>
-                                        <option value="UPI">UPI</option>
-                                    </select>
-                                </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Payment Date</label>
+                                <input type="date" required value={paymentDate} onChange={e => setPaymentDate(e.target.value)} className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:border-indigo-500" />
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-[9px] uppercase font-bold text-slate-400">Payment Method</label>
+                                <select
+                                    value={normalizeVendorPaymentMethod(paymentMethod)}
+                                    onChange={e => setPaymentMethod(e.target.value)}
+                                    className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 font-medium focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/20 leading-relaxed cursor-pointer shadow-sm transition-all text-ellipsis overflow-hidden whitespace-nowrap"
+                                >
+                                    <option value="Debit Card" className="py-2 px-3 text-slate-800 bg-white">Debit Card</option>
+                                    <option value="Credit Card" className="py-2 px-3 text-slate-800 bg-white">Credit Card</option>
+                                    <option value="Prepaid Card" className="py-2 px-3 text-slate-800 bg-white">Prepaid Card</option>
+                                    <option value="Bank Transfer – NEFT" className="py-2 px-3 text-slate-800 bg-white">Bank Transfer – NEFT</option>
+                                    <option value="Bank Transfer – RTGS" className="py-2 px-3 text-slate-800 bg-white">Bank Transfer – RTGS</option>
+                                    <option value="Bank Transfer – IMPS" className="py-2 px-3 text-slate-800 bg-white">Bank Transfer – IMPS</option>
+                                    <option value="Net Banking" className="py-2 px-3 text-slate-800 bg-white">Net Banking</option>
+                                    <option value="UPI / BHIM Pay" className="py-2 px-3 text-slate-800 bg-white">UPI / BHIM Pay</option>
+                                    <option value="Cash" className="py-2 px-3 text-slate-800 bg-white">Cash</option>
+                                </select>
                             </div>
                             <div className="pt-2 flex gap-3">
                                 <button type="button" onClick={() => setShowPaymentModal(false)} className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-100">Cancel</button>
