@@ -2202,7 +2202,7 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
       try {
         await receivePurchaseOrderApi(targetId);
         try {
-          await updatePurchaseApi(targetId, { status: 'received' });
+          await updatePurchaseApi(targetId, { status: 'received' } as any);
         } catch (uErr) {
           // ignore status patch fallback
         }

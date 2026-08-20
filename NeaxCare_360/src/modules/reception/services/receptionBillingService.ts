@@ -227,15 +227,10 @@ export function updateStoredLocalBill(billId: string, updates: Partial<Reception
 
 async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
   try {
-<<<<<<< HEAD
-    const res = await (getPendingPaymentsApi as any)({ size: 1000, page: 1 });
-    if (!res?.data && !res?.items) return [];
-=======
     const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
-    if (!res?.data) return [];
->>>>>>> ebfc547be8f733914f2831f475c52e207801dabb
-    
     const rawData = res?.data?.data ?? res?.data ?? res;
+    if (!rawData) return [];
+    
     let bills = unwrapBillList(rawData);
     const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
     const totalCount = Number(record.total ?? record.total_items ?? record.count ?? bills.length);
@@ -271,7 +266,7 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
       sort_order: 'desc',
       ...params,
     };
-    const res = await listBillsApi(queryParams);
+    const res: any = await listBillsApi(queryParams);
     if (!res?.data && !res?.items) return { bills: [], totalCount: 0 };
     
     const rawData = res?.data?.data ?? res?.data ?? res;

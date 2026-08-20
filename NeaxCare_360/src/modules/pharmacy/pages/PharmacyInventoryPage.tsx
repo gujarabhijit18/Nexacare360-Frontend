@@ -62,6 +62,7 @@ import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 export function PharmacyInventoryPage() {
   const {
     medicines,
+    suppliers,
     invoices,
     stockMovements,
     addStockMovement,

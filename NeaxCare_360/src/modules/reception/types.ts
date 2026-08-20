@@ -65,6 +65,7 @@ export interface ReceptionBill {
   source?: string;
   department?: string;
   notes?: string;
+  dueDate?: string;
 }
 
 export interface ReceptionBillItem {
