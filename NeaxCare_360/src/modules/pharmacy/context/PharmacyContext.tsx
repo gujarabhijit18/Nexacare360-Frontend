@@ -280,8 +280,8 @@ function mapFrontendMedicineToPayload(med: Partial<Medicine> & Record<string, an
   const manufacturerVal = (med.supplier && med.supplier !== '-')
     ? String(med.supplier).trim()
     : (med.manufacturer && med.manufacturer !== '-')
-    ? String(med.manufacturer).trim()
-    : 'Cipla';
+      ? String(med.manufacturer).trim()
+      : 'Cipla';
   const descriptionVal = med.description ? String(med.description).trim() : 'Pharmacy medicine stock item';
 
   const skuVal = med.sku
@@ -1195,32 +1195,32 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-function parseBackendMedicineIntId(id?: string | number, dbId?: number): number | undefined {
-  if (typeof dbId === 'number' && !isNaN(dbId) && dbId > 0 && dbId < 100000000) {
-    return dbId;
-  }
-  if (id === undefined || id === null) return undefined;
-  const idStr = String(id).trim();
-  if (!idStr) return undefined;
-
-  let digitsStr = '';
-  if (/^\d+$/.test(idStr)) {
-    digitsStr = idStr;
-  } else {
-    const cleaned = idStr.replace(/^MED-?/i, '');
-    if (/^\d+$/.test(cleaned)) {
-      digitsStr = cleaned;
+  function parseBackendMedicineIntId(id?: string | number, dbId?: number): number | undefined {
+    if (typeof dbId === 'number' && !isNaN(dbId) && dbId > 0 && dbId < 100000000) {
+      return dbId;
     }
-  }
+    if (id === undefined || id === null) return undefined;
+    const idStr = String(id).trim();
+    if (!idStr) return undefined;
 
-  if (digitsStr) {
-    const num = Number(digitsStr);
-    if (!isNaN(num) && num > 0 && num < 100000000) {
-      return num;
+    let digitsStr = '';
+    if (/^\d+$/.test(idStr)) {
+      digitsStr = idStr;
+    } else {
+      const cleaned = idStr.replace(/^MED-?/i, '');
+      if (/^\d+$/.test(cleaned)) {
+        digitsStr = cleaned;
+      }
     }
+
+    if (digitsStr) {
+      const num = Number(digitsStr);
+      if (!isNaN(num) && num > 0 && num < 100000000) {
+        return num;
+      }
+    }
+    return undefined;
   }
-  return undefined;
-}
 
   const updateMedicine = async (updatedMed: Medicine) => {
     let realIntId = parseBackendMedicineIntId(updatedMed.id, updatedMed.dbId);
@@ -2172,9 +2172,9 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     setPurchases((prev) =>
       prev.map((p) =>
         p.id === order.id ||
-        p.id === id ||
-        (p.dbId && order.dbId && p.dbId === order.dbId) ||
-        (rawNumId && String(p.id).replace(/\D/g, '') === rawNumId)
+          p.id === id ||
+          (p.dbId && order.dbId && p.dbId === order.dbId) ||
+          (rawNumId && String(p.id).replace(/\D/g, '') === rawNumId)
           ? updatedOrder
           : p
       )

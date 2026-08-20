@@ -230,13 +230,13 @@ async function fetchAllPendingPayments(): Promise<ReceptionBill[]> {
     const res = await getPendingPaymentsApi({ size: 1000, page: 1 });
     const rawData = res?.data?.data ?? res?.data ?? res;
     if (!rawData) return [];
-    
+
     let bills = unwrapBillList(rawData);
     const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
     const totalCount = Number(record.total ?? record.total_items ?? record.count ?? bills.length);
     const size = Number(record.size ?? record.limit ?? 20);
     const pages = Number(record.pages ?? record.total_pages ?? record.page_count ?? (size > 0 ? Math.ceil(totalCount / size) : 1));
-    
+
     if (pages > 1 && bills.length < totalCount) {
       const pagePromises = [];
       for (let p = 2; p <= pages; p++) {
@@ -268,7 +268,7 @@ async function fetchAllMainBills(params?: Record<string, unknown>): Promise<{ bi
     };
     const res: any = await listBillsApi(queryParams);
     if (!res?.data && !res?.items) return { bills: [], totalCount: 0 };
-    
+
     const rawData = res?.data?.data ?? res?.data ?? res;
     let bills = unwrapBillList(rawData);
     const record = (typeof rawData === 'object' && rawData !== null) ? (rawData as Record<string, unknown>) : {};
@@ -838,10 +838,10 @@ export async function sendBillToBillingDepartment(billId: string): Promise<boole
     }
     const existing = getRes.data as Record<string, any>;
 
-    const notesStr = existing.notes 
+    const notesStr = existing.notes
       ? (String(existing.notes).includes('Sent to Billing Department by Reception')
-         ? existing.notes
-         : `${existing.notes} | Sent to Billing Department by Reception`)
+        ? existing.notes
+        : `${existing.notes} | Sent to Billing Department by Reception`)
       : 'Sent to Billing Department by Reception';
 
     const statusStr = existing.status ?? existing.payment_status ?? existing.paymentStatus ?? 'Pending';
@@ -856,7 +856,7 @@ export async function sendBillToBillingDepartment(billId: string): Promise<boole
       sent_to_billing: true,
       sentToBilling: true,
     };
-    await updateBillApi(billId, payloadWithFlag).catch(() => {});
+    await updateBillApi(billId, payloadWithFlag).catch(() => { });
   } catch (err) {
     console.warn('Backend update for sentToBilling failed, updated locally:', err);
   }
