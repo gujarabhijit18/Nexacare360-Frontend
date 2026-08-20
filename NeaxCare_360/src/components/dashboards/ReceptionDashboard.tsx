@@ -641,12 +641,14 @@ export function ReceptionDashboard() {
     ? apiStats.walk_in_patients
     : dateAppointments.filter(a => a.notes?.toLowerCase().includes('walk-in')).length;
 
-  const pendingBillingCount = (apiStats && apiStats.pending_billing !== undefined && apiStats.pending_billing > 0)
-    ? apiStats.pending_billing
-    : receptionBills.filter(b => {
-        const s = String(b.paymentStatus || (b as any).payment_status || '').toLowerCase().trim();
-        return s === 'pending' || s === 'partial' || s === 'overdue';
-      }).length;
+  const actualPendingBillsCount = receptionBills.filter(b => {
+    const s = String(b.paymentStatus || (b as any).payment_status || '').toLowerCase().trim();
+    return s === 'pending' || s === 'partial' || s === 'overdue';
+  }).length;
+
+  const pendingBillingCount = receptionBills.length > 0
+    ? actualPendingBillsCount
+    : (apiStats?.pending_billing ?? actualPendingBillsCount);
 
   const rescheduledCount = (apiStats && apiStats.rescheduled_appointments !== undefined)
     ? apiStats.rescheduled_appointments
@@ -751,7 +753,7 @@ export function ReceptionDashboard() {
         <KpiCard title="Cancelled Appointments" value={`${cancelledCount}`} change={`Cancelled on ${selectedDate}`} icon={Ban} color="rose" />
         <KpiCard title="Rescheduled Appointments" value={`${rescheduledCount}`} change={`Rescheduled on ${selectedDate}`} icon={RefreshCw} color="cyan" />
         <KpiCard title="Available Doctors" value={`${availableDocs}`} change="Available" icon={Stethoscope} color="cyan" />
-        <div onClick={() => goTo('reception-billing')} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
+        <div onClick={() => goTo('reception-billing', { state: { status: 'Pending' }, search: '?status=Pending' })} className="cursor-pointer transition-transform hover:scale-[1.02]" title="View Basic Billing Information">
           <KpiCard title="Pending Billing" value={`${pendingBillingCount}`} change="Unpaid invoices →" icon={Receipt} color="rose" />
         </div>
         <KpiCard title="Queue Waiting" value={`${queueWaitingCount}`} change="Tokens waiting" icon={Clock} color="amber" />

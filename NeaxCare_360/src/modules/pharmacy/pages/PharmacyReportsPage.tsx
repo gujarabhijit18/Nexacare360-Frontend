@@ -58,7 +58,7 @@ export function PharmacyReportsPage() {
   const [expiryApiData, setExpiryApiData] = useState<any>(null);
   const [profitLossApiData, setProfitLossApiData] = useState<any>(null);
 
-  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel'>('pdf');
+  const [downloadFormat, setDownloadFormat] = useState<'pdf' | 'excel' | 'csv'>('pdf');
   const [downloading, setDownloading] = useState(false);
 
   // Fetch all 4 report APIs from backend based on selected period & date range
@@ -66,8 +66,10 @@ export function PharmacyReportsPage() {
     setApiLoading(true);
     setApiError(null);
 
-    const params: Record<string, any> = { report_type: selectedReportType };
-    if (selectedPeriod && selectedPeriod !== 'all') params.period = selectedPeriod;
+    const params: Record<string, any> = {};
+    if (selectedPeriod && ['daily', 'monthly', 'yearly'].includes(selectedPeriod)) {
+      params.period = selectedPeriod;
+    }
     if (startDate && startDate.trim()) params.start_date = startDate.trim();
     if (endDate && endDate.trim()) params.end_date = endDate.trim();
 
@@ -79,17 +81,22 @@ export function PharmacyReportsPage() {
         getPharmacyProfitLossReportApi(params),
       ]);
 
-      if (salesRes.status === 'fulfilled' && salesRes.value?.success && salesRes.value?.data) {
-        setSalesApiData(salesRes.value.data);
+      if (salesRes.status === 'fulfilled' && salesRes.value) {
+        const val = salesRes.value;
+        setSalesApiData(val.data || (val.total_sales !== undefined ? val : null));
       }
-      if (invRes.status === 'fulfilled' && invRes.value?.success && invRes.value?.data) {
-        setInventoryApiData(invRes.value.data);
+      if (invRes.status === 'fulfilled' && invRes.value) {
+        const val = invRes.value;
+        setInventoryApiData(val.data || val);
       }
-      if (expiryRes.status === 'fulfilled' && expiryRes.value?.success && expiryRes.value?.data) {
-        setExpiryApiData(expiryRes.value.data);
+      if (expiryRes.status === 'fulfilled' && expiryRes.value) {
+        const val = expiryRes.value;
+        setExpiryApiData(val.data || val);
       }
-      if (plRes.status === 'fulfilled' && plRes.value?.success && plRes.value?.data) {
-        setProfitLossApiData(plRes.value.data);
+      if (plRes.status === 'fulfilled' && plRes.value) {
+        const val = plRes.value;
+        const actualData = val.data || (val.gross_profit !== undefined || val.total_sales !== undefined || val.total_cost !== undefined || val.net_profit !== undefined ? val : null);
+        setProfitLossApiData(actualData);
       }
     } catch (err: any) {
       console.warn('Error calling pharmacy report APIs:', err);
@@ -255,7 +262,7 @@ export function PharmacyReportsPage() {
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
   }, [inventoryApiData, medicines]);
 
-  // Inventory Stock Metrics
+  // Inventory Stock Metrics (API > Calculated)
   const inventoryCounts = useMemo(() => {
     let inStock = 0;
     let lowStock = 0;
@@ -263,6 +270,7 @@ export function PharmacyReportsPage() {
     let expiringSoon = 0;
     let expired = 0;
     let totalItems = medicines.length;
+    let totalQty = medicines.reduce((sum, m) => sum + Number(m.quantity || 0), 0);
 
     medicines.forEach((m) => {
       const st = m.status || 'In Stock';
@@ -274,12 +282,14 @@ export function PharmacyReportsPage() {
     });
 
     return {
-      inStock: inventoryApiData?.in_stock_count ?? inStock,
-      lowStock: inventoryApiData?.low_stock_count ?? lowStock,
-      outOfStock: inventoryApiData?.out_of_stock_count ?? outOfStock,
-      expiringSoon: inventoryApiData?.expiring_soon_count ?? expiringSoon,
-      expired: inventoryApiData?.expired_count ?? expired,
-      totalItems: inventoryApiData?.total_items_count ?? totalItems,
+      totalMedicines: Number(inventoryApiData?.total_medicines ?? inventoryApiData?.totalMedicines ?? inventoryApiData?.total_items_count ?? totalItems),
+      activeMedicines: Number(inventoryApiData?.active_medicines ?? inventoryApiData?.activeMedicines ?? inventoryApiData?.in_stock_count ?? inStock),
+      inactiveMedicines: Number(inventoryApiData?.inactive_medicines ?? inventoryApiData?.inactiveMedicines ?? 0),
+      lowStockMedicines: Number(inventoryApiData?.low_stock_medicines ?? inventoryApiData?.lowStockMedicines ?? inventoryApiData?.low_stock_count ?? lowStock),
+      outOfStockMedicines: Number(inventoryApiData?.out_of_stock_medicines ?? inventoryApiData?.outOfStockMedicines ?? inventoryApiData?.out_of_stock_count ?? outOfStock),
+      totalStockQuantity: Number(inventoryApiData?.total_stock_quantity ?? inventoryApiData?.totalStockQuantity ?? totalQty),
+      expiringSoon: Number(inventoryApiData?.expiring_soon_count ?? expiringSoon),
+      expired: Number(inventoryApiData?.expired_count ?? expired),
     };
   }, [inventoryApiData, medicines]);
 
@@ -293,12 +303,13 @@ export function PharmacyReportsPage() {
 
   // Profit & Loss calculation (API > Calculated)
   const dynamicSales = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
-  const totalSalesVal = Number(activeReport.total_sales ?? dynamicSales);
-  const liveWastageVal = expiryApiData?.wastage_valuation ?? expiryApiData?.wastageValuation ?? medicines
+  const totalSalesVal = Number(profitLossApiData?.total_sales ?? activeReport.total_sales ?? dynamicSales);
+  const totalCostVal = Number(profitLossApiData?.total_cost ?? profitLossApiData?.totalCost ?? (totalSalesVal * 0.3));
+  const liveWastageVal = Number(expiryApiData?.wastage_valuation ?? expiryApiData?.wastageValuation ?? medicines
     .filter((m) => m.status === 'Expired')
-    .reduce((sum, m) => sum + (Number(m.price || 0) * Number(m.quantity || 0)), 0);
+    .reduce((sum, m) => sum + (Number(m.price || 0) * Number(m.quantity || 0)), 0));
 
-  const netProfit = profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? Math.max(0, Math.round(totalSalesVal * 0.35) - liveWastageVal);
+  const netProfit = Number(profitLossApiData?.gross_profit ?? profitLossApiData?.grossProfit ?? profitLossApiData?.net_profit ?? profitLossApiData?.netProfit ?? Math.max(0, Math.round(totalSalesVal * 0.35) - liveWastageVal));
   
   const netMarginStr = profitLossApiData?.net_margin_percentage != null
     ? `${profitLossApiData.net_margin_percentage}%`
@@ -803,6 +814,21 @@ export function PharmacyReportsPage() {
           </div>
 
           <div className="flex items-center gap-1">
+            <span className="text-[10px] uppercase font-bold text-slate-400">Period</span>
+            <select
+              value={selectedPeriod}
+              onChange={(e) => setSelectedPeriod(e.target.value as any)}
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="all">All Period</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-1">
             <span className="text-[10px] uppercase font-bold text-slate-400">Format</span>
             <select
               value={downloadFormat}
@@ -810,7 +836,8 @@ export function PharmacyReportsPage() {
               className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 font-semibold shadow-2xs outline-none focus:border-indigo-500 cursor-pointer"
             >
               <option value="pdf">PDF (.pdf)</option>
-              <option value="excel">Excel (.csv)</option>
+              <option value="excel">Excel (.xlsx)</option>
+              <option value="csv">CSV (.csv)</option>
             </select>
           </div>
 
@@ -1035,22 +1062,30 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-[10px] uppercase text-slate-500 font-bold">Total Items</p>
-              <h4 className="text-2xl text-slate-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalItems}</h4>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-[10px] uppercase text-slate-500 font-bold tracking-wider">Total Medicines</p>
+              <h4 className="text-xl text-slate-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalMedicines}</h4>
             </div>
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-              <p className="text-[10px] uppercase text-emerald-700 font-bold">In Stock</p>
-              <h4 className="text-2xl text-emerald-900 font-extrabold mt-1 font-mono">{inventoryCounts.inStock}</h4>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3.5">
+              <p className="text-[10px] uppercase text-emerald-700 font-bold tracking-wider">Active / In Stock</p>
+              <h4 className="text-xl text-emerald-900 font-extrabold mt-1 font-mono">{inventoryCounts.activeMedicines}</h4>
             </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-              <p className="text-[10px] uppercase text-amber-700 font-bold">Low Stock Alert</p>
-              <h4 className="text-2xl text-amber-900 font-extrabold mt-1 font-mono">{inventoryCounts.lowStock}</h4>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5">
+              <p className="text-[10px] uppercase text-amber-700 font-bold tracking-wider">Low Stock Alert</p>
+              <h4 className="text-xl text-amber-900 font-extrabold mt-1 font-mono">{inventoryCounts.lowStockMedicines}</h4>
             </div>
-            <div className="rounded-xl border border-rose-200 bg-rose-50/50 p-4">
-              <p className="text-[10px] uppercase text-rose-700 font-bold">Out of Stock</p>
-              <h4 className="text-2xl text-rose-900 font-extrabold mt-1 font-mono">{inventoryCounts.outOfStock}</h4>
+            <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3.5">
+              <p className="text-[10px] uppercase text-rose-700 font-bold tracking-wider">Out of Stock</p>
+              <h4 className="text-xl text-rose-900 font-extrabold mt-1 font-mono">{inventoryCounts.outOfStockMedicines}</h4>
+            </div>
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-3.5">
+              <p className="text-[10px] uppercase text-indigo-700 font-bold tracking-wider">Total Stock Qty</p>
+              <h4 className="text-xl text-indigo-900 font-extrabold mt-1 font-mono">{inventoryCounts.totalStockQuantity.toLocaleString()}</h4>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-100/70 p-3.5">
+              <p className="text-[10px] uppercase text-slate-600 font-bold tracking-wider">Inactive Items</p>
+              <h4 className="text-xl text-slate-800 font-extrabold mt-1 font-mono">{inventoryCounts.inactiveMedicines}</h4>
             </div>
           </div>
 
@@ -1166,18 +1201,28 @@ export function PharmacyReportsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4">
-              <p className="text-[10px] uppercase text-emerald-700 font-bold">Net Estimated Profit</p>
-              <h3 className="text-xl text-emerald-900 font-extrabold mt-1 font-mono">Rs. {netProfit.toLocaleString()}</h3>
-            </div>
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-4">
-              <p className="text-[10px] uppercase text-rose-700 font-bold">Loss / Expired Wastage</p>
-              <h3 className="text-xl text-rose-900 font-extrabold mt-1 font-mono">Rs. {liveWastageVal.toLocaleString()}</h3>
+              <p className="text-[10px] uppercase text-emerald-700 font-bold">Gross Estimated Profit</p>
+              <h3 className="text-xl text-emerald-900 font-extrabold mt-1 font-mono">Rs. {netProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+              {profitLossApiData?.invoice_count !== undefined && (
+                <p className="text-[10px] text-emerald-600 font-medium mt-0.5">{profitLossApiData.invoice_count} Invoices</p>
+              )}
             </div>
             <div className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4">
-              <p className="text-[10px] uppercase text-indigo-700 font-bold">Net Operating Margin</p>
-              <h3 className="text-xl text-indigo-900 font-extrabold mt-1 font-mono">{netMarginStr}</h3>
+              <p className="text-[10px] uppercase text-indigo-700 font-bold">Total Sales Revenue</p>
+              <h3 className="text-xl text-indigo-900 font-extrabold mt-1 font-mono">Rs. {totalSalesVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-[10px] uppercase text-slate-500 font-bold">Total Goods Cost</p>
+              <h3 className="text-xl text-slate-900 font-extrabold mt-1 font-mono">Rs. {totalCostVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</h3>
+              {profitLossApiData?.medicine_count !== undefined && (
+                <p className="text-[10px] text-slate-500 font-medium mt-0.5">{profitLossApiData.medicine_count} Medicines</p>
+              )}
+            </div>
+            <div className="rounded-2xl border border-purple-200 bg-purple-50/50 p-4">
+              <p className="text-[10px] uppercase text-purple-700 font-bold">Operating Margin %</p>
+              <h3 className="text-xl text-purple-900 font-extrabold mt-1 font-mono">{netMarginStr}</h3>
             </div>
           </div>
 
@@ -1189,10 +1234,12 @@ export function PharmacyReportsPage() {
             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">Financial Statement Summary</h4>
             <DataTable
               rows={[
-                { metric: 'Total Sales Revenue', value: `Rs. ${totalSalesVal.toLocaleString()}` },
-                { metric: 'Expired Wastage Loss', value: `Rs. ${liveWastageVal.toLocaleString()}` },
-                { metric: 'Net Operating Profit', value: `Rs. ${netProfit.toLocaleString()}` },
+                { metric: 'Total Sales Revenue', value: `Rs. ${totalSalesVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+                { metric: 'Total Goods Cost', value: `Rs. ${totalCostVal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
+                { metric: 'Gross Estimated Profit', value: `Rs. ${netProfit.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` },
                 { metric: 'Operating Margin %', value: netMarginStr },
+                { metric: 'Total Invoices Processed', value: String(profitLossApiData?.invoice_count ?? activeReport.invoice_count) },
+                { metric: 'Medicines Sold Count', value: String(profitLossApiData?.medicine_count ?? activeReport.top_medicines?.length ?? 0) },
               ]}
               columns={[
                 { key: 'metric', header: 'Financial Metric', render: (r: any) => <span className="font-semibold text-slate-900">{r.metric}</span> },

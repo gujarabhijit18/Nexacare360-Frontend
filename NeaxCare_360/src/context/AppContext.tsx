@@ -254,9 +254,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshPatients = useCallback(async () => {
     if (!hasApiAccessToken()) return;
     try {
-      const res = await listPatientsApi({ page: 1, size: 500 });
-      if (res?.success && res?.data?.items) {
-        const mapped = res.data.items.map((item: any) => {
+      const res = await listPatientsApi({ page: 1, size: 1000 });
+      const rawObj = res?.data ?? res;
+      const items = Array.isArray(rawObj)
+        ? rawObj
+        : (Array.isArray(rawObj?.items)
+          ? rawObj.items
+          : (Array.isArray(rawObj?.data) ? rawObj.data : []));
+
+      if (items.length > 0) {
+        const mapped = items.map((item: any) => {
           const fName = item.first_name || '';
           const lName = item.last_name || '';
           const fullName = `${fName} ${lName}`.trim() || item.name || `Patient #${item.id}`;

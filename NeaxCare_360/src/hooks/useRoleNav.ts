@@ -8,9 +8,12 @@ export function useRoleNav() {
   const navigate = useNavigate();
   const validRole = (VALID_ROLES.includes(role as UserRole) ? role : 'admin') as UserRole;
 
-  const goTo = (page: PageId) => {
-    const path = page === 'dashboard' ? `/${validRole}/dashboard` : `/${validRole}/${page}`;
-    navigate(path);
+  const goTo = (page: PageId, options?: { state?: any; search?: string }) => {
+    const basePath = page === 'dashboard' ? `/${validRole}/dashboard` : `/${validRole}/${page}`;
+    const path = options?.search
+      ? `${basePath}${options.search.startsWith('?') ? '' : '?'}${options.search}`
+      : basePath;
+    navigate(path, { state: options?.state });
   };
 
   return { role: validRole, goTo, navigate };

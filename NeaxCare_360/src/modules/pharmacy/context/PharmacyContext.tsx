@@ -363,6 +363,17 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
     cancelled: 'Cancelled',
   };
 
+  const rawStatus = String(item.status || '').toLowerCase().trim();
+  const isReceived =
+    (item.received_at != null && item.received_at !== '') ||
+    (item.received_by != null && item.received_by !== '') ||
+    rawStatus === 'received' ||
+    rawStatus === 'delivered';
+
+  const deliveryStatusVal: PurchaseOrder['deliveryStatus'] = isReceived
+    ? 'Delivered'
+    : (statusMap[rawStatus] ?? 'Pending');
+
   const medListStr = Array.isArray(item.items) && item.items.length > 0
     ? item.items.map((it: any) => {
       if (!it) return '';
@@ -390,10 +401,10 @@ function mapBackendPurchase(item: any, suppliersList: Supplier[], medicinesList:
     medicineCount: Array.isArray(item.items) ? item.items.length : 1,
     totalAmount: Number(item.total_amount ?? item.totalAmount ?? 0),
     orderDate: String(item.ordered_at ?? item.created_at ?? item.orderDate ?? new Date().toISOString()).split('T')[0],
-    deliveryStatus: statusMap[String(item.status || '').toLowerCase()] ?? 'Pending',
+    deliveryStatus: deliveryStatusVal,
     medicines: String(medListStr),
     expiryDate: String(expiryDatesStr || '2027-12-31'),
-    status: item.status ? String(item.status).toLowerCase() : undefined,
+    status: rawStatus || (isReceived ? 'received' : 'pending'),
     notes: item.notes ?? '',
   };
 }
@@ -745,10 +756,24 @@ const applyPurchaseOverrides = (list: PurchaseOrder[]): PurchaseOrder[] => {
   const updated = getStorageOverrides<PurchaseOrder>('pharmacy_updated_purchases');
   const added = getAddedItems<PurchaseOrder>('pharmacy_added_purchases');
 
-  let result = list.filter((p) => !deleted.includes(p.id));
-  result = result.map((p) => (updated[p.id] ? { ...p, ...updated[p.id] } : p));
+  let result = list.filter((p) => !deleted.includes(p.id) && !(p.dbId && deleted.includes(String(p.dbId))));
+  result = result.map((p) => {
+    const override =
+      updated[p.id] ||
+      (p.dbId ? updated[String(p.dbId)] || updated[`PUR-${p.dbId}`] || updated[`PO-${p.dbId}`] : undefined) ||
+      (p.purchaseNumber ? updated[p.purchaseNumber] : undefined) ||
+      Object.values(updated).find(
+        (u) =>
+          (u.id && p.id && String(u.id).replace(/\D/g, '') === String(p.id).replace(/\D/g, '')) ||
+          (u.dbId && p.dbId && u.dbId === p.dbId)
+      );
+    return override ? { ...p, ...override } : p;
+  });
   for (const item of added) {
-    if (!deleted.includes(item.id) && !result.some((p) => p.id === item.id)) {
+    if (
+      !deleted.includes(item.id) &&
+      !result.some((p) => p.id === item.id || (p.dbId && item.dbId && p.dbId === item.dbId))
+    ) {
       result.unshift(updated[item.id] || item);
     }
   }
@@ -868,7 +893,8 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!hasApiAccessToken()) return;
     setLoading(true);
     try {
-      const res = await getSalesReportsApi({ period });
+      const cleanPeriod = ['daily', 'monthly', 'yearly'].includes(period) ? period : 'monthly';
+      const res = await getSalesReportsApi({ period: cleanPeriod });
       setSalesReport(res.data ?? res);
     } catch (err) {
       console.error('Failed to load sales report from API', err);
@@ -932,7 +958,6 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
 
     const fetchPurchases = async () => {
-      console.log('PharmacyContext: fetchPurchases starting... mappedSuppliers count:', mappedSuppliers.length);
       try {
         if (mappedSuppliers.length === 0) {
           const suppliersRes = await apiCallWithTimeout(listPharmacySuppliersApi({ page: 1, size: 100 }), 15000);
@@ -941,18 +966,13 @@ export const PharmacyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             mappedSuppliers = initialSuppliers;
           }
         }
-        const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 10 }), 15000);
-        console.log('PharmacyContext: listPurchasesApi response:', purchasesRes);
+        clearApiCache("/pharmacy/purchases");
+        const purchasesRes = await apiCallWithTimeout(listPurchasesApi({ page: 1, size: 1000 }), 15000);
         let mappedPurchases = unwrapItems(purchasesRes).map(p => mapBackendPurchase(p, mappedSuppliers, mappedMeds));
-        console.log('PharmacyContext: mappedPurchases count:', mappedPurchases.length);
-        if (mappedPurchases.length === 0) {
-          console.log('PharmacyContext: mappedPurchases is empty, falling back to initialPurchases');
-          mappedPurchases = initialPurchases;
-        }
         mappedPurchases = applyPurchaseOverrides(mappedPurchases);
         setPurchases(mappedPurchases);
       } catch (err) {
-        console.warn('PharmacyContext: fetchPurchases API failed, setting fallback initialPurchases', err);
+        console.warn('PharmacyContext: fetchPurchases API failed', err);
         setIsApiOffline(true);
         setPurchases(applyPurchaseOverrides(initialPurchases));
       }
@@ -2127,8 +2147,15 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
   };
 
   const receivePurchaseOrder = async (id: string) => {
-    const order = purchases.find((p) => p.id === id || String(p.dbId) === id || p.purchaseNumber === id);
-    if (!order || order.deliveryStatus === 'Delivered') return;
+    const rawNumId = String(id).replace(/\D/g, '');
+    const order = purchases.find(
+      (p) =>
+        p.id === id ||
+        String(p.dbId) === id ||
+        p.purchaseNumber === id ||
+        (rawNumId && (String(p.id).replace(/\D/g, '') === rawNumId || (p.dbId && String(p.dbId) === rawNumId)))
+    );
+    if (!order) return;
 
     const updatedOrder: PurchaseOrder = {
       ...order,
@@ -2137,16 +2164,28 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     };
 
     setStorageOverride('pharmacy_updated_purchases', updatedOrder);
-    if (order.id !== id) {
-      setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id });
-    }
+    if (order.id) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: order.id });
+    if (order.dbId) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: String(order.dbId) });
+    if (order.purchaseNumber) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: order.purchaseNumber });
+    if (rawNumId) setStorageOverride('pharmacy_updated_purchases', { ...updatedOrder, id: rawNumId });
 
-    const savedDetails = localStorage.getItem(`purchase_details_${id}`);
+    setPurchases((prev) =>
+      prev.map((p) =>
+        p.id === order.id ||
+        p.id === id ||
+        (p.dbId && order.dbId && p.dbId === order.dbId) ||
+        (rawNumId && String(p.id).replace(/\D/g, '') === rawNumId)
+          ? updatedOrder
+          : p
+      )
+    );
+
+    const savedDetails = localStorage.getItem(`purchase_details_${id}`) || localStorage.getItem(`purchase_details_${order.id}`);
     if (savedDetails) {
       try {
         const items = JSON.parse(savedDetails) as { medicineId: string; quantity: number }[];
         items.forEach((item) => {
-          addStockMovement(item.medicineId, 'Stock In', item.quantity, `Receipt - ${id}`);
+          addStockMovement(item.medicineId, 'Stock In', item.quantity, `Receipt - ${order.purchaseNumber || id}`);
         });
       } catch (e) {
         console.error('Failed to parse purchase order details', e);
@@ -2154,21 +2193,22 @@ function parseBackendMedicineIntId(id?: string | number, dbId?: number): number 
     } else {
       const med = medicines.find((m) => m.supplier === order.supplier);
       if (med) {
-        addStockMovement(med.id, 'Stock In', 50, `Receipt - ${id} (Est.)`);
+        addStockMovement(med.id, 'Stock In', 50, `Receipt - ${order.purchaseNumber || id} (Est.)`);
       }
     }
 
-    setPurchases((prev) =>
-      prev.map((p) => (p.id === order.id || p.id === id ? updatedOrder : p))
-    );
-
-    const targetId = order.dbId ? String(order.dbId) : String(id);
+    const targetId = order.dbId ? String(order.dbId) : rawNumId || String(id);
     if (hasApiAccessToken() && !isApiOffline && targetId) {
       try {
         await receivePurchaseOrderApi(targetId);
+        try {
+          await updatePurchaseApi(targetId, { status: 'received' });
+        } catch (uErr) {
+          // ignore status patch fallback
+        }
         clearApiCache('/pharmacy/purchases');
       } catch (err) {
-        console.warn('Backend API receive purchase order failed, saved locally', err);
+        console.warn('Backend API receive purchase order failed, saved locally:', err);
       }
     }
   };

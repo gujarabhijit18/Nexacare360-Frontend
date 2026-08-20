@@ -302,11 +302,12 @@ export const BillingPage: React.FC = () => {
   // Helper Formatter
   const formatCurrency = (amount: number | string | undefined) => {
     if (amount === undefined || amount === null) return '₹0.00';
-    const num = typeof amount === 'number' ? amount : parseFloat(String(amount));
+    const parsed = typeof amount === 'number' ? amount : parseFloat(String(amount));
+    const num = isNaN(parsed) ? 0 : Math.max(0, Math.abs(parsed));
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
-    }).format(isNaN(num) ? 0 : num);
+    }).format(num);
   };
 
   const formatDate = (dateString?: string) => {

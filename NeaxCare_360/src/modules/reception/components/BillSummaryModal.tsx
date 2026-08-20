@@ -115,6 +115,12 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                   variant="badge"
                   badgeActive={bill.paymentStatus === 'Paid'}
                 />
+                {bill.dueDate && (
+                  <DetailViewField
+                    label="Due Date"
+                    value={<span className="text-indigo-700 font-mono font-bold text-xs break-words">{formatDetailDate(bill.dueDate)}</span>}
+                  />
+                )}
                 {bill.createdAt && (
                   <DetailViewField
                     label="Created At"
@@ -134,7 +140,7 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                     <tr className="border-b border-slate-200 bg-white/60 text-[10px] text-slate-500 uppercase tracking-wider">
                       <th className="px-4 py-2 font-bold">Applied Value Component</th>
                       <th className="px-4 py-2 font-bold text-right">Applied Rate</th>
-                      <th className="px-4 py-2 font-bold text-right">Amount (Rs.)</th>
+                      <th className="px-4 py-2 font-bold text-right">Amount / Details</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/70 bg-white">
@@ -165,6 +171,11 @@ export function BillSummaryModal({ open, loading, bill, onClose, onSendToBilling
                       <td className="px-4 py-2.5 text-indigo-950 uppercase text-[11px] tracking-wider">4. Total Payable Amount</td>
                       <td className="px-4 py-2.5 font-mono text-right text-indigo-700 text-[10px]">Net Total</td>
                       <td className="px-4 py-2.5 font-mono text-right text-sm text-indigo-700 font-black">Rs. {rawTotal.toLocaleString()}</td>
+                    </tr>
+                    <tr className="bg-slate-50 font-semibold border-t border-slate-200">
+                      <td className="px-4 py-2 text-slate-800 text-[11px]">5. Payment Due Date</td>
+                      <td className="px-4 py-2 font-mono text-right text-slate-400">—</td>
+                      <td className="px-4 py-2 font-mono text-right text-xs text-indigo-700 font-bold">{bill.dueDate ? formatDetailDate(bill.dueDate) : '—'}</td>
                     </tr>
                   </tbody>
                 </table>
