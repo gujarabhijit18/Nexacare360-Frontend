@@ -14,21 +14,21 @@ import {
   AlertCircle,
   ArrowRight,
   Loader2,
-  LucideIcon
+  LucideIcon,
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { BentoGrid, BentoCell } from '@/components/cards/BentoGrid';
-import { KpiCard } from '@/components/cards/KpiCard';
+import { GlassCard } from '@/components/cards/GlassCard';
 import { AIInsightCard } from '@/components/ai/AIInsightCard';
 import { AIRecommendationPanel } from '@/components/ai/AIRecommendationPanel';
 import { AIPredictionChart } from '@/components/ai/AIPredictionChart';
 import { RevenueForecastChart } from '@/components/charts/RevenueForecastChart';
-import { AISmartTable } from '@/components/ai/AISmartTable';
 import { getInsightsForRole, getRecommendationsForRole } from '@/utils/dataSelectors';
 import { revenueForecast } from '@/data/forecast';
 import { getAccountantDashboardApi, listTransactionHistoriesApi } from '@/api/api';
 import type { AccountantDashboardData } from '@/api/api';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
+import { cn } from '@/lib/utils';
 
 const formatCurrency = (amount: number, showDecimals = false) =>
   new Intl.NumberFormat('en-IN', {
@@ -44,6 +44,15 @@ interface CardMeta {
   color: 'blue' | 'cyan' | 'emerald' | 'purple' | 'rose' | 'amber';
   isCurrency: boolean;
 }
+
+const colorMap = {
+  blue: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-500/10 dark:border-blue-500/20',
+  cyan: 'text-cyan-600 bg-cyan-50 border-cyan-200 dark:text-cyan-400 dark:bg-cyan-500/10 dark:border-cyan-500/20',
+  emerald: 'text-emerald-600 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-500/10 dark:border-emerald-500/20',
+  purple: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-500/10 dark:border-purple-500/20',
+  rose: 'text-rose-600 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-500/10 dark:border-rose-500/20',
+  amber: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-500/10 dark:border-amber-500/20',
+};
 
 const FIELD_CONFIG: Record<string, CardMeta> = {
   monthly_revenue: {
@@ -142,6 +151,13 @@ const formatTitle = (key: string) =>
 
 const formatValue = (key: string, rawVal: any) => {
   if (rawVal === undefined || rawVal === null) return '0';
+  if (typeof rawVal === 'object') {
+    if (typeof rawVal.amount === 'number') return formatValue(key, rawVal.amount);
+    if (typeof rawVal.value === 'number') return formatValue(key, rawVal.value);
+    if (typeof rawVal.total === 'number') return formatValue(key, rawVal.total);
+    if (typeof rawVal.count === 'number') return formatValue(key, rawVal.count);
+    return '0';
+  }
   const config = FIELD_CONFIG[key];
   const isCurr =
     config?.isCurrency ??
@@ -165,22 +181,59 @@ const formatValue = (key: string, rawVal: any) => {
 export function AccountantDashboard() {
   const navigate = useNavigate();
   const { activeRole } = useApp();
-  const insights = getInsightsForRole('accountant');
+  const defaultInsights = getInsightsForRole('accountant');
   const recs = getRecommendationsForRole('accountant');
-
-  const expensePredictionData = React.useMemo(() => {
-    return revenueForecast.slice(0, 4).map((r) => ({
-      label: r.month,
-      actual: r.actual ? r.actual * 0.18 : null,
-      predicted: (r.predicted ?? 0) * 0.18,
-    }));
-  }, []);
 
   const [dashboardData, setDashboardData] = useState<AccountantDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [transactionHistories, setTransactionHistories] = useState<any[]>([]);
   const [loadingHistories, setLoadingHistories] = useState(true);
+
+  const insights = React.useMemo(() => {
+    if (!dashboardData) return defaultInsights;
+    return defaultInsights.map((item) => {
+      if (item.id === 'ai-a1' && (dashboardData as any).revenue_forecast) {
+        const rf = (dashboardData as any).revenue_forecast;
+        if (typeof rf === 'string') {
+          return { ...item, description: rf };
+        } else if (typeof rf === 'object' && rf !== null) {
+          const desc =
+            rf.description ||
+            rf.summary ||
+            rf.message ||
+            (rf.projected ? `Projected at ${formatCurrency(rf.projected)}` : item.description);
+          return { ...item, description: desc };
+        }
+      }
+      return item;
+    });
+  }, [defaultInsights, dashboardData]);
+
+  const revenueForecastChartData = React.useMemo(() => {
+    if (dashboardData && (dashboardData as any).ai_revenue_forecast && Array.isArray((dashboardData as any).ai_revenue_forecast)) {
+      return (dashboardData as any).ai_revenue_forecast;
+    }
+    if (dashboardData && (dashboardData as any).revenue_forecast && Array.isArray((dashboardData as any).revenue_forecast)) {
+      return (dashboardData as any).revenue_forecast;
+    }
+    return revenueForecast;
+  }, [dashboardData]);
+
+  const expensePredictionData = React.useMemo(() => {
+    if (dashboardData && (dashboardData as any).expense_prediction && Array.isArray((dashboardData as any).expense_prediction)) {
+      return (dashboardData as any).expense_prediction.map((r: any) => ({
+        label: r.month || r.label || r.name || '',
+        actual: typeof r.actual === 'number' ? r.actual : null,
+        predicted: typeof r.predicted === 'number' ? r.predicted : (Number(r.predicted) || 0),
+      }));
+    }
+    return revenueForecast.slice(0, 4).map((r) => ({
+      label: r.month,
+      actual: r.actual ? r.actual * 0.18 : null,
+      predicted: (r.predicted ?? 0) * 0.18,
+    }));
+  }, [dashboardData]);
 
   useEffect(() => {
     async function fetchDashboard() {
@@ -229,20 +282,20 @@ export function AccountantDashboard() {
       const formattedType = formatTitle(rawType);
       const statusRaw = String(item.status || 'Completed').toLowerCase();
 
-      let statusBadgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+      let statusBadgeClass = 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20';
       let statusLabel = 'COMPLETED';
 
       if (statusRaw.includes('pending')) {
-        statusBadgeClass = 'bg-amber-500/10 text-amber-400 border-amber-500/20';
+        statusBadgeClass = 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20';
         statusLabel = 'PENDING';
       } else if (statusRaw.includes('refund') || statusRaw.includes('reject') || statusRaw.includes('failed')) {
-        statusBadgeClass = 'bg-rose-500/10 text-rose-400 border-rose-500/20';
+        statusBadgeClass = 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/20';
         statusLabel = statusRaw.includes('refund') ? 'REFUNDED' : 'REJECTED';
       } else if (statusRaw.includes('review')) {
-        statusBadgeClass = 'bg-blue-500/10 text-blue-400 border-blue-500/20';
+        statusBadgeClass = 'bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-500/10 dark:text-blue-400 dark:border-blue-500/20';
         statusLabel = 'UNDER REVIEW';
       } else {
-        statusBadgeClass = 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20';
+        statusBadgeClass = 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/20';
         statusLabel = statusRaw.includes('approved') ? 'APPROVED' : 'COMPLETED';
       }
 
@@ -266,28 +319,13 @@ export function AccountantDashboard() {
   const renderKpiValue = (value: React.ReactNode) => {
     if (loading) {
       return (
-        <span className="inline-block h-6 w-20 bg-slate-100/10 animate-pulse rounded mt-1" />
+        <span className="inline-block h-6 w-20 bg-slate-200/60 dark:bg-slate-700/50 animate-pulse rounded mt-1" />
       );
     }
     return value;
   };
 
-  const activeKeys = React.useMemo(() => {
-    const keysToUse = dashboardData
-      ? Object.keys(dashboardData).filter(
-        (k) => !k.includes('claim') && !k.includes('insurance')
-      )
-      : PREFERRED_ORDER;
-
-    return keysToUse.sort((a, b) => {
-      const idxA = PREFERRED_ORDER.indexOf(a);
-      const idxB = PREFERRED_ORDER.indexOf(b);
-      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-      if (idxA !== -1) return -1;
-      if (idxB !== -1) return 1;
-      return a.localeCompare(b);
-    });
-  }, [dashboardData]);
+  const activeKeys = PREFERRED_ORDER;
 
   return (
     <ResponsiveLayout
@@ -295,13 +333,8 @@ export function AccountantDashboard() {
       fullWidth
       padding="none"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl md:text-3xl font-bold text-white">Financial Command</h1>
-          {loading && <Loader2 className="animate-spin text-slate-400 h-5 w-5" />}
-        </div>
-      </div>
       <BentoGrid>
+        {/* Row 1, 2, 3: 12 Summary KPI Cards */}
         {activeKeys.map((key) => {
           const config = FIELD_CONFIG[key] || {
             title: formatTitle(key),
@@ -311,19 +344,30 @@ export function AccountantDashboard() {
           };
           const rawVal = dashboardData ? (dashboardData as any)[key] : undefined;
           const displayVal = renderKpiValue(formatValue(key, rawVal));
+          const Icon = config.icon;
 
           return (
             <BentoCell key={key}>
-              <KpiCard
-                title={config.title}
-                value={displayVal}
-                icon={config.icon}
-                color={config.color}
-              />
+              <GlassCard className="relative h-full !p-4 sm:!p-5 overflow-hidden" hover={false}>
+                <div className="flex justify-between items-start gap-2.5 min-w-0">
+                  <div className="flex-1 min-w-0 pr-0.5 space-y-1">
+                    <p className="text-[11px] sm:text-xs leading-tight font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                      {config.title}
+                    </p>
+                    <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-white truncate mt-1">
+                      {displayVal}
+                    </h3>
+                  </div>
+                  <div className={cn('p-2.5 rounded-xl border shrink-0', colorMap[config.color])}>
+                    <Icon size={18} />
+                  </div>
+                </div>
+              </GlassCard>
             </BentoCell>
           );
         })}
 
+        {/* Row 4: AI Insight Cards (Revenue Forecast, Claim Pending) & AI Revenue Forecast Chart */}
         {insights.map((i) => (
           <BentoCell key={i.id}>
             <AIInsightCard {...i} />
@@ -331,50 +375,102 @@ export function AccountantDashboard() {
         ))}
 
         <BentoCell span={2}>
-          <RevenueForecastChart />
+          <RevenueForecastChart data={revenueForecastChartData} variant="light" />
         </BentoCell>
 
+
+        {/* Row 5: Expense Prediction Chart & Daily Transactions Summary */}
         <BentoCell span={2}>
           <AIPredictionChart
-            title="Expense Prediction"
+            title="EXPENSE PREDICTION"
             data={expensePredictionData}
             labelKey="label"
+            variant="light"
           />
         </BentoCell>
 
         <BentoCell span={2}>
-          <div className="flex items-center justify-between mb-3 px-1">
-            <div>
-              <h4 className="font-bold text-sm uppercase tracking-wider text-white">Daily Transactions Summary</h4>
-              <p className="text-[10px] text-slate-400 mt-0.5">Compact summary of latest audit events from Transaction History.</p>
+          <GlassCard className="p-5 overflow-hidden h-full flex flex-col">
+            <div className="flex items-center justify-between mb-4 pb-1 shrink-0">
+              <div>
+                <h4 className="font-bold text-sm uppercase tracking-wider text-slate-900 dark:text-white">
+                  Daily Transactions Summary
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Compact summary of latest audit events from Transaction History.
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  navigate(`/${activeRole || 'accountant'}/transaction-history?tab=history`, {
+                    state: { tab: 'history' },
+                  })
+                }
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                View All <ArrowRight size={12} />
+              </button>
             </div>
-            <button
-              onClick={() => navigate(`/${activeRole || 'accountant'}/transaction-history?tab=history`, { state: { tab: 'history' } })}
-              className="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 cursor-pointer transition-colors"
-            >
-              View All <ArrowRight size={12} />
-            </button>
-          </div>
-          <AISmartTable
-            columns={[
-              { key: 'type', label: 'Type', render: (r: any) => <span className="font-semibold text-white">{r.type}</span> },
-              { key: 'reference', label: 'Reference', render: (r: any) => <span className="font-mono text-xs text-indigo-400">{r.reference}</span> },
-              { key: 'amount', label: 'Amount', render: (r: any) => <span className="font-mono font-bold text-white">{formatCurrency(r.amount, true)}</span> },
-              {
-                key: 'status',
-                label: 'Status',
-                render: (r: any) => (
-                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border ${r.statusBadgeClass}`}>
-                    {r.status}
-                  </span>
-                ),
-              },
-              { key: 'date', label: 'Date/Time', render: (r: any) => <span className="font-mono text-xs text-slate-400">{r.date}</span> },
-            ]}
-            data={formattedHistories}
-          />
+
+            <div className="overflow-x-auto flex-1">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-white/5 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold tracking-wider">
+                    <th className="pb-3 pr-4">Type</th>
+                    <th className="pb-3 px-4">Reference</th>
+                    <th className="pb-3 px-4">Amount</th>
+                    <th className="pb-3 px-4">Status</th>
+                    <th className="pb-3 pl-4">Date/Time</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5 text-xs">
+                  {loadingHistories ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400">
+                        <Loader2 className="animate-spin h-5 w-5 mx-auto text-slate-400" />
+                      </td>
+                    </tr>
+                  ) : formattedHistories.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400 italic">
+                        No transactions found
+                      </td>
+                    </tr>
+                  ) : (
+                    formattedHistories.slice(0, 6).map((item) => (
+                      <tr
+                        key={item.id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                      >
+                        <td className="py-3 pr-4 font-semibold text-slate-800 dark:text-white uppercase tracking-tight">
+                          {item.type}
+                        </td>
+                        <td className="py-3 px-4 font-mono text-blue-600 dark:text-indigo-400 font-medium">
+                          {item.reference}
+                        </td>
+                        <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
+                          {formatCurrency(item.amount, true)}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider border ${item.statusBadgeClass}`}
+                          >
+                            {item.status}
+                          </span>
+                        </td>
+                        <td className="py-3 pl-4 font-mono text-slate-500 dark:text-slate-400">
+                          {item.date}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </GlassCard>
         </BentoCell>
 
+        {/* Row 6: AI Recommendations */}
         <BentoCell span={2}>
           <AIRecommendationPanel recommendations={recs} />
         </BentoCell>
@@ -384,4 +480,3 @@ export function AccountantDashboard() {
 }
 
 export default AccountantDashboard;
-

@@ -400,11 +400,11 @@ export function ReceptionBillingPage() {
       let fee = (appt as any).consultation_fee ?? (appt as any).consultationFee ?? (appt as any).fee;
 
       const doc = doctors.find((d) => String(d.id) === String(appt.doctorId)) ||
-        doctors.find((d) => {
-          const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-          const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
-          return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
-        });
+                  doctors.find((d) => {
+                    const cleanDocName = (appt.doctorName || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+                    const cleanDName = (d.name || '').toLowerCase().replace(/^(dr\.\s*)/i, '').trim();
+                    return Boolean(cleanDocName && cleanDName && (cleanDName.includes(cleanDocName) || cleanDocName.includes(cleanDName)));
+                  });
 
       if (doc) {
         const docFee = doc.consultation_fee ?? (doc as any).consultationFee ?? (doc as any).fee;
@@ -1235,8 +1235,9 @@ export function ReceptionBillingPage() {
                     (row.notes ?? '').toLowerCase().includes('appointment') ||
                     row.consultationFee > 0;
                   return (
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
-                      }`}>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      isReception ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    }`}>
                       {isReception ? 'Reception' : 'Pharmacy / Billing'}
                     </span>
                   );
@@ -1523,12 +1524,13 @@ export function ReceptionBillingPage() {
                 <div className="flex items-center justify-between">
 <<<<<<< HEAD
                   <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection & Refund</span>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0
                       ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                       : (Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0
-                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                        : 'bg-slate-200 text-slate-700'
-                    }`}>
+                      ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}>
                     Status: {(Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) >= (Math.max(0, (Number(genFee) || 0) - (Number(genDiscount) || 0)) + (((Number(genFee) || 0) * (Number(genTax) || 0)) / 100)) && (Number(genFee) || 0) > 0 ? 'Paid' : ((Number(genPaidAmount || 0) - Number(genRefundAmount || 0)) > 0 ? 'Partial' : 'Pending')}
 =======
                   <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider">Payment Collection</span>

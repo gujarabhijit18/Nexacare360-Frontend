@@ -71,6 +71,7 @@ import {
   getPendingPaymentsApi,
   getRevenueSummaryApi,
   listPatientsApi,
+  getPatientByIdApi,
   getApiErrorMessage,
   listAppointmentsApi,
 } from '@/api/api';
@@ -107,6 +108,8 @@ interface Bill {
   billNumber?: string;
   bill_id?: string;
   billId?: string;
+  invoice_number?: string;
+  invoiceNumber?: string;
   patient_id: string | number;
   patientId?: string | number;
   patient_name?: string;
@@ -129,6 +132,10 @@ interface Bill {
   remarks?: string;
   invoice_remarks?: string;
   invoiceRemarks?: string;
+  prescription_notes?: string;
+  prescriptionNotes?: string;
+  pharmacy_notes?: string;
+  instructions?: string;
   comments?: string;
   description?: string;
   gst_rate?: number;
@@ -147,8 +154,28 @@ interface Bill {
   insurance?: string;
   created_at?: string;
   createdAt?: string;
+  date?: string;
   appointment_id?: number | string | null;
   appointmentId?: number | string | null;
+  prescription_id?: number | string | null;
+  prescriptionId?: number | string | null;
+  prescription_no?: string | number | null;
+  prescriptionNumber?: string | number | null;
+  doctor_name?: string | null;
+  doctorName?: string | null;
+  prescribed_by?: string | null;
+  prescribedBy?: string | null;
+  doctor?: string | null;
+  record_type?: string;
+  recordType?: string;
+  bill_type?: string;
+  billType?: string;
+  type?: string;
+  category?: string;
+  invoice_type?: string;
+  invoiceType?: string;
+  source_type?: string;
+  sourceType?: string;
   sent_to_billing?: boolean;
   sentToBilling?: boolean;
   is_refunded?: boolean;
@@ -236,6 +263,168 @@ const getEffectiveBillStatus = (bill: any): string => {
   if (rawLower === 'overdue') return 'Overdue';
 
   return formatStatusLabel(rawStatus) || 'Pending';
+};
+
+const isPharmacyBillRecord = (bill: any): boolean => {
+  if (!bill) return false;
+
+  const billNum = String(
+    bill.bill_number ??
+    bill.billNumber ??
+    bill.bill_id ??
+    bill.billId ??
+    bill.invoice_number ??
+    bill.invoiceNumber ??
+    bill.id ??
+    ''
+  ).trim();
+
+  // 1. Check ID prefix (e.g. REC-..., PHR-..., RX-...)
+  if (/^(REC|PHR|RX)-/i.test(billNum)) {
+    return true;
+  }
+
+  // 2. Check record/bill type properties
+  const rawType = String(
+    bill.record_type ??
+    bill.recordType ??
+    bill.bill_type ??
+    bill.billType ??
+    bill.type ??
+    bill.category ??
+    bill.invoice_type ??
+    bill.invoiceType ??
+    bill.source_type ??
+    bill.sourceType ??
+    ''
+  ).toLowerCase().trim();
+
+  if (rawType.includes('pharmacy') || rawType.includes('prescription') || rawType === 'rec') {
+    return true;
+  }
+
+  // 3. Check items in the bill
+  const items = bill.items ?? bill.bill_items ?? bill.invoice_items ?? bill.line_items ?? bill.details ?? [];
+  if (Array.isArray(items) && items.length > 0) {
+    const hasPharmacyItem = items.some((item: any) => {
+      const itType = String(
+        item.item_type ??
+        item.itemType ??
+        item.type ??
+        item.category ??
+        ''
+      ).toLowerCase().trim();
+
+      return (
+        itType === 'pharmacy_item' ||
+        itType === 'pharmacy' ||
+        itType === 'medicine' ||
+        itType === 'drug' ||
+        Boolean(item.medicine_id ?? item.medicineId ?? item.prescription_id ?? item.prescriptionId)
+      );
+    });
+
+    const hasServiceItem = items.some((item: any) => {
+      const itType = String(
+        item.item_type ??
+        item.itemType ??
+        item.type ??
+        item.category ??
+        ''
+      ).toLowerCase().trim();
+
+      return (
+        itType === 'service' ||
+        itType === 'consultation' ||
+        itType === 'laboratory' ||
+        itType === 'room_rent' ||
+        itType === 'surgery'
+      );
+    });
+
+    if (hasPharmacyItem && !hasServiceItem) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const getBillItemTypeLabel = (bill: any): string => {
+  if (!bill) return 'Consultation / Service';
+
+  // 1. Primary source of truth: Check actual items[].item_type from backend response
+  const items = bill.items ?? bill.bill_items ?? bill.invoice_items ?? bill.line_items ?? bill.details ?? [];
+  if (Array.isArray(items) && items.length > 0) {
+    const rawTypes = items
+      .map((it: any) => String(it?.item_type ?? it?.itemType ?? it?.type ?? it?.category ?? '').toLowerCase().trim())
+      .filter(Boolean);
+
+    const hasPharmacyItem = rawTypes.some((t: string) =>
+      t === 'pharmacy_item' || t === 'pharmacy' || t === 'medicine' || t === 'drug'
+    ) || items.some((it: any) => Boolean(it?.medicine_id ?? it?.medicineId ?? it?.prescription_id ?? it?.prescriptionId));
+
+    const hasServiceItem = rawTypes.some((t: string) =>
+      t === 'service' || t === 'consultation' || t === 'laboratory' || t === 'room_rent' || t === 'surgery'
+    );
+
+    if (hasPharmacyItem && !hasServiceItem) {
+      return 'Pharmacy';
+    }
+    if (hasServiceItem && !hasPharmacyItem) {
+      return 'Consultation / Service';
+    }
+    if (hasPharmacyItem && hasServiceItem) {
+      return 'Pharmacy';
+    }
+
+    if (rawTypes.includes('pharmacy_item') || rawTypes.includes('pharmacy')) {
+      return 'Pharmacy';
+    }
+    if (rawTypes.includes('service') || rawTypes.includes('consultation')) {
+      return 'Consultation / Service';
+    }
+  }
+
+  // 2. Secondary source: Check record_type / bill_type response fields
+  const rawType = String(
+    bill.record_type ??
+    bill.recordType ??
+    bill.bill_type ??
+    bill.billType ??
+    bill.type ??
+    bill.category ??
+    bill.invoice_type ??
+    bill.invoiceType ??
+    bill.source_type ??
+    bill.sourceType ??
+    ''
+  ).toLowerCase().trim();
+
+  if (rawType === 'pharmacy_item' || rawType.includes('pharmacy') || rawType.includes('prescription') || rawType === 'rec') {
+    return 'Pharmacy';
+  }
+  if (rawType === 'service' || rawType.includes('service') || rawType.includes('consultation')) {
+    return 'Consultation / Service';
+  }
+
+  // 3. Fallback: Bill number prefix (e.g. REC-, PHR-, RX- -> Pharmacy, BIL-, INV- -> Consultation / Service)
+  const billNum = String(
+    bill.bill_number ??
+    bill.billNumber ??
+    bill.bill_id ??
+    bill.billId ??
+    bill.invoice_number ??
+    bill.invoiceNumber ??
+    bill.id ??
+    ''
+  ).trim();
+
+  if (/^(REC|PHR|RX)-/i.test(billNum)) {
+    return 'Pharmacy';
+  }
+
+  return 'Consultation / Service';
 };
 
 const isAppointmentBilled = (appt: any, billsList: any[] = []): boolean => {
@@ -339,6 +528,8 @@ export const BillingPage: React.FC = () => {
 
   // Patients Lookup List
   const [patientsList, setPatientsList] = useState<any[]>([]);
+  const [allPatientsList, setAllPatientsList] = useState<any[]>([]);
+  const failedPatientIdsRef = React.useRef<Set<string>>(new Set());
   const [loadingPatients, setLoadingPatients] = useState(false);
 
   const accountantPatientOptions = useMemo(() => {
@@ -460,7 +651,7 @@ export const BillingPage: React.FC = () => {
     }
   };
 
-  // Fetch Patients List for Create dropdown (filtering only patients with Completed appointments)
+  // Fetch Patients List for Create dropdown (filtering only patients with Completed appointments) and all patients for display
   const fetchPatients = async () => {
     setLoadingPatients(true);
     try {
@@ -471,6 +662,9 @@ export const BillingPage: React.FC = () => {
 
       const patientsData = patientsRes?.data?.items ?? (patientsRes as any)?.items ?? (Array.isArray(patientsRes?.data) ? patientsRes.data : (Array.isArray(patientsRes) ? patientsRes : []));
       const apptsData = apptsRes?.data?.items ?? (apptsRes as any)?.items ?? (Array.isArray(apptsRes?.data) ? apptsRes.data : (Array.isArray(apptsRes) ? apptsRes : []));
+
+      // Save all patients for display lookup in tables and details
+      setAllPatientsList(patientsData);
 
       const completedAppts = apptsData.filter(isAppointmentCompleted);
 
@@ -582,20 +776,38 @@ export const BillingPage: React.FC = () => {
 
       const internalId = localBill ? localBill.id : billId;
 
-      let res;
-      if (String(billId).startsWith('PHR-')) {
+      let res: any;
+      if (String(billId).startsWith('PHR-') || String(billId).startsWith('REC-')) {
         const { getInvoiceByIdApi } = await import('@/api/api');
-        res = await getInvoiceByIdApi(internalId);
+        try {
+          res = await getInvoiceByIdApi(internalId);
+        } catch (e) {
+          res = await getBillByIdApi(internalId);
+        }
       } else {
-        res = await getBillByIdApi(internalId);
+        try {
+          res = await getBillByIdApi(internalId);
+        } catch (e) {
+          const { getInvoiceByIdApi } = await import('@/api/api');
+          res = await getInvoiceByIdApi(internalId).catch(() => null);
+        }
       }
 
-      const rawData = res?.data ?? res;
-      const fetchedData = (rawData && typeof rawData === 'object' && 'data' in rawData && rawData.data && typeof rawData.data === 'object')
-        ? rawData.data
-        : (rawData?.bill ?? rawData?.invoice ?? rawData);
+      const fetchedData = res?.data?.data ?? res?.data ?? res;
 
-      setSelectedBillDetail(localBill ? { ...localBill, ...fetchedData } : fetchedData);
+      if (fetchedData && typeof fetchedData === 'object') {
+        const unifiedDueDate = fetchedData.due_date ?? fetchedData.dueDate ?? fetchedData.due_date_time;
+        const unifiedStatus = fetchedData.status ?? fetchedData.payment_status ?? fetchedData.paymentStatus ?? fetchedData.billing_status;
+
+        setSelectedBillDetail({
+          ...localBill,
+          ...fetchedData,
+          ...(unifiedDueDate ? { due_date: unifiedDueDate, dueDate: unifiedDueDate } : {}),
+          ...(unifiedStatus ? { status: unifiedStatus, payment_status: unifiedStatus, paymentStatus: unifiedStatus } : {}),
+        });
+      } else if (localBill) {
+        setSelectedBillDetail(localBill);
+      }
     } catch (err) {
       showApiError(err, 'Error loading bill details.');
       setSelectedBillId(null);
@@ -669,12 +881,12 @@ export const BillingPage: React.FC = () => {
             const items = Array.isArray(data?.items)
               ? data.items
               : Array.isArray(data?.bills)
-              ? data.bills
-              : Array.isArray(data?.data)
-              ? data.data
-              : Array.isArray(data)
-              ? data
-              : [];
+                ? data.bills
+                : Array.isArray(data?.data)
+                  ? data.data
+                  : Array.isArray(data)
+                    ? data
+                    : [];
             setPendingPayments(items);
 
             const total = data?.total ?? data?.total_items ?? data?.totalItems ?? data?.count ?? items.length;
@@ -700,6 +912,57 @@ export const BillingPage: React.FC = () => {
   useEffect(() => {
     fetchPatients();
   }, []);
+
+  // Fetch details for any missing patient IDs present in bills
+  useEffect(() => {
+    const missingPatientIds = [
+      ...new Set(
+        bills
+          .map((b) => b.patient_id ?? b.patientId)
+          .filter(
+            (id) =>
+              id !== undefined &&
+              id !== null &&
+              String(id).trim() !== '' &&
+              String(id) !== 'undefined' &&
+              String(id) !== 'null' &&
+              !allPatientsList.some((p) => String(p.id) === String(id) || String(p.patient_code) === String(id)) &&
+              !failedPatientIdsRef.current.has(String(id))
+          )
+          .map((id) => String(id))
+      ),
+    ];
+
+    if (missingPatientIds.length === 0) return;
+
+    let isMounted = true;
+    (async () => {
+      const results = await Promise.allSettled(missingPatientIds.map((id) => getPatientByIdApi(id)));
+      if (!isMounted) return;
+
+      results.forEach((res, i) => {
+        if (res.status === 'rejected' || (res.status === 'fulfilled' && !res.value?.data)) {
+          failedPatientIdsRef.current.add(missingPatientIds[i]);
+        }
+      });
+
+      const newPatients = results
+        .filter((res): res is PromiseFulfilledResult<any> => res.status === 'fulfilled')
+        .map((res) => res.value?.data)
+        .filter(Boolean);
+
+      if (newPatients.length > 0) {
+        setAllPatientsList((prev) => {
+          const existing = new Set(prev.map((p) => String(p.id)));
+          return [...prev, ...newPatients.filter((p) => !existing.has(String(p.id)))];
+        });
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [bills, allPatientsList]);
 
   useEffect(() => {
     fetchRevenueSummary();
@@ -745,13 +1008,13 @@ export const BillingPage: React.FC = () => {
     setEditItems(
       items.length > 0
         ? items.map((item: any) => ({
-            description: item.description || item.name || item.item_name || item.itemName || '',
-            quantity: Number(item.quantity ?? item.qty ?? 1),
-            unit_price: Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? item.unit_rate ?? 0),
-            gst_rate: Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? item.tax_percent ?? gst),
-            item_type: item.item_type || item.itemType || item.type || item.category || 'Consultation',
-            medicine_id: item.medicine_id ?? item.medicineId,
-          }))
+          description: item.description || item.name || item.item_name || item.itemName || '',
+          quantity: Number(item.quantity ?? item.qty ?? 1),
+          unit_price: Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? item.unit_rate ?? 0),
+          gst_rate: Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? item.tax_percent ?? gst),
+          item_type: item.item_type || item.itemType || item.type || item.category || 'Consultation',
+          medicine_id: item.medicine_id ?? item.medicineId,
+        }))
         : [{ description: '', quantity: 1, unit_price: 0, gst_rate: Number(gst) || 0, item_type: 'Consultation' }]
     );
   }, []);
@@ -1042,8 +1305,8 @@ export const BillingPage: React.FC = () => {
           const desc = doctorName
             ? `Consultation Fee - Dr. ${doctorName.replace(/^Dr\.\s*/i, '')}`
             : apptObj?.appointment_type
-            ? `${apptObj.appointment_type} Consultation`
-            : 'Doctor Consultation';
+              ? `${apptObj.appointment_type} Consultation`
+              : 'Doctor Consultation';
 
           if (consultationFee > 0 || fetchedItems.length === 0) {
             fetchedItems.unshift({
@@ -1425,10 +1688,27 @@ export const BillingPage: React.FC = () => {
         discount_amount: discountAmount,
         discountAmount: discountAmount,
         notes: editNotes,
+        remarks: editNotes,
+        invoice_remarks: editNotes,
+        invoiceRemarks: editNotes,
         status: editStatus,
+        payment_status: editStatus,
+        paymentStatus: editStatus,
+        billing_status: editStatus,
+        billingStatus: editStatus,
+        due_date: editDueDate,
         dueDate: editDueDate,
+        due_date_time: editDueDate,
         gst_rate: editGstRate,
         gstRate: editGstRate,
+        ...(editStatus === 'Paid'
+          ? {
+              paid_amount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
+              paidAmount: Math.max(0, subtotal - discountAmount + (subtotal - discountAmount) * (Number(editGstRate) / 100)),
+              balance_amount: 0,
+              balanceAmount: 0,
+            }
+          : {}),
         items: items.map((item) => ({
           description: item.description,
           quantity: Number(item.quantity),
@@ -1455,14 +1735,59 @@ export const BillingPage: React.FC = () => {
         await updateBillApi(internalId, payload);
       }
 
-      triggerToast('Bill updated successfully!', 'success');
+      // Optimistically update local bills list & selectedBillDetail
+      setBills((prev) =>
+        prev.map((b) => {
+          const bNum = String(b.bill_number ?? b.billNumber ?? b.bill_id ?? b.billId ?? b.id ?? '');
+          const target = String(selectedBillId);
+          const targetId = String(internalId);
+          if (bNum === target || bNum === targetId || String(b.id) === targetId) {
+            return {
+              ...b,
+              status: editStatus,
+              payment_status: editStatus,
+              paymentStatus: editStatus,
+              billing_status: editStatus,
+              billingStatus: editStatus,
+              due_date: editDueDate,
+              dueDate: editDueDate,
+              notes: editNotes,
+              discount_percent: discountPercent,
+              gst_rate: Number(editGstRate),
+            };
+          }
+          return b;
+        })
+      );
+
+      setSelectedBillDetail((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: editStatus,
+              payment_status: editStatus,
+              paymentStatus: editStatus,
+              billing_status: editStatus,
+              billingStatus: editStatus,
+              due_date: editDueDate,
+              dueDate: editDueDate,
+              notes: editNotes,
+              discount_percent: discountPercent,
+              gst_rate: Number(editGstRate),
+            }
+          : prev
+      );
+
+      triggerToast('Invoice updated successfully!', 'success');
       setShowEditModal(false);
 
-      // Refresh current detail & tables
-      fetchBillDetail(selectedBillId);
-      fetchBills();
-      fetchRevenueSummary();
-      fetchReports();
+      // Refresh current detail & tables from server
+      await Promise.allSettled([
+        fetchBillDetail(selectedBillId),
+        fetchBills(),
+        fetchRevenueSummary(),
+        fetchReports(),
+      ]);
     } catch (err) {
       showApiError(err, 'Failed to update bill.');
     } finally {
@@ -1669,6 +1994,7 @@ export const BillingPage: React.FC = () => {
 
   // Get Patient details from list
   const getPatientDisplay = (patientIdInput: string | number | undefined, billObj?: any) => {
+<<<<<<< HEAD
     const directName =
       billObj?.patient_name ??
       billObj?.patientName ??
@@ -1711,6 +2037,32 @@ export const BillingPage: React.FC = () => {
     if (directName && directName !== 'Unknown Patient') return String(directName).trim();
 
     return pStr.startsWith('P-') || pStr.startsWith('PAT-') ? `Patient ${pStr}` : `Patient #${pStr}`;
+=======
+    if (billObj) {
+      const directName =
+        billObj.patient_name ??
+        billObj.patientName ??
+        billObj.patient?.name ??
+        (billObj.patient?.first_name ? `${billObj.patient.first_name} ${billObj.patient.last_name || ''}`.trim() : '') ??
+        billObj.patient?.full_name;
+      if (directName && typeof directName === 'string' && directName.trim()) {
+        return directName.trim();
+      }
+    }
+    if (!patientIdInput) return '—';
+    const pat =
+      allPatientsList.find(
+        (p) => String(p.id) === String(patientIdInput) || String(p.patient_code) === String(patientIdInput)
+      ) ||
+      patientsList.find(
+        (p) => String(p.id) === String(patientIdInput) || String(p.patient_code) === String(patientIdInput)
+      );
+    if (!pat) return `Patient ID: ${patientIdInput}`;
+    const first = pat.first_name || pat.firstName || pat.name || '';
+    const last = pat.last_name || pat.lastName || '';
+    const fullName = `${first} ${last}`.trim() || pat.name;
+    return fullName || `Patient ID: ${patientIdInput}`;
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
   };
 
   const visibleBills = useMemo(() => {
@@ -1911,8 +2263,8 @@ export const BillingPage: React.FC = () => {
                       key={filter}
                       onClick={() => setDashboardTimeFilter(filter)}
                       className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer capitalize ${dashboardTimeFilter === filter
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50'
                         }`}
                     >
                       {filter}
@@ -1989,7 +2341,7 @@ export const BillingPage: React.FC = () => {
                   <div className="space-y-3 pt-1">
                     {(() => {
                       const methodsObj = dailyReport?.by_method ?? dailyReport?.byMethod ?? dailyReport?.payment_methods ?? dailyReport?.paymentMethods ?? {};
-                      
+
                       // Filter out pharmacy entries dynamically from backend response
                       const entries = Object.entries(methodsObj).filter(
                         ([key]) => !key.toLowerCase().includes('pharm')
@@ -2027,11 +2379,10 @@ export const BillingPage: React.FC = () => {
                             <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
                               <div
                                 style={{ width: `${pct}%` }}
-                                className={`h-full ${
-                                  isRefund
+                                className={`h-full ${isRefund
                                     ? 'bg-rose-500'
                                     : 'bg-gradient-to-r from-indigo-500 to-purple-500'
-                                } transition-all duration-500`}
+                                  } transition-all duration-500`}
                               />
                             </div>
                           </div>
@@ -2277,6 +2628,7 @@ export const BillingPage: React.FC = () => {
                   <option value="Pending">Pending</option>
                   <option value="Partially Paid">Partially Paid</option>
                   <option value="Paid">Paid</option>
+                  <option value="Overdue">Overdue</option>
                   <option value="Cancelled">Cancelled</option>
                   <option value="Refunded">Refunded</option>
                 </select>
@@ -2386,6 +2738,7 @@ export const BillingPage: React.FC = () => {
                           <th className="py-3.5 px-3">SR. NO.</th>
                           <th className="py-3.5 px-3">Bill Number</th>
                           <th className="py-3.5 px-3">Patient</th>
+                          <th className="py-3.5 px-3">Item Type</th>
                           <th className="py-3.5 px-3">Amount Overview</th>
                           <th className="py-3.5 px-3">Status</th>
                           <th className="py-3.5 px-3">Due Date</th>
@@ -2399,6 +2752,7 @@ export const BillingPage: React.FC = () => {
                           const billIdStr = String(bill.id);
                           const billNum = bill.bill_number ?? bill.billNumber ?? bill.bill_id ?? bill.billId ?? billIdStr;
                           const patId = bill.patient_id ?? bill.patientId;
+                          const itemTypeLabel = getBillItemTypeLabel(bill);
                           const total = bill.total_amount ?? bill.totalAmount ?? 0;
                           const paid = bill.paid_amount ?? bill.paidAmount ?? 0;
                           const balance = bill.balance_amount ?? bill.balanceAmount ?? 0;
@@ -2418,6 +2772,17 @@ export const BillingPage: React.FC = () => {
                               </td>
                               <td className="py-4 px-3">
                                 <div className="font-bold text-slate-900">{getPatientDisplay(patId, bill)}</div>
+<<<<<<< HEAD
+=======
+                              </td>
+                              <td className="py-4 px-3">
+                                <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border ${itemTypeLabel === 'Pharmacy'
+                                    ? 'bg-purple-100 text-purple-700 border-purple-200'
+                                    : 'bg-blue-100 text-blue-700 border-blue-200'
+                                  }`}>
+                                  {itemTypeLabel}
+                                </span>
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
                               </td>
                               <td className="py-4 px-3 font-mono text-xs">
                                 <div className="space-y-0.5">
@@ -2859,7 +3224,7 @@ export const BillingPage: React.FC = () => {
                                   return (
                                     <tr key={idx} className="hover:bg-slate-50/50">
                                       <td className="py-3 px-3 font-mono font-bold text-indigo-600">{billNum}</td>
-                                      <td className="py-3 px-3 font-semibold text-slate-900">{getPatientDisplay(item.patient_id ?? item.patientId)}</td>
+                                      <td className="py-3 px-3 font-semibold text-slate-900">{getPatientDisplay(item.patient_id ?? item.patientId, item)}</td>
                                       <td className="py-3 px-3 font-mono text-slate-500">{formatDate(item.due_date ?? item.dueDate)}</td>
                                       <td className="py-3 px-3 font-mono text-amber-600 font-semibold">{formatCurrency(balance)}</td>
                                       <td className="py-3 px-3">
@@ -3084,12 +3449,28 @@ export const BillingPage: React.FC = () => {
         <SheetContent>
           <SheetHeader>
             <SheetTitle>
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">Invoice Ledger</span>
-                <h3 className="font-extrabold text-lg text-slate-900 font-mono mt-1">
-                  {selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...'}
-                </h3>
-              </div>
+              {(() => {
+                const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
+                const billNumDisplay = selectedBillDetail?.bill_number ?? selectedBillDetail?.billNumber ?? selectedBillDetail?.bill_id ?? selectedBillDetail?.billId ?? 'Loading...';
+                return (
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest font-mono">
+                      {isPharmacy ? 'Pharmacy Invoice Ledger' : 'Invoice Ledger'}
+                    </span>
+                    <div className="flex items-center gap-2 mt-1">
+                      <h3 className="font-extrabold text-lg text-slate-900 font-mono">
+                        {billNumDisplay}
+                      </h3>
+                      {selectedBillDetail && (
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${isPharmacy ? 'bg-purple-100 text-purple-700 border border-purple-200' : 'bg-blue-100 text-blue-700 border border-blue-200'
+                          }`}>
+                          {isPharmacy ? 'Pharmacy Bill' : 'Consultation / Service'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </SheetTitle>
             <SheetCloseButton />
           </SheetHeader>
@@ -3101,6 +3482,7 @@ export const BillingPage: React.FC = () => {
                 <p className="text-xs text-slate-500">Retrieving invoice ledger...</p>
               </div>
             ) : selectedBillDetail ? (
+<<<<<<< HEAD
               <DetailViewBody showClose={false}>
                 <DetailViewGrid>
                   <DetailViewField
@@ -3137,120 +3519,240 @@ export const BillingPage: React.FC = () => {
                     />
                   )}
                 </DetailViewGrid>
+=======
+              (() => {
+                const isPharmacy = isPharmacyBillRecord(selectedBillDetail);
+                const detailItems = selectedBillDetail.items ??
+                  selectedBillDetail.bill_items ??
+                  selectedBillDetail.invoice_items ??
+                  selectedBillDetail.line_items ??
+                  selectedBillDetail.details ?? [];
+>>>>>>> a52c4e5867d8c9c69945336e6c62f996b79ef308
 
-                {/* Items table */}
-                <div className="space-y-2">
-                  <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Billing Items</h4>
-                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
-                        <tr>
-                          <th className="py-2.5 px-3">Description</th>
-                          <th className="py-2.5 px-2 text-center">Qty</th>
-                          <th className="py-2.5 px-2 text-right">Price</th>
-                          <th className="py-2.5 px-2 text-right">GST</th>
-                          <th className="py-2.5 px-3 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
-                        {(selectedBillDetail.items && selectedBillDetail.items.length > 0) ? (
-                          selectedBillDetail.items.map((item, idx) => {
-                            const qty = item.quantity ?? 1;
-                            const price = item.unit_price ?? 0;
-                            const gst = item.gst_rate ?? 0;
-                            const sub = qty * price;
-                            const tax = sub * (gst / 100);
-                            const tot = sub + tax;
+                return (
+                  <DetailViewBody showClose={false}>
+                    <DetailViewGrid>
+                      <DetailViewField
+                        label="Bill Status"
+                        value={getEffectiveBillStatus(selectedBillDetail)}
+                        variant="badge"
+                        badgeActive={getEffectiveBillStatus(selectedBillDetail) === 'Paid'}
+                      />
+                      <DetailViewField
+                        label="Patient"
+                        value={getPatientDisplay(selectedBillDetail.patient_id ?? selectedBillDetail.patientId, selectedBillDetail)}
+                      />
+                      <DetailViewField
+                        label="Patient ID"
+                        value={selectedBillDetail.patient_id ?? selectedBillDetail.patientId}
+                        variant="highlight"
+                      />
+                      <DetailViewField
+                        label="Due Date"
+                        value={formatDate(selectedBillDetail.due_date ?? selectedBillDetail.dueDate)}
+                        variant="mono"
+                      />
+                      <DetailViewField
+                        label="Created"
+                        value={formatDate(selectedBillDetail.created_at ?? selectedBillDetail.createdAt ?? selectedBillDetail.date)}
+                        variant="mono"
+                      />
 
-                            return (
-                              <tr key={idx}>
-                                <td className="py-2.5 px-3 text-slate-900">
-                                  <p className="truncate max-w-[150px]">{item.description}</p>
-                                  <span className="text-[8px] text-slate-500 uppercase">{item.item_type}</span>
+                      {/* Pharmacy Specific Top Fields */}
+                      {isPharmacy ? (
+                        <>
+                          {(selectedBillDetail.prescription_id || selectedBillDetail.prescriptionId || selectedBillDetail.prescription_no || selectedBillDetail.prescriptionNumber) && (
+                            <DetailViewField
+                              label="Prescription ID"
+                              value={`#${selectedBillDetail.prescription_id ?? selectedBillDetail.prescriptionId ?? selectedBillDetail.prescription_no ?? selectedBillDetail.prescriptionNumber}`}
+                              variant="highlight"
+                            />
+                          )}
+                          {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.prescribed_by || selectedBillDetail.prescribedBy || selectedBillDetail.doctor) && (
+                            <DetailViewField
+                              label="Prescribed By"
+                              value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.prescribed_by ?? selectedBillDetail.prescribedBy ?? selectedBillDetail.doctor}
+                            />
+                          )}
+                        </>
+                      ) : (
+                        /* Consultation / Service Specific Top Fields */
+                        <>
+                          {(selectedBillDetail.appointment_id || selectedBillDetail.appointmentId) && (
+                            <DetailViewField
+                              label="Appointment"
+                              value={`#${selectedBillDetail.appointment_id ?? selectedBillDetail.appointmentId}`}
+                              variant="highlight"
+                            />
+                          )}
+                          {(selectedBillDetail.doctor_name || selectedBillDetail.doctorName || selectedBillDetail.doctor) && (
+                            <DetailViewField
+                              label="Consulting Doctor"
+                              value={selectedBillDetail.doctor_name ?? selectedBillDetail.doctorName ?? selectedBillDetail.doctor}
+                            />
+                          )}
+                        </>
+                      )}
+                    </DetailViewGrid>
+
+                    {/* Items table */}
+                    <div className="space-y-2">
+                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                        {isPharmacy ? 'Pharmacy Items & Medicines' : 'Consultation & Service Items'}
+                      </h4>
+                      <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-100/50 border-b border-slate-200 text-[9px] uppercase text-slate-500 font-bold">
+                            <tr>
+                              <th className="py-2.5 px-3">
+                                {isPharmacy ? 'Medicine / Item Description' : 'Service Description'}
+                              </th>
+                              <th className="py-2.5 px-2 text-center">Qty</th>
+                              <th className="py-2.5 px-2 text-right">Price</th>
+                              <th className="py-2.5 px-2 text-right">GST</th>
+                              <th className="py-2.5 px-3 text-right">Total</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200 font-medium text-slate-700">
+                            {detailItems.length > 0 ? (
+                              detailItems.map((item: any, idx: number) => {
+                                const qty = Number(item.quantity ?? item.qty ?? 1);
+                                const price = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                                const gst = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? 0);
+                                const sub = qty * price;
+                                const tax = sub * (gst / 100);
+                                const tot = sub + tax;
+
+                                const desc = item.description ?? item.medicine_name ?? item.medicineName ?? item.service_name ?? item.serviceName ?? item.item_name ?? item.itemName ?? item.name ?? (isPharmacy ? 'Medicine' : 'Service Item');
+                                const itemTypeRaw = item.item_type ?? item.itemType ?? item.type ?? item.category ?? (isPharmacy ? 'pharmacy_item' : 'service');
+
+                                return (
+                                  <tr key={idx}>
+                                    <td className="py-2.5 px-3 text-slate-900">
+                                      <p className="font-semibold max-w-[180px] truncate">{desc}</p>
+                                      <div className="flex items-center gap-1.5 mt-0.5">
+                                        <span className={`text-[8px] px-1.5 py-0.2 rounded font-bold uppercase border ${isPharmacy
+                                            ? 'bg-purple-50 text-purple-700 border-purple-100'
+                                            : 'bg-blue-50 text-blue-700 border-blue-100'
+                                          }`}>
+                                          {itemTypeRaw}
+                                        </span>
+                                        {isPharmacy && (item.batch_number || item.batchNumber || item.batch_no) && (
+                                          <span className="text-[8px] text-slate-400 font-mono">
+                                            Batch: {item.batch_number ?? item.batchNumber ?? item.batch_no}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="py-2.5 px-2 text-center text-slate-700 font-mono font-bold">{qty}</td>
+                                    <td className="py-2.5 px-2 text-right text-slate-600 font-mono">{formatCurrency(price)}</td>
+                                    <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
+                                    <td className="py-2.5 px-3 text-right text-slate-900 font-mono font-bold">{formatCurrency(tot)}</td>
+                                  </tr>
+                                );
+                              })
+                            ) : (
+                              <tr>
+                                <td colSpan={5} className="py-8 text-center text-slate-500 italic">
+                                  {isPharmacy ? 'No pharmacy items listed' : 'No service items listed'}
                                 </td>
-                                <td className="py-2.5 px-2 text-center text-slate-500 font-mono">{qty}</td>
-                                <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{formatCurrency(price)}</td>
-                                <td className="py-2.5 px-2 text-right text-slate-500 font-mono">{gst}%</td>
-                                <td className="py-2.5 px-3 text-right text-slate-900 font-mono">{formatCurrency(tot)}</td>
                               </tr>
-                            );
-                          })
-                        ) : (
-                          <tr>
-                            <td colSpan={5} className="py-8 text-center text-slate-500 italic">No bill items listed</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
 
-                {/* Financial Summary */}
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
-                  <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
+                    {/* Financial Summary */}
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 font-semibold text-xs text-slate-600">
+                      <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Financial Summary</h4>
 
-                  {(() => {
-                    const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
-                    const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? 0;
-                    const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
-                    const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? 0;
+                      {(() => {
+                        const total = selectedBillDetail.total_amount ?? selectedBillDetail.totalAmount ?? 0;
+                        const discountRate = selectedBillDetail.discount_percent ?? selectedBillDetail.discount_rate ?? selectedBillDetail.discountRate ?? selectedBillDetail.discount ?? 0;
+                        const paid = selectedBillDetail.paid_amount ?? selectedBillDetail.paidAmount ?? 0;
+                        const balance = selectedBillDetail.balance_amount ?? selectedBillDetail.balanceAmount ?? (total > 0 ? total - paid : 0);
 
-                    const items = selectedBillDetail.items ?? [];
-                    const gstRate = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? 18) : 18);
+                        const items = detailItems;
+                        const gstRate = selectedBillDetail.gst_rate ?? selectedBillDetail.gstRate ?? (items.length > 0 ? (items[0].gst_rate ?? items[0].gstRate ?? 18) : 18);
 
-                    const estSubtotal = items.reduce((sum, item) => sum + (Number(item.quantity) * Number(item.unit_price)), 0);
-                    const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
-                    const estGST = items.reduce((sum, item) => {
-                      const itemSub = Number(item.quantity) * Number(item.unit_price);
-                      return sum + (itemSub * (Number(item.gst_rate) / 100));
-                    }, 0);
+                        const estSubtotal = items.reduce((sum: number, item: any) => {
+                          const q = Number(item.quantity ?? item.qty ?? 1);
+                          const p = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                          return sum + (q * p);
+                        }, 0);
+                        const estDiscount = selectedBillDetail.discount_amount ?? selectedBillDetail.discountAmount ?? (estSubtotal * (Number(discountRate) / 100));
+                        const estGST = items.reduce((sum: number, item: any) => {
+                          const q = Number(item.quantity ?? item.qty ?? 1);
+                          const p = Number(item.unit_price ?? item.unitPrice ?? item.rate ?? item.price ?? 0);
+                          const itemSub = q * p;
+                          const g = Number(item.gst_rate ?? item.gstRate ?? item.tax_rate ?? item.taxRate ?? gstRate);
+                          return sum + (itemSub * (g / 100));
+                        }, 0);
 
-                    return (
-                      <>
-                        <div className="flex justify-between text-slate-600">
-                          <span>Subtotal</span>
-                          <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
+                        return (
+                          <>
+                            <div className="flex justify-between text-slate-600">
+                              <span>Subtotal</span>
+                              <span className="text-slate-900 font-mono">{formatCurrency(estSubtotal > 0 ? estSubtotal : total / (1 + gstRate / 100))}</span>
+                            </div>
+                            {(Number(discountRate) > 0 || estDiscount > 0) && (
+                              <div className="flex justify-between text-rose-600">
+                                <span>Discount ({discountRate}%)</span>
+                                <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
+                              </div>
+                            )}
+                            <div className="flex justify-between text-slate-600">
+                              <span>GST ({gstRate}%)</span>
+                              <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
+                            </div>
+                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
+                              <span>Grand Total</span>
+                              <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
+                            </div>
+                            <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
+                              <span>Paid Amount</span>
+                              <span className="font-mono">{formatCurrency(paid)}</span>
+                            </div>
+                            <div className="flex justify-between text-amber-600 font-bold">
+                              <span>Balance Amount</span>
+                              <span className="font-mono">{formatCurrency(balance)}</span>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+
+                    {/* Notes & Remarks */}
+                    {(() => {
+                      const remarksText = isPharmacy
+                        ? (selectedBillDetail.prescription_notes ?? selectedBillDetail.prescriptionNotes ?? selectedBillDetail.pharmacy_notes ?? selectedBillDetail.instructions ?? selectedBillDetail.notes ?? selectedBillDetail.remarks)
+                        : (selectedBillDetail.notes ?? selectedBillDetail.remarks ?? selectedBillDetail.comments);
+
+                      if (!remarksText) return null;
+
+                      return (
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                          <span className="text-[9px] uppercase font-bold text-slate-400">
+                            {isPharmacy ? 'Prescription / Pharmacy Remarks' : 'Ledger Remarks'}
+                          </span>
+                          <p className="text-xs text-slate-600 italic">
+                            "<ExpandableText text={String(remarksText)} maxLength={100} />"
+                          </p>
                         </div>
-                        <div className="flex justify-between text-rose-600">
-                          <span>Discount ({discountRate}%)</span>
-                          <span className="font-mono">-{formatCurrency(estDiscount > 0 ? estDiscount : 0)}</span>
-                        </div>
-                        <div className="flex justify-between text-slate-600">
-                          <span>GST ({gstRate}%)</span>
-                          <span className="text-slate-900 font-mono">+{formatCurrency(estGST > 0 ? estGST : total - (total / (1 + gstRate / 100)))}</span>
-                        </div>
-                        <div className="border-t border-slate-200 pt-2.5 flex justify-between text-slate-900 font-bold text-sm">
-                          <span>Grand Total</span>
-                          <span className="font-mono text-indigo-600">{formatCurrency(total)}</span>
-                        </div>
-                        <div className="border-t border-slate-200 pt-2.5 flex justify-between text-emerald-600 font-bold">
-                          <span>Paid Amount</span>
-                          <span className="font-mono">{formatCurrency(paid)}</span>
-                        </div>
-                        <div className="flex justify-between text-amber-600 font-bold">
-                          <span>Balance Amount</span>
-                          <span className="font-mono">{formatCurrency(balance)}</span>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
+                      );
+                    })()}
 
-                {/* Notes & Insurance */}
-                {selectedBillDetail.notes && (
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <span className="text-[9px] uppercase font-bold text-slate-400">Ledger Remarks</span>
-                    <p className="text-xs text-slate-600 italic">"<ExpandableText text={selectedBillDetail.notes} maxLength={100} />"</p>
-                  </div>
-                )}
-                {selectedBillDetail.insurance && (
-                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
-                    <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
-                    <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
-                  </div>
-                )}
+                    {selectedBillDetail.insurance && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs">
+                        <span className="text-[9px] uppercase font-bold text-slate-400">Insurance Link</span>
+                        <span className="font-bold text-indigo-600">{selectedBillDetail.insurance}</span>
+                      </div>
+                    )}
 
-              </DetailViewBody>
+                  </DetailViewBody>
+                );
+              })()
             ) : (
               <div className="py-12 text-center text-slate-500 text-xs italic">Failed to retrieve ledger data.</div>
             )}
@@ -3259,11 +3761,11 @@ export const BillingPage: React.FC = () => {
             {selectedBillDetail && (() => {
               const statusRaw = String(
                 selectedBillDetail.status ??
-                  selectedBillDetail.payment_status ??
-                  selectedBillDetail.paymentStatus ??
-                  selectedBillDetail.billing_status ??
-                  selectedBillDetail.billingStatus ??
-                  ''
+                selectedBillDetail.payment_status ??
+                selectedBillDetail.paymentStatus ??
+                selectedBillDetail.billing_status ??
+                selectedBillDetail.billingStatus ??
+                ''
               ).trim().toLowerCase();
 
               const isRefunded =
@@ -3271,8 +3773,8 @@ export const BillingPage: React.FC = () => {
                 statusRaw === 'fully refunded' ||
                 Boolean(
                   selectedBillDetail.is_refunded ??
-                    selectedBillDetail.isRefunded ??
-                    (selectedBillDetail.refund_status ?? selectedBillDetail.refundStatus) === 'Refunded'
+                  selectedBillDetail.isRefunded ??
+                  (selectedBillDetail.refund_status ?? selectedBillDetail.refundStatus) === 'Refunded'
                 );
 
               const isVoidedOrCancelled = statusRaw === 'void' || statusRaw === 'voided' || statusRaw === 'cancelled';
@@ -3297,12 +3799,12 @@ export const BillingPage: React.FC = () => {
                     title={
                       isCollectPaymentDisabled
                         ? (isRefunded
-                            ? 'Refund has already been processed for this invoice'
-                            : isVoidedOrCancelled
+                          ? 'Refund has already been processed for this invoice'
+                          : isVoidedOrCancelled
                             ? 'Invoice is voided or cancelled'
                             : isFullyPaid || balanceAmount <= 0
-                            ? 'Payment has already been collected in full'
-                            : 'Payment collection unavailable')
+                              ? 'Payment has already been collected in full'
+                              : 'Payment collection unavailable')
                         : 'Collect payment for this invoice'
                     }
                     className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
@@ -3316,47 +3818,47 @@ export const BillingPage: React.FC = () => {
                     title={
                       isProcessRefundDisabled
                         ? (isRefunded
-                            ? 'Applicable refund has already been processed'
-                            : isVoidedOrCancelled
+                          ? 'Applicable refund has already been processed'
+                          : isVoidedOrCancelled
                             ? 'Invoice is voided or cancelled'
                             : paidAmount <= 0
-                            ? 'No paid amount available to refund'
-                            : refundAmount > 0 && refundAmount >= paidAmount
-                            ? 'Full refund amount has already been processed'
-                            : 'Refund processing unavailable')
+                              ? 'No paid amount available to refund'
+                              : refundAmount > 0 && refundAmount >= paidAmount
+                                ? 'Full refund amount has already been processed'
+                                : 'Refund processing unavailable')
                         : 'Process refund for this invoice'
                     }
                     className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                   >
                     <Clock size={14} /> Process Refund
                   </button>
-                <button
-                  onClick={() => setShowEditModal(true)}
-                  className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Edit2 size={14} /> Modify Invoice
-                </button>
-                <button
-                  onClick={() => handleDownloadInvoice(selectedBillId!)}
-                  disabled={downloadingInvoiceId === selectedBillId}
-                  className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {downloadingInvoiceId === selectedBillId ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Download size={14} />
-                  )}
-                  Get PDF Copy
-                </button>
-                <button
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Trash2 size={14} /> Void Invoice (Delete)
-                </button>
-              </div>
-            );
-          })()}
+                  <button
+                    onClick={() => setShowEditModal(true)}
+                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Edit2 size={14} /> Modify Invoice
+                  </button>
+                  <button
+                    onClick={() => handleDownloadInvoice(selectedBillId!)}
+                    disabled={downloadingInvoiceId === selectedBillId}
+                    className="py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {downloadingInvoiceId === selectedBillId ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Download size={14} />
+                    )}
+                    Get PDF Copy
+                  </button>
+                  <button
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="col-span-2 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Trash2 size={14} /> Void Invoice (Delete)
+                  </button>
+                </div>
+              );
+            })()}
           </SheetBody>
         </SheetContent>
       </Sheet>
@@ -3685,236 +4187,236 @@ export const BillingPage: React.FC = () => {
                 <span className="text-xs font-medium">Fetching invoice details...</span>
               </div>
             ) : (
-            <form onSubmit={handleEditBill} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={editDiscount}
-                  onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                >
-                  <option value="Pending">Pending</option>
-                  <option value="Partially Paid">Partially Paid</option>
-                  <option value="Paid">Paid</option>
-                  <option value="Overdue">Overdue</option>
-                  <option value="Cancelled">Cancelled</option>
-                  <option value="Refunded">Refunded</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
-                <input
-                  type="date"
-                  value={editDueDate}
-                  onChange={(e) => setEditDueDate(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">GST / Tax Rate (%)</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={editGstRate}
-                  onChange={(e) => setEditGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
-                <textarea
-                  rows={2}
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-
-              {/* Edit Items Section */}
-              <div className="pt-2 border-t border-slate-100">
-                <div className="flex items-center justify-between mb-3">
-                  <label className="text-[9px] uppercase font-bold text-slate-400">Billing Items</label>
-                  <button
-                    type="button"
-                    onClick={handleEditAddItem}
-                    className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
-                  >
-                    <Plus size={12} /> Add Item
-                  </button>
+              <form onSubmit={handleEditBill} className="space-y-4">
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Discount Rate (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={editDiscount}
+                    onChange={(e) => setEditDiscount(Math.max(0, Math.min(100, Number(e.target.value))))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
                 </div>
 
-                <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
-                  {editItems.length > 0 && (
-                    <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex items-center">
-                      <div className="w-7 shrink-0"></div>
-                      <div className="flex-1 min-w-[100px]">Description</div>
-                      <div className="w-24 shrink-0">Item Type</div>
-                      <div className="w-14 shrink-0">Quantity</div>
-                      <div className="w-20 shrink-0">Rate (₹)</div>
-                      <div className="w-16 shrink-0">Tax (%)</div>
-                    </div>
-                  )}
-                  {editItems.map((item, idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
-                      <div className="w-7 shrink-0 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleEditRemoveItem(idx);
-                          }}
-                          disabled={editItems.length === 1}
-                          className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
-                        >
-                          <X size={14} />
-                        </button>
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Status</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Pending">Pending</option>
+                    <option value="Partially Paid">Partially Paid</option>
+                    <option value="Paid">Paid</option>
+                    <option value="Overdue">Overdue</option>
+                    <option value="Cancelled">Cancelled</option>
+                    <option value="Refunded">Refunded</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Due Date</label>
+                  <input
+                    type="date"
+                    value={editDueDate}
+                    onChange={(e) => setEditDueDate(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">GST / Tax Rate (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={editGstRate}
+                    onChange={(e) => setEditGstRate(Math.max(0, Math.min(100, Number(e.target.value))))}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[9px] uppercase font-bold text-slate-400">Invoice Remarks</label>
+                  <textarea
+                    rows={2}
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                {/* Edit Items Section */}
+                <div className="pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between mb-3">
+                    <label className="text-[9px] uppercase font-bold text-slate-400">Billing Items</label>
+                    <button
+                      type="button"
+                      onClick={handleEditAddItem}
+                      className="flex items-center gap-1 text-[10px] font-bold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                    >
+                      <Plus size={12} /> Add Item
+                    </button>
+                  </div>
+
+                  <div className="space-y-2 max-h-[260px] overflow-y-auto overflow-x-auto pr-1 min-w-0">
+                    {editItems.length > 0 && (
+                      <div className="px-3 pb-1 flex gap-2 text-[9px] font-bold uppercase text-slate-400 tracking-wider hidden sm:flex items-center">
+                        <div className="w-7 shrink-0"></div>
+                        <div className="flex-1 min-w-[100px]">Description</div>
+                        <div className="w-24 shrink-0">Item Type</div>
+                        <div className="w-14 shrink-0">Quantity</div>
+                        <div className="w-20 shrink-0">Rate (₹)</div>
+                        <div className="w-16 shrink-0">Tax (%)</div>
                       </div>
-                      <div className="flex-1 min-w-[100px]">
-                        <input
-                          type="text"
-                          required
-                          placeholder="Description..."
-                          value={item.description}
-                          onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
-                        />
-                      </div>
-                      <div className="w-24 shrink-0 flex flex-col gap-1">
-                        <select
-                          value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === 'Other') {
-                              handleEditItemChange(idx, 'item_type', 'Other');
-                            } else {
-                              handleEditItemChange(idx, 'item_type', val);
-                            }
-                          }}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
-                        >
-                          <option value="Consultation">Consultation</option>
-                          <option value="Laboratory">Laboratory</option>
-                          <option value="Pharmacy">Pharmacy</option>
-                          <option value="Room Rent">Room Rent</option>
-                          <option value="Surgery">Surgery</option>
-                          <option value="Other">Other</option>
-                        </select>
-                        {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                    )}
+                    {editItems.map((item, idx) => (
+                      <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap sm:flex-nowrap gap-2 items-center min-w-0">
+                        <div className="w-7 shrink-0 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleEditRemoveItem(idx);
+                            }}
+                            disabled={editItems.length === 1}
+                            className="p-1.5 rounded hover:bg-rose-50 text-rose-600 hover:text-rose-700 disabled:opacity-20 cursor-pointer"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                        <div className="flex-1 min-w-[100px]">
                           <input
                             type="text"
                             required
-                            placeholder="Specify type..."
-                            value={item.item_type === 'Other' ? '' : item.item_type}
-                            onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
-                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                            placeholder="Description..."
+                            value={item.description}
+                            onChange={(e) => handleEditItemChange(idx, 'description', e.target.value)}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none"
                           />
-                        )}
+                        </div>
+                        <div className="w-24 shrink-0 flex flex-col gap-1">
+                          <select
+                            value={['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) ? item.item_type : 'Other'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === 'Other') {
+                                handleEditItemChange(idx, 'item_type', 'Other');
+                              } else {
+                                handleEditItemChange(idx, 'item_type', val);
+                              }
+                            }}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
+                          >
+                            <option value="Consultation">Consultation</option>
+                            <option value="Laboratory">Laboratory</option>
+                            <option value="Pharmacy">Pharmacy</option>
+                            <option value="Room Rent">Room Rent</option>
+                            <option value="Surgery">Surgery</option>
+                            <option value="Other">Other</option>
+                          </select>
+                          {!['Consultation', 'Laboratory', 'Pharmacy', 'Room Rent', 'Surgery'].includes(item.item_type) && (
+                            <input
+                              type="text"
+                              required
+                              placeholder="Specify type..."
+                              value={item.item_type === 'Other' ? '' : item.item_type}
+                              onChange={(e) => handleEditItemChange(idx, 'item_type', e.target.value || 'Other')}
+                              className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs text-slate-800 focus:outline-none mt-1"
+                            />
+                          )}
+                        </div>
+                        <div className="w-14 shrink-0">
+                          <input
+                            type="number"
+                            required
+                            min="1"
+                            placeholder="Qty"
+                            value={item.quantity}
+                            onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                          />
+                        </div>
+                        <div className="w-20 shrink-0">
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            step="0.01"
+                            placeholder="Price"
+                            value={item.unit_price}
+                            onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                          />
+                        </div>
+                        <div className="w-16 shrink-0">
+                          <input
+                            type="number"
+                            required
+                            min="0"
+                            max="100"
+                            placeholder="Tax %"
+                            value={item.gst_rate}
+                            onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
+                            className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
+                          />
+                        </div>
                       </div>
-                      <div className="w-14 shrink-0">
-                        <input
-                          type="number"
-                          required
-                          min="1"
-                          placeholder="Qty"
-                          value={item.quantity}
-                          onChange={(e) => handleEditItemChange(idx, 'quantity', Math.max(1, Number(e.target.value)))}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                        />
-                      </div>
-                      <div className="w-20 shrink-0">
-                        <input
-                          type="number"
-                          required
-                          min="0"
-                          step="0.01"
-                          placeholder="Price"
-                          value={item.unit_price}
-                          onChange={(e) => handleEditItemChange(idx, 'unit_price', e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                        />
-                      </div>
-                      <div className="w-16 shrink-0">
-                        <input
-                          type="number"
-                          required
-                          min="0"
-                          max="100"
-                          placeholder="Tax %"
-                          value={item.gst_rate}
-                          onChange={(e) => handleEditItemChange(idx, 'gst_rate', Math.max(0, Math.min(100, Number(e.target.value))))}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none font-mono"
-                        />
-                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Financial Summary Preview */}
+                {editBillCalculations && (
+                  <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
+                    <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Financial Summary</h4>
+                    <div className="flex justify-between">
+                      <span>Subtotal</span>
+                      <span className="text-slate-900 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <div className="flex justify-between text-rose-600">
+                      <span>Discount Amount</span>
+                      <span className="font-mono">-{formatCurrency(editBillCalculations.discountAmount)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>GST / Tax Amount</span>
+                      <span className="text-slate-900 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
+                    </div>
+                    <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
+                      <span>Total Amount</span>
+                      <span className="font-mono text-indigo-600">{formatCurrency(editBillCalculations.grandTotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-600 font-bold">
+                      <span>Paid Amount</span>
+                      <span className="font-mono">{formatCurrency(editBillCalculations.paidAmount)}</span>
+                    </div>
+                    <div className="flex justify-between text-amber-600 font-bold">
+                      <span>Balance Amount</span>
+                      <span className="font-mono">{formatCurrency(editBillCalculations.balanceAmount)}</span>
+                    </div>
+                  </div>
+                )}
 
-              {/* Financial Summary Preview */}
-              {editBillCalculations && (
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2 text-xs font-semibold text-slate-600">
-                  <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">Financial Summary</h4>
-                  <div className="flex justify-between">
-                    <span>Subtotal</span>
-                    <span className="text-slate-900 font-mono">{formatCurrency(editBillCalculations.subtotal)}</span>
-                  </div>
-                  <div className="flex justify-between text-rose-600">
-                    <span>Discount Amount</span>
-                    <span className="font-mono">-{formatCurrency(editBillCalculations.discountAmount)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>GST / Tax Amount</span>
-                    <span className="text-slate-900 font-mono">+{formatCurrency(editBillCalculations.gstAmount)}</span>
-                  </div>
-                  <div className="border-t border-slate-200 pt-2 flex justify-between text-slate-900 font-bold text-sm">
-                    <span>Total Amount</span>
-                    <span className="font-mono text-indigo-600">{formatCurrency(editBillCalculations.grandTotal)}</span>
-                  </div>
-                  <div className="flex justify-between text-emerald-600 font-bold">
-                    <span>Paid Amount</span>
-                    <span className="font-mono">{formatCurrency(editBillCalculations.paidAmount)}</span>
-                  </div>
-                  <div className="flex justify-between text-amber-600 font-bold">
-                    <span>Balance Amount</span>
-                    <span className="font-mono">{formatCurrency(editBillCalculations.balanceAmount)}</span>
-                  </div>
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowEditModal(false)}
+                    className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingEdit}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
+                  >
+                    {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
+                  </button>
                 </div>
-              )}
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setShowEditModal(false)}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-50 border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-all cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingEdit}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 transition-all font-bold text-xs text-white cursor-pointer disabled:opacity-55"
-                >
-                  {submittingEdit ? <Loader2 size={12} className="animate-spin m-auto" /> : 'Save Modifications'}
-                </button>
-              </div>
-            </form>
+              </form>
             )}
           </SheetBody>
         </SheetContent>

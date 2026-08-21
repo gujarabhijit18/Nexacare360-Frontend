@@ -1,16 +1,26 @@
 import { ChartCardShell } from '@/components/charts/ChartCardShell';
 import { LineAnalyticsChart } from '@/components/charts/LineAnalyticsChart';
-import { getChartTheme } from '@/components/charts/chartTheme';
+import { getChartTheme, type ChartThemeVariant } from '@/components/charts/chartTheme';
+import { cn } from '@/lib/utils';
 
 interface AIPredictionChartProps {
   title: string;
   subtitle?: string;
   data: { label: string; actual?: number | null; predicted: number }[];
   labelKey?: string;
+  variant?: ChartThemeVariant;
+  className?: string;
 }
 
-export function AIPredictionChart({ title, subtitle, data, labelKey = 'label' }: AIPredictionChartProps) {
-  const theme = getChartTheme('dark');
+export function AIPredictionChart({
+  title,
+  subtitle,
+  data,
+  labelKey = 'label',
+  variant = 'light',
+  className = 'h-full',
+}: AIPredictionChartProps) {
+  const theme = getChartTheme(variant);
   const mapped = data.map((d) => ({
     [labelKey]: d.label,
     actual: d.actual ?? undefined,
@@ -22,12 +32,17 @@ export function AIPredictionChart({ title, subtitle, data, labelKey = 'label' }:
     <ChartCardShell
       title={title}
       subtitle={subtitle}
-      variant="dark"
+      variant={variant}
       isEmpty={isEmpty}
       badge={
-        <span className="text-[10px] font-bold text-cyan-400 uppercase shrink-0">AI Forecast</span>
+        <span className={cn(
+          "text-[11px] font-bold uppercase tracking-wider shrink-0",
+          variant === 'light' ? "text-cyan-600" : "text-cyan-400"
+        )}>
+          AI FORECAST
+        </span>
       }
-      className="h-full"
+      className={className}
     >
       <LineAnalyticsChart
         data={mapped}
@@ -36,8 +51,9 @@ export function AIPredictionChart({ title, subtitle, data, labelKey = 'label' }:
           { dataKey: 'actual', name: 'Actual', color: theme.colors.actual },
           { dataKey: 'predicted', name: 'Predicted', color: theme.colors.predicted, strokeDasharray: '5 5' },
         ]}
-        variant="dark"
+        variant={variant}
       />
     </ChartCardShell>
   );
 }
+
