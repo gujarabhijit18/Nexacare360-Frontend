@@ -225,6 +225,9 @@ export declare const clearApiCache: (urlPrefix?: string) => void;
 export declare const clearApiTokens: () => void;
 export declare const getApiAccessToken: () => string;
 export declare const hasApiAccessToken: () => boolean;
+export declare const setLoggingOutFlag: (val?: boolean) => void;
+export declare const resetSessionExpiredFlag: () => void;
+export declare const handleGlobalSessionExpiration: () => void;
 
 export declare const listDoctorsApi: (params?: {
   page?: number;

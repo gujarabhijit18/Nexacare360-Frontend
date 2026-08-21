@@ -1407,16 +1407,15 @@ export function BedAllocationPage() {
                   {logs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3 px-4 whitespace-nowrap">
-                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${
-                          log.type === 'allocation' ? 'bg-rose-50 text-rose-600 border-rose-100' :
-                          log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
-                          log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
-                          'bg-slate-50 text-slate-600 border-slate-200'
-                        }`}>
+                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider ${log.type === 'allocation' ? 'bg-rose-50 text-rose-600 border-rose-100' :
+                            log.type === 'release' ? 'bg-emerald-50 text-emerald-600 border-emerald-100' :
+                              log.type === 'transfer' ? 'bg-blue-50 text-blue-600 border-blue-100' :
+                                'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}>
                           {log.type === 'allocation' ? <UserPlus className="h-3 w-3" /> :
-                           log.type === 'release' ? <UserMinus className="h-3 w-3" /> :
-                           log.type === 'transfer' ? <Move className="h-3 w-3" /> :
-                           <Info className="h-3 w-3" />}
+                            log.type === 'release' ? <UserMinus className="h-3 w-3" /> :
+                              log.type === 'transfer' ? <Move className="h-3 w-3" /> :
+                                <Info className="h-3 w-3" />}
                           {log.type}
                         </div>
                       </td>
@@ -1467,7 +1466,7 @@ export function BedAllocationPage() {
               <Search className="absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search floor, room number, patient name, patient ID, bed..."
+                placeholder="Search floor, room number, patient name..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:border-[#5B2D6E] focus:bg-white transition-all shadow-inner placeholder:text-slate-400 font-medium"

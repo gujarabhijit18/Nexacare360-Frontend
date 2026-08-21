@@ -1,4 +1,5 @@
 import axios from "axios";
+import { toast } from "../hooks/useToast";
 
 const BASE_URL =
   import.meta.env.VITE_API_BASE_URL ??
@@ -119,6 +120,49 @@ export const getApiAccessToken = () => {
 
 export const hasApiAccessToken = () => Boolean(getApiAccessToken());
 
+let isRefreshing = false;
+let failedQueue = [];
+let isSessionExpiredToastShown = false;
+let isLoggingOut = false;
+
+export const setLoggingOutFlag = (val = true) => {
+  isLoggingOut = val;
+};
+
+export const resetSessionExpiredFlag = () => {
+  isSessionExpiredToastShown = false;
+  isLoggingOut = false;
+};
+
+export const handleGlobalSessionExpiration = () => {
+  clearApiTokens();
+  localStorage.removeItem("nexacare_session");
+
+  if (!isLoggingOut && !isSessionExpiredToastShown) {
+    isSessionExpiredToastShown = true;
+    toast.error("Your session has expired. Please log in again.", { duration: 5000 });
+  }
+
+  const isPatientRoute = window.location.pathname.startsWith("/patient");
+  const loginPath = isPatientRoute ? "/patient/login" : "/login";
+
+  if (!window.location.pathname.includes("/login")) {
+    window.location.replace(loginPath);
+  }
+};
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+
+  failedQueue = [];
+};
+
 api.interceptors.request.use((config) => {
   const isPublicUrl =
     config.url?.includes("/auth/login") ||
@@ -144,6 +188,10 @@ api.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
+    if (!originalRequest) {
+      return Promise.reject(error);
+    }
+
     const isPublicUrl =
       originalRequest.url?.includes("/auth/login") ||
       originalRequest.url?.includes("/auth/register") ||
@@ -152,32 +200,73 @@ api.interceptors.response.use(
       originalRequest.url?.includes("/auth/verify-otp") ||
       originalRequest.url?.includes("/auth/activate") ||
       originalRequest.url?.includes("/auth/forgot-password") ||
-      originalRequest.url?.includes("/auth/reset-password");
+      originalRequest.url?.includes("/auth/reset-password") ||
+      originalRequest.url?.includes("/auth/refresh-token");
 
     if (
       error.response?.status === 401 &&
       !originalRequest._retry &&
       !isPublicUrl
     ) {
-      originalRequest._retry = true;
-      try {
-        const refreshToken = localStorage.getItem("refresh_token");
-        if (refreshToken) {
-          const response = await axios.post(`${BASE_URL}/auth/refresh-token`, {
-            refresh_token: refreshToken,
-          });
-          const newAccessToken = response.data?.data?.access_token || response.data?.access_token;
-          if (newAccessToken) {
-            localStorage.setItem("access_token", newAccessToken);
-            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+      if (isRefreshing) {
+        return new Promise(function (resolve, reject) {
+          failedQueue.push({ resolve, reject });
+        })
+          .then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
             return api(originalRequest);
+          })
+          .catch((err) => {
+            return Promise.reject(err);
+          });
+      }
+
+      originalRequest._retry = true;
+      isRefreshing = true;
+
+      const refreshToken = localStorage.getItem("refresh_token");
+
+      if (!refreshToken || isJwtTokenExpired(refreshToken)) {
+        isRefreshing = false;
+        processQueue(error, null);
+        handleGlobalSessionExpiration();
+        return Promise.reject(error);
+      }
+
+      try {
+        const response = await axios.post(`${BASE_URL}/auth/refresh-token`, {
+          refresh_token: refreshToken,
+        });
+
+        const newAccessToken =
+          response.data?.data?.access_token ||
+          response.data?.access_token ||
+          response.data?.data?.token ||
+          response.data?.token;
+
+        if (newAccessToken) {
+          localStorage.setItem("access_token", newAccessToken);
+          const newRefreshToken =
+            response.data?.data?.refresh_token || response.data?.refresh_token;
+          if (newRefreshToken) {
+            localStorage.setItem("refresh_token", newRefreshToken);
           }
+
+          api.defaults.headers.common["Authorization"] = `Bearer ${newAccessToken}`;
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+          processQueue(null, newAccessToken);
+          isRefreshing = false;
+          return api(originalRequest);
+        } else {
+          throw new Error("No access token in refresh response");
         }
-        clearApiTokens();
       } catch (refreshError) {
         console.error("Refresh token expired or invalid", refreshError);
-        clearApiTokens();
-        localStorage.removeItem("nexacare_session");
+        isRefreshing = false;
+        processQueue(refreshError, null);
+        handleGlobalSessionExpiration();
+        return Promise.reject(refreshError);
       }
     }
     return Promise.reject(error);
@@ -259,6 +348,7 @@ export const registerApi = async (payload) => {
 // LOGIN
 export const loginApi = async (payload) => {
   try {
+    resetSessionExpiredFlag();
     const response = await api.post("/auth/login", payload);
     return response.data;
   } catch (error) {

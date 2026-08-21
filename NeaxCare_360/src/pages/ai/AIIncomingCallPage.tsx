@@ -645,9 +645,11 @@ export function AIIncomingCallPage() {
                   <table className="w-full text-xs text-left">
                     <thead>
                       <tr className="uppercase text-slate-400 font-extrabold tracking-wider border-b border-slate-100 pb-2">
-                        <th className="pb-3 pr-2">Patient</th>
-                        <th className="pb-3 pr-2">Doctor</th>
-                        <th className="pb-3 pr-2">Date / Day</th>
+                        <th className="pb-3 pr-2 text-center w-12">Sr No.</th>
+                        <th className="pb-3 pr-2">Patient Name</th>
+                        <th className="pb-3 pr-2">Doctor Name</th>
+                        <th className="pb-3 pr-2">Symptoms</th>
+                        <th className="pb-3 pr-2">Date & Time</th>
                         <th className="pb-3 pr-2 text-center">Conversation</th>
                         <th className="pb-3 pr-2">Sentiment</th>
                         <th className="pb-3 pr-2">Disposition</th>
@@ -656,15 +658,19 @@ export function AIIncomingCallPage() {
                     <tbody>
                       {paginatedHistory.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-8 text-center text-slate-400">
+                          <td colSpan={8} className="py-8 text-center text-slate-400">
                             No appointment logs found. Book an appointment to see call records here.
                           </td>
                         </tr>
                       ) : (
-                        paginatedHistory.flatMap((item) => {
+                        paginatedHistory.flatMap((item, index) => {
                           const isExpanded = expandedCallId === item.id;
+                          const srNo = (currentPage - 1) * PAGE_SIZE + index + 1;
                           return [
                             <tr key={item.id} className="border-b border-slate-50 hover:bg-slate-50/50">
+                              <td className="py-3.5 pr-2 text-center font-bold text-slate-500">
+                                {srNo}
+                              </td>
                               <td className="py-3.5 pr-2 font-bold text-slate-900">
                                 <div>{item.patientName}</div>
                                 <div className="text-[10px] text-slate-400 font-normal font-mono">{item.phone}</div>
@@ -672,6 +678,11 @@ export function AIIncomingCallPage() {
                               <td className="py-3.5 pr-2 text-slate-900 font-medium">
                                 <div className="font-bold">{item.doctorName}</div>
                                 <div className="text-[10px] text-slate-400 font-normal">{item.specialty}</div>
+                              </td>
+                              <td className="py-3.5 pr-2 text-slate-700 font-medium">
+                                <div className="max-w-[180px] truncate" title={item.symptoms}>
+                                  {item.symptoms || 'General Checkup'}
+                                </div>
                               </td>
                               <td className="py-3.5 pr-2 text-slate-500 font-medium whitespace-nowrap">
                                 <div className="font-bold text-slate-700">{item.date}</div>
@@ -704,7 +715,7 @@ export function AIIncomingCallPage() {
                                 <span
                                   className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.disposition === 'Resolved by AI'
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : item.disposition.startsWith('Transferred')
+                                    : item.disposition?.startsWith('Transferred')
                                       ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                                       : 'bg-amber-50 text-amber-700 border border-amber-200'
                                     }`}
@@ -715,7 +726,7 @@ export function AIIncomingCallPage() {
                             </tr>,
                             isExpanded && (
                               <tr key={`${item.id}-exp`} className="bg-slate-50/50 border-b border-slate-100">
-                                <td colSpan={6} className="p-4">
+                                <td colSpan={8} className="p-4">
                                   <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-inner text-left max-w-2xl mx-auto">
                                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
                                       <Volume2 size={12} className="text-indigo-600" />

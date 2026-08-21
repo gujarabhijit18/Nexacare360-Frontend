@@ -189,6 +189,7 @@ export async function fetchAppointmentsHistory() {
         phone,
         doctorName,
         specialty,
+        symptoms: symptomsText || 'General Checkup',
         date: formattedDate,
         day: dayName,
         time: timeStr,
