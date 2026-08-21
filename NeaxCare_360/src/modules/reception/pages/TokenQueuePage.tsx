@@ -14,7 +14,7 @@ import { TokenStatusBadge } from '../components';
 import { callNextPatient, fetchTokens, generateToken, updateTokenStatus, getCurrentQueueToken, fetchTokenCancelReason, clearQueueLookupCache, isTodayTokenDate, normalizeTimeSlot, isPatientCheckedInForAppt } from '../services/tokenService';
 import { ResponsiveLayout } from '@/components/common/ResponsiveLayout';
 
-const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Called', 'Checked In', 'Confirmed', 'Completed', 'Cancelled', 'No Show'];
+const STATUS_FILTERS = ['All', 'Waiting', 'Scheduled', 'Checked In', 'Confirmed', 'Completed', 'Cancelled'];
 
 export function TokenQueuePage() {
   const { role } = useRoleNav();
