@@ -148,10 +148,10 @@ export function AIIncomingCallPage() {
     const avgSecRem = avgSeconds % 60;
     const avgTalkTimeStr = `${avgMinutes}m ${avgSecRem}s`;
 
-    // Update KPI card to reflect active appointment logs
+    // Update KPI card to reflect AI voice appointment logs
     setKpis(prev => prev.map(kpi => {
       if (kpi.title === 'Calls Today') {
-        return { ...kpi, value: String(callsTodayCount), trend: 'Loaded from Database' };
+        return { ...kpi, value: String(callsTodayCount), trend: 'AI voice bookings today' };
       }
       if (kpi.title === 'AI Resolution') {
         return { ...kpi, value: `${aiResolutionRate}%` };
@@ -160,7 +160,7 @@ export function AIIncomingCallPage() {
         return { ...kpi, value: `${escalationRate}%` };
       }
       if (kpi.title === 'Avg Talk Time') {
-        return { ...kpi, value: avgTalkTimeStr, trend: `Based on ${totalCalls} calls` };
+        return { ...kpi, value: avgTalkTimeStr, trend: `Based on ${totalCalls} AI voice bookings` };
       }
       if (kpi.title === 'Active Lines') {
         return { ...kpi, value: String(liveCalls.length) };
@@ -461,10 +461,15 @@ export function AIIncomingCallPage() {
   };
 
   const filteredHistory = history.filter((item) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      item.patientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.aiSummary.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.category.toLowerCase().includes(searchTerm.toLowerCase());
+      !q ||
+      String(item.patientName || '').toLowerCase().includes(q) ||
+      String(item.phone || '').toLowerCase().includes(q) ||
+      String(item.appointmentNumber || '').toLowerCase().includes(q) ||
+      String(item.aiSummary || '').toLowerCase().includes(q) ||
+      String(item.category || '').toLowerCase().includes(q) ||
+      String(item.symptoms || '').toLowerCase().includes(q);
     const matchesCategory = categoryFilter === 'All' || item.category === categoryFilter;
     return matchesSearch && matchesCategory;
   });
@@ -476,7 +481,7 @@ export function AIIncomingCallPage() {
     currentPage * PAGE_SIZE
   );
 
-  const categories = ['All', 'Appointment Booking', 'Manual Escalation'];
+  const categories = ['All', 'AI Voice Booking', 'Manual Escalation'];
 
   return (
     <AIModulePageShell
@@ -598,17 +603,19 @@ export function AIIncomingCallPage() {
             {/* Section Title */}
             <div>
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
-                Incoming Call Logs
+                AI Voice Appointments
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">Audit history of recent AI voice reception logs from database</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Appointments booked via AI Voice Agent only (`booking_source=ai_voice`)
+              </p>
             </div>
 
             {/* Current Appointment Call Log Summary */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl border border-indigo-100 bg-indigo-50 p-4 flex flex-col gap-1">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-500">Total Calls</span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-500">AI Voice Bookings</span>
                 <span className="text-2xl font-black text-indigo-700">{filteredHistory.length}</span>
-                <span className="text-[10px] text-indigo-400">All records</span>
+                <span className="text-[10px] text-indigo-400">Filtered list</span>
               </div>
               <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-4 flex flex-col gap-1">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-500">AI Resolved</span>
@@ -639,37 +646,49 @@ export function AIIncomingCallPage() {
                 {loadingHistory ? (
                   <div className="py-12 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
                     <RefreshCw className="animate-spin text-indigo-600" size={16} />
-                    Loading live appointment logs from database...
+                    Loading AI voice appointments (`booking_source=ai_voice`)...
                   </div>
                 ) : (
                   <table className="w-full text-xs text-left">
                     <thead>
                       <tr className="uppercase text-slate-400 font-extrabold tracking-wider border-b border-slate-100 pb-2">
                         <th className="pb-3 pr-2 text-center w-12">Sr No.</th>
+                        <th className="pb-3 pr-2">Appointment</th>
                         <th className="pb-3 pr-2">Patient Name</th>
                         <th className="pb-3 pr-2">Doctor Name</th>
                         <th className="pb-3 pr-2">Symptoms</th>
                         <th className="pb-3 pr-2">Date & Time</th>
+                        <th className="pb-3 pr-2">Status</th>
                         <th className="pb-3 pr-2 text-center">Conversation</th>
-                        <th className="pb-3 pr-2">Sentiment</th>
                         <th className="pb-3 pr-2">Disposition</th>
                       </tr>
                     </thead>
                     <tbody>
                       {paginatedHistory.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-8 text-center text-slate-400">
-                            No appointment logs found. Book an appointment to see call records here.
+                          <td colSpan={9} className="py-8 text-center text-slate-400">
+                            No AI voice appointments found. Book via AI Voice Agent to see records here.
                           </td>
                         </tr>
                       ) : (
                         paginatedHistory.flatMap((item, index) => {
                           const isExpanded = expandedCallId === item.id;
                           const srNo = (currentPage - 1) * PAGE_SIZE + index + 1;
+                          const statusLabel = String(item.appointmentStatus || 'scheduled')
+                            .replace(/_/g, ' ')
+                            .replace(/\b\w/g, (c: string) => c.toUpperCase());
                           return [
                             <tr key={item.id} className="border-b border-slate-50 hover:bg-slate-50/50">
                               <td className="py-3.5 pr-2 text-center font-bold text-slate-500">
                                 {srNo}
+                              </td>
+                              <td className="py-3.5 pr-2">
+                                <div className="font-bold text-indigo-700 font-mono text-[11px]">
+                                  {item.appointmentNumber || '—'}
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-normal">
+                                  {item.tokenNumber != null ? `Token #${item.tokenNumber}` : 'ai_voice'}
+                                </div>
                               </td>
                               <td className="py-3.5 pr-2 font-bold text-slate-900">
                                 <div>{item.patientName}</div>
@@ -688,6 +707,11 @@ export function AIIncomingCallPage() {
                                 <div className="font-bold text-slate-700">{item.date}</div>
                                 <div className="text-[10px] text-slate-400 font-normal">{item.day} at {item.time}</div>
                               </td>
+                              <td className="py-3.5 pr-2 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200">
+                                  {statusLabel}
+                                </span>
+                              </td>
                               <td className="py-3.5 pr-2 text-center">
                                 <button
                                   onClick={() => setExpandedCallId(isExpanded ? null : item.id)}
@@ -698,18 +722,6 @@ export function AIIncomingCallPage() {
                                 >
                                   {isExpanded ? 'Hide Chat' : 'Show Conversation'}
                                 </button>
-                              </td>
-                              <td className="py-3.5 pr-2">
-                                <span
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.sentiment === 'Anxious'
-                                    ? 'bg-rose-50 text-rose-700'
-                                    : item.sentiment === 'Frustrated'
-                                      ? 'bg-amber-50 text-amber-700'
-                                      : 'bg-emerald-50 text-emerald-700'
-                                    }`}
-                                >
-                                  {item.sentiment}
-                                </span>
                               </td>
                               <td className="py-3.5 pr-2 whitespace-nowrap">
                                 <span
@@ -726,12 +738,18 @@ export function AIIncomingCallPage() {
                             </tr>,
                             isExpanded && (
                               <tr key={`${item.id}-exp`} className="bg-slate-50/50 border-b border-slate-100">
-                                <td colSpan={8} className="p-4">
+                                <td colSpan={9} className="p-4">
                                   <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-inner text-left max-w-2xl mx-auto">
                                     <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
                                       <Volume2 size={12} className="text-indigo-600" />
                                       Call Transcript & Conversation Logs
                                     </p>
+                                    {item.notes ? (
+                                      <p className="text-[11px] text-slate-500 border border-slate-100 rounded-lg bg-slate-50 p-2 mb-2">
+                                        <span className="font-bold text-slate-600">Notes: </span>
+                                        {item.notes}
+                                      </p>
+                                    ) : null}
                                     <div className="space-y-3 max-h-60 overflow-y-auto no-scrollbar pr-1">
                                       {item.conversation?.map((msg: any, idx: number) => (
                                         <div

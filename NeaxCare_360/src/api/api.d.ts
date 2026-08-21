@@ -694,6 +694,7 @@ export declare const listAppointmentsApi: (params?: {
   doctor_id?: number | string;
   department_id?: number | string;
   search?: string;
+  booking_source?: string | null;
   page?: number;
   size?: number;
 }) => Promise<{
@@ -705,6 +706,16 @@ export declare const listAppointmentsApi: (params?: {
     page: number;
     size: number;
     pages: number;
+    total_appointments?: number;
+    today_appointments?: number;
+    total_scheduled?: number;
+    completed?: number;
+    cancelled?: number;
+    pending?: number;
+    confirmed?: number;
+    in_progress?: number;
+    checked_in?: number;
+    checked_out?: number;
   };
 }>;
 

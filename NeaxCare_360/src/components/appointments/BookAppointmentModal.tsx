@@ -19,7 +19,7 @@ import {
   getDoctorScheduleApi,
   clearApiCache,
 } from '@/api/api';
-import { clearQueueLookupCache, generateToken } from '@/modules/reception/services/tokenService';
+import { clearQueueLookupCache } from '@/modules/reception/services/tokenService';
 
 type SlotStatus = 'idle' | 'available' | 'no_slots' | 'on_leave' | 'fully_booked' | 'not_available';
 type ConsultationType = 'In-Person' | 'Video' | 'Phone';
@@ -838,20 +838,8 @@ export const BookAppointmentModal: React.FC<BookAppointmentModalProps> = ({
         });
       }
 
-      if (appointmentId) {
-        try {
-          const deptObj = departments?.find((d) => String(d.department_id) === String(form.departmentId));
-          await generateToken(
-            String(appointmentId),
-            form.patientName,
-            selectedDoctor ? formatDoctorLabel(selectedDoctor) : undefined,
-            deptObj?.department_name,
-            form.slot
-          );
-        } catch (tokenErr) {
-          console.warn('Auto token generation error:', tokenErr);
-        }
-      }
+      // Do NOT call generate-token on book.
+      // Token is created later from Check-In / Token Queue when the patient arrives.
 
       const newId = appointmentId ? String(appointmentId) : undefined;
       clearApiCache('/appointments');
